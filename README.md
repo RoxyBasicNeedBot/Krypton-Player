@@ -96,13 +96,13 @@ License    : GNU Affero General Public License v3.0
 
 | ⭐ Stars | 🍴 Forks | 📥 Total Downloads | 👀 Watchers | 🏷️ Latest Release | 🐛 Open Issues |
 | :---: | :---: | :---: | :---: | :---: | :---: |
-| **11** | **8** | **116** | **4** | **[v0.16.31](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.31)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
+| **12** | **8** | **116** | **5** | **[v0.16.31](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.31)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
 <p>
-  <b>🏆 Next Star Milestone:</b> `█████████░░░░░░░░░░░` **44%** (11 / 25 ⭐)
+  <b>🏆 Next Star Milestone:</b> `██████████░░░░░░░░░░` **48%** (12 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Nov 29, 2026 • 23:30 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Nov 30, 2026 • 00:27 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -411,11 +411,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`0c4054b`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/0c4054b58878c8c07ee0763860e49507977b5a00) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Nov 29, 2026 |
 | [`e6d6ce3`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/e6d6ce338f924f7e790a98da05265ef0170d2c98) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Nov 29, 2026 |
 | [`a93be6b`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a93be6b60c1832aa9407e40e5dff53368513762e) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Nov 29, 2026 |
 | [`a3db43e`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a3db43ead7417bca66fa5d541ec89a1b18a61a42) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Nov 28, 2026 |
 | [`a1ff50d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a1ff50dba97c6e9c67b8c4a5cb08e239f1ad44f2) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Nov 28, 2026 |
-| [`bc08cc9`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/bc08cc9885c82becc71acc8f38b20efca6df8efa) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Nov 28, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
