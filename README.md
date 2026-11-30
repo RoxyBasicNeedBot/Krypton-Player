@@ -96,13 +96,13 @@ License    : GNU Affero General Public License v3.0
 
 | ⭐ Stars | 🍴 Forks | 📥 Total Downloads | 👀 Watchers | 🏷️ Latest Release | 🐛 Open Issues |
 | :---: | :---: | :---: | :---: | :---: | :---: |
-| **12** | **8** | **118** | **5** | **[v0.16.31](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.31)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
+| **12** | **8** | **123** | **5** | **[v0.16.31](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.31)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
 <p>
   <b>🏆 Next Star Milestone:</b> `██████████░░░░░░░░░░` **48%** (12 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Nov 30, 2026 • 05:11 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Nov 30, 2026 • 17:49 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -124,8 +124,8 @@ License    : GNU Affero General Public License v3.0
 
 | Architecture / Variant | Size | Downloads | Direct Download |
 | :--- | :---: | :---: | :---: |
-| **ARM64-v8a** *(Recommended)* | `59.2 MB` | 21 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.31/app-arm64-v8a-release.apk) |
-| **ARMv7** *(32-bit)* | `55.8 MB` | 3 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.31/app-armeabi-v7a-release.apk) |
+| **ARM64-v8a** *(Recommended)* | `59.2 MB` | 24 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.31/app-arm64-v8a-release.apk) |
+| **ARMv7** *(32-bit)* | `55.8 MB` | 5 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.31/app-armeabi-v7a-release.apk) |
 | **Universal** *(All Devices)* | `148.5 MB` | 15 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.31/app-universal-release.apk) |
 <!-- BOT:LATEST_RELEASE:END -->
 
@@ -411,11 +411,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`1e73997`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/1e739976bba94d9bcb7f1154084555d43ff57e43) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Nov 30, 2026 |
 | [`0f7c846`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/0f7c846e0c504087d84b561ead610ac7effc4263) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Nov 30, 2026 |
 | [`0c4054b`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/0c4054b58878c8c07ee0763860e49507977b5a00) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Nov 29, 2026 |
 | [`e6d6ce3`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/e6d6ce338f924f7e790a98da05265ef0170d2c98) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Nov 29, 2026 |
 | [`a93be6b`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a93be6b60c1832aa9407e40e5dff53368513762e) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Nov 29, 2026 |
-| [`a3db43e`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a3db43ead7417bca66fa5d541ec89a1b18a61a42) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Nov 28, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
