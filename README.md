@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `███████████░░░░░░░░░` **56%** (14 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 05, 2026 • 17:27 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 05, 2026 • 17:29 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -411,11 +411,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`5bf21b7`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/5bf21b746a48ec406cb8a1fe92f53a76f028f5a1) | ci(linux): move Flathub manifest file check inside step script | `@RoxyBasicNeedBot` | Dec 05, 2026 |
+| [`afeb23e`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/afeb23e8f236f9d855c7643a831fd7ec846421ff) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 05, 2026 |
 | [`b76198d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/b76198d230f2b230534fd64dcd22902b38ba3931) | build(linux): add pinned Flathub PR manifest for linux-v1.9.3 | `@RoxyBasicNeedBot` | Dec 05, 2026 |
 | [`1c0b7af`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/1c0b7af877b84d641fed3d68d433d8a24e4bd312) | build(linux): prepare Flathub manifest, GNOME 50 runtime, permissions... | `@RoxyBasicNeedBot` | Dec 05, 2026 |
 | [`9b2e92f`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/9b2e92f243bb48f0c153a6bd001be15a427efdeb) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 05, 2026 |
-| [`08710c5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/08710c50519ad1592130cbdea0cecef864db6e68) | feat(linux): add Krypton Player Linux GTK4/libmpv app & Screenbox-ins... | `@RoxyBasicNeedBot` | Dec 05, 2026 |
-| [`886f5a0`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/886f5a057fa8f06c72cf3512e582ae02e0991f2f) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 05, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
