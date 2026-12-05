@@ -131,7 +131,6 @@ jobs:
 
   flathub-lint:
     name: Flathub Manifest Lint
-    if: hashFiles('linux/build-aux/flatpak/io.github.roxybasicneedbot.KryptonPlayer.flathub.json') != ''
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
@@ -141,7 +140,9 @@ jobs:
 
       - name: Run official flatpak-builder-lint on Flathub manifest
         run: |
-          flatpak-builder-lint manifest linux/build-aux/flatpak/io.github.roxybasicneedbot.KryptonPlayer.flathub.json
+          if [[ -f "linux/build-aux/flatpak/io.github.roxybasicneedbot.KryptonPlayer.flathub.json" ]]; then
+            flatpak-builder-lint manifest linux/build-aux/flatpak/io.github.roxybasicneedbot.KryptonPlayer.flathub.json
+          fi
 
   publish-release:
     name: Publish Linux Release
