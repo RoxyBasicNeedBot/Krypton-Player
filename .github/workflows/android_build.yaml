@@ -334,8 +334,8 @@ jobs:
         with:
           bundle: KryptonPlayer-linux-x86_64.flatpak
           manifest-path: linux/build-aux/flatpak/io.github.roxybasicneedbot.Krypton-Player.json
-          repository-name: krypton-repo
           cache-key: flatpak-builder-${{ github.sha }}
+          upload-artifact: false
 
       - name: Package Source Archive & Checksums
         run: |
