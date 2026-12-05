@@ -1,0 +1,346 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $Preferences: Adw.Dialog {
+	title: _("Preferences");
+	name: "preferences";
+	content-width: 514;
+
+	Adw.ToolbarView {
+		[top]
+		Adw.HeaderBar {
+			[start]
+			MenuButton warning_header_btn {
+				map => $_on_warning_header_btn_map();
+				tooltip-text: _("About Permissions");
+				icon-name: "info-outline-symbolic";
+
+				styles [
+					"warning-header-btn",
+					"flat",
+				]
+
+				popover: Popover {
+					closed => $_on_warning_popover_closed();
+
+					ScrolledWindow {
+						propagate-natural-width: true;
+						propagate-natural-height: true;
+						margin-top: 6;
+						margin-start: 6;
+						margin-end: 6;
+
+						Box {
+							orientation: vertical;
+							halign: center;
+							spacing: 8;
+
+							Label about_permissions_label {
+								halign: start;
+								justify: fill;
+								max-width-chars: 58;
+								wrap: true;
+								natural-wrap-mode: none;
+								wrap-mode: word_char;
+							}
+
+							Label cmd_label {
+								label: "flatpak override --filesystem=host io.github.roxybasicneedbot.KryptonPlayer --user";
+								max-width-chars: 66;
+								wrap: true;
+
+								styles [
+									"warning-command",
+								]
+							}
+
+							Button copy_cmd_button {
+								label: _("Copy");
+								halign: center;
+								valign: center;
+								margin-top: 4;
+								margin-bottom: 6;
+
+								styles [
+									"suggested-action",
+								]
+
+								clicked => $_on_copy_cmd_btn_clicked();
+							}
+						}
+					}
+				};
+			}
+		}
+
+		content: Adw.PreferencesPage prefs_page {
+			title: _("Preferences");
+
+			Adw.PreferencesGroup {
+				Adw.SwitchRow open_new_row {
+					title: _("Open New Window for New Files");
+				}
+
+				Adw.SwitchRow thumb_preview_row {
+					title: _("Seek Bar Thumbnail");
+				}
+
+				Adw.SwitchRow normalize_volume_row {
+					title: _("Normalize Volume");
+				}
+
+				Adw.SwitchRow auto_resize_row {
+					title: _("Auto Window Resize");
+					subtitle: _("Adapt window size when changing videos");
+				}
+
+				Adw.SwitchRow offload_row {
+					title: _("Graphics Offload");
+					subtitle: _("Reduces resource usage; disable if you encounter playback issues");
+				}
+
+				Adw.SwitchRow hwdec_row {
+					title: _("Hardware Acceleration");
+					subtitle: _("Use GPU for video decoding when available");
+				}
+
+				Adw.ActionRow {
+					title: _("Restore Saved Session");
+					subtitle: _("Pick up where you left off after saving from the menu");
+					activatable-widget: save_session_switch;
+
+					[suffix]
+					MenuButton {
+						map => $_on_btn_warning_map();
+						icon-name: "info-outline-symbolic";
+						valign: center;
+
+						styles [
+							"flat",
+						]
+
+						popover: Popover {
+							Label {
+								max-width-chars: 35;
+								label: _("Requires flatpak permission to read the folder where the video is stored");
+								wrap: true;
+								justify: center;
+
+								styles [
+									"warning",
+								]
+							}
+						};
+					}
+
+					[suffix]
+					Switch save_session_switch {
+						valign: center;
+					}
+				}
+
+				Adw.ActionRow {
+					title: _("Save Video Position on Close");
+					subtitle: _("Also save options like brightness, subtitle delay, etc.");
+					activatable-widget: save_position_switch;
+
+					[suffix]
+					MenuButton {
+						map => $_on_btn_warning_map();
+						icon-name: "info-outline-symbolic";
+						valign: center;
+
+						styles [
+							"flat",
+						]
+
+						popover: Popover {
+							Label {
+								max-width-chars: 35;
+								label: _("Requires flatpak permission to read the folder where the video is stored");
+								wrap: true;
+								justify: center;
+
+								styles [
+									"warning",
+								]
+							}
+						};
+					}
+
+					[suffix]
+					Switch save_position_switch {
+						valign: center;
+					}
+				}
+			}
+
+			Adw.PreferencesGroup {
+				Adw.ActionRow sub_color_row {
+					title: _("Subtitle Color");
+					activatable: true;
+					activatable-widget: sub_color_btn;
+
+					[suffix]
+					ColorDialogButton sub_color_btn {
+						valign: center;
+
+						dialog: ColorDialog {
+							title: _("Subtitle Background");
+							modal: true;
+							with-alpha: true;
+						};
+					}
+
+					[suffix]
+					Button reset_sub_color {
+						valign: center;
+						icon-name: "edit-undo-symbolic";
+						tooltip-text: _("Reset");
+						margin-start: 8;
+
+						styles [
+							"circular",
+						]
+					}
+				}
+
+				Adw.ActionRow font_row {
+					title: _("Subtitle Font");
+					activatable: true;
+
+					[suffix]
+					Label font_label {
+						label: "$FONT";
+						wrap: true;
+						natural-wrap-mode: none;
+					}
+
+					Button reset_sub_font {
+						valign: center;
+						icon-name: "edit-undo-symbolic";
+						tooltip-text: _("Reset");
+						margin-start: 8;
+
+						styles [
+							"circular",
+						]
+					}
+				}
+
+				Adw.SpinRow subtitle_scale_row {
+					title: _("Subtitle Scale");
+					digits: 2;
+
+					adjustment: Adjustment {
+						lower: 0.1;
+						upper: 3;
+						step-increment: 0.05;
+					};
+				}
+
+				Adw.ActionRow {
+					title: _("Subtitle Background");
+					activatable-widget: subtitle_bg_switch;
+
+					[suffix]
+					ColorDialogButton sub_bg_color_btn {
+						valign: center;
+						sensitive: bind subtitle_bg_switch.active;
+
+						dialog: ColorDialog {
+							title: _("Subtitle Background");
+							modal: true;
+							with-alpha: true;
+						};
+					}
+
+					[suffix]
+					Switch subtitle_bg_switch {
+						valign: center;
+						margin-start: 8;
+					}
+				}
+			}
+
+			Adw.PreferencesGroup {
+				Adw.ComboRow primary_click_row {
+					title: _("Primary Click");
+
+					model: StringList {
+						strings [
+							_("Play/Pause"),
+							_("Focus/Play/Pause"),
+							_("Bypass"),
+						]
+					};
+				}
+
+				Adw.ComboRow secondary_click_row {
+					title: _("Secondary Click");
+
+					model: StringList {
+						strings [
+							_("Play/Pause"),
+							_("Context Menu"),
+							_("Bypass"),
+						]
+					};
+				}
+			}
+
+			Adw.PreferencesGroup {
+				Adw.EntryRow subtitle_lang_row {
+					title: _("Preferred Subtitle Languages");
+					tooltip-text: _("Example: en,es,pt");
+				}
+
+				Adw.EntryRow audio_lang_row {
+					title: _("Preferred Audio Languages");
+					tooltip-text: _("Example: en,es,pt");
+				}
+			}
+
+			Adw.PreferencesGroup {
+				title: _("Library &amp; API Integration");
+
+				Adw.SwitchRow scan_all_folders_row {
+					title: _("Scan All Home Video Folders");
+					subtitle: _("Automatically discover video folders in your home directory");
+				}
+
+				Adw.ComboRow explore_provider_row {
+					title: _("Explore Metadata API");
+
+					model: StringList {
+						strings [
+							_("IMDb Live API (api.imdbapi.dev)"),
+							_("Krypton Worker Gateway"),
+							_("Direct TMDB API"),
+						]
+					};
+				}
+
+				Adw.EntryRow api_base_url_row {
+					title: _("Backend API URL");
+				}
+
+				Adw.PasswordEntryRow api_client_key_row {
+					title: _("API Client Key (Optional)");
+				}
+
+				Adw.PasswordEntryRow tmdb_api_key_row {
+					title: _("TMDB API Key (Optional)");
+				}
+			}
+
+			Adw.PreferencesGroup {
+				Adw.ButtonRow open_config_row {
+					title: _("Open Config Folder");
+					end-icon-name: "pan-end-symbolic";
+					activated => $_on_open_config_dir();
+				}
+			}
+		};
+	}
+}

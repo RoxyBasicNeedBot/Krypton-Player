@@ -1,0 +1,158 @@
+name: Linux Desktop & Release CI
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: "Override release version (e.g. 1.9.3)"
+        required: false
+        default: ""
+      publish_release:
+        description: "Create/update GitHub Release with Linux source tarball"
+        type: boolean
+        required: false
+        default: false
+  push:
+    branches: [ "main", "dev" ]
+    tags:
+      - "v*.*.*"
+      - "linux-v*.*.*"
+    paths:
+      - "linux/**"
+      - ".github/workflows/linux_release.yaml"
+  pull_request:
+    branches: [ "main", "dev" ]
+    paths:
+      - "linux/**"
+      - ".github/workflows/linux_release.yaml"
+
+concurrency:
+  group: linux-release-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  validate-and-test:
+    name: Audit, Validate & Test Krypton Linux
+    runs-on: ubuntu-latest
+    env:
+      ARCH_API_URL: ${{ secrets.ARCH_API_URL }}
+      ARCH_CLIENT_KEY: ${{ secrets.ARCH_CLIENT_KEY }}
+      TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+      FANART_API_KEY: ${{ secrets.FANART_API_KEY }}
+      OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
+    outputs:
+      version: ${{ steps.resolve_version.outputs.version }}
+      tag_name: ${{ steps.resolve_version.outputs.tag_name }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Security Guardrail - Audit for Credential Leaks
+        run: python3 scripts/security_audit.py
+
+      - name: Resolve Linux Version
+        id: resolve_version
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${{ inputs.release_version || '' }}"
+          if [[ -z "${VERSION}" ]] && [[ "${GITHUB_REF}" == refs/tags/linux-v* ]]; then
+            VERSION="${GITHUB_REF#refs/tags/linux-v}"
+          elif [[ -z "${VERSION}" ]] && [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF#refs/tags/v}"
+          elif [[ -z "${VERSION}" ]] && [[ -f "linux/meson.build" ]]; then
+            VERSION="$(sed -nE "s/^[[:space:]]*version:[[:space:]]*'([^']+)'.*/\1/p" linux/meson.build | head -n1)"
+          fi
+          VERSION="${VERSION:-1.9.3}"
+          echo "version=${VERSION#v}" >> "$GITHUB_OUTPUT"
+          echo "tag_name=linux-v${VERSION#v}" >> "$GITHUB_OUTPUT"
+          echo "Resolved Krypton Player Linux version: ${VERSION#v}"
+
+      - name: Install Linux Validation & Runtime Test Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            appstream \
+            desktop-file-utils \
+            ffmpeg \
+            gettext \
+            gir1.2-gtk-4.0 \
+            libglib2.0-dev-bin \
+            python3-gi \
+            python3-gi-cairo \
+            xz-utils
+
+      - name: Generate Build Config & Validate Python Sources
+        run: |
+          mkdir -p /tmp/krypton-ci-build
+          python3 linux/gen_build_config.py . /tmp/krypton-ci-build/build_config.py
+          python3 -m compileall -q linux/src linux/tests /tmp/krypton-ci-build/build_config.py
+          rm -rf /tmp/krypton-ci-build
+
+      - name: Validate GSettings Schema, Desktop Entry & AppStream Metadata
+        run: |
+          glib-compile-schemas --strict --dry-run linux/data
+          cp linux/data/io.github.roxybasicneedbot.KryptonPlayer.desktop.in /tmp/io.github.roxybasicneedbot.KryptonPlayer.desktop
+          desktop-file-validate /tmp/io.github.roxybasicneedbot.KryptonPlayer.desktop
+          rm -f /tmp/io.github.roxybasicneedbot.KryptonPlayer.desktop
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          ET.parse("linux/data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in")
+          ET.parse("linux/src/krypton-player.gresource.xml")
+          print("XML validation passed")
+          PY
+
+      - name: Run Linux Core Unit Tests
+        run: |
+          cd linux
+          GSETTINGS_BACKEND=memory python3 -B -m unittest discover -s tests -v
+
+      - name: Package Clean Linux Source Tarball
+        run: |
+          mkdir -p dist
+          TAR_NAME="KryptonPlayer-linux-source-v${{ steps.resolve_version.outputs.version }}.tar.xz"
+          tar -cJf "dist/${TAR_NAME}" \
+            --exclude="linux/_build" \
+            --exclude="linux/**/__pycache__" \
+            linux/
+          (cd dist && sha256sum "${TAR_NAME}" > "${TAR_NAME}.sha256")
+          ls -lh dist/
+
+      - name: Upload Linux Source Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: krypton-linux-tarball
+          path: |
+            dist/*.tar.xz
+            dist/*.sha256
+
+  publish-release:
+    name: Publish Linux Release
+    needs: validate-and-test
+    if: >
+      startsWith(github.ref, 'refs/tags/linux-v') ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish_release)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Tarball Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: krypton-linux-tarball
+          path: release-assets
+
+      - name: Create or Update GitHub Release
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: ${{ needs.validate-and-test.outputs.tag_name }}
+          name: "Krypton Player Linux ${{ needs.validate-and-test.outputs.version }}"
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          files: |
+            release-assets/*.tar.xz
+            release-assets/*.sha256

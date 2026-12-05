@@ -1,0 +1,927 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the io.github.roxybasicneedbot.KryptonPlayer package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: io.github.roxybasicneedbot.KryptonPlayer\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-23 08:37-0300\n"
+"PO-Revision-Date: 2026-11-15 17:44+0000\n"
+"Last-Translator: Ahmer Jamil Khan <ahmer@khan.am>\n"
+"Language-Team: Urdu <https://hosted.weblate.org/projects/cine/app/ur/>\n"
+"Language: ur\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+"X-Generator: Weblate 2026.12.dev0\n"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.desktop.in:2 src/main.py:158 src/mpris.py:147
+#: src/mpris.py:365 src/window.py:136 src/window.py:2095 src/window.blp:6
+#: src/window.blp:81 src/window.blp:450
+msgid "Krypton Player"
+msgstr "سنی"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.desktop.in:3
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:23
+msgid "Play your videos"
+msgstr "اپنے ویڈیوز چلائیں"
+
+#. TRANSLATORS: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+#: data/io.github.roxybasicneedbot.KryptonPlayer.desktop.in:10
+msgid "Audio;Video;Movie;TV;Film;Clip;Player;Krypton;mpv;"
+msgstr "آڈیو;ویڈیو;مووی;ٹی وی;فلم;کلپ;پلیئر;سنی;mpv;"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.desktop.in:18 src/shortcuts-dialog.blp:11
+#: src/window.blp:130
+msgid "New Window"
+msgstr "نئی ونڈو"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:25
+msgid ""
+"Krypton Player combines a clean interface with a high-performance engine to deliver a "
+"seamless viewing experience."
+msgstr ""
+"سنی بغیر کسی رکاوٹ کے دیکھنے کا تجربہ فراہم کرنے کے لیے ایک صاف انٹرفیس کو "
+"اعلی کارکردگی والے انجن کے ساتھ جوڑتا ہے۔"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:27
+msgid "Simple Design: A refined, distraction-free interface"
+msgstr "سادہ ڈیزائن: ایک بہتر، خلفشار سے پاک انٹرفیس"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:28
+msgid ""
+"MPV-Based: Leverages the robust power of MPV for great playback and format "
+"support"
+msgstr ""
+"ایم پی وی پر مبنی: زبردست پلے بیک اور فارمیٹ سپورٹ کے لیے ایم پی وی کی مضبوط "
+"طاقت کا فائدہ اٹھاتا ہے"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:29
+msgid ""
+"Audio and Subtitles: Control track selection and synchronization for both"
+msgstr ""
+"آڈیو اور سب ٹائٹلز: دونوں کے لیے ٹریک سلیکشن اور سنکرونائزیشن کو کنٹرول کریں"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:30
+msgid ""
+"Video Controls: Easily adjust brightness, contrast, zoom, aspect ratio, etc."
+msgstr ""
+"ویڈیو کنٹرولز: روشنی، کنٹراسٹ، زوم، اسپیکٹ ریشو وغیرہ کو آسانی سے ایڈجسٹ "
+"کریں."
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:42
+msgid "Video Playing"
+msgstr "ویڈیو چل رہی ہے"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:46
+msgid "Video Options"
+msgstr "ویڈیو آپشنز"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:50 src/preferences.blp:5
+#: src/preferences.blp:77 src/window.blp:131 src/window.blp:566
+msgid "Preferences"
+msgstr "ترجیحات"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:54
+msgid "Main Window"
+msgstr "مین ونڈو"
+
+#: src/history.py:52 src/history.py:56
+msgid "Load All"
+msgstr "تمام لوڈ کریں"
+
+#: src/history.py:138
+msgid "Remove from History"
+msgstr "ہسٹری سے ہٹائیں"
+
+#: src/history.py:208 src/playlist.py:417
+msgid "Open Item Location"
+msgstr "آئٹم لوکیشن کھولیں"
+
+#: src/history.py:297
+msgid "Clear Watch History?"
+msgstr "دیکھنے کی ہسٹری صاف کریں؟"
+
+#: src/history.py:298
+msgid "Cancel"
+msgstr "منسوخ کریں"
+
+#: src/history.py:299 src/history.blp:16
+msgid "Clear All"
+msgstr "سب صاف کریں"
+
+#: src/main.py:125 src/playlist.py:312 src/window.py:1820
+msgid "File Error"
+msgstr "فائل میں خرابی"
+
+#. Translators: Replace "translator-credits" with your name/username, and optionally an email or URL.
+#: src/main.py:168
+msgid "translator-credits"
+msgstr "Ahmer Jamil Khan https://ahmer.co"
+
+#: src/playlist.py:113 src/playlist.blp:45
+msgid "Search"
+msgstr "تلاش"
+
+#: src/playlist.py:176 src/playlist.py:184 src/playlist.py:456
+#: src/preferences.py:359 src/playlist.blp:52
+msgid "Save Playlist"
+msgstr "پلے لسٹ کو محفوظ کریں"
+
+#: src/playlist.py:179 src/preferences.blp:125 src/preferences.blp:160
+msgid ""
+"Requires flatpak permission to read the folder where the video is stored"
+msgstr ""
+"اس فولڈر تک رسائی کے لیے فلیٹ پیک کی اجازت درکار ہے جہاں ویڈیو محفوظ ہے"
+
+#: src/playlist.py:418
+msgid "Remove from Playlist"
+msgstr "پلے لسٹ سے ہٹائیں"
+
+#: src/playlist.py:457 src/playlist.blp:16 src/window.blp:357
+#: src/window.blp:568
+msgid "Playlist"
+msgstr "پلے لسٹ"
+
+#: src/playlist.py:477
+#, python-brace-format
+msgid "{n} item"
+msgid_plural "{n} items"
+msgstr[0] "{n} آئٹم"
+msgstr[1] "{n} آئٹمز"
+
+#: src/preferences.py:356
+msgid "Some features require extra permission to work properly:"
+msgstr ""
+"کچھ خصوصیات کو صحیح طریقے سے کام کرنے کے لیے اضافی اجازت کی ضرورت ہوتی ہے:"
+
+#: src/preferences.py:357
+msgid "Auto load subtitle file"
+msgstr "ذیلی عنوان (سب ٹائٹل) فائل خودکار لوڈ کریں"
+
+#: src/preferences.py:358
+msgid "Auto add files from the same folder to playlist"
+msgstr "اسی فولڈر سے فائلوں کو پلے لسٹ میں خودکار شامل کریں"
+
+#: src/preferences.py:360 src/preferences.blp:108
+msgid "Restore Saved Session"
+msgstr "محفوظ شدہ سیشن بحال کریں"
+
+#: src/preferences.py:361 src/preferences.blp:143
+msgid "Save Video Position on Close"
+msgstr "بند کرتے وقت ویڈیو کی پوزیشن محفوظ کریں"
+
+#: src/preferences.py:362 src/history.blp:5 src/shortcuts-dialog.blp:61
+#: src/window.blp:116 src/window.blp:482 src/window.blp:567
+msgid "Watch History"
+msgstr "دیکھنے کی ہسٹری"
+
+#: src/preferences.py:366
+msgid ""
+"If you wish to use those features, install Flatseal for granular folder "
+"control, or run this command to grant access to all folders in the system:"
+msgstr ""
+"اگر آپ ان خصوصیات کو استعمال کرنا چاہتے ہیں، تو فولڈر کے تفصیلی کنٹرول کے "
+"لیے Flatseal انسٹال کریں، یا سسٹم کے تمام فولڈرز تک رسائی دینے کے لیے یہ "
+"کمانڈ چلائیں:"
+
+#: src/preferences.py:372
+msgid "Extra permission enabled."
+msgstr "اضافی اجازت فعال کر دی گئی۔"
+
+#: src/preferences.py:388
+msgid "Copied"
+msgstr "کاپی ہو گیا"
+
+#: src/preferences.py:394 src/preferences.blp:58
+msgid "Copy"
+msgstr "کاپی کریں"
+
+#: src/save_session.py:69
+msgid "Session Restored"
+msgstr "سیشن بحال ہو گیا"
+
+#: src/shortcuts.py:28 src/shortcuts.py:29 src/shortcuts.py:30
+#: src/shortcuts.py:31 src/window.py:2018 src/window.blp:213
+msgid "Volume"
+msgstr "آواز"
+
+#: src/shortcuts.py:28
+msgid "Volume Increase"
+msgstr "آواز میں اضافہ"
+
+#: src/shortcuts.py:29
+msgid "Volume Decrease"
+msgstr "آواز میں کمی"
+
+#: src/shortcuts.py:32 src/shortcuts.py:33 src/shortcuts.py:34
+#: src/preferences.blp:276 src/preferences.blp:288 src/window.blp:192
+#: src/window.blp:554
+msgid "Play/Pause"
+msgstr "چلائیں/روکیں"
+
+#: src/shortcuts.py:35
+msgid "Show/Hide Subtitles"
+msgstr "سب ٹائٹلز دکھائیں/چھپائیں"
+
+#: src/shortcuts.py:36 src/shortcuts.py:37 src/shortcuts.py:165
+#: src/shortcuts.py:229 src/window.py:765 src/window.blp:260
+msgid "Subtitles"
+msgstr "سب ٹائٹلز"
+
+#: src/shortcuts.py:36
+msgid "Next Subtitle Track"
+msgstr "اگلا سب ٹائٹل ٹریک"
+
+#: src/shortcuts.py:37
+msgid "Previous Subtitle Track"
+msgstr "پچھلا سب ٹائٹل ٹریک"
+
+#: src/shortcuts.py:38 src/shortcuts.py:39
+msgid "Secondary Subtitles"
+msgstr "ثانوی سب ٹائٹلز"
+
+#: src/shortcuts.py:38
+msgid "Next Secondary Subtitle Track"
+msgstr "اگلا ثانوی سب ٹائٹل ٹریک"
+
+#: src/shortcuts.py:39
+msgid "Previous Secondary Subtitle Track"
+msgstr "پچھلا ثانوی سب ٹائٹل ٹریک"
+
+#: src/shortcuts.py:40 src/shortcuts.py:41 src/window.py:770 src/window.blp:275
+msgid "Audio"
+msgstr "آڈیو"
+
+#: src/shortcuts.py:40
+msgid "Next Audio Track"
+msgstr "اگلا آڈیو ٹریک"
+
+#: src/shortcuts.py:41
+msgid "Previous Audio Track"
+msgstr "پچھلا آڈیو ٹریک"
+
+#: src/shortcuts.py:42
+msgid "Seek 10s Backward"
+msgstr "10 سیکنڈ پیچھے جائیں"
+
+#: src/shortcuts.py:43
+msgid "Seek 10s Forward"
+msgstr "10 سیکنڈ آگے بڑھیں"
+
+#: src/shortcuts.py:44
+msgid "Seek 5s Backward"
+msgstr "5 سیکنڈ پیچھے جائیں"
+
+#: src/shortcuts.py:45
+msgid "Seek 5s Forward"
+msgstr "5 سیکنڈ آگے بڑھیں"
+
+#: src/shortcuts.py:46 src/shortcuts.py:47 src/window.py:1966
+#: src/window.blp:373
+msgid "Fullscreen"
+msgstr "پوری اسکرین"
+
+#: src/shortcuts.py:48 src/window.py:1966
+msgid "Exit Fullscreen"
+msgstr "فل سکرین سے باہر نکلیں"
+
+#: src/shortcuts.py:57 src/shortcuts.py:58 src/shortcuts.py:59
+#: src/options.blp:283 src/options.blp:309
+msgid "Zoom"
+msgstr "زوم"
+
+#: src/shortcuts.py:57 src/shortcuts.py:58
+msgid "Zoom In"
+msgstr "زوم ان"
+
+#: src/shortcuts.py:59
+msgid "Zoom Out"
+msgstr "زوم آؤٹ"
+
+#: src/shortcuts.py:62 src/shortcuts.py:63 src/options.blp:621
+#: src/options.blp:647
+msgid "Subtitle Delay"
+msgstr "سب ٹائٹل میں تاخیر"
+
+#: src/shortcuts.py:62
+msgid "Decrease Subtitle Delay"
+msgstr "سب ٹائٹل کی تاخیر میں کمی"
+
+#: src/shortcuts.py:63
+msgid "Increase Subtitle Delay"
+msgstr "سب ٹائٹل کی تاخیر میں اضافہ"
+
+#: src/shortcuts.py:64 src/shortcuts.py:65
+msgid "Subtitle Position"
+msgstr "سب ٹائٹل پوزیشن"
+
+#: src/shortcuts.py:64
+msgid "Move Subtitles Up"
+msgstr "سب ٹائٹلز اوپر منتقل کریں"
+
+#: src/shortcuts.py:65
+msgid "Move Subtitles Down"
+msgstr "سب ٹائٹلز کو نیچے منتقل کریں"
+
+#: src/shortcuts.py:66 src/shortcuts.py:67 src/preferences.blp:236
+msgid "Subtitle Scale"
+msgstr "سب ٹائٹلز کا پیمانہ"
+
+#: src/shortcuts.py:66
+msgid "Increase Subtitle Scale"
+msgstr "سب ٹائٹل اسکیل میں اضافہ کریں"
+
+#: src/shortcuts.py:67
+msgid "Decrease Subtitle Scale"
+msgstr "سب ٹائٹل اسکیل میں کمی کریں"
+
+#: src/shortcuts.py:68 src/window.blp:224
+msgid "Mute/Unmute"
+msgstr "خاموش/آواز"
+
+#: src/shortcuts.py:69 src/shortcuts.py:70 src/shortcuts.py:71
+#: src/options.blp:678 src/options.blp:704
+msgid "Audio Delay"
+msgstr "آڈیو تاخیر"
+
+#: src/shortcuts.py:69
+msgid "Decrease Audio Delay"
+msgstr "آڈیو تاخیر کو کم کریں"
+
+#: src/shortcuts.py:70 src/shortcuts.py:71
+msgid "Increase Audio Delay"
+msgstr "آڈیو تاخیر میں اضافہ کریں"
+
+#: src/shortcuts.py:72
+msgid "Go Back One Frame"
+msgstr "ایک فریم پیچھے"
+
+#: src/shortcuts.py:73
+msgid "Advance One Frame"
+msgstr "ایک فریم آگے"
+
+#: src/shortcuts.py:74
+msgid "Seek to the Previous Chapter"
+msgstr "پچھلے باب پر جائیں"
+
+#: src/shortcuts.py:75
+msgid "Seek to the Next Chapter"
+msgstr "اگلے باب پر جائیں"
+
+#: src/shortcuts.py:76
+msgid "Take Screenshot With Subtitles"
+msgstr "سب ٹائٹلز کے ساتھ سکرین شاٹ لیں"
+
+#: src/shortcuts.py:77
+msgid "Take Screenshot Without Subtitles"
+msgstr "سب ٹائٹلز کے بغیر اسکرین شاٹ لیں"
+
+#: src/shortcuts.py:78
+msgid "Statistics"
+msgstr "اعداد و شمار"
+
+#: src/shortcuts.py:79
+msgid "Statistics Overlay"
+msgstr "شماریاتی اوورلے"
+
+#: src/shortcuts.py:80 src/window.blp:334
+msgid "Set/Clear A-B Loop Points"
+msgstr "A-B لوپ پوائنٹس سیٹ/کلیئر کریں"
+
+#: src/shortcuts.py:81 src/window.py:1271 src/window.blp:346
+msgid "Loop"
+msgstr "لوپ"
+
+#: src/shortcuts.py:81 src/window.py:1268
+msgid "Loop File"
+msgstr "فائل کو دہرائیں"
+
+#: src/shortcuts.py:82 src/shortcuts.py:83 src/options.blp:340
+#: src/options.blp:365
+msgid "Contrast"
+msgstr "کنٹراسٹ"
+
+#: src/shortcuts.py:82
+msgid "Decrease Contrast"
+msgstr "کنٹراسٹ کو کم کریں"
+
+#: src/shortcuts.py:83
+msgid "Increase Contrast"
+msgstr "کنٹراسٹ میں اضافہ کریں"
+
+#: src/shortcuts.py:84 src/shortcuts.py:85 src/options.blp:396
+#: src/options.blp:421
+msgid "Brightness"
+msgstr "روشنی"
+
+#: src/shortcuts.py:84
+msgid "Decrease Brightness"
+msgstr "روشنی کو کم کریں"
+
+#: src/shortcuts.py:85
+msgid "Increase Brightness"
+msgstr "روشنی میں اضافہ کریں"
+
+#: src/shortcuts.py:86 src/shortcuts.py:87 src/options.blp:452
+#: src/options.blp:477
+msgid "Gamma"
+msgstr "گاما"
+
+#: src/shortcuts.py:86
+msgid "Decrease Gamma"
+msgstr "گاما کو کم کریں"
+
+#: src/shortcuts.py:87
+msgid "Increase Gamma"
+msgstr "گاما میں اضافہ کریں"
+
+#: src/shortcuts.py:88 src/shortcuts.py:89 src/options.blp:508
+#: src/options.blp:533
+msgid "Saturation"
+msgstr "سیرابی"
+
+#: src/shortcuts.py:88
+msgid "Decrease Saturation"
+msgstr "سیرابی کو کم کریں"
+
+#: src/shortcuts.py:89
+msgid "Increase Saturation"
+msgstr "سیرابی میں اضافہ کریں"
+
+#: src/shortcuts.py:90 src/shortcuts.py:91 src/shortcuts.py:92
+msgid "Speed"
+msgstr "رفتار"
+
+#: src/shortcuts.py:90
+msgid "Decrease Playback Speed"
+msgstr "پلے بیک کی رفتار کو کم کریں"
+
+#: src/shortcuts.py:91
+msgid "Increase Playback Speed"
+msgstr "پلے بیک کی رفتار میں اضافہ کریں"
+
+#: src/shortcuts.py:92 src/options.blp:725
+msgid "Reset Playback Speed"
+msgstr "پلے بیک رفتار بحال کریں"
+
+#: src/shortcuts.py:149 src/shortcuts.py:232
+msgid "Display & Video"
+msgstr "ڈسپلے اور ویڈیو"
+
+#: src/shortcuts.py:166 src/shortcuts.py:230
+msgid "Audio & Volume"
+msgstr "آڈیو اور والیوم"
+
+#: src/shortcuts.py:167 src/shortcuts.py:231
+msgid "Navigation"
+msgstr "نیویگیشن"
+
+#: src/shortcuts.py:168 src/shortcuts.py:233
+msgid "Playback"
+msgstr "پلے بیک"
+
+#: src/shortcuts.py:172 src/shortcuts.py:178 src/shortcuts.py:234
+#: src/shortcuts.py:238
+msgid "Miscellaneous"
+msgstr "متفرق"
+
+#: src/window.py:625 src/window.blp:111
+msgid "Add Subtitle Track"
+msgstr "سب ٹائٹل ٹریک شامل کریں"
+
+#: src/window.py:627 src/window.py:636
+msgid "None"
+msgstr "کچھ نہیں"
+
+#: src/window.py:634 src/window.blp:112
+msgid "Add Audio Track"
+msgstr "آڈیو ٹریک شامل کریں"
+
+#: src/window.py:669
+msgid "Track"
+msgstr "ٹریک"
+
+#: src/window.py:712 src/playlist.blp:31 src/window.blp:106
+msgid "Add Folder"
+msgstr "فولڈر شامل کریں"
+
+#: src/window.py:712 src/shortcuts-dialog.blp:21 src/window.blp:100
+#: src/window.blp:495 src/window.blp:561
+msgid "Open Folder"
+msgstr "فولڈر کھولیں"
+
+#: src/window.py:739 src/shortcuts-dialog.blp:16 src/window.blp:99
+#: src/window.blp:560
+msgid "Open Files"
+msgstr "فائلیں کھولیں"
+
+#: src/window.py:742 src/playlist.blp:26 src/window.blp:105
+msgid "Add Files"
+msgstr "فائلیں شامل کریں"
+
+#: src/window.py:746
+msgid "Add Subtitle"
+msgstr "سب ٹائٹل شامل کریں"
+
+#: src/window.py:749
+msgid "Add Audio"
+msgstr "آڈیو شامل کریں"
+
+#: src/window.py:774
+msgid "Media"
+msgstr "میڈیا"
+
+#: src/window.py:848
+msgid "Session Saved"
+msgstr "سیشن محفوظ ہو گیا"
+
+#: src/window.py:856 src/playlist.blp:36 src/window.blp:107
+msgid "Add URL"
+msgstr "یو آر ایل شامل کریں"
+
+#: src/window.py:856 src/shortcuts-dialog.blp:26 src/window.blp:101
+#: src/window.blp:504 src/window.blp:562
+msgid "Open URL"
+msgstr "یو آر ایل کھولیں"
+
+#: src/window.py:869
+msgid "URL"
+msgstr "یو آر ایل"
+
+#: src/window.py:877 src/playlist.blp:22
+msgid "Add"
+msgstr "شامل کریں"
+
+#: src/window.py:877 src/window.blp:93
+msgid "Open"
+msgstr "کھولیں"
+
+#: src/window.py:1118
+msgid "Chapter"
+msgstr "باب"
+
+#: src/window.py:1179 src/window.py:2084
+msgid "Play"
+msgstr "چلائیں"
+
+#: src/window.py:1179
+msgid "Pause"
+msgstr "روکیں"
+
+#: src/window.py:1265
+msgid "Loop Playlist"
+msgstr "پلے لسٹ کو دہرائیں"
+
+#: src/window.py:2084
+msgid "Play or Add Subtitles"
+msgstr "چلائیں یا سب ٹائٹلز شامل کریں"
+
+#: src/options.blp:14
+msgid "Options"
+msgstr "اختیارات"
+
+#: src/options.blp:27
+msgid "Reset All"
+msgstr "سب کچھ بحال کریں"
+
+#: src/options.blp:38
+msgid "Reset Aspect Ratio"
+msgstr "پہلو کا تناسب بحال کریں"
+
+#: src/options.blp:48
+msgid "Aspect Ratio"
+msgstr "پہلو کا تناسب"
+
+#: src/options.blp:74 src/options.blp:133
+msgid "Original"
+msgstr "اصل"
+
+#: src/options.blp:97
+msgid "Reset Crop"
+msgstr "کراپ بحال کریں"
+
+#: src/options.blp:107
+msgid "Crop"
+msgstr "کراپ"
+
+#: src/options.blp:157
+msgid "Reset Rotation"
+msgstr "گھماؤ بحال کریں"
+
+#: src/options.blp:167
+msgid "Rotate"
+msgstr "گھماؤ"
+
+#: src/options.blp:194
+msgid "Rotate Left"
+msgstr "بائیں گھمائیں"
+
+#: src/options.blp:202
+msgid "Rotate Right"
+msgstr "دائیں گھمائیں"
+
+#: src/options.blp:215
+msgid "Reset Flip"
+msgstr "پلٹاؤ بحال کریں"
+
+#: src/options.blp:225
+msgid "Flip"
+msgstr "پلٹاؤ"
+
+#: src/options.blp:252
+msgid "Flip Horizontally"
+msgstr "افقی طور پر پلٹائیں"
+
+#: src/options.blp:260
+msgid "Flip Vertically"
+msgstr "عمودی طور پر پلٹائیں"
+
+#: src/options.blp:273
+msgid "Reset Zoom"
+msgstr "زوم بحال کریں"
+
+#: src/options.blp:330
+msgid "Reset Contrast"
+msgstr "کنٹراسٹ بحال کریں"
+
+#: src/options.blp:386
+msgid "Reset Brightness"
+msgstr "روشنی بحال کریں"
+
+#: src/options.blp:442
+msgid "Reset Gamma"
+msgstr "گاما بحال کریں"
+
+#: src/options.blp:498
+msgid "Reset Saturation"
+msgstr "سیرابی بحال کریں"
+
+#: src/options.blp:554
+msgid "Reset Hue"
+msgstr "رنگت بحال کریں"
+
+#. TRANSLATORS: Do not use "Color" or "Temperature", those are different things
+#: src/options.blp:565 src/options.blp:590
+msgid "Hue"
+msgstr "رنگت"
+
+#: src/options.blp:611
+msgid "Reset Subtitle Delay"
+msgstr "سب ٹائٹل تاخیر بحال کریں"
+
+#: src/options.blp:668
+msgid "Reset Audio Delay"
+msgstr "آڈیو تاخیر بحال کریں"
+
+#: src/options.blp:735 src/options.blp:761
+msgid "Playback Speed"
+msgstr "پلے بیک رفتار"
+
+#: src/playlist.blp:94
+msgid "No Results Found"
+msgstr "کوئی نتیجہ نہیں ملا"
+
+#: src/playlist.blp:128
+msgid "Add to Playlist"
+msgstr "پلے لسٹ میں شامل کریں"
+
+#: src/preferences.blp:15
+msgid "About Permissions"
+msgstr "اجازتوں کے بارے میں"
+
+#: src/preferences.blp:81
+msgid "Open New Window for New Files"
+msgstr "نئی فائلوں کے لیے نئی ونڈو کھولیں"
+
+#: src/preferences.blp:85
+msgid "Seek Bar Thumbnail"
+msgstr "پروگریس بار تھمب نیل"
+
+#: src/preferences.blp:89
+msgid "Normalize Volume"
+msgstr "آواز متوازن کریں"
+
+#: src/preferences.blp:93
+msgid "Auto Window Resize"
+msgstr "خودکار ونڈو سائز کی تبدیلی"
+
+#: src/preferences.blp:94
+msgid "Adapt window size when changing videos"
+msgstr "ویڈیوز تبدیل کرتے وقت ونڈو کا سائز مطابق بنائیں"
+
+#: src/preferences.blp:98
+msgid "Graphics Offload"
+msgstr "گرافکس آف لوڈ"
+
+#: src/preferences.blp:99
+msgid "Reduces resource usage; disable if you encounter playback issues"
+msgstr ""
+"وسائل کے استعمال کو کم کرتا ہے؛ اگر آپ کو پلے بیک کے مسائل درپیش ہوں تو اسے "
+"غیر فعال کریں"
+
+#: src/preferences.blp:103
+msgid "Hardware Acceleration"
+msgstr "ہارڈویئر ایکسیلیریشن"
+
+#: src/preferences.blp:104
+msgid "Use GPU for video decoding when available"
+msgstr "ویڈیو ڈیکوڈنگ کے لیے دستیاب ہونے پر GPU استعمال کریں"
+
+#: src/preferences.blp:109
+msgid "Pick up where you left off after saving from the menu"
+msgstr "مینو سے محفوظ کرنے کے بعد وہیں سے دوبارہ شروع کریں جہاں چھوڑا تھا"
+
+#: src/preferences.blp:144
+msgid "Also save options like brightness, subtitle delay, etc."
+msgstr "روشنی، سب ٹائٹل تاخیر وغیرہ جیسی ترتیبات بھی محفوظ کریں۔"
+
+#: src/preferences.blp:180
+msgid "Subtitle Color"
+msgstr "سب ٹائٹل کا رنگ"
+
+#: src/preferences.blp:189 src/preferences.blp:247 src/preferences.blp:256
+msgid "Subtitle Background"
+msgstr "سب ٹائٹل پس منظر"
+
+#: src/preferences.blp:199 src/preferences.blp:226
+msgid "Reset"
+msgstr "بحال کریں"
+
+#: src/preferences.blp:209
+msgid "Subtitle Font"
+msgstr "سب ٹائٹل فونٹ"
+
+#: src/preferences.blp:272
+msgid "Primary Click"
+msgstr "بنیادی کلک"
+
+#: src/preferences.blp:277
+msgid "Focus/Play/Pause"
+msgstr "فوکس/چلائیں/روکیں"
+
+#: src/preferences.blp:278 src/preferences.blp:290
+msgid "Bypass"
+msgstr "بائی پاس"
+
+#: src/preferences.blp:284
+msgid "Secondary Click"
+msgstr "ثانوی کلک"
+
+#: src/preferences.blp:289
+msgid "Context Menu"
+msgstr "سیاق و سباق کا مینو"
+
+#: src/preferences.blp:298
+msgid "Preferred Subtitle Languages"
+msgstr "ترجیحی سب ٹائٹل زبانیں"
+
+#: src/preferences.blp:299 src/preferences.blp:304
+msgid "Example: en,es,pt"
+msgstr "مثال: en,es,pt"
+
+#: src/preferences.blp:303
+msgid "Preferred Audio Languages"
+msgstr "ترجیحی آڈیو زبانیں"
+
+#: src/preferences.blp:310
+msgid "Open Config Folder"
+msgstr "کنفگ فولڈر کھولیں"
+
+#: src/shortcuts-dialog.blp:8
+msgid "General"
+msgstr "عام"
+
+#: src/shortcuts-dialog.blp:31
+msgid "Add Files to Playlist"
+msgstr "فائلیں پلے لسٹ میں شامل کریں"
+
+#: src/shortcuts-dialog.blp:36
+msgid "Add Folder to Playlist"
+msgstr "فولڈر پلے لسٹ میں شامل کریں"
+
+#: src/shortcuts-dialog.blp:41
+msgid "Add URL to Playlist"
+msgstr "یو آر ایل پلے لسٹ میں شامل کریں"
+
+#: src/shortcuts-dialog.blp:46
+msgid "Open Subtitles Menu"
+msgstr "سب ٹائٹلز مینو کھولیں"
+
+#: src/shortcuts-dialog.blp:51
+msgid "Open Audio Menu"
+msgstr "آڈیو مینو کھولیں"
+
+#: src/shortcuts-dialog.blp:56
+msgid "Open Chapters Menu"
+msgstr "ابواب مینو کھولیں"
+
+#: src/shortcuts-dialog.blp:66
+msgid "Show Shortcuts"
+msgstr "شارٹ کٹس دکھائیں"
+
+#: src/shortcuts-dialog.blp:71
+msgid "Close Window"
+msgstr "ونڈو بند کریں"
+
+#: src/shortcuts-dialog.blp:76 src/window.blp:141
+msgid "Save Session"
+msgstr "سیشن محفوظ کریں"
+
+#: src/shortcuts-dialog.blp:81 src/window.blp:142
+msgid "Save Session and Close"
+msgstr "سیشن محفوظ کریں اور بند کریں"
+
+#: src/shortcuts-dialog.blp:86
+msgid "Quit"
+msgstr "بند کریں"
+
+#: src/window.blp:126
+msgid "Main Menu"
+msgstr "مین مینو"
+
+#: src/window.blp:132
+msgid "Keyboard Shortcuts"
+msgstr "کی بورڈ شارٹ کٹس"
+
+#: src/window.blp:133
+msgid "About Krypton Player"
+msgstr "سنی کے بارے میں"
+
+#: src/window.blp:137
+msgid "Clear Session and Stop"
+msgstr "سیشن صاف کریں اور روکیں"
+
+#: src/window.blp:181 src/window.blp:555
+msgid "Previous"
+msgstr "پچھلا"
+
+#: src/window.blp:204 src/window.blp:556
+msgid "Next"
+msgstr "اگلا"
+
+#: src/window.blp:289
+msgid "Video"
+msgstr "ویڈیو"
+
+#: src/window.blp:304
+msgid "Chapters"
+msgstr "ابواب"
+
+#: src/window.blp:321
+msgid "Shuffle Playlist"
+msgstr "پلے لسٹ کو بے ترتیب کریں"
+
+#: src/window.blp:404
+msgid "Toggle Elapsed/Remaining"
+msgstr "گزرا ہوا/باقی وقت تبدیل کریں"
+
+#: src/window.blp:451
+msgid "Drag and drop files here"
+msgstr "فائلیں یہاں گھسیٹ کر چھوڑیں"
+
+#: src/window.blp:471
+msgid "Open…"
+msgstr "کھولیں…"
+
+#~ msgid "GPU-Next Renderer (Requires Restart)"
+#~ msgstr "جی پی یو-نیکسٹ رینڈرر (دوبارہ شروع کرنا ضروری ہے)"
+
+#~ msgid "Better colors and HDR-to-SDR tone mapping"
+#~ msgstr "بہتر رنگ اور ایچ ڈی آر سے ایس ڈی آر میں ٹون میپنگ"
+
+#~ msgid "Restoring Session…"
+#~ msgstr "نشست بحال کی جا رہی ہے…"
+
+#~ msgid "Some fonts may not work"
+#~ msgstr "کچھ فونٹس شاید کام نہ کریں"
+
+#~ msgid "Left Click"
+#~ msgstr "بایاں کلک"
+
+#~ msgid "Disabled"
+#~ msgstr "معطل"
+
+#~ msgid "Right Click"
+#~ msgstr "دایاں کلک"
+
+#~ msgid "Window Menu"
+#~ msgstr "ونڈو مینو"
+
+#~ msgid "Subtitle"
+#~ msgstr "سب ٹائٹل"
+
+#~ msgid "Unknown title"
+#~ msgstr "نامعلوم عنوان"
+
+#~ msgid "Shortcuts"
+#~ msgstr "شارٹ کٹس"
+
+#~ msgid "Switch to Next Subtitle Track"
+#~ msgstr "اگلے سب ٹائٹل ٹریک پر جائیں"
+
+#~ msgid "Switch to Next Audio Track"
+#~ msgstr "اگلے آڈیو ٹریک پر جائیں"

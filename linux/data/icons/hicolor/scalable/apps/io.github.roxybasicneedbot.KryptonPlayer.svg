@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" version="1.1">
+  <title>Krypton Player</title>
+  <defs>
+    <!-- Deep AMOLED obsidian backdrop -->
+    <linearGradient id="amoled-bg" x1="16" y1="8" x2="112" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#111524" />
+      <stop offset="48%" stop-color="#06050b" />
+      <stop offset="100%" stop-color="#020205" />
+    </linearGradient>
+
+    <!-- Subtle liquid glass top highlight inside squircle (no drop shadow) -->
+    <linearGradient id="glass-sheen" x1="64" y1="10" x2="64" y2="72" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.16" />
+      <stop offset="55%" stop-color="#25f9fe" stop-opacity="0.03" />
+      <stop offset="100%" stop-color="#06050b" stop-opacity="0" />
+    </linearGradient>
+
+    <!-- Inner neon prism ring gradient -->
+    <linearGradient id="neon-ring" x1="18" y1="18" x2="110" y2="110" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#25f9fe" stop-opacity="0.95" />
+      <stop offset="50%" stop-color="#38bdf8" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#818cf8" stop-opacity="0.90" />
+    </linearGradient>
+
+    <!-- Electric neon cyan-to-ice cinema play prism gradient -->
+    <linearGradient id="krypton-prism" x1="18" y1="36" x2="110" y2="92" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ecfeff" />
+      <stop offset="35%" stop-color="#25f9fe" />
+      <stop offset="72%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#818cf8" />
+    </linearGradient>
+
+    <!-- Crisp facet accent for center cinema core -->
+    <linearGradient id="prism-core" x1="48" y1="42" x2="80" y2="78" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.96" />
+      <stop offset="60%" stop-color="#67e8f9" stop-opacity="0.92" />
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.88" />
+    </linearGradient>
+  </defs>
+
+  <!-- Outer AMOLED squircle -->
+  <rect x="8" y="8" width="112" height="112" rx="26" ry="26" fill="url(#amoled-bg)" />
+
+  <!-- Top liquid glass sheen -->
+  <rect x="9" y="9" width="110" height="110" rx="25" ry="25" fill="url(#glass-sheen)" />
+
+  <!-- Subtle outer rim -->
+  <rect x="8.75" y="8.75" width="110.5" height="110.5" rx="25.25" ry="25.25" fill="none" stroke="#ffffff" stroke-opacity="0.10" stroke-width="1.5" />
+
+  <!-- Inner neon frame matching Krypton Player mark -->
+  <rect x="19" y="19" width="90" height="90" rx="20" ry="20" fill="none" stroke="url(#neon-ring)" stroke-width="2" />
+
+  <!-- Krypton Player 3-part cinema play-wave prism -->
+  <g transform="translate(12, 12) scale(1.04)">
+    <!-- Left harmonic wave -->
+    <path fill="url(#krypton-prism)" d="M39.30,49.57 L35.22,47.71 L30.03,42.89 L28.54,42.27 L26.69,42.27 L24.83,43.26 L21.62,46.72 L18.65,48.70 L14.81,49.81 L9.00,50.19 L14.32,50.43 L18.15,51.42 L21.49,53.40 L25.70,57.36 L26.81,57.73 L28.67,57.73 L30.40,56.99 L35.34,52.16 L37.32,51.05 L39.18,50.56 Z" />
+
+    <!-- Center cinema play prism -->
+    <path fill="url(#prism-core)" d="M38.56,29.53 L34.73,31.26 L32.25,35.59 L32.62,40.41 L35.71,44.74 L39.18,46.72 L39.55,39.80 L41.16,37.94 L43.63,37.57 L59.83,46.72 L61.69,48.95 L60.33,52.41 L43.38,62.18 L41.16,61.81 L39.43,59.71 L39.30,53.28 L35.34,55.50 L32.50,59.96 L32.50,65.15 L35.34,69.11 L40.04,70.47 L43.01,69.60 L66.02,55.87 L68.24,53.52 L69.23,49.44 L68.12,45.86 L65.27,43.26 L43.14,30.40 Z" />
+
+    <!-- Right harmonic wave -->
+    <path fill="url(#krypton-prism)" d="M64.41,33.37 L61.44,34.60 L59.21,36.70 L67.01,41.16 L69.60,43.38 L71.58,47.22 L71.83,51.42 L70.47,55.13 L68.24,57.61 L59.09,63.17 L62.43,66.02 L66.76,66.63 L68.86,65.89 L70.72,64.29 L76.03,56.25 L79.37,52.91 L84.57,50.68 L91.00,50.19 L84.32,49.57 L80.49,47.96 L76.53,44.37 L69.97,34.85 L67.38,33.49 Z" />
+  </g>
+</svg>

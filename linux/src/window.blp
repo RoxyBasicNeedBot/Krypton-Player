@@ -1,0 +1,528 @@
+using Gtk 4.0;
+using Adw 1;
+
+template $KryptonWindow: Adw.ApplicationWindow {
+  name: "io-github-roxybasicneedbot-KryptonPlayer";
+  title: _("Krypton Player");
+  default-width: 1080;
+  default-height: 700;
+  width-request: 332;
+  height-request: 187;
+
+  Adw.Breakpoint breakpoint {
+    condition ("max-width: 566sp")
+
+    setters {
+      controls_separator.visible: false;
+      controls_wrap_box.child-spacing: 2;
+    }
+  }
+
+  content: Adw.ToastOverlay toast_overlay {
+    WindowHandle window_handle {
+      Overlay video_overlay {
+        styles [
+          "video-overlay",
+        ]
+
+        [overlay]
+        Image audio_only_icon {
+          icon-name: "krypton-audio-x-generic-symbolic";
+          visible: false;
+          pixel-size: 128;
+          opacity: 0.33;
+        }
+
+        [overlay]
+        Revealer revealer_icon_indicator {
+          transition-duration: 385;
+          transition-type: crossfade;
+
+          Image icon_indicator {
+            halign: center;
+            valign: center;
+            pixel-size: 64;
+
+            styles [
+              "icon-indicator",
+            ]
+          }
+        }
+
+        [overlay]
+        Adw.Spinner spinner {
+          halign: center;
+          valign: center;
+          width-request: 90;
+          height-request: 90;
+          visible: false;
+
+          styles [
+            "krypton-spinner",
+          ]
+        }
+
+        [overlay]
+        Revealer revealer_ui {
+          transition-duration: 300;
+          transition-type: crossfade;
+
+          Box {
+            orientation: vertical;
+
+            styles [
+              "header-and-controls",
+            ]
+
+            Adw.HeaderBar headerbar {
+              valign: start;
+              visible: bind start_page.visible inverted;
+
+              title-widget: Adw.WindowTitle title_widget {
+                title: _("Krypton Player");
+              };
+
+              styles [
+                "osd",
+                "header-bar",
+              ]
+
+              [start]
+              Button back_to_library_btn {
+                valign: center;
+                icon-name: "go-previous-symbolic";
+                tooltip-text: _("Back to Library");
+                visible: bind start_page.visible inverted;
+                clicked => $_on_back_to_library();
+              }
+
+              [start]
+              MenuButton open_menu_btn {
+                valign: center;
+                label: _("Open");
+                visible: true;
+                always-show-arrow: true;
+
+                menu-model: menu {
+                  section {
+                    item (_("Open Files"), "win.clear-and-add")
+                    item (_("Open Folder"), "win.open-folder")
+                    item (_("Open URL"), "win.open-url")
+                  }
+
+                  section {
+                    item (_("Add Files"), "win.add-playlist-files")
+                    item (_("Add Folder"), "win.add-playlist-folder")
+                    item (_("Add URL"), "win.add-url")
+                  }
+
+                  section {
+                    item (_("Add Subtitle Track"), "win.add-sub-tracks")
+                    item (_("Add Audio Track"), "win.add-audio-tracks")
+                  }
+
+                  section {
+                    item (_("Watch History"), "win.open-history")
+                  }
+                };
+              }
+
+              [end]
+              MenuButton primary_menu_btn {
+                valign: center;
+                primary: true;
+                icon-name: "open-menu-symbolic";
+                tooltip-text: _("Main Menu");
+
+                menu-model: menu primary_menu {
+                  section {
+                    item (_("New Window"), "app.new-window")
+                    item (_("Preferences"), "app.preferences")
+                    item (_("Keyboard Shortcuts"), "win.custom-shortcuts")
+                    item (_("About Krypton Player"), "app.about")
+                  }
+
+                  section {
+                    item (_("Clear Session and Stop"), "win.clear-session")
+                  }
+
+                  section {
+                    item (_("Save Session"), "win.save-session")
+                    item (_("Save Session and Close"), "win.save-session-close")
+                  }
+                };
+              }
+            }
+
+            Separator {
+              vexpand: true;
+              opacity: 0;
+            }
+
+            Box controls_box {
+              styles [
+                "osd",
+                "controls",
+              ]
+
+              valign: end;
+              orientation: vertical;
+              visible: false;
+
+              Adw.WrapBox controls_wrap_box {
+                align: 0.5;
+                valign: center;
+                margin-start: 13;
+                margin-end: 13;
+                child-spacing: 4;
+                wrap-reverse: true;
+                justify: spread;
+                justify-last-line: true;
+                line-spacing: 5;
+
+                Button previous_btn {
+                  styles [
+                    "circular",
+                    "flat",
+                  ]
+
+                  icon-name: "krypton-skip-backward-symbolic";
+                  tooltip-text: _("Previous");
+                  clicked => $on_previous_clicked();
+                }
+
+                Button play_pause_btn {
+                  styles [
+                    "circular",
+                    "flat",
+                  ]
+
+                  icon-name: "krypton-playback-start-symbolic";
+                  tooltip-text: _("Play/Pause");
+                  halign: center;
+                  clicked => $_cycle_pause();
+                }
+
+                Button next_btn {
+                  styles [
+                    "circular",
+                    "flat",
+                  ]
+
+                  icon-name: "krypton-skip-forward-symbolic";
+                  tooltip-text: _("Next");
+                  halign: center;
+                  clicked => $on_next_clicked();
+                }
+
+                MenuButton volume_menu_btn {
+                  halign: center;
+                  icon-name: "krypton-volume-max-symbolic";
+                  direction: up;
+                  tooltip-text: _("Volume");
+
+                  styles [
+                    "flat",
+                    "circular",
+                  ]
+
+                  popover: Popover {
+                    Box volume_box {
+                      ToggleButton mute_toggle_btn {
+                        icon-name: "krypton-volume-mute-symbolic";
+                        tooltip-text: _("Mute/Unmute");
+
+                        styles [
+                          "flat",
+                          "circular",
+                          "toggle-mute",
+                        ]
+                      }
+
+                      Scale volume_scale {
+                        width-request: 180;
+
+                        styles [
+                          "volume-scale",
+                        ]
+
+                        adjustment: Adjustment volume_scale_adj {
+                          lower: 0;
+                          upper: 130;
+                          value: 0;
+                        };
+                      }
+                    }
+                  };
+                }
+
+                MenuButton subtitles_menu_btn {
+                  styles [
+                    "circular",
+                    "flat",
+                    "first-label-bold",
+                  ]
+
+                  direction: up;
+                  halign: center;
+                  icon-name: "krypton-subtitles-symbolic";
+                  tooltip-text: _("Subtitles");
+
+                  menu-model: menu subtitles_menu {};
+                }
+
+                MenuButton audio_tracks_menu_btn {
+                  styles [
+                    "circular",
+                    "flat",
+                    "first-label-bold",
+                  ]
+
+                  direction: up;
+                  halign: center;
+                  icon-name: "krypton-audio-symbolic";
+                  tooltip-text: _("Audio");
+
+                  menu-model: menu audio_tracks_menu {};
+                }
+
+                MenuButton video_tracks_menu_btn {
+                  styles [
+                    "circular",
+                    "flat",
+                  ]
+
+                  direction: up;
+                  halign: center;
+                  icon-name: "krypton-video-symbolic";
+                  tooltip-text: _("Video");
+
+                  menu-model: menu video_tracks_menu {};
+                }
+
+                MenuButton chapters_menu_btn {
+                  styles [
+                    "circular",
+                    "flat",
+                  ]
+
+                  notify::active => $_sync_chapter_menu_selected();
+                  direction: up;
+                  halign: center;
+                  icon-name: "krypton-chapters-symbolic";
+                  tooltip-text: _("Chapters");
+
+                  menu-model: menu chapters_menu {};
+                }
+
+                Separator controls_separator {
+                  hexpand: true;
+                  opacity: 0;
+                }
+
+                ToggleButton shuffle_toggle_btn {
+                  styles [
+                    "circular",
+                    "flat",
+                  ]
+
+                  icon-name: "krypton-playlist-shuffle-symbolic";
+                  tooltip-text: _("Shuffle Playlist");
+                  valign: end;
+                  halign: center;
+                  toggled => $_on_shuffle_toggled();
+                }
+
+                ToggleButton ab_loop_btn {
+                  styles [
+                    "circular",
+                    "flat",
+                  ]
+
+                  icon-name: "krypton-ab-loop-symbolic";
+                  tooltip-text: _("Set/Clear A-B Loop Points");
+                  valign: end;
+                  halign: center;
+                }
+
+                ToggleButton loop_btn {
+                  styles [
+                    "circular",
+                    "flat",
+                  ]
+
+                  icon-name: "krypton-playlist-repeat-symbolic";
+                  tooltip-text: _("Loop");
+                  valign: end;
+                  halign: center;
+                }
+
+                Button {
+                  styles [
+                    "circular",
+                    "flat",
+                  ]
+
+                  tooltip-text: _("Playlist");
+                  icon-name: "krypton-playlist-symbolic";
+                  valign: end;
+                  halign: center;
+                  action-name: "win.open-playlist-dialog";
+                }
+
+                $OptionsMenuButton options_menu_btn {}
+
+                Button fullscreen_btn {
+                  styles [
+                    "circular",
+                    "flat",
+                  ]
+
+                  icon-name: "krypton-view-fullscreen-symbolic";
+                  tooltip-text: _("Fullscreen");
+                  valign: end;
+                  halign: center;
+                }
+              }
+
+              Box progress_box {
+                valign: center;
+                margin-start: 3;
+                margin-end: 20;
+                margin-bottom: 5;
+                height-request: 37;
+
+                Scale video_progress_scale {
+                  halign: fill;
+                  hexpand: true;
+                  valign: center;
+                  margin-start: 8;
+                  margin-end: 3;
+
+                  adjustment: Adjustment video_progress_adj {
+                    lower: 0;
+                    upper: 100;
+                    value: 0;
+                  };
+                }
+
+                Button time_elapsed_button {
+                  halign: end;
+                  valign: center;
+                  clicked => $_toggle_elapsed_remaining();
+                  tooltip-text: _("Toggle Elapsed/Remaining");
+
+                  child: Label time_elapsed_label {
+                    label: "0:00";
+                    width-chars: 5;
+                  };
+
+                  styles [
+                    "heading",
+                    "numeric",
+                    "flat",
+                    "circular",
+                    "time-elapsed",
+                  ]
+                }
+
+                Separator {
+                  styles [
+                    "time-separator",
+                  ]
+
+                  height-request: 16;
+                  width-request: 2;
+                  valign: center;
+                  margin-start: 10;
+                  margin-end: 10;
+                }
+
+                Label time_total_label {
+                  halign: end;
+                  label: "0:00";
+
+                  styles [
+                    "heading",
+                    "numeric",
+                  ]
+                }
+              }
+            }
+          }
+        }
+
+        [overlay]
+        Box start_page {
+          margin-top: 0;
+          orientation: vertical;
+          vexpand: true;
+          hexpand: true;
+
+          styles [
+            "start-page",
+          ]
+        }
+
+        [overlay]
+        Revealer revealer_drop_indicator {
+          transition-duration: 200;
+          transition-type: crossfade;
+          can-focus: false;
+          can-target: false;
+
+          Box {
+            styles [
+              "drop-indicator",
+            ]
+
+            homogeneous: true;
+
+            Box {
+              valign: center;
+
+              Image drop_icon {
+                pixel-size: 64;
+              }
+
+              orientation: vertical;
+              spacing: 12;
+
+              Label drop_label {
+                styles [
+                  "title-1",
+                ]
+              }
+            }
+          }
+        }
+
+        [overlay]
+        PopoverMenu context_popover_menu {
+          has-arrow: false;
+          halign: start;
+
+          menu-model: menu {
+            section {
+              item (_("Play/Pause"), "win.play-pause")
+              item (_("Previous"), "win.previous")
+              item (_("Next"), "win.next")
+            }
+
+            section {
+              item (_("Open Files"), "win.clear-and-add")
+              item (_("Open Folder"), "win.open-folder")
+              item (_("Open URL"), "win.open-url")
+            }
+
+            section {
+              item (_("Preferences"), "app.preferences")
+              item (_("Watch History"), "win.open-history")
+              item (_("Playlist"), "win.open-playlist-dialog")
+            }
+          };
+        }
+      }
+    }
+  };
+}

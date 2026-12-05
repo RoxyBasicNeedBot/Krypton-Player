@@ -1,0 +1,856 @@
+@define-color window_bg_color rgb(5, 5, 6);
+@define-color window_fg_color #e5e5e5;
+@define-color headerbar_bg_color @window_bg_color;
+@define-color card_bg_color rgba(60, 60, 62, 0.66);
+@define-color popover_bg_color rgba(25, 25, 27, 0.975);
+@define-color popover_fg_color @window_fg_color;
+@define-color dialog_bg_color @window_bg_color;
+
+window {
+  --krypton-grey: #e5e5e5;
+  --window-bg-color: rgb(5, 5, 6);
+  --window-fg-color: var(--krypton-grey);
+  --headerbar-bg-color: var(--window-bg-color);
+  --card-bg-color: rgba(60, 60, 62, 0.66);
+  --popover-bg-color: rgba(25, 25, 27, 0.975);
+  --popover-fg-color: var(--krypton-grey);
+  --dialog-bg-color: var(--window-bg-color);
+}
+
+sheet {
+  background-color: rgb(
+    from var(--window-bg-color) r g b / calc(alpha * 0.925)
+  );
+}
+
+label.link {
+  --accent-color: oklab(from @accent_bg_color var(--standalone-color-oklab));
+}
+
+toast {
+  margin-bottom: 38px;
+}
+
+.osd {
+  box-shadow: none;
+  text-shadow: 0px 1px 6px rgba(0, 0, 0, 0.6);
+  -gtk-icon-shadow: 0px 1px 6px rgba(0, 0, 0, 0.6);
+  color: white;
+}
+
+.header-bar {
+  background: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.14) 0%,
+    rgba(0, 0, 0, 0.08) 40%,
+    rgba(0, 0, 0, 0) 100%
+  );
+}
+.controls {
+  background: linear-gradient(
+    0deg,
+    rgba(0, 0, 0, 0.2) 0%,
+    rgba(0, 0, 0, 0.1) 40%,
+    rgba(0, 0, 0, 0) 100%
+  );
+}
+.header-and-controls {
+  background-image: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.32) 0%,
+    rgba(0, 0, 0, 0.16) 5%,
+    rgba(0, 0, 0, 0) 17%,
+    rgba(0, 0, 0, 0) 65%,
+    rgba(0, 0, 0, 0.24) 90%,
+    rgba(0, 0, 0, 0.43) 100%
+  );
+}
+
+window:backdrop .controls button,
+window:backdrop .controls .heading,
+window:backdrop scale {
+  transition: opacity 300ms;
+  opacity: 0.66;
+}
+
+button.pill.suggested-action,
+button.circular.suggested-action {
+  background: var(--krypton-grey);
+  color: black;
+}
+button.pill.suggested-action:hover,
+button.circular.suggested-action:hover {
+  background: white;
+}
+button.pill:active,
+.start-page button.circular:active {
+  transform: scale(0.98);
+}
+
+dialog:not(#playlist),
+#playlist headerbar,
+#playlist searchbar,
+krypton-list-view,
+.start-page button {
+  --accent-color: var(--window-fg-color);
+}
+#playlist:drop(active) {
+  box-shadow: none;
+}
+
+.start-page {
+  color: var(--krypton-grey);
+  background: linear-gradient(180deg, #050506 0%, #0c0c0e 100%);
+}
+.start-page button.pill:not(.suggested-action):not(.destructive-action),
+.start-page button.circular:not(.suggested-action):not(.destructive-action) {
+  background: rgba(255, 255, 255, 0.13);
+}
+.start-page button.pill:not(.suggested-action):not(.destructive-action):hover,
+.start-page button.circular:not(.suggested-action):not(.destructive-action):hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+.start-page button.flat {
+  background: transparent;
+}
+.start-page button.flat:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+.start-page button.watch-history {
+  min-width: 44px;
+}
+.start-page label.link,
+.start-page button.link,
+.start-page button.link label {
+  color: #ffffff;
+  --accent-color: #ffffff;
+}
+
+.krypton-subtoolbar {
+  padding-bottom: 4px;
+}
+.krypton-thumb-box {
+  border-radius: 8px;
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.krypton-poster-frame {
+  border-radius: 10px;
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.krypton-explore-card {
+  padding: 8px;
+  border-radius: 12px;
+  background-color: rgba(60, 60, 62, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: background-color 180ms ease;
+}
+flowboxchild:hover .krypton-explore-card {
+  background-color: rgba(82, 82, 86, 0.65);
+}
+.krypton-auth-card {
+  padding: 28px;
+  border-radius: 18px;
+  background-color: rgba(42, 42, 46, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+/* Screenbox-inspired Outer Shell & Panel UI in Krypton Monochrome Palette */
+.krypton-shell-root {
+  background-color: #0b0b0e;
+}
+.krypton-outer-headerbar {
+  background-color: #0b0b0e;
+  min-height: 40px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  box-shadow: none;
+}
+.start-page button.krypton-ghost-btn {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  border-radius: 6px;
+  min-width: 32px;
+  min-height: 30px;
+  padding: 4px 6px;
+  color: rgba(229, 229, 229, 0.86);
+}
+.start-page button.krypton-ghost-btn:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+.krypton-sidebar {
+  background-color: #0b0b0e;
+  padding: 6px 10px 12px 10px;
+}
+.krypton-sidebar-brand {
+  font-weight: 600;
+  font-size: 13px;
+  color: rgba(240, 240, 242, 0.94);
+}
+.krypton-sidebar-search {
+  background-color: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1.5px solid rgba(255, 255, 255, 0.24);
+  border-radius: 8px;
+  min-height: 34px;
+  margin: 2px 2px 8px 2px;
+}
+.krypton-sidebar-search:focus-within {
+  background-color: rgba(255, 255, 255, 0.085);
+  border-color: rgba(255, 255, 255, 0.14);
+  border-bottom-color: #e5e5e5;
+}
+.krypton-nav-list {
+  background: transparent;
+}
+.krypton-nav-list row {
+  border-radius: 8px;
+  padding: 0;
+  margin-bottom: 3px;
+  min-height: 38px;
+  transition: background-color 140ms ease;
+}
+.krypton-nav-list row:hover {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+.krypton-nav-list row.krypton-nav-sep-row {
+  min-height: 1px;
+  padding: 0 8px;
+  margin: 4px 0;
+  background-color: transparent;
+}
+.krypton-nav-list row.krypton-nav-sep-row:hover {
+  background-color: transparent;
+}
+.krypton-nav-sep {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+.start-page button.suggested-action {
+  background: #e5e5e5;
+  color: #09090b;
+  font-weight: 600;
+}
+.start-page button.suggested-action:hover {
+  background: #ffffff;
+  color: #050506;
+}
+.start-page switch:checked {
+  background-color: #e5e5e5;
+}
+.start-page switch:checked > slider {
+  background-color: #09090b;
+}
+.krypton-nav-row-active {
+  background-color: rgba(255, 255, 255, 0.095);
+}
+.krypton-nav-row-active:hover {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+.krypton-nav-indicator {
+  min-width: 3px;
+  min-height: 16px;
+  border-radius: 99px;
+  background-color: transparent;
+}
+.krypton-nav-row-active .krypton-nav-indicator {
+  background-color: #e5e5e5;
+}
+.krypton-nav-icon {
+  color: rgba(229, 229, 229, 0.72);
+}
+.krypton-nav-row-active .krypton-nav-icon {
+  color: #ffffff;
+}
+.krypton-nav-label {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: rgba(229, 229, 229, 0.78);
+}
+.krypton-nav-row-active .krypton-nav-label {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.krypton-content-surface {
+  background-color: #141418;
+  border-top-left-radius: 12px;
+  border-left: 1px solid rgba(255, 255, 255, 0.07);
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+.krypton-page-header {
+  padding: 20px 28px 10px 28px;
+}
+.krypton-page-title {
+  font-size: 26px;
+  font-weight: 700;
+  color: #f4f4f6;
+}
+.krypton-subnav-tab {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  border-radius: 8px;
+  padding: 5px 12px;
+  font-weight: 600;
+  font-size: 14px;
+  color: rgba(229, 229, 229, 0.6);
+}
+.krypton-subnav-tab:checked {
+  background-color: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+.krypton-quick-pill {
+  background-color: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 99px;
+  padding: 6px 14px;
+}
+.krypton-quick-pill:hover {
+  background-color: rgba(255, 255, 255, 0.14);
+}
+.krypton-breadcrumb-btn {
+  padding: 2px 6px;
+  border-radius: 6px;
+  color: rgba(229, 229, 229, 0.72);
+}
+.krypton-breadcrumb-btn:hover {
+  background-color: rgba(255, 255, 255, 0.09);
+  color: #ffffff;
+}
+
+.krypton-sb-card {
+  padding: 6px;
+  border-radius: 10px;
+  transition: background-color 150ms ease;
+}
+.krypton-sb-card:hover {
+  background-color: rgba(255, 255, 255, 0.07);
+}
+.krypton-sb-frame {
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background-color: #1c1c20;
+}
+.krypton-sb-thumb-wrap {
+  border-radius: 8px;
+}
+.krypton-sb-thumb-round {
+  border-radius: 999px;
+}
+.krypton-sb-placeholder {
+  background-color: #1c1c20;
+  border-radius: 8px;
+}
+.krypton-sb-meta {
+  padding: 0 2px;
+}
+.krypton-sb-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #efefef;
+}
+.krypton-sb-sub {
+  font-size: 11.5px;
+  color: rgba(229, 229, 229, 0.58);
+}
+.krypton-top-pill {
+  background-color: rgba(12, 12, 15, 0.86);
+  color: #f4f4f6;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 99px;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 700;
+}
+button.krypton-toolbar-btn,
+menubutton.krypton-toolbar-btn > button {
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 8px;
+  min-height: 32px;
+  padding: 4px 10px;
+}
+button.krypton-toolbar-btn:hover,
+menubutton.krypton-toolbar-btn > button:hover {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+.krypton-dur-pill {
+  background-color: rgba(8, 8, 10, 0.84);
+  color: #f4f4f6;
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.krypton-card-play {
+  opacity: 0;
+  min-width: 36px;
+  min-height: 36px;
+  background-color: #e5e5e5;
+  color: #09090b;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
+  transition: opacity 150ms ease;
+}
+.krypton-sb-card:hover .krypton-card-play {
+  opacity: 1;
+}
+.krypton-more-btn {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+}
+.krypton-menu-item {
+  border-radius: 6px;
+  padding: 6px 12px;
+}
+.krypton-menu-item:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+.krypton-song-list {
+  background: transparent;
+}
+.krypton-song-list row {
+  border-radius: 10px;
+  margin-bottom: 4px;
+  background-color: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+.krypton-song-list row:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+.krypton-song-list row.krypton-queue-active {
+  background-color: rgba(255, 255, 255, 0.095);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 3px 0 0 #e5e5e5;
+}
+
+.krypton-empty-panel {
+  padding: 28px;
+  border-radius: 16px;
+  background-color: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.krypton-chip {
+  background-color: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 99px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+/* Persistent Floating Mini-Player */
+.krypton-mini-shell {
+  padding: 0 14px 12px 14px;
+  background: transparent;
+}
+.krypton-mini-card {
+  background-color: rgba(24, 24, 28, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  padding: 8px 14px 10px 14px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.62);
+}
+.krypton-mini-thumb-wrap {
+  background-color: #202025;
+  border-radius: 8px;
+}
+.krypton-mini-time {
+  font-size: 11px;
+  color: rgba(229, 229, 229, 0.72);
+}
+.krypton-mini-scale trough {
+  min-height: 4px;
+}
+
+/* First-run Onboarding Card */
+.krypton-onboarding {
+  background: radial-gradient(circle at top, #17171c 0%, #060608 72%);
+}
+.krypton-onboard-card {
+  background-color: rgba(20, 20, 24, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 20px;
+  padding: 28px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.72);
+}
+.krypton-onboard-dot {
+  background-color: rgba(255, 255, 255, 0.22);
+  border-radius: 99px;
+}
+.krypton-onboard-dot-active {
+  background-color: #e5e5e5;
+  border-radius: 99px;
+}
+.krypton-settings-page {
+  background: transparent;
+}
+.krypton-settings-page preferencesgroup:last-child {
+  margin-bottom: 48px;
+}
+.krypton-tg-badge {
+  min-width: 64px;
+  min-height: 64px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #2AABEE 0%, #229ED9 100%);
+  color: #ffffff;
+  box-shadow: 0 6px 20px rgba(34, 158, 217, 0.35);
+}
+.krypton-backend-badge {
+  background-color: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 99px;
+  padding: 5px 12px;
+  font-size: 12px;
+  color: #d4d4d8;
+}
+
+#history preferencesgroup > box {
+  margin-bottom: -6px;
+}
+#history preferencesgroup .header.single-line {
+  margin-top: -8px;
+  margin-bottom: -6px;
+}
+#history .row-history .header {
+  margin-top: -4px;
+  margin-bottom: -4px;
+}
+#history .row-history:dir(ltr) button {
+  margin-right: -8px;
+}
+#history .row-history:dir(rtl) button {
+  margin-left: -8px;
+}
+
+button:hover:not(.close):not(.maximize):not(.minimize):not(.pill):not(
+    .suggested-action
+  ):not(:checked),
+menubutton
+  button:checked:not(.close):not(.maximize):not(.minimize):not(.pill):not(
+    .suggested-action
+  ):not(.toggle-mute) {
+  background: rgb(from currentColor r g b / calc(alpha * 0.2));
+}
+button:active:not(.close):not(.maximize):not(.minimize):not(.pill):not(
+    .suggested-action
+  ):not(:checked) {
+  background-color: rgb(from currentColor r g b / calc(alpha * 0.3));
+}
+
+.osd.controls button:disabled {
+  -gtk-icon-shadow: 0px 1px 5px black;
+  opacity: 1;
+}
+
+button.a-loop {
+  color: oklab(from @accent_bg_color var(--standalone-color-oklab));
+  background-color: rgb(from @accent_bg_color r g b / calc(alpha * 0.25));
+  box-shadow:
+    inset 0 0px 0px 1px rgb(from currentColor r g b / calc(alpha * 0.5)),
+    0 1px 2px 0px rgba(0, 0, 0, 0.4);
+  -gtk-icon-shadow: 0px 1px 6px black;
+}
+
+.osd.controls button.flat.toggle:checked {
+  background: radial-gradient(
+    closest-side,
+    transparent,
+    rgb(from currentColor r g b / calc(alpha * 0.2)),
+    rgb(from currentColor r g b / calc(alpha * 0.5))
+  );
+  box-shadow:
+    inset 0 0px 0px 1px rgba(255, 255, 255, 0.25),
+    0 1px 2px 0px rgba(0, 0, 0, 0.4);
+  -gtk-icon-shadow: 0px 1px 6px rgba(0, 0, 0, 0.8);
+  transition: all 250ms ease-out;
+}
+.osd.controls button.flat.toggle:checked:hover {
+  background: radial-gradient(
+    closest-side,
+    rgb(from currentColor r g b / calc(alpha * 0.2)),
+    rgb(from currentColor r g b / calc(alpha * 0.3)),
+    rgb(from currentColor r g b / calc(alpha * 0.65))
+  );
+}
+.osd.controls button.flat.toggle:checked:active {
+  background: radial-gradient(
+    closest-side,
+    rgb(from currentColor r g b / calc(alpha * 0.3)),
+    rgb(from currentColor r g b / calc(alpha * 0.4)),
+    rgb(from currentColor r g b / calc(alpha * 0.8))
+  );
+}
+
+.osd.controls .time-separator {
+  background-color: #ddd;
+  opacity: 0.4;
+  border-radius: 2px;
+}
+
+popover * {
+  text-shadow: none;
+  -gtk-icon-shadow: none;
+}
+
+popover:not(.chapter-popover) > contents,
+popover > arrow {
+  border: 1px solid
+    color-mix(in srgb, var(--popover-bg-color) 96%, currentColor);
+  background: var(--popover-bg-color);
+  color: var(--popover-fg-color);
+  box-shadow: 0px 1px 4px rgba(0, 0, 0, 0.33);
+}
+
+.krypton-spinner {
+  background: rgba(0, 0, 0, 0.5);
+  color: white;
+  border-radius: 50%;
+  padding: 10px;
+}
+
+.volume-scale {
+  margin-left: -4px;
+  margin-right: 2px;
+}
+
+scale highlight,
+scale > trough > slider {
+  background-color: white;
+}
+popover scale highlight,
+popover scale > trough > slider {
+  background-color: hsl(from var(--popover-fg-color) h s calc(l + 15%));
+}
+scale marks mark indicator {
+  border-radius: 99px;
+  border: 1px solid white;
+  min-height: 2px;
+  min-width: 0;
+  box-shadow: 1px 1px 1px rgba(0, 0, 0, 0.33);
+}
+scale marks.top mark {
+  margin-top: 3px;
+  margin-bottom: -1px;
+}
+scale marks.bottom mark {
+  margin-top: -1px;
+  margin-bottom: 3px;
+}
+scale > trough > slider {
+  border-radius: 100%;
+  transform: scale(0.9);
+}
+scale trough {
+  background-color: rgba(255, 255, 255, 0.3);
+}
+popover trough {
+  background-color: rgb(from var(--popover-fg-color) r g b / calc(alpha * 0.3));
+}
+popover scale mark {
+  color: hsl(from var(--popover-fg-color) h s calc(l + 15%));
+}
+
+.first-label-bold popover modelbutton:first-child {
+  font-weight: bold;
+}
+
+.time-elapsed {
+  margin: 0 -7px;
+  min-height: 26px;
+}
+
+.icon-indicator {
+  -gtk-icon-shadow: 0px 1px 9px rgba(0, 0, 0, 0.66);
+  color: white;
+}
+
+.drop-indicator {
+  background-color: color-mix(
+    in srgb,
+    var(--window-bg-color) 80%,
+    rgb(from currentColor r g b / calc(alpha * 0.87))
+  );
+  color: var(--accent-color);
+  border-radius: 7px;
+  border: 2px dashed currentColor;
+  outline: 20px solid
+    rgb(from var(--window-bg-color) r g b / calc(alpha * 0.87));
+  transition: opacity 250ms ease-in-out;
+  margin: 12px;
+}
+
+dialog:not(.shortcuts) preferencespage scrolledwindow viewport clamp {
+  margin-top: -22px;
+}
+
+#preferences preferencesgroup:not(:last-child) {
+  margin-bottom: -14px;
+}
+
+statuspage box {
+  margin-top: 0px;
+}
+
+krypton-spinbutton {
+  background: none;
+  outline: none;
+  padding: 0;
+  font-weight: bold;
+  box-shadow: none;
+}
+
+time-tooltip frame {
+  margin: 12px 6px;
+  border: none;
+  box-shadow:
+    0px 0px 5px 1px rgba(20, 20, 20, 0.5),
+    0px 0px 0px 1px rgba(144, 144, 144, 0.44);
+}
+time-tooltip label {
+  border: 1px solid
+    color-mix(
+      in srgb,
+      var(--popover-bg-color) 96%,
+      rgb(from currentColor r g b / calc(alpha * 1))
+    );
+  background: var(--popover-bg-color);
+  color: var(--popover-fg-color);
+  padding: 7px 10px;
+  margin: 6px;
+  margin-bottom: 4px;
+  line-height: 18px;
+  box-shadow: 0px 1px 4px rgba(0, 0, 0, 0.33);
+  text-shadow: none;
+  border-radius: 12px;
+}
+
+#options popover button,
+#options popover krypton-spinbutton {
+  min-height: 22px;
+}
+#options dropdown button * {
+  background: none;
+}
+#options popover scrollbar:dir(ltr) {
+  margin-right: -10px;
+}
+#options popover scrollbar:dir(rtl) {
+  margin-left: -10px;
+}
+
+krypton-list-view {
+  background-color: transparent;
+  padding-top: 1px;
+  padding-bottom: 22px;
+}
+krypton-list-view row {
+  background-color: transparent;
+  margin-right: 12px;
+  margin-left: 12px;
+  padding: 0;
+}
+krypton-list-view row > box {
+  transition: background-color 200ms ease-in-out;
+  color: var(--card-fg-color);
+  background-color: var(--card-bg-color);
+  margin-bottom: -1px;
+  border: 1px solid rgba(0, 0, 0, 0.5);
+}
+krypton-list-view row > box:hover {
+  background-color: color-mix(in srgb, var(--card-bg-color) 95%, currentColor);
+}
+krypton-list-view row > box:active {
+  background-color: color-mix(in srgb, var(--card-bg-color) 90%, currentColor);
+}
+krypton-list-view row:first-child,
+krypton-list-view row:first-child > box {
+  border-top-left-radius: 12px;
+  border-top-right-radius: 12px;
+}
+krypton-list-view row:last-child,
+krypton-list-view row:last-child > box {
+  border-bottom-left-radius: 12px;
+  border-bottom-right-radius: 12px;
+}
+
+.playing-item-playlist {
+  background-image: linear-gradient(
+    rgba(245, 245, 255, 0.15),
+    rgba(245, 245, 255, 0.15)
+  );
+}
+
+.warning-header-btn button:first-child {
+  color: var(--warning-color);
+  --accent-color: var(--warning-color);
+}
+.warning-command {
+  padding: 10px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background-color: var(--card-bg-color);
+  font-size: 0.875em;
+  font-family: "monospace";
+}
+
+@media (prefers-contrast: no-preference) {
+  floating-sheet sheet {
+    box-shadow:
+      inset 0 0 0 1px rgba(245, 245, 255, 0.08),
+      0 0 12px 2px rgba(245, 245, 255, 0.1),
+      0 0 6px 2px rgba(0, 0, 6, 0.25);
+  }
+  bottom-sheet sheet outline {
+    box-shadow:
+      1px 0 rgba(255, 255, 255, 0.13) inset,
+      -1px 0 rgba(255, 255, 255, 0.13) inset,
+      0 1px rgba(255, 255, 255, 0.13) inset,
+      0 0 12px 2px rgba(245, 245, 255, 0.1),
+      0 0 6px 2px rgba(0, 0, 6, 0.25);
+  }
+  popover scrollbar range trough {
+    background-color: transparent;
+  }
+}
+
+@media (prefers-contrast: more) {
+  popover > contents,
+  popover > arrow {
+    border: 1px solid var(--border-color);
+  }
+
+  time-tooltip label,
+  krypton-list-view row > box {
+    border: 1px solid var(--border-color);
+  }
+
+  time-tooltip frame {
+    box-shadow:
+      0px 0px 5px 1px rgba(20, 20, 20, 0.5),
+      0px 0px 0px 1px white;
+  }
+
+  .header-and-controls {
+    background-image: linear-gradient(
+      180deg,
+      rgba(0, 0, 0, 0.6) 0%,
+      rgba(0, 0, 0, 0.3) 5%,
+      rgba(0, 0, 0, 0) 17%,
+      rgba(0, 0, 0, 0) 65%,
+      rgba(0, 0, 0, 0.46) 90%,
+      rgba(0, 0, 0, 0.8) 100%
+    );
+  }
+
+  krypton-list-view row > box {
+    border: 1px solid var(--border-color);
+  }
+
+  popover scrollbar range trough {
+    background-color: rgb(from currentColor r g b / calc(alpha * 0.15));
+  }
+}

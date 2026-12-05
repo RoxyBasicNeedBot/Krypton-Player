@@ -77,4 +77,14 @@ scripts/upload_secrets_to_roxy.py
 !.github/**/*.md
 !.agents/**/*.md
 !fastlane/README.md
+!linux/**/*.md
+
+# Linux / Meson / Flatpak build artifacts
+dist/
+build-dir/
+repo/
+.flatpak-builder/
+linux/_build/
+linux/ui-react/node_modules/
+linux/ui-react/dist/
 

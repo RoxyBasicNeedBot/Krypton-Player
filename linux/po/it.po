@@ -1,0 +1,943 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the io.github.roxybasicneedbot.KryptonPlayer package.
+# Neko the gamer <https://github.com/Nekothegamer>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: io.github.roxybasicneedbot.KryptonPlayer\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-23 08:37-0300\n"
+"PO-Revision-Date: 2026-04-30 07:09+0000\n"
+"Last-Translator: Diego Povliuk <diego.pvlk@gmail.com>\n"
+"Language-Team: Italian <https://hosted.weblate.org/projects/cine/app/it/>\n"
+"Language: it\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+"X-Generator: Weblate 5.17.1-dev\n"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.desktop.in:2 src/main.py:158 src/mpris.py:147
+#: src/mpris.py:365 src/window.py:136 src/window.py:2095 src/window.blp:6
+#: src/window.blp:81 src/window.blp:450
+msgid "Krypton Player"
+msgstr "Krypton Player"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.desktop.in:3
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:23
+msgid "Play your videos"
+msgstr "Riproduci i tuoi video"
+
+#. TRANSLATORS: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+#: data/io.github.roxybasicneedbot.KryptonPlayer.desktop.in:10
+msgid "Audio;Video;Movie;TV;Film;Clip;Player;Krypton;mpv;"
+msgstr "Audio;Video;TV;Film;Clip;Riproduttore;Krypton;mpv;"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.desktop.in:18 src/shortcuts-dialog.blp:11
+#: src/window.blp:130
+msgid "New Window"
+msgstr "Nuova finestra"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:25
+msgid ""
+"Krypton Player combines a clean interface with a high-performance engine to deliver a "
+"seamless viewing experience."
+msgstr ""
+"Krypton Player combina un'interfaccia pulita con un motore ad alte prestazioni per "
+"dare un'esperienza visiva più fluida."
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:27
+msgid "Simple Design: A refined, distraction-free interface"
+msgstr "Design semplice: Un'interfaccia raffinata, senza distrazioni"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:28
+msgid ""
+"MPV-Based: Leverages the robust power of MPV for great playback and format "
+"support"
+msgstr ""
+"Basato su MPV: Sfrutta la robusta potenza di MPV per un'ottima riproduzione "
+"e un ottimo supporto di formati"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:29
+msgid ""
+"Audio and Subtitles: Control track selection and synchronization for both"
+msgstr ""
+"Audio e sottotitoli: controlla la selezione delle tracce e la "
+"sincronizzazione per entrambi"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:30
+msgid ""
+"Video Controls: Easily adjust brightness, contrast, zoom, aspect ratio, etc."
+msgstr ""
+"Controlli video: regola facilmente la luminosità, il contrasto, lo zoom, il "
+"rapporto d'aspetto, ecc."
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:42
+msgid "Video Playing"
+msgstr "Riproduzione video"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:46
+msgid "Video Options"
+msgstr "Opzioni video"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:50 src/preferences.blp:5
+#: src/preferences.blp:77 src/window.blp:131 src/window.blp:566
+msgid "Preferences"
+msgstr "Preferenze"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:54
+msgid "Main Window"
+msgstr "Finestra principale"
+
+#: src/history.py:52 src/history.py:56
+msgid "Load All"
+msgstr "Carica tutto"
+
+#: src/history.py:138
+msgid "Remove from History"
+msgstr "Rimuovi dalla cronologia"
+
+#: src/history.py:208 src/playlist.py:417
+msgid "Open Item Location"
+msgstr "Apri la posizione del file"
+
+#: src/history.py:297
+msgid "Clear Watch History?"
+msgstr "Cancellare la cronologia di visualizzazione?"
+
+#: src/history.py:298
+msgid "Cancel"
+msgstr "Annulla"
+
+#: src/history.py:299 src/history.blp:16
+msgid "Clear All"
+msgstr "Cancella tutto"
+
+#: src/main.py:125 src/playlist.py:312 src/window.py:1820
+msgid "File Error"
+msgstr "Errore file"
+
+#. Translators: Replace "translator-credits" with your name/username, and optionally an email or URL.
+#: src/main.py:168
+msgid "translator-credits"
+msgstr "Neko the gamer https://github.com/Nekothegamer"
+
+#: src/playlist.py:113 src/playlist.blp:45
+msgid "Search"
+msgstr "Cerca"
+
+#: src/playlist.py:176 src/playlist.py:184 src/playlist.py:456
+#: src/preferences.py:359 src/playlist.blp:52
+msgid "Save Playlist"
+msgstr "Salva la playlist"
+
+#: src/playlist.py:179 src/preferences.blp:125 src/preferences.blp:160
+msgid ""
+"Requires flatpak permission to read the folder where the video is stored"
+msgstr ""
+"È richiesto di impostare i permessi al flatpak per leggere la cartella dov'è "
+"memorizzato il video"
+
+#: src/playlist.py:418
+msgid "Remove from Playlist"
+msgstr "Rimuovi dalla playlist"
+
+#: src/playlist.py:457 src/playlist.blp:16 src/window.blp:357
+#: src/window.blp:568
+msgid "Playlist"
+msgstr "Playlist"
+
+#: src/playlist.py:477
+#, python-brace-format
+msgid "{n} item"
+msgid_plural "{n} items"
+msgstr[0] "{n} elemento"
+msgstr[1] "{n} elementi"
+
+#: src/preferences.py:356
+msgid "Some features require extra permission to work properly:"
+msgstr ""
+"Alcune funzioni richiedono autorizzazioni extra per funzionare correttamente:"
+
+#: src/preferences.py:357
+msgid "Auto load subtitle file"
+msgstr "Carica automaticamente il file dei sottotitoli"
+
+#: src/preferences.py:358
+msgid "Auto add files from the same folder to playlist"
+msgstr "Aggiungi automaticamente alla playlist i file della stessa cartella"
+
+#: src/preferences.py:360 src/preferences.blp:108
+msgid "Restore Saved Session"
+msgstr "Ripristina la sessione salvata"
+
+#: src/preferences.py:361 src/preferences.blp:143
+msgid "Save Video Position on Close"
+msgstr "Salva la posizione del video alla chiusura"
+
+#: src/preferences.py:362 src/history.blp:5 src/shortcuts-dialog.blp:61
+#: src/window.blp:116 src/window.blp:482 src/window.blp:567
+msgid "Watch History"
+msgstr "Cronologia di visualizzazione"
+
+#: src/preferences.py:366
+msgid ""
+"If you wish to use those features, install Flatseal for granular folder "
+"control, or run this command to grant access to all folders in the system:"
+msgstr ""
+"Se desideri utilizzare queste funzionalità, installa Flatseal per un "
+"controllo granulare delle cartelle, oppure esegui questo comando per "
+"concedere l'accesso a tutte le cartelle del sistema:"
+
+#: src/preferences.py:372
+msgid "Extra permission enabled."
+msgstr "Autorizzazione extra abilitata."
+
+#: src/preferences.py:388
+msgid "Copied"
+msgstr "Copiato"
+
+#: src/preferences.py:394 src/preferences.blp:58
+msgid "Copy"
+msgstr "Copia"
+
+#: src/save_session.py:69
+msgid "Session Restored"
+msgstr "Sessione ripristinata"
+
+#: src/shortcuts.py:28 src/shortcuts.py:29 src/shortcuts.py:30
+#: src/shortcuts.py:31 src/window.py:2018 src/window.blp:213
+msgid "Volume"
+msgstr "Volume"
+
+#: src/shortcuts.py:28
+msgid "Volume Increase"
+msgstr "Aumento volume"
+
+#: src/shortcuts.py:29
+msgid "Volume Decrease"
+msgstr "Diminuzione volume"
+
+#: src/shortcuts.py:32 src/shortcuts.py:33 src/shortcuts.py:34
+#: src/preferences.blp:276 src/preferences.blp:288 src/window.blp:192
+#: src/window.blp:554
+msgid "Play/Pause"
+msgstr "Riproduci/Pausa"
+
+#: src/shortcuts.py:35
+msgid "Show/Hide Subtitles"
+msgstr "Mostra/Nascondi sottotitoli"
+
+#: src/shortcuts.py:36 src/shortcuts.py:37 src/shortcuts.py:165
+#: src/shortcuts.py:229 src/window.py:765 src/window.blp:260
+msgid "Subtitles"
+msgstr "Sottotitoli"
+
+#: src/shortcuts.py:36
+msgid "Next Subtitle Track"
+msgstr "Traccia sottotitoli successiva"
+
+#: src/shortcuts.py:37
+msgid "Previous Subtitle Track"
+msgstr "Traccia sottotitoli precedente"
+
+#: src/shortcuts.py:38 src/shortcuts.py:39
+msgid "Secondary Subtitles"
+msgstr "Sottotitoli secondari"
+
+#: src/shortcuts.py:38
+msgid "Next Secondary Subtitle Track"
+msgstr "Traccia sottotitoli secondaria successiva"
+
+#: src/shortcuts.py:39
+msgid "Previous Secondary Subtitle Track"
+msgstr "Traccia sottotitoli secondaria precedente"
+
+#: src/shortcuts.py:40 src/shortcuts.py:41 src/window.py:770 src/window.blp:275
+msgid "Audio"
+msgstr "Audio"
+
+#: src/shortcuts.py:40
+msgid "Next Audio Track"
+msgstr "Traccia audio successiva"
+
+#: src/shortcuts.py:41
+msgid "Previous Audio Track"
+msgstr "Traccia audio precedente"
+
+#: src/shortcuts.py:42
+msgid "Seek 10s Backward"
+msgstr "Vai indietro di 10 s"
+
+#: src/shortcuts.py:43
+msgid "Seek 10s Forward"
+msgstr "Vai avanti di 10 s"
+
+#: src/shortcuts.py:44
+msgid "Seek 5s Backward"
+msgstr "Vai indietro di 5 s"
+
+#: src/shortcuts.py:45
+msgid "Seek 5s Forward"
+msgstr "Vai avanti di 5 s"
+
+#: src/shortcuts.py:46 src/shortcuts.py:47 src/window.py:1966
+#: src/window.blp:373
+msgid "Fullscreen"
+msgstr "Schermo intero"
+
+#: src/shortcuts.py:48 src/window.py:1966
+msgid "Exit Fullscreen"
+msgstr "Esci da schermo intero"
+
+#: src/shortcuts.py:57 src/shortcuts.py:58 src/shortcuts.py:59
+#: src/options.blp:283 src/options.blp:309
+msgid "Zoom"
+msgstr "Zoom"
+
+#: src/shortcuts.py:57 src/shortcuts.py:58
+msgid "Zoom In"
+msgstr "Ingrandimento"
+
+#: src/shortcuts.py:59
+msgid "Zoom Out"
+msgstr "Riduci l'ingrandimento"
+
+#: src/shortcuts.py:62 src/shortcuts.py:63 src/options.blp:621
+#: src/options.blp:647
+msgid "Subtitle Delay"
+msgstr "Ritardo sottotitoli"
+
+#: src/shortcuts.py:62
+msgid "Decrease Subtitle Delay"
+msgstr "Diminuisci il ritardo dei sottotitoli"
+
+#: src/shortcuts.py:63
+msgid "Increase Subtitle Delay"
+msgstr "Aumenta il ritardo dei sottotitoli"
+
+#: src/shortcuts.py:64 src/shortcuts.py:65
+msgid "Subtitle Position"
+msgstr "Posizione sottotitoli"
+
+#: src/shortcuts.py:64
+msgid "Move Subtitles Up"
+msgstr "Sposta i sottotitoli in su"
+
+#: src/shortcuts.py:65
+msgid "Move Subtitles Down"
+msgstr "Sposta i sottotitoli in giù"
+
+#: src/shortcuts.py:66 src/shortcuts.py:67 src/preferences.blp:236
+msgid "Subtitle Scale"
+msgstr "Grandezza dei sottotitoli"
+
+#: src/shortcuts.py:66
+msgid "Increase Subtitle Scale"
+msgstr "Aumenta la grandezza dei sottotitoli"
+
+#: src/shortcuts.py:67
+msgid "Decrease Subtitle Scale"
+msgstr "Diminuisci la grandezza dei sottotitoli"
+
+#: src/shortcuts.py:68 src/window.blp:224
+msgid "Mute/Unmute"
+msgstr "Disattiva/Attiva l'audio"
+
+#: src/shortcuts.py:69 src/shortcuts.py:70 src/shortcuts.py:71
+#: src/options.blp:678 src/options.blp:704
+msgid "Audio Delay"
+msgstr "Ritardo dell'audio"
+
+#: src/shortcuts.py:69
+msgid "Decrease Audio Delay"
+msgstr "Diminuisci il ritardo dell'audio"
+
+#: src/shortcuts.py:70 src/shortcuts.py:71
+msgid "Increase Audio Delay"
+msgstr "Aumenta il ritardo dell'audio"
+
+#: src/shortcuts.py:72
+msgid "Go Back One Frame"
+msgstr "Vai indietro di un frame"
+
+#: src/shortcuts.py:73
+msgid "Advance One Frame"
+msgstr "Vai avanti di un frame"
+
+#: src/shortcuts.py:74
+msgid "Seek to the Previous Chapter"
+msgstr "Vai al capitolo precedente"
+
+#: src/shortcuts.py:75
+msgid "Seek to the Next Chapter"
+msgstr "Vai al capitolo successivo"
+
+#: src/shortcuts.py:76
+msgid "Take Screenshot With Subtitles"
+msgstr "Fai lo screenshot con i sottotitoli"
+
+#: src/shortcuts.py:77
+msgid "Take Screenshot Without Subtitles"
+msgstr "Fai lo screenshot senza i sottotitoli"
+
+#: src/shortcuts.py:78
+msgid "Statistics"
+msgstr "Statistiche"
+
+#: src/shortcuts.py:79
+msgid "Statistics Overlay"
+msgstr "Overlay statistiche"
+
+#: src/shortcuts.py:80 src/window.blp:334
+msgid "Set/Clear A-B Loop Points"
+msgstr "Imposta/cancella punti di loop A-B"
+
+#: src/shortcuts.py:81 src/window.py:1271 src/window.blp:346
+msgid "Loop"
+msgstr "Loop"
+
+#: src/shortcuts.py:81 src/window.py:1268
+msgid "Loop File"
+msgstr "Metti in loop il file"
+
+#: src/shortcuts.py:82 src/shortcuts.py:83 src/options.blp:340
+#: src/options.blp:365
+msgid "Contrast"
+msgstr "Contrasto"
+
+#: src/shortcuts.py:82
+msgid "Decrease Contrast"
+msgstr "Diminuisci il contrasto"
+
+#: src/shortcuts.py:83
+msgid "Increase Contrast"
+msgstr "Aumenta il contrasto"
+
+#: src/shortcuts.py:84 src/shortcuts.py:85 src/options.blp:396
+#: src/options.blp:421
+msgid "Brightness"
+msgstr "Luminosità"
+
+#: src/shortcuts.py:84
+msgid "Decrease Brightness"
+msgstr "Diminuisci la luminosità"
+
+#: src/shortcuts.py:85
+msgid "Increase Brightness"
+msgstr "Aumenta la luminosità"
+
+#: src/shortcuts.py:86 src/shortcuts.py:87 src/options.blp:452
+#: src/options.blp:477
+msgid "Gamma"
+msgstr "Gamma"
+
+#: src/shortcuts.py:86
+msgid "Decrease Gamma"
+msgstr "Diminuisci la gamma"
+
+#: src/shortcuts.py:87
+msgid "Increase Gamma"
+msgstr "Aumenta la gamma"
+
+#: src/shortcuts.py:88 src/shortcuts.py:89 src/options.blp:508
+#: src/options.blp:533
+msgid "Saturation"
+msgstr "Saturazione"
+
+#: src/shortcuts.py:88
+msgid "Decrease Saturation"
+msgstr "Diminuisci la saturazione"
+
+#: src/shortcuts.py:89
+msgid "Increase Saturation"
+msgstr "Aumenta la saturazione"
+
+#: src/shortcuts.py:90 src/shortcuts.py:91 src/shortcuts.py:92
+msgid "Speed"
+msgstr "Velocità"
+
+#: src/shortcuts.py:90
+msgid "Decrease Playback Speed"
+msgstr "Diminuisci la velocità"
+
+#: src/shortcuts.py:91
+msgid "Increase Playback Speed"
+msgstr "Aumenta la velocità"
+
+#: src/shortcuts.py:92 src/options.blp:725
+msgid "Reset Playback Speed"
+msgstr "Reimposta la velocità di riproduzione"
+
+#: src/shortcuts.py:149 src/shortcuts.py:232
+msgid "Display & Video"
+msgstr "Schermo e video"
+
+#: src/shortcuts.py:166 src/shortcuts.py:230
+msgid "Audio & Volume"
+msgstr "Audio e volume"
+
+#: src/shortcuts.py:167 src/shortcuts.py:231
+msgid "Navigation"
+msgstr "Navigazione"
+
+#: src/shortcuts.py:168 src/shortcuts.py:233
+msgid "Playback"
+msgstr "Riproduzione"
+
+#: src/shortcuts.py:172 src/shortcuts.py:178 src/shortcuts.py:234
+#: src/shortcuts.py:238
+msgid "Miscellaneous"
+msgstr "Varie"
+
+#: src/window.py:625 src/window.blp:111
+msgid "Add Subtitle Track"
+msgstr "Aggiungi traccia sottotitoli"
+
+#: src/window.py:627 src/window.py:636
+msgid "None"
+msgstr "Nessuno"
+
+#: src/window.py:634 src/window.blp:112
+msgid "Add Audio Track"
+msgstr "Aggiungi traccia audio"
+
+#: src/window.py:669
+msgid "Track"
+msgstr "Traccia"
+
+#: src/window.py:712 src/playlist.blp:31 src/window.blp:106
+msgid "Add Folder"
+msgstr "Aggiungi cartella"
+
+#: src/window.py:712 src/shortcuts-dialog.blp:21 src/window.blp:100
+#: src/window.blp:495 src/window.blp:561
+msgid "Open Folder"
+msgstr "Apri cartella"
+
+#: src/window.py:739 src/shortcuts-dialog.blp:16 src/window.blp:99
+#: src/window.blp:560
+msgid "Open Files"
+msgstr "Apri file"
+
+#: src/window.py:742 src/playlist.blp:26 src/window.blp:105
+msgid "Add Files"
+msgstr "Aggiungi file"
+
+#: src/window.py:746
+msgid "Add Subtitle"
+msgstr "Aggiungi sottotitoli"
+
+#: src/window.py:749
+msgid "Add Audio"
+msgstr "Aggiungi audio"
+
+#: src/window.py:774
+msgid "Media"
+msgstr "Media"
+
+#: src/window.py:848
+msgid "Session Saved"
+msgstr "Sessione salvata"
+
+#: src/window.py:856 src/playlist.blp:36 src/window.blp:107
+msgid "Add URL"
+msgstr "Aggiungi URL"
+
+#: src/window.py:856 src/shortcuts-dialog.blp:26 src/window.blp:101
+#: src/window.blp:504 src/window.blp:562
+msgid "Open URL"
+msgstr "Apri URL"
+
+#: src/window.py:869
+msgid "URL"
+msgstr "URL"
+
+#: src/window.py:877 src/playlist.blp:22
+msgid "Add"
+msgstr "Aggiungi"
+
+#: src/window.py:877 src/window.blp:93
+msgid "Open"
+msgstr "Apri"
+
+#: src/window.py:1118
+msgid "Chapter"
+msgstr "Capitolo"
+
+#: src/window.py:1179 src/window.py:2084
+msgid "Play"
+msgstr "Riproduci"
+
+#: src/window.py:1179
+msgid "Pause"
+msgstr "Pausa"
+
+#: src/window.py:1265
+msgid "Loop Playlist"
+msgstr "Metti in loop la playlist"
+
+#: src/window.py:2084
+msgid "Play or Add Subtitles"
+msgstr "Riproduci o aggiungi sottotitoli"
+
+#: src/options.blp:14
+msgid "Options"
+msgstr "Opzioni"
+
+#: src/options.blp:27
+msgid "Reset All"
+msgstr "Reimposta tutto"
+
+#: src/options.blp:38
+msgid "Reset Aspect Ratio"
+msgstr "Reimposta il rapporto d'aspetto"
+
+#: src/options.blp:48
+msgid "Aspect Ratio"
+msgstr "Rapporto d'aspetto"
+
+#: src/options.blp:74 src/options.blp:133
+msgid "Original"
+msgstr "Originale"
+
+#: src/options.blp:97
+msgid "Reset Crop"
+msgstr "Ripristina ritaglio"
+
+#: src/options.blp:107
+msgid "Crop"
+msgstr "Ritaglia"
+
+#: src/options.blp:157
+msgid "Reset Rotation"
+msgstr "Reimposta la rotazione"
+
+#: src/options.blp:167
+msgid "Rotate"
+msgstr "Ruota"
+
+#: src/options.blp:194
+msgid "Rotate Left"
+msgstr "Ruota a sinistra"
+
+#: src/options.blp:202
+msgid "Rotate Right"
+msgstr "Ruota a destra"
+
+#: src/options.blp:215
+msgid "Reset Flip"
+msgstr "Reimposta il capovolgimento"
+
+#: src/options.blp:225
+msgid "Flip"
+msgstr "Capovolgi"
+
+#: src/options.blp:252
+msgid "Flip Horizontally"
+msgstr "Capovolgi orizzontalmente"
+
+#: src/options.blp:260
+msgid "Flip Vertically"
+msgstr "Capovolgi verticalmente"
+
+#: src/options.blp:273
+msgid "Reset Zoom"
+msgstr "Reimposta l'ingrandimento"
+
+#: src/options.blp:330
+msgid "Reset Contrast"
+msgstr "Reimposta il contrasto"
+
+#: src/options.blp:386
+msgid "Reset Brightness"
+msgstr "Reimposta la luminosità"
+
+#: src/options.blp:442
+msgid "Reset Gamma"
+msgstr "Reimposta la gamma"
+
+#: src/options.blp:498
+msgid "Reset Saturation"
+msgstr "Reimposta la saturazione"
+
+#: src/options.blp:554
+msgid "Reset Hue"
+msgstr "Reimposta la tonalità"
+
+#. TRANSLATORS: Do not use "Color" or "Temperature", those are different things
+#: src/options.blp:565 src/options.blp:590
+msgid "Hue"
+msgstr "Tonalità"
+
+#: src/options.blp:611
+msgid "Reset Subtitle Delay"
+msgstr "Reimposta il ritardo dei sottotitoli"
+
+#: src/options.blp:668
+msgid "Reset Audio Delay"
+msgstr "Reimposta il ritardo dell'audio"
+
+#: src/options.blp:735 src/options.blp:761
+msgid "Playback Speed"
+msgstr "Velocità"
+
+#: src/playlist.blp:94
+msgid "No Results Found"
+msgstr "Nessun risultato trovato"
+
+#: src/playlist.blp:128
+msgid "Add to Playlist"
+msgstr "Aggiungi alla playlist"
+
+#: src/preferences.blp:15
+msgid "About Permissions"
+msgstr "Informazioni sui permessi"
+
+#: src/preferences.blp:81
+msgid "Open New Window for New Files"
+msgstr "Apri una nuova finestra per i file nuovi"
+
+#: src/preferences.blp:85
+msgid "Seek Bar Thumbnail"
+msgstr "Miniatura della barra di avanzamento"
+
+#: src/preferences.blp:89
+msgid "Normalize Volume"
+msgstr "Normalizza volume"
+
+#: src/preferences.blp:93
+msgid "Auto Window Resize"
+msgstr "Ridimensionamento automatico finestra"
+
+#: src/preferences.blp:94
+msgid "Adapt window size when changing videos"
+msgstr "Adatta le dimensioni della finestra quando cambi video"
+
+#: src/preferences.blp:98
+msgid "Graphics Offload"
+msgstr "Offload grafico"
+
+#: src/preferences.blp:99
+msgid "Reduces resource usage; disable if you encounter playback issues"
+msgstr ""
+"Riduce l'uso delle risorse; disabilitare se si riscontrano problemi di "
+"riproduzione"
+
+#: src/preferences.blp:103
+msgid "Hardware Acceleration"
+msgstr "Accelerazione hardware"
+
+#: src/preferences.blp:104
+msgid "Use GPU for video decoding when available"
+msgstr "Usa la GPU per la decodifica video quando disponibile"
+
+#: src/preferences.blp:109
+msgid "Pick up where you left off after saving from the menu"
+msgstr ""
+"Riprendi da dove avevi interrotto dopo aver salvato la sessione dal menu"
+
+#: src/preferences.blp:144
+msgid "Also save options like brightness, subtitle delay, etc."
+msgstr ""
+"Salva anche le opzioni come la luminosità, il ritardo dei sottotitoli, ecc."
+
+#: src/preferences.blp:180
+msgid "Subtitle Color"
+msgstr "Colore sottotitoli"
+
+#: src/preferences.blp:189 src/preferences.blp:247 src/preferences.blp:256
+msgid "Subtitle Background"
+msgstr "Sfondo sottotitoli"
+
+#: src/preferences.blp:199 src/preferences.blp:226
+msgid "Reset"
+msgstr "Reimposta"
+
+#: src/preferences.blp:209
+msgid "Subtitle Font"
+msgstr "Font sottotitoli"
+
+#: src/preferences.blp:272
+msgid "Primary Click"
+msgstr "Clic primario"
+
+#: src/preferences.blp:277
+msgid "Focus/Play/Pause"
+msgstr "Focus/Riproduci/Pausa"
+
+#: src/preferences.blp:278 src/preferences.blp:290
+msgid "Bypass"
+msgstr "Ignora"
+
+#: src/preferences.blp:284
+msgid "Secondary Click"
+msgstr "Clic secondario"
+
+#: src/preferences.blp:289
+msgid "Context Menu"
+msgstr "Menu contestuale"
+
+#: src/preferences.blp:298
+msgid "Preferred Subtitle Languages"
+msgstr "Lingue dei sottotitoli preferite"
+
+#: src/preferences.blp:299 src/preferences.blp:304
+msgid "Example: en,es,pt"
+msgstr "Esempio: it,en,es"
+
+#: src/preferences.blp:303
+msgid "Preferred Audio Languages"
+msgstr "Lingue dell'audio preferite"
+
+#: src/preferences.blp:310
+msgid "Open Config Folder"
+msgstr "Apri cartella di configurazione"
+
+#: src/shortcuts-dialog.blp:8
+msgid "General"
+msgstr "Generali"
+
+#: src/shortcuts-dialog.blp:31
+msgid "Add Files to Playlist"
+msgstr "Aggiungi i file alla playlist"
+
+#: src/shortcuts-dialog.blp:36
+msgid "Add Folder to Playlist"
+msgstr "Aggiungi cartella alla playlist"
+
+#: src/shortcuts-dialog.blp:41
+msgid "Add URL to Playlist"
+msgstr "Aggiungi URL alla playlist"
+
+#: src/shortcuts-dialog.blp:46
+msgid "Open Subtitles Menu"
+msgstr "Apri il menù dei sottotitoli"
+
+#: src/shortcuts-dialog.blp:51
+msgid "Open Audio Menu"
+msgstr "Apri il menù dell'audio"
+
+#: src/shortcuts-dialog.blp:56
+msgid "Open Chapters Menu"
+msgstr "Apri il menù dei capitoli"
+
+#: src/shortcuts-dialog.blp:66
+msgid "Show Shortcuts"
+msgstr "Mostra scorciatoie da tastiera"
+
+#: src/shortcuts-dialog.blp:71
+msgid "Close Window"
+msgstr "Chiudi finestra"
+
+#: src/shortcuts-dialog.blp:76 src/window.blp:141
+msgid "Save Session"
+msgstr "Salva sessione"
+
+#: src/shortcuts-dialog.blp:81 src/window.blp:142
+msgid "Save Session and Close"
+msgstr "Salva sessione e chiudi"
+
+#: src/shortcuts-dialog.blp:86
+msgid "Quit"
+msgstr "Esci"
+
+#: src/window.blp:126
+msgid "Main Menu"
+msgstr "Menù principale"
+
+#: src/window.blp:132
+msgid "Keyboard Shortcuts"
+msgstr "Scorciatoie da tastiera"
+
+#: src/window.blp:133
+msgid "About Krypton Player"
+msgstr "Informazioni su Cine"
+
+#: src/window.blp:137
+msgid "Clear Session and Stop"
+msgstr "Cancella sessione e ferma"
+
+#: src/window.blp:181 src/window.blp:555
+msgid "Previous"
+msgstr "Precedente"
+
+#: src/window.blp:204 src/window.blp:556
+msgid "Next"
+msgstr "Successivo"
+
+#: src/window.blp:289
+msgid "Video"
+msgstr "Video"
+
+#: src/window.blp:304
+msgid "Chapters"
+msgstr "Capitoli"
+
+#: src/window.blp:321
+msgid "Shuffle Playlist"
+msgstr "Riproduci la playlist in ordine casuale"
+
+#: src/window.blp:404
+msgid "Toggle Elapsed/Remaining"
+msgstr "Alterna trascorso/rimanente"
+
+#: src/window.blp:451
+msgid "Drag and drop files here"
+msgstr "Trascina i file qui"
+
+#: src/window.blp:471
+msgid "Open…"
+msgstr "Apri…"
+
+#~ msgid "GPU-Next Renderer (Requires Restart)"
+#~ msgstr "Renderer GPU-Next (richiede il riavvio)"
+
+#~ msgid "Better colors and HDR-to-SDR tone mapping"
+#~ msgstr "Colori migliori e mappatura dei toni da HDR a SDR"
+
+#~ msgid "Restoring Session…"
+#~ msgstr "Ripristino sessione…"
+
+#~ msgid "Some fonts may not work"
+#~ msgstr "Alcuni font potrebbero non funzionare"
+
+#~ msgid "Left Click"
+#~ msgstr "Clic sinistro"
+
+#~ msgid "Disabled"
+#~ msgstr "Disattivato"
+
+#~ msgid "Right Click"
+#~ msgstr "Clic destro"
+
+#~ msgid "Window Menu"
+#~ msgstr "Menu della finestra"
+
+#~ msgid "Subtitle"
+#~ msgstr "Sottotitoli"
+
+#~ msgid "Unknown title"
+#~ msgstr "Titolo sconosciuto"
+
+#~ msgid "Shortcuts"
+#~ msgstr "Scorciatoie da tastiera"
+
+#~ msgid "Switch to Next Subtitle Track"
+#~ msgstr "Traccia sottotitoli successiva"
+
+#~ msgid "Switch to Next Audio Track"
+#~ msgstr "Traccia audio successiva"
+
+#~ msgid "Restore files and auto-play on startup"
+#~ msgstr "Ripristina i file e avvia automaticamente la riproduzione all'avvio"
+
+#~ msgid "Muted"
+#~ msgstr "Muto"
+
+#~ msgid "Mute"
+#~ msgstr "Muta"
+
+#~ msgid "File Loop"
+#~ msgstr "Loop del file"

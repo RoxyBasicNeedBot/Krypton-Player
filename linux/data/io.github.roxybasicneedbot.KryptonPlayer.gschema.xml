@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist gettext-domain="krypton-player">
+	<enum id="io.github.roxybasicneedbot.KryptonPlayer.LoopState">
+		<value nick="off" value="0" />
+		<value nick="playlist" value="1" />
+		<value nick="file" value="2" />
+	</enum>
+	<schema id="io.github.roxybasicneedbot.KryptonPlayer" path="/io/github/roxybasicneedbot/KryptonPlayer/">
+		<key name="open-new-windows" type="b">
+			<default>true</default>
+		</key>
+		<key name="normalize-volume" type="b">
+			<default>false</default>
+		</key>
+		<key name="subtitle-font" type="s">
+			<default>"Adwaita Sans SemiBold"</default>
+		</key>
+		<key name="subtitle-scale" type="d">
+			<default>1</default>
+		</key>
+		<key name="subtitle-languages" type="s">
+			<default>""</default>
+		</key>
+		<key name="audio-languages" type="s">
+			<default>""</default>
+		</key>
+		<key name="graphics-offload" type="b">
+			<default>false</default>
+		</key>
+		<key name="hwdec" type="b">
+			<default>true</default>
+		</key>
+		<key name="save-video-position" type="b">
+			<default>false</default>
+		</key>
+		<key name="subtitle-color" type="s">
+			<default>"#ebebeb"</default>
+		</key>
+		<key name="subtitle-bg" type="b">
+			<default>false</default>
+		</key>
+		<key name="subtitle-bg-color" type="s">
+			<default>"#97000000"</default>
+		</key>
+		<key name="volume" type="i">
+			<default>100</default>
+		</key>
+		<key name="show-remaining" type="b">
+			<default>false</default>
+		</key>
+		<key name="thumbnail-preview" type="b">
+			<default>false</default>
+		</key>
+		<key name="save-session" type="b">
+			<default>false</default>
+		</key>
+		<key name="is-maximized" type="b">
+			<default>false</default>
+		</key>
+		<key name="left-click" type="i">
+			<default>2</default>
+		</key>
+		<key name="right-click" type="i">
+			<default>0</default>
+		</key>
+		<key name="loop-state" enum="io.github.roxybasicneedbot.KryptonPlayer.LoopState">
+			<default>'off'</default>
+		</key>
+		<key name="auto-window-resize" type="b">
+			<default>true</default>
+		</key>
+		<key name="library-folders" type="as">
+			<default>[]</default>
+		</key>
+		<key name="scan-all-folders" type="b">
+			<default>true</default>
+		</key>
+		<key name="library-grid-mode" type="b">
+			<default>true</default>
+		</key>
+		<key name="music-folders" type="as">
+			<default>[]</default>
+		</key>
+		<key name="scan-music-folders" type="b">
+			<default>true</default>
+		</key>
+		<key name="onboarding-complete" type="b">
+			<default>false</default>
+		</key>
+		<key name="show-mini-player" type="b">
+			<default>true</default>
+		</key>
+		<key name="show-recent" type="b">
+			<default>true</default>
+		</key>
+		<key name="api-base-url" type="s">
+			<default>""</default>
+		</key>
+		<key name="explore-provider" type="s">
+			<default>"imdb"</default>
+		</key>
+		<key name="telegram-username" type="s">
+			<default>""</default>
+		</key>
+		<key name="telegram-first-name" type="s">
+			<default>""</default>
+		</key>
+	</schema>
+</schemalist>

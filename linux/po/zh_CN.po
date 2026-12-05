@@ -1,0 +1,918 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the io.github.roxybasicneedbot.KryptonPlayer package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: io.github.roxybasicneedbot.KryptonPlayer\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-11-23 08:37-0300\n"
+"PO-Revision-Date: 2026-05-03 13:33+0000\n"
+"Last-Translator: Diego Povliuk <diego.pvlk@gmail.com>\n"
+"Language-Team: Chinese (Simplified Han script) <https://hosted.weblate.org/"
+"projects/cine/app/zh_Hans/>\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: Weblate 5.17.1\n"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.desktop.in:2 src/main.py:158 src/mpris.py:147
+#: src/mpris.py:365 src/window.py:136 src/window.py:2095 src/window.blp:6
+#: src/window.blp:81 src/window.blp:450
+msgid "Krypton Player"
+msgstr "Krypton Player"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.desktop.in:3
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:23
+msgid "Play your videos"
+msgstr "播放视频"
+
+#. TRANSLATORS: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+#: data/io.github.roxybasicneedbot.KryptonPlayer.desktop.in:10
+msgid "Audio;Video;Movie;TV;Film;Clip;Player;Krypton;mpv;"
+msgstr "音频;视频;电影;电视;影片;剪辑;播放器;Krypton;mpv;"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.desktop.in:18 src/shortcuts-dialog.blp:11
+#: src/window.blp:130
+msgid "New Window"
+msgstr "新建窗口"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:25
+msgid ""
+"Krypton Player combines a clean interface with a high-performance engine to deliver a "
+"seamless viewing experience."
+msgstr "Krypton Player 将简洁的界面与高性能引擎结合，为您带来流畅无缝的观影体验。"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:27
+msgid "Simple Design: A refined, distraction-free interface"
+msgstr "简约设计：精致且无干扰的界面"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:28
+msgid ""
+"MPV-Based: Leverages the robust power of MPV for great playback and format "
+"support"
+msgstr "基于 MPV：利用 MPV 的强劲性能为您提供卓越的播放表现与格式支持"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:29
+msgid ""
+"Audio and Subtitles: Control track selection and synchronization for both"
+msgstr "音频与字幕：支持音轨切换与音画/字幕同步调节"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:30
+msgid ""
+"Video Controls: Easily adjust brightness, contrast, zoom, aspect ratio, etc."
+msgstr "视频控制：轻松调整亮度，对比度，缩放，宽高比等。"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:42
+msgid "Video Playing"
+msgstr "视频播放"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:46
+msgid "Video Options"
+msgstr "视频选项"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:50 src/preferences.blp:5
+#: src/preferences.blp:77 src/window.blp:131 src/window.blp:566
+msgid "Preferences"
+msgstr "偏好设置"
+
+#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:54
+msgid "Main Window"
+msgstr "主窗口"
+
+#: src/history.py:52 src/history.py:56
+msgid "Load All"
+msgstr "加载全部"
+
+#: src/history.py:138
+msgid "Remove from History"
+msgstr "从记录中移除"
+
+#: src/history.py:208 src/playlist.py:417
+msgid "Open Item Location"
+msgstr "打开项目位置"
+
+#: src/history.py:297
+msgid "Clear Watch History?"
+msgstr "清除观看记录吗？"
+
+#: src/history.py:298
+msgid "Cancel"
+msgstr "取消"
+
+#: src/history.py:299 src/history.blp:16
+msgid "Clear All"
+msgstr "清除全部"
+
+#: src/main.py:125 src/playlist.py:312 src/window.py:1820
+msgid "File Error"
+msgstr "文件错误"
+
+#. Translators: Replace "translator-credits" with your name/username, and optionally an email or URL.
+#: src/main.py:168
+msgid "translator-credits"
+msgstr "心就在那里"
+
+#: src/playlist.py:113 src/playlist.blp:45
+msgid "Search"
+msgstr "搜索"
+
+#: src/playlist.py:176 src/playlist.py:184 src/playlist.py:456
+#: src/preferences.py:359 src/playlist.blp:52
+msgid "Save Playlist"
+msgstr "保存播放列表"
+
+#: src/playlist.py:179 src/preferences.blp:125 src/preferences.blp:160
+msgid ""
+"Requires flatpak permission to read the folder where the video is stored"
+msgstr "需要flatpak权限才能读取存储视频的文件夹"
+
+#: src/playlist.py:418
+msgid "Remove from Playlist"
+msgstr "从播放列表中移除"
+
+#: src/playlist.py:457 src/playlist.blp:16 src/window.blp:357
+#: src/window.blp:568
+msgid "Playlist"
+msgstr "播放列表"
+
+#: src/playlist.py:477
+#, python-brace-format
+msgid "{n} item"
+msgid_plural "{n} items"
+msgstr[0] "{n} 个项目"
+
+#: src/preferences.py:356
+msgid "Some features require extra permission to work properly:"
+msgstr "某些功能需要额外权限才能正常工作："
+
+#: src/preferences.py:357
+msgid "Auto load subtitle file"
+msgstr "自动加载字幕文件"
+
+#: src/preferences.py:358
+msgid "Auto add files from the same folder to playlist"
+msgstr "自动将同文件夹下的文件添加到播放列表"
+
+#: src/preferences.py:360 src/preferences.blp:108
+msgid "Restore Saved Session"
+msgstr "恢复已保存的会话"
+
+#: src/preferences.py:361 src/preferences.blp:143
+msgid "Save Video Position on Close"
+msgstr "关闭时保存视频位置"
+
+#: src/preferences.py:362 src/history.blp:5 src/shortcuts-dialog.blp:61
+#: src/window.blp:116 src/window.blp:482 src/window.blp:567
+msgid "Watch History"
+msgstr "观看记录"
+
+#: src/preferences.py:366
+msgid ""
+"If you wish to use those features, install Flatseal for granular folder "
+"control, or run this command to grant access to all folders in the system:"
+msgstr ""
+"如果您想使用这些功能，请安装 Flatseal 以进行细粒度的文件夹控制，或运行此命令"
+"以授予对系统中所有文件夹的访问权限："
+
+#: src/preferences.py:372
+msgid "Extra permission enabled."
+msgstr "已启用额外权限。"
+
+#: src/preferences.py:388
+msgid "Copied"
+msgstr "已复制"
+
+#: src/preferences.py:394 src/preferences.blp:58
+msgid "Copy"
+msgstr "复制"
+
+#: src/save_session.py:69
+msgid "Session Restored"
+msgstr "会话已恢复"
+
+#: src/shortcuts.py:28 src/shortcuts.py:29 src/shortcuts.py:30
+#: src/shortcuts.py:31 src/window.py:2018 src/window.blp:213
+msgid "Volume"
+msgstr "音量"
+
+#: src/shortcuts.py:28
+msgid "Volume Increase"
+msgstr "音量加"
+
+#: src/shortcuts.py:29
+msgid "Volume Decrease"
+msgstr "音量减"
+
+#: src/shortcuts.py:32 src/shortcuts.py:33 src/shortcuts.py:34
+#: src/preferences.blp:276 src/preferences.blp:288 src/window.blp:192
+#: src/window.blp:554
+msgid "Play/Pause"
+msgstr "播放/暂停"
+
+#: src/shortcuts.py:35
+msgid "Show/Hide Subtitles"
+msgstr "显示/隐藏字幕"
+
+#: src/shortcuts.py:36 src/shortcuts.py:37 src/shortcuts.py:165
+#: src/shortcuts.py:229 src/window.py:765 src/window.blp:260
+msgid "Subtitles"
+msgstr "字幕"
+
+#: src/shortcuts.py:36
+msgid "Next Subtitle Track"
+msgstr "下一条字幕轨道"
+
+#: src/shortcuts.py:37
+msgid "Previous Subtitle Track"
+msgstr "上一条字幕轨道"
+
+#: src/shortcuts.py:38 src/shortcuts.py:39
+msgid "Secondary Subtitles"
+msgstr "次要字幕"
+
+#: src/shortcuts.py:38
+msgid "Next Secondary Subtitle Track"
+msgstr "下一条次要字幕轨道"
+
+#: src/shortcuts.py:39
+msgid "Previous Secondary Subtitle Track"
+msgstr "上一条次要字幕轨道"
+
+#: src/shortcuts.py:40 src/shortcuts.py:41 src/window.py:770 src/window.blp:275
+msgid "Audio"
+msgstr "音频"
+
+#: src/shortcuts.py:40
+msgid "Next Audio Track"
+msgstr "下一条音频轨道"
+
+#: src/shortcuts.py:41
+msgid "Previous Audio Track"
+msgstr "上一条音频轨道"
+
+#: src/shortcuts.py:42
+msgid "Seek 10s Backward"
+msgstr "后退 10 秒"
+
+#: src/shortcuts.py:43
+msgid "Seek 10s Forward"
+msgstr "前进 10 秒"
+
+#: src/shortcuts.py:44
+msgid "Seek 5s Backward"
+msgstr "后退 5 秒"
+
+#: src/shortcuts.py:45
+msgid "Seek 5s Forward"
+msgstr "前进 5 秒"
+
+#: src/shortcuts.py:46 src/shortcuts.py:47 src/window.py:1966
+#: src/window.blp:373
+msgid "Fullscreen"
+msgstr "全屏"
+
+#: src/shortcuts.py:48 src/window.py:1966
+msgid "Exit Fullscreen"
+msgstr "退出全屏"
+
+#: src/shortcuts.py:57 src/shortcuts.py:58 src/shortcuts.py:59
+#: src/options.blp:283 src/options.blp:309
+msgid "Zoom"
+msgstr "缩放"
+
+#: src/shortcuts.py:57 src/shortcuts.py:58
+msgid "Zoom In"
+msgstr "放大"
+
+#: src/shortcuts.py:59
+msgid "Zoom Out"
+msgstr "缩小"
+
+#: src/shortcuts.py:62 src/shortcuts.py:63 src/options.blp:621
+#: src/options.blp:647
+msgid "Subtitle Delay"
+msgstr "字幕延迟"
+
+#: src/shortcuts.py:62
+msgid "Decrease Subtitle Delay"
+msgstr "减少字幕延迟"
+
+#: src/shortcuts.py:63
+msgid "Increase Subtitle Delay"
+msgstr "增加字幕延迟"
+
+#: src/shortcuts.py:64 src/shortcuts.py:65
+msgid "Subtitle Position"
+msgstr "字幕位置"
+
+#: src/shortcuts.py:64
+msgid "Move Subtitles Up"
+msgstr "上移字幕"
+
+#: src/shortcuts.py:65
+msgid "Move Subtitles Down"
+msgstr "下移字幕"
+
+#: src/shortcuts.py:66 src/shortcuts.py:67 src/preferences.blp:236
+msgid "Subtitle Scale"
+msgstr "字幕大小"
+
+#: src/shortcuts.py:66
+msgid "Increase Subtitle Scale"
+msgstr "增大字幕"
+
+#: src/shortcuts.py:67
+msgid "Decrease Subtitle Scale"
+msgstr "减小字幕"
+
+#: src/shortcuts.py:68 src/window.blp:224
+msgid "Mute/Unmute"
+msgstr "静音/取消静音"
+
+#: src/shortcuts.py:69 src/shortcuts.py:70 src/shortcuts.py:71
+#: src/options.blp:678 src/options.blp:704
+msgid "Audio Delay"
+msgstr "音频延迟"
+
+#: src/shortcuts.py:69
+msgid "Decrease Audio Delay"
+msgstr "减少音频延迟"
+
+#: src/shortcuts.py:70 src/shortcuts.py:71
+msgid "Increase Audio Delay"
+msgstr "增加音频延迟"
+
+#: src/shortcuts.py:72
+msgid "Go Back One Frame"
+msgstr "上一帧"
+
+#: src/shortcuts.py:73
+msgid "Advance One Frame"
+msgstr "下一帧"
+
+#: src/shortcuts.py:74
+msgid "Seek to the Previous Chapter"
+msgstr "上一章节"
+
+#: src/shortcuts.py:75
+msgid "Seek to the Next Chapter"
+msgstr "下一章节"
+
+#: src/shortcuts.py:76
+msgid "Take Screenshot With Subtitles"
+msgstr "截图（含字幕）"
+
+#: src/shortcuts.py:77
+msgid "Take Screenshot Without Subtitles"
+msgstr "截图（不含字幕）"
+
+#: src/shortcuts.py:78
+msgid "Statistics"
+msgstr "统计信息"
+
+#: src/shortcuts.py:79
+msgid "Statistics Overlay"
+msgstr "显示统计面板"
+
+#: src/shortcuts.py:80 src/window.blp:334
+msgid "Set/Clear A-B Loop Points"
+msgstr "设置/清除 A-B 循环点"
+
+#: src/shortcuts.py:81 src/window.py:1271 src/window.blp:346
+msgid "Loop"
+msgstr "循环播放"
+
+#: src/shortcuts.py:81 src/window.py:1268
+msgid "Loop File"
+msgstr "单个文件循环"
+
+#: src/shortcuts.py:82 src/shortcuts.py:83 src/options.blp:340
+#: src/options.blp:365
+msgid "Contrast"
+msgstr "对比度"
+
+#: src/shortcuts.py:82
+msgid "Decrease Contrast"
+msgstr "降低对比度"
+
+#: src/shortcuts.py:83
+msgid "Increase Contrast"
+msgstr "增加对比度"
+
+#: src/shortcuts.py:84 src/shortcuts.py:85 src/options.blp:396
+#: src/options.blp:421
+msgid "Brightness"
+msgstr "亮度"
+
+#: src/shortcuts.py:84
+msgid "Decrease Brightness"
+msgstr "降低亮度"
+
+#: src/shortcuts.py:85
+msgid "Increase Brightness"
+msgstr "增加亮度"
+
+#: src/shortcuts.py:86 src/shortcuts.py:87 src/options.blp:452
+#: src/options.blp:477
+msgid "Gamma"
+msgstr "伽马值"
+
+#: src/shortcuts.py:86
+msgid "Decrease Gamma"
+msgstr "降低伽马值"
+
+#: src/shortcuts.py:87
+msgid "Increase Gamma"
+msgstr "增加伽马值"
+
+#: src/shortcuts.py:88 src/shortcuts.py:89 src/options.blp:508
+#: src/options.blp:533
+msgid "Saturation"
+msgstr "饱和度"
+
+#: src/shortcuts.py:88
+msgid "Decrease Saturation"
+msgstr "降低饱和度"
+
+#: src/shortcuts.py:89
+msgid "Increase Saturation"
+msgstr "增加饱和度"
+
+#: src/shortcuts.py:90 src/shortcuts.py:91 src/shortcuts.py:92
+msgid "Speed"
+msgstr "播放速度"
+
+#: src/shortcuts.py:90
+msgid "Decrease Playback Speed"
+msgstr "减慢播放速度"
+
+#: src/shortcuts.py:91
+msgid "Increase Playback Speed"
+msgstr "加快播放速度"
+
+#: src/shortcuts.py:92 src/options.blp:725
+msgid "Reset Playback Speed"
+msgstr "重置播放速度"
+
+#: src/shortcuts.py:149 src/shortcuts.py:232
+msgid "Display & Video"
+msgstr "显示与视频"
+
+#: src/shortcuts.py:166 src/shortcuts.py:230
+msgid "Audio & Volume"
+msgstr "音频与音量"
+
+#: src/shortcuts.py:167 src/shortcuts.py:231
+msgid "Navigation"
+msgstr "导航"
+
+#: src/shortcuts.py:168 src/shortcuts.py:233
+msgid "Playback"
+msgstr "回放"
+
+#: src/shortcuts.py:172 src/shortcuts.py:178 src/shortcuts.py:234
+#: src/shortcuts.py:238
+msgid "Miscellaneous"
+msgstr "杂项"
+
+#: src/window.py:625 src/window.blp:111
+msgid "Add Subtitle Track"
+msgstr "添加字幕轨道"
+
+#: src/window.py:627 src/window.py:636
+msgid "None"
+msgstr "无"
+
+#: src/window.py:634 src/window.blp:112
+msgid "Add Audio Track"
+msgstr "添加音频轨道"
+
+#: src/window.py:669
+msgid "Track"
+msgstr "轨道"
+
+#: src/window.py:712 src/playlist.blp:31 src/window.blp:106
+msgid "Add Folder"
+msgstr "添加文件夹"
+
+#: src/window.py:712 src/shortcuts-dialog.blp:21 src/window.blp:100
+#: src/window.blp:495 src/window.blp:561
+msgid "Open Folder"
+msgstr "打开文件夹"
+
+#: src/window.py:739 src/shortcuts-dialog.blp:16 src/window.blp:99
+#: src/window.blp:560
+msgid "Open Files"
+msgstr "打开文件"
+
+#: src/window.py:742 src/playlist.blp:26 src/window.blp:105
+msgid "Add Files"
+msgstr "添加文件"
+
+#: src/window.py:746
+msgid "Add Subtitle"
+msgstr "添加字幕"
+
+#: src/window.py:749
+msgid "Add Audio"
+msgstr "添加音频"
+
+#: src/window.py:774
+msgid "Media"
+msgstr "媒体"
+
+#: src/window.py:848
+msgid "Session Saved"
+msgstr "会话已保存"
+
+#: src/window.py:856 src/playlist.blp:36 src/window.blp:107
+msgid "Add URL"
+msgstr "添加 URL"
+
+#: src/window.py:856 src/shortcuts-dialog.blp:26 src/window.blp:101
+#: src/window.blp:504 src/window.blp:562
+msgid "Open URL"
+msgstr "打开 URL"
+
+#: src/window.py:869
+msgid "URL"
+msgstr "URL"
+
+#: src/window.py:877 src/playlist.blp:22
+msgid "Add"
+msgstr "添加"
+
+#: src/window.py:877 src/window.blp:93
+msgid "Open"
+msgstr "打开"
+
+#: src/window.py:1118
+msgid "Chapter"
+msgstr "章节"
+
+#: src/window.py:1179 src/window.py:2084
+msgid "Play"
+msgstr "播放"
+
+#: src/window.py:1179
+msgid "Pause"
+msgstr "暂停"
+
+#: src/window.py:1265
+msgid "Loop Playlist"
+msgstr "列表循环"
+
+#: src/window.py:2084
+msgid "Play or Add Subtitles"
+msgstr "播放或添加字幕"
+
+#: src/options.blp:14
+msgid "Options"
+msgstr "选项"
+
+#: src/options.blp:27
+msgid "Reset All"
+msgstr "重置全部"
+
+#: src/options.blp:38
+msgid "Reset Aspect Ratio"
+msgstr "重置宽高比"
+
+#: src/options.blp:48
+msgid "Aspect Ratio"
+msgstr "宽高比"
+
+#: src/options.blp:74 src/options.blp:133
+msgid "Original"
+msgstr "原始"
+
+#: src/options.blp:97
+msgid "Reset Crop"
+msgstr "重置裁剪"
+
+#: src/options.blp:107
+msgid "Crop"
+msgstr "裁剪"
+
+#: src/options.blp:157
+msgid "Reset Rotation"
+msgstr "重置旋转"
+
+#: src/options.blp:167
+msgid "Rotate"
+msgstr "旋转"
+
+#: src/options.blp:194
+msgid "Rotate Left"
+msgstr "向左旋转"
+
+#: src/options.blp:202
+msgid "Rotate Right"
+msgstr "向右旋转"
+
+#: src/options.blp:215
+msgid "Reset Flip"
+msgstr "重置翻转"
+
+#: src/options.blp:225
+msgid "Flip"
+msgstr "翻转"
+
+#: src/options.blp:252
+msgid "Flip Horizontally"
+msgstr "水平翻转"
+
+#: src/options.blp:260
+msgid "Flip Vertically"
+msgstr "垂直翻转"
+
+#: src/options.blp:273
+msgid "Reset Zoom"
+msgstr "重置缩放"
+
+#: src/options.blp:330
+msgid "Reset Contrast"
+msgstr "重置对比度"
+
+#: src/options.blp:386
+msgid "Reset Brightness"
+msgstr "重置亮度"
+
+#: src/options.blp:442
+msgid "Reset Gamma"
+msgstr "重置伽马值"
+
+#: src/options.blp:498
+msgid "Reset Saturation"
+msgstr "重置饱和度"
+
+#: src/options.blp:554
+msgid "Reset Hue"
+msgstr "重置色调"
+
+#. TRANSLATORS: Do not use "Color" or "Temperature", those are different things
+#: src/options.blp:565 src/options.blp:590
+msgid "Hue"
+msgstr "色调"
+
+#: src/options.blp:611
+msgid "Reset Subtitle Delay"
+msgstr "重置字幕延迟"
+
+#: src/options.blp:668
+msgid "Reset Audio Delay"
+msgstr "重置音频延迟"
+
+#: src/options.blp:735 src/options.blp:761
+msgid "Playback Speed"
+msgstr "播放速度"
+
+#: src/playlist.blp:94
+msgid "No Results Found"
+msgstr "未找到结果"
+
+#: src/playlist.blp:128
+msgid "Add to Playlist"
+msgstr "添加到播放列表"
+
+#: src/preferences.blp:15
+msgid "About Permissions"
+msgstr "关于权限"
+
+#: src/preferences.blp:81
+msgid "Open New Window for New Files"
+msgstr "为新文件打开新窗口"
+
+#: src/preferences.blp:85
+msgid "Seek Bar Thumbnail"
+msgstr "进度条缩略图"
+
+#: src/preferences.blp:89
+msgid "Normalize Volume"
+msgstr "音量标准化"
+
+#: src/preferences.blp:93
+msgid "Auto Window Resize"
+msgstr "自动调整窗口大小"
+
+#: src/preferences.blp:94
+msgid "Adapt window size when changing videos"
+msgstr "切换视频时自适应窗口大小"
+
+#: src/preferences.blp:98
+msgid "Graphics Offload"
+msgstr "图形卸载"
+
+#: src/preferences.blp:99
+msgid "Reduces resource usage; disable if you encounter playback issues"
+msgstr "减少资源占用；如果遇到播放问题请禁用"
+
+#: src/preferences.blp:103
+msgid "Hardware Acceleration"
+msgstr "硬件加速"
+
+#: src/preferences.blp:104
+msgid "Use GPU for video decoding when available"
+msgstr "可用时使用 GPU 进行视频解码"
+
+#: src/preferences.blp:109
+msgid "Pick up where you left off after saving from the menu"
+msgstr "从菜单保存后，从上次中断的地方继续"
+
+#: src/preferences.blp:144
+msgid "Also save options like brightness, subtitle delay, etc."
+msgstr "也保存像亮度，字幕延迟等选项。"
+
+#: src/preferences.blp:180
+msgid "Subtitle Color"
+msgstr "字幕颜色"
+
+#: src/preferences.blp:189 src/preferences.blp:247 src/preferences.blp:256
+msgid "Subtitle Background"
+msgstr "字幕背景"
+
+#: src/preferences.blp:199 src/preferences.blp:226
+msgid "Reset"
+msgstr "重置"
+
+#: src/preferences.blp:209
+msgid "Subtitle Font"
+msgstr "字幕字体"
+
+#: src/preferences.blp:272
+msgid "Primary Click"
+msgstr "主键点击"
+
+#: src/preferences.blp:277
+msgid "Focus/Play/Pause"
+msgstr "聚焦/播放/暂停"
+
+#: src/preferences.blp:278 src/preferences.blp:290
+msgid "Bypass"
+msgstr "跳过"
+
+#: src/preferences.blp:284
+msgid "Secondary Click"
+msgstr "辅助键点击"
+
+#: src/preferences.blp:289
+msgid "Context Menu"
+msgstr "上下文菜单"
+
+#: src/preferences.blp:298
+msgid "Preferred Subtitle Languages"
+msgstr "首选字幕语言"
+
+#: src/preferences.blp:299 src/preferences.blp:304
+msgid "Example: en,es,pt"
+msgstr "示例：zh,en,ja"
+
+#: src/preferences.blp:303
+msgid "Preferred Audio Languages"
+msgstr "首选音频语言"
+
+#: src/preferences.blp:310
+msgid "Open Config Folder"
+msgstr "打开配置文件夹"
+
+#: src/shortcuts-dialog.blp:8
+msgid "General"
+msgstr "常规"
+
+#: src/shortcuts-dialog.blp:31
+msgid "Add Files to Playlist"
+msgstr "将文件添加到播放列表"
+
+#: src/shortcuts-dialog.blp:36
+msgid "Add Folder to Playlist"
+msgstr "将文件夹添加到播放列表"
+
+#: src/shortcuts-dialog.blp:41
+msgid "Add URL to Playlist"
+msgstr "将URL添加到播放列表"
+
+#: src/shortcuts-dialog.blp:46
+msgid "Open Subtitles Menu"
+msgstr "打开字幕菜单"
+
+#: src/shortcuts-dialog.blp:51
+msgid "Open Audio Menu"
+msgstr "打开音频菜单"
+
+#: src/shortcuts-dialog.blp:56
+msgid "Open Chapters Menu"
+msgstr "打开章节菜单"
+
+#: src/shortcuts-dialog.blp:66
+msgid "Show Shortcuts"
+msgstr "显示快捷键"
+
+#: src/shortcuts-dialog.blp:71
+msgid "Close Window"
+msgstr "关闭窗口"
+
+#: src/shortcuts-dialog.blp:76 src/window.blp:141
+msgid "Save Session"
+msgstr "保存会话"
+
+#: src/shortcuts-dialog.blp:81 src/window.blp:142
+msgid "Save Session and Close"
+msgstr "保存会话并关闭"
+
+#: src/shortcuts-dialog.blp:86
+msgid "Quit"
+msgstr "退出"
+
+#: src/window.blp:126
+msgid "Main Menu"
+msgstr "主菜单"
+
+#: src/window.blp:132
+msgid "Keyboard Shortcuts"
+msgstr "键盘快捷键"
+
+#: src/window.blp:133
+msgid "About Krypton Player"
+msgstr "关于Cine"
+
+#: src/window.blp:137
+msgid "Clear Session and Stop"
+msgstr "清除会话并停止"
+
+#: src/window.blp:181 src/window.blp:555
+msgid "Previous"
+msgstr "上一个"
+
+#: src/window.blp:204 src/window.blp:556
+msgid "Next"
+msgstr "下一个"
+
+#: src/window.blp:289
+msgid "Video"
+msgstr "视频"
+
+#: src/window.blp:304
+msgid "Chapters"
+msgstr "章节"
+
+#: src/window.blp:321
+msgid "Shuffle Playlist"
+msgstr "随机播放列表"
+
+#: src/window.blp:404
+msgid "Toggle Elapsed/Remaining"
+msgstr "切换 已播放/剩余时间"
+
+#: src/window.blp:451
+msgid "Drag and drop files here"
+msgstr "将文件拖放至此处"
+
+#: src/window.blp:471
+msgid "Open…"
+msgstr "打开…"
+
+#~ msgid "GPU-Next Renderer (Requires Restart)"
+#~ msgstr "GPU-Next 渲染器（需要重启）"
+
+#~ msgid "Better colors and HDR-to-SDR tone mapping"
+#~ msgstr "更好的色彩和 HDR 到 SDR 色调映射"
+
+#~ msgid "Restoring Session…"
+#~ msgstr "正在恢复会话…"
+
+#~ msgid "Some fonts may not work"
+#~ msgstr "某些字体可能无法使用"
+
+#~ msgid "Left Click"
+#~ msgstr "左键点击"
+
+#~ msgid "Disabled"
+#~ msgstr "已禁用"
+
+#~ msgid "Right Click"
+#~ msgstr "右键点击"
+
+#~ msgid "Window Menu"
+#~ msgstr "窗口菜单"
+
+#~ msgid "Subtitle"
+#~ msgstr "字幕"
+
+#~ msgid "Unknown title"
+#~ msgstr "未知标题"
+
+#~ msgid "Shortcuts"
+#~ msgstr "快捷键"
+
+#~ msgid "Switch to Next Subtitle Track"
+#~ msgstr "切换到下一个字幕轨道"
+
+#~ msgid "Switch to Next Audio Track"
+#~ msgstr "切换到下一个音轨"
+
+#~ msgid "Restore files and auto-play on startup"
+#~ msgstr "启动时恢复文件并自动播放"
