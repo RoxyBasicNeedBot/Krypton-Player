@@ -97,6 +97,7 @@ class MusicPage(Gtk.Box):
 
         header_bar, self._header_lbl = make_page_header(
             _("Music"),
+            subtitle=_("Listen to local songs, albums, and artists in high quality."),
             leading=[self._back_btn],
             actions=[shuffle_btn, add_btn],
         )
@@ -106,9 +107,10 @@ class MusicPage(Gtk.Box):
         sub_nav = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         sub_nav.set_margin_start(28)
         sub_nav.set_margin_end(28)
-        sub_nav.set_margin_bottom(10)
+        sub_nav.set_margin_bottom(12)
 
-        tab_group = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        tab_group = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+        tab_group.add_css_class("krypton-segmented-box")
         self._tab_btns: dict[str, Gtk.ToggleButton] = {}
         first_btn = None
         for key, label in (("songs", _("Songs")), ("albums", _("Albums")), ("artists", _("Artists"))):

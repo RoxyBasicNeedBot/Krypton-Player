@@ -78,7 +78,7 @@ class LibraryPage(Gtk.Box):
             tooltip_text=_("Back to Folders"),
             visible=False,
         )
-        self._back_btn.add_css_class("circular")
+        self._back_btn.add_css_class("krypton-toolbar-btn")
         self._back_btn.connect("clicked", lambda *_: self.navigate_up())
 
         sort_model = Gtk.StringList.new([
@@ -124,6 +124,7 @@ class LibraryPage(Gtk.Box):
 
         header_bar, self._heading_label = make_page_header(
             _("Videos"),
+            subtitle=_("Local folders and video library"),
             leading=[self._back_btn],
             actions=[
                 self._sort_dropdown,
@@ -139,9 +140,10 @@ class LibraryPage(Gtk.Box):
         sub_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         sub_bar.set_margin_start(28)
         sub_bar.set_margin_end(28)
-        sub_bar.set_margin_bottom(10)
+        sub_bar.set_margin_bottom(12)
 
-        mode_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        mode_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+        mode_box.add_css_class("krypton-segmented-box")
         self._folders_mode_btn = Gtk.ToggleButton(label=_("Folders"), active=True)
         self._folders_mode_btn.add_css_class("krypton-subnav-tab")
         self._videos_mode_btn = Gtk.ToggleButton(label=_("All videos"), group=self._folders_mode_btn)

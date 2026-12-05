@@ -264,6 +264,7 @@ class TelegramPage(Gtk.Box):
 
         toolbar, self._profile_label = make_page_header(
             _("Telegram Cloud"),
+            subtitle=_("Stream videos and browse channels from your linked Telegram bot."),
             leading=[self._chan_back_btn],
             actions=[
                 self._search_entry,
@@ -275,10 +276,12 @@ class TelegramPage(Gtk.Box):
         )
         box.append(toolbar)
 
-        sub_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        sub_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+        sub_row.add_css_class("krypton-segmented-box")
+        sub_row.set_halign(Gtk.Align.START)
         sub_row.set_margin_start(28)
         sub_row.set_margin_end(28)
-        sub_row.set_margin_bottom(10)
+        sub_row.set_margin_bottom(12)
         self._cloud_vid_btn = Gtk.ToggleButton(label=_("Cloud Videos"), active=True)
         self._cloud_vid_btn.add_css_class("krypton-subnav-tab")
         self._cloud_chan_btn = Gtk.ToggleButton(label=_("Channels"), group=self._cloud_vid_btn)

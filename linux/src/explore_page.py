@@ -97,6 +97,7 @@ class ExplorePage(Gtk.Box):
 
         top_bar, _hdr = make_page_header(
             _("Explore"),
+            subtitle=_("Discover trending movies and shows via live IMDb & backend APIs."),
             actions=[self._search_entry, self._api_btn, refresh_btn],
         )
         self.append(top_bar)

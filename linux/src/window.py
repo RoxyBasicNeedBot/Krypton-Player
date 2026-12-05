@@ -24,7 +24,7 @@ from gettext import gettext as _
 from typing import cast
 from urllib.parse import urlparse
 
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango
 
 from .explore_page import ExplorePage
 from .history import HistoryDialog
@@ -48,6 +48,7 @@ from .save_session import (
 )
 from .settings_page import SettingsPage
 from .shortcuts import INTERNAL_BINDINGS, populate_shortcuts_dialog_mpv
+from .storage import load_auth_secrets
 from .telegram_page import TelegramPage
 from .utils import (
     CONFIG_DIR,
@@ -463,7 +464,7 @@ class KryptonWindow(Adw.ApplicationWindow):
         sb_ctrl_row.append(self._sidebar_toggle_in)
         sidebar.append(sb_ctrl_row)
 
-        self._hub_search_entry = Gtk.SearchEntry(placeholder_text=_("Search"))
+        self._hub_search_entry = Gtk.SearchEntry(placeholder_text=_("Search library…"))
         self._hub_search_entry.add_css_class("krypton-sidebar-search")
         self._hub_search_entry.connect("search-changed", self._on_hub_search_changed)
         self._hub_search_entry.connect("activate", self._on_hub_search_activate)
@@ -476,34 +477,44 @@ class KryptonWindow(Adw.ApplicationWindow):
         self._nav_list.connect("row-activated", self._on_nav_row_activated)
 
         nav_items = [
+            ("section", _("LIBRARY"), ""),
             ("home", _("Home"), "krypton-home-symbolic"),
             ("music", _("Music"), "krypton-audio-x-generic-symbolic"),
             ("videos", _("Videos"), "krypton-video-x-generic-symbolic"),
+            ("section", _("ONLINE"), ""),
             ("explore", _("Explore"), "krypton-explore-symbolic"),
             ("telegram", _("Telegram"), "krypton-cloud-symbolic"),
-            (None, "", ""),
+            ("section", _("PLAYBACK"), ""),
             ("queue", _("Play queue"), "krypton-queue-symbolic"),
         ]
         for nid, label, icon_name in nav_items:
-            if nid is None:
-                sep_row = Gtk.ListBoxRow(activatable=False, selectable=False)
-                sep_row.add_css_class("krypton-nav-sep-row")
-                sep = Gtk.Separator(margin_top=6, margin_bottom=6)
-                sep.add_css_class("krypton-nav-sep")
-                sep_row.set_child(sep)
-                self._nav_list.append(sep_row)
+            if nid == "section":
+                sec_row = Gtk.ListBoxRow(activatable=False, selectable=False)
+                sec_row.add_css_class("krypton-nav-section-row")
+                sec_lbl = Gtk.Label(label=label, xalign=0)
+                sec_lbl.add_css_class("krypton-nav-section-lbl")
+                sec_row.set_child(sec_lbl)
+                self._nav_list.append(sec_row)
                 continue
             self._nav_list.append(self._make_nav_row(nid, label, icon_name))
 
         nav_scroll.set_child(self._nav_list)
         sidebar.append(nav_scroll)
 
-        # Bottom-pinned Settings item (matching Screenbox FooterMenuItems)
-        self._footer_nav_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        # Bottom-pinned Settings & Cloud Account Status card (Antigravity Settings style)
+        self._footer_nav_list = Gtk.ListBox(
+            selection_mode=Gtk.SelectionMode.NONE,
+            vexpand=False,
+            valign=Gtk.Align.END,
+        )
         self._footer_nav_list.add_css_class("krypton-nav-list")
         self._footer_nav_list.connect("row-activated", self._on_nav_row_activated)
         self._footer_nav_list.append(self._make_nav_row("settings", _("Settings"), "krypton-settings-symbolic"))
         sidebar.append(self._footer_nav_list)
+
+        self._profile_footer_btn = self._build_cloud_footer_card()
+        sidebar.append(self._profile_footer_btn)
+        self._update_cloud_footer()
 
         self.shell_split_view.set_sidebar(sidebar)
 
@@ -567,8 +578,13 @@ class KryptonWindow(Adw.ApplicationWindow):
 
         settings.connect("changed::show-mini-player", lambda *_: self._sync_hub_player_visibility())
         settings.connect("changed::show-recent", lambda *_: self.home_page.refresh_recent())
+        settings.connect("changed::telegram-username", lambda *_: self._update_cloud_footer())
+        settings.connect("changed::telegram-first-name", lambda *_: self._update_cloud_footer())
 
-        self._navigate_to_page("home")
+        startup_pg = settings.get_string("startup-page") or "home"
+        if startup_pg not in ("home", "videos", "music"):
+            startup_pg = "home"
+        self._navigate_to_page(startup_pg)
         if settings.get_boolean("onboarding-complete"):
             self.root_outer_stack.set_visible_child_name("shell")
         else:
@@ -580,8 +596,8 @@ class KryptonWindow(Adw.ApplicationWindow):
         box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         box.set_margin_start(4)
         box.set_margin_end(10)
-        box.set_margin_top(7)
-        box.set_margin_bottom(7)
+        box.set_margin_top(5)
+        box.set_margin_bottom(5)
 
         pill = Gtk.Box()
         pill.add_css_class("krypton-nav-indicator")
@@ -678,7 +694,10 @@ class KryptonWindow(Adw.ApplicationWindow):
         self._refresh_all_libraries()
         self.root_outer_stack.set_visible_child_name("shell")
         self.shell_split_view.set_show_sidebar(True)
-        self._navigate_to_page("home")
+        startup_pg = settings.get_string("startup-page") or "home"
+        if startup_pg not in ("home", "videos", "music"):
+            startup_pg = "home"
+        self._navigate_to_page(startup_pg)
 
     def _show_onboarding(self) -> None:
         self._browse_mode = True
@@ -690,7 +709,68 @@ class KryptonWindow(Adw.ApplicationWindow):
         self.music_page.refresh_music()
         self.home_page.refresh_recent()
 
+    def _build_cloud_footer_card(self) -> Gtk.Button:
+        btn = Gtk.Button(hexpand=False, vexpand=False, valign=Gtk.Align.END)
+        btn.add_css_class("krypton-sidebar-profile")
+        row = Gtk.Box(
+            orientation=Gtk.Orientation.HORIZONTAL,
+            spacing=10,
+            valign=Gtk.Align.CENTER,
+            vexpand=False,
+        )
+        avatar = Gtk.Box(
+            width_request=32,
+            height_request=32,
+            halign=Gtk.Align.START,
+            valign=Gtk.Align.CENTER,
+            hexpand=False,
+            vexpand=False,
+        )
+        avatar.add_css_class("krypton-sidebar-avatar")
+        av_icon = Gtk.Image(
+            icon_name="krypton-cloud-symbolic",
+            pixel_size=15,
+            halign=Gtk.Align.CENTER,
+            valign=Gtk.Align.CENTER,
+        )
+        av_icon.set_size_request(32, 32)
+        avatar.append(av_icon)
+        row.append(avatar)
+
+        text_col = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL,
+            spacing=1,
+            hexpand=True,
+            vexpand=False,
+            valign=Gtk.Align.CENTER,
+        )
+        self._profile_title_lbl = Gtk.Label(label=_("Telegram Cloud"), xalign=0, ellipsize=Pango.EllipsizeMode.END)
+        self._profile_title_lbl.add_css_class("krypton-sidebar-profile-title")
+        self._profile_sub_lbl = Gtk.Label(label=_("Tap to connect bot"), xalign=0, ellipsize=Pango.EllipsizeMode.END)
+        self._profile_sub_lbl.add_css_class("krypton-sidebar-profile-sub")
+        text_col.append(self._profile_title_lbl)
+        text_col.append(self._profile_sub_lbl)
+        row.append(text_col)
+        btn.set_child(row)
+        btn.connect("clicked", lambda *_: self._navigate_to_page("telegram"))
+        return btn
+
+    def _update_cloud_footer(self) -> None:
+        if not hasattr(self, "_profile_title_lbl"):
+            return
+        secrets = load_auth_secrets()
+        if secrets.get("telegram_token"):
+            uname = settings.get_string("telegram-username")
+            fname = settings.get_string("telegram-first-name")
+            who = f"@{uname}" if uname else (fname or _("Cloud Active"))
+            self._profile_title_lbl.set_label(who)
+            self._profile_sub_lbl.set_label(_("Telegram Cloud Connected"))
+        else:
+            self._profile_title_lbl.set_label(_("Telegram Cloud"))
+            self._profile_sub_lbl.set_label(_("Not linked · Sign in"))
+
     def _sync_cloud_auth(self) -> None:
+        self._update_cloud_footer()
         if hasattr(self, "telegram_page"):
             self.telegram_page.sync_auth_state()
 

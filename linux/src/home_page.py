@@ -28,6 +28,7 @@ from .media_scanner import (
 )
 from .preferences import settings
 from .ui_helpers import (
+    make_layout_option_card,
     make_page_header,
     make_screenbox_card,
     reveal_in_file_manager,
@@ -68,39 +69,42 @@ class HomePage(Gtk.Box):
 
     def _build_ui(self) -> None:
         split_btn = self._build_open_split_button(suggested=False)
-        header_bar, _lbl = make_page_header(_("Home"), actions=[split_btn])
+        header_bar, _lbl = make_page_header(
+            _("Home"),
+            subtitle=_("Resume recent playback, browse local folders, or stream from cloud."),
+            actions=[split_btn],
+        )
         self.append(header_bar)
 
         scroll = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
 
-        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
         body.set_margin_start(28)
         body.set_margin_end(28)
-        body.set_margin_top(4)
+        body.set_margin_top(6)
         body.set_margin_bottom(56)
 
-        # Quick Browse shortcuts row (Videos, Music, Explore, Telegram)
-        quick_row = Gtk.FlowBox(
-            selection_mode=Gtk.SelectionMode.NONE,
-            column_spacing=8,
-            row_spacing=8,
-            homogeneous=False,
+        # Quick Access Bento Cards (Videos, Music, Explore, Telegram)
+        quick_row = Gtk.Box(
+            orientation=Gtk.Orientation.HORIZONTAL,
+            spacing=10,
+            homogeneous=True,
         )
-        for pid, icon, label in (
-            ("videos", "krypton-video-x-generic-symbolic", _("Browse Videos")),
-            ("music", "krypton-audio-x-generic-symbolic", _("Music Library")),
-            ("explore", "krypton-explore-symbolic", _("Explore Live")),
-            ("telegram", "krypton-cloud-symbolic", _("Telegram Cloud")),
+        for pid, icon, title, desc in (
+            ("videos", "krypton-video-x-generic-symbolic", _("Videos"), _("Local folders & 4K")),
+            ("music", "krypton-audio-x-generic-symbolic", _("Music"), _("Songs & albums")),
+            ("explore", "krypton-explore-symbolic", _("Explore Live"), _("IMDb & trending")),
+            ("telegram", "krypton-cloud-symbolic", _("Telegram Cloud"), _("Cloud bot streams")),
         ):
-            pill = Gtk.Button()
-            pill.add_css_class("krypton-quick-pill")
-            inner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-            inner.append(Gtk.Image(icon_name=icon, pixel_size=15))
-            inner.append(Gtk.Label(label=label))
-            pill.set_child(inner)
-            pill.connect("clicked", lambda _b, name=pid: self._on_navigate_page(name))
-            quick_row.append(pill)
+            card = make_layout_option_card(
+                icon_name=icon,
+                title=title,
+                subtitle=desc,
+                active=False,
+                on_click=lambda name=pid: self._on_navigate_page(name),
+            )
+            quick_row.append(card)
         body.append(quick_row)
 
         self._recent_heading = Gtk.Label(label=_("Recent"), xalign=0)

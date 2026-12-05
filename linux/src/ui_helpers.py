@@ -76,14 +76,22 @@ def make_page_header(
     title: str,
     actions: list[Gtk.Widget] | None = None,
     leading: list[Gtk.Widget] | None = None,
+    subtitle: str = "",
 ) -> tuple[Gtk.Box, Gtk.Label]:
-    """Screenbox-style top page header strip: large bold title on left, actions on right."""
-    bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+    """Screenbox & Antigravity-inspired page header strip: bold title + subtitle on left, actions on right."""
+    bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
     bar.add_css_class("krypton-page-header")
 
     for w in leading or []:
+        w.set_valign(Gtk.Align.CENTER)
         bar.append(w)
 
+    title_col = Gtk.Box(
+        orientation=Gtk.Orientation.VERTICAL,
+        spacing=2,
+        hexpand=True,
+        valign=Gtk.Align.CENTER,
+    )
     title_lbl = Gtk.Label(
         label=title,
         xalign=0,
@@ -91,7 +99,19 @@ def make_page_header(
         ellipsize=Pango.EllipsizeMode.END,
     )
     title_lbl.add_css_class("krypton-page-title")
-    bar.append(title_lbl)
+    title_col.append(title_lbl)
+
+    if subtitle:
+        sub_lbl = Gtk.Label(
+            label=subtitle,
+            xalign=0,
+            hexpand=True,
+            ellipsize=Pango.EllipsizeMode.END,
+        )
+        sub_lbl.add_css_class("krypton-page-subtitle")
+        title_col.append(sub_lbl)
+
+    bar.append(title_col)
 
     if actions:
         act_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, valign=Gtk.Align.CENTER)
@@ -100,6 +120,46 @@ def make_page_header(
         bar.append(act_box)
 
     return bar, title_lbl
+
+
+def make_layout_option_card(
+    *,
+    icon_name: str,
+    title: str,
+    subtitle: str,
+    active: bool = False,
+    on_click: Callable[[], None] | None = None,
+) -> Gtk.Button:
+    """Interactive hairline bento/selector card inspired by modern dark workspace layouts."""
+    btn = Gtk.Button(hexpand=True)
+    btn.add_css_class("krypton-layout-card")
+    if active:
+        btn.add_css_class("krypton-layout-card-active")
+
+    inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, hexpand=True)
+    icon = Gtk.Image(icon_name=icon_name, pixel_size=18, halign=Gtk.Align.START)
+    icon.add_css_class("krypton-layout-card-icon")
+    inner.append(icon)
+
+    t_lbl = Gtk.Label(label=title, xalign=0, ellipsize=Pango.EllipsizeMode.END)
+    t_lbl.add_css_class("krypton-layout-card-title")
+    inner.append(t_lbl)
+
+    s_lbl = Gtk.Label(
+        label=subtitle,
+        xalign=0,
+        wrap=True,
+        wrap_mode=Pango.WrapMode.WORD_CHAR,
+        lines=2,
+        ellipsize=Pango.EllipsizeMode.END,
+    )
+    s_lbl.add_css_class("krypton-layout-card-sub")
+    inner.append(s_lbl)
+
+    btn.set_child(inner)
+    if on_click is not None:
+        btn.connect("clicked", lambda *_: on_click())
+    return btn
 
 
 def make_screenbox_card(

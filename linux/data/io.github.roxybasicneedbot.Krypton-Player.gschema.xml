@@ -93,6 +93,9 @@
 		<key name="show-recent" type="b">
 			<default>true</default>
 		</key>
+		<key name="startup-page" type="s">
+			<default>"home"</default>
+		</key>
 		<key name="api-base-url" type="s">
 			<default>""</default>
 		</key>

@@ -22,7 +22,7 @@ from .storage import (
     load_auth_secrets,
     normalize_api_base_url,
 )
-from .ui_helpers import make_page_header, pick_folder_dialog
+from .ui_helpers import make_layout_option_card, make_page_header, pick_folder_dialog
 from .utils import WATCH_HISTORY_JSONL
 
 
@@ -56,11 +56,38 @@ class SettingsPage(Gtk.Box):
         self.sync_state()
 
     def _build_ui(self) -> None:
-        header_bar, _lbl = make_page_header(_("Settings"))
+        header_bar, _lbl = make_page_header(
+            _("Settings"),
+            subtitle=_("Configure startup workspace, media folders, libmpv playback, and cloud access."),
+        )
         self.append(header_bar)
 
         prefs = Adw.PreferencesPage(vexpand=True, hexpand=True)
         prefs.add_css_class("krypton-settings-page")
+
+        # 0. Startup Interface Layout (2-card selector matching modern workspace aesthetics)
+        layout_group = Adw.PreferencesGroup(
+            title=_("Startup Layout"),
+            description=_("Choose which view opens when Krypton Player launches."),
+        )
+        layout_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12, homogeneous=True)
+        self._startup_cards: dict[str, Gtk.Button] = {}
+        curr_startup = settings.get_string("startup-page") or "home"
+        for key, icon, title, desc in (
+            ("home", "krypton-home-symbolic", _("Home Dashboard"), _("Recent media cards, quick shortcuts, and cloud overview.")),
+            ("videos", "krypton-video-x-generic-symbolic", _("Videos Library"), _("Jump straight into local video folders and media grid.")),
+        ):
+            card = make_layout_option_card(
+                icon_name=icon,
+                title=title,
+                subtitle=desc,
+                active=(curr_startup == key),
+                on_click=lambda k=key: self._set_startup_page(k),
+            )
+            self._startup_cards[key] = card
+            layout_box.append(card)
+        layout_group.add(layout_box)
+        prefs.add(layout_group)
 
         # 1. Libraries Section (matching Screenbox SettingsCategoryLibraries)
         self._lib_group = Adw.PreferencesGroup(
@@ -223,7 +250,21 @@ class SettingsPage(Gtk.Box):
 
         self.append(prefs)
 
+    def _set_startup_page(self, page_id: str) -> None:
+        settings.set_string("startup-page", page_id)
+        for key, card in self._startup_cards.items():
+            if key == page_id:
+                card.add_css_class("krypton-layout-card-active")
+            else:
+                card.remove_css_class("krypton-layout-card-active")
+
     def sync_state(self) -> None:
+        curr_startup = settings.get_string("startup-page") or "home"
+        for key, card in self._startup_cards.items():
+            if key == curr_startup:
+                card.add_css_class("krypton-layout-card-active")
+            else:
+                card.remove_css_class("krypton-layout-card-active")
         self._worker_row.set_text(settings.get_string("api-base-url"))
         self._refresh_folder_list("library-folders", self._video_expander)
         self._refresh_folder_list("music-folders", self._music_expander)

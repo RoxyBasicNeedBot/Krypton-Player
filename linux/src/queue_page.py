@@ -88,6 +88,7 @@ class PlayQueuePage(Gtk.Box):
         self._expand_btn = expand_btn
         header_bar, _lbl = make_page_header(
             _("Play queue"),
+            subtitle=_("Reorder, shuffle, and jump across active playback tracks."),
             actions=[expand_btn, shuffle_btn, clear_btn, add_wrap],
         )
         self.append(header_bar)
