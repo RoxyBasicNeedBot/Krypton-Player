@@ -65,7 +65,7 @@ jobs:
           OWNER_CHAT_ID: ${{ secrets.OWNER_CHAT_ID }}
           CHAT_ID: ${{ secrets.CHAT_ID }}
           TOPIC_ID: ${{ secrets.TOPIC_ID }}
-          IS_RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release == true) }}
+          IS_RELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.release == true }}
         run: |
           python ./.github/workflows/notify_telegram.py
         continue-on-error: true
@@ -74,6 +74,10 @@ jobs:
     name: Build Release & Debug APKs
     if: github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]'
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.app_version.outputs.version }}
+      version_code: ${{ steps.app_version.outputs.version_code }}
+      tag_name: ${{ steps.app_version.outputs.tag_name }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -304,48 +308,118 @@ jobs:
           API_HASH: ${{ secrets.API_HASH }}
           OWNER_CHAT_ID: ${{ secrets.OWNER_CHAT_ID || secrets.CHAT_ID }}
           ARCH_API_URL: ${{ secrets.ARCH_API_URL }}
-          IS_RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release == true) }}
+          IS_RELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.release == true }}
 
-      # Silent GitHub Release (Draft) on normal push / dev builds:
-      # Uploads APKs to GitHub Releases without notifying watchers, without updating /releases/latest,
-      # and without triggering in-app update popups for users. You can publish it manually anytime.
-      - name: Upload Silent Draft Release (No User Notification)
-        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !(startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release == true)) && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+      - name: Upload Release APKs for Unified Draft Release
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: krypton-android-apks
+          path: ./app/build/outputs/apk/release/*.apk
+          retention-days: 1
+
+  build-linux-flatpak:
+    name: Build Linux Flatpak (.flatpak Bundle)
+    if: github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
+      options: --privileged
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Self-Contained Krypton Player Flatpak Bundle
+        uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          bundle: KryptonPlayer-linux-x86_64.flatpak
+          manifest-path: linux/build-aux/flatpak/io.github.roxybasicneedbot.Krypton-Player.json
+          repository-name: krypton-repo
+          cache-key: flatpak-builder-${{ github.sha }}
+
+      - name: Package Source Archive & Checksums
+        run: |
+          mkdir -p dist-linux
+          cp KryptonPlayer-linux-x86_64.flatpak dist-linux/
+          if command -v xz >/dev/null 2>&1; then
+            SRC_ARC="KryptonPlayer-linux-source.tar.xz"
+            tar -cJf "dist-linux/${SRC_ARC}" --exclude="linux/_build" --exclude="linux/**/__pycache__" linux/
+          else
+            SRC_ARC="KryptonPlayer-linux-source.tar.gz"
+            tar -czf "dist-linux/${SRC_ARC}" --exclude="linux/_build" --exclude="linux/**/__pycache__" linux/
+          fi
+          (cd dist-linux && sha256sum KryptonPlayer-linux-x86_64.flatpak "${SRC_ARC}" > KryptonPlayer-linux.sha256)
+          ls -lh dist-linux/
+
+      - name: Upload Linux Bundle for Unified Draft Release
+        uses: actions/upload-artifact@v4
+        with:
+          name: krypton-linux-bundle
+          path: dist-linux/*
+          retention-days: 1
+
+  release-draft:
+    name: Upload Unified Draft Release (Android APKs + Linux Flatpak)
+    needs: [build, build-linux-flatpak]
+    if: always() && needs.build.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Android APKs
+        uses: actions/download-artifact@v4
+        with:
+          name: krypton-android-apks
+          path: release-assets
+
+      - name: Download Linux Flatpak Bundle
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: krypton-linux-bundle
+          path: release-assets
+
+      - name: List Unified Release Assets
+        run: ls -lh release-assets/
+
+      # Never auto-publishes without explicit permission (always draft: true unless manually dispatched with release=true)
+      - name: Upload Silent Draft Release (Android APKs + Linux Flatpak)
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.release == true) }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.app_version.outputs.tag_name }}
-          name: "KryptonPlayer ${{ steps.app_version.outputs.tag_name }} (Draft Build)"
+          tag_name: ${{ needs.build.outputs.tag_name }}
+          name: "KryptonPlayer ${{ needs.build.outputs.tag_name }} (Draft Build)"
           body: |
-            ### ⚡ KryptonPlayer ${{ steps.app_version.outputs.tag_name }} (Silent Draft Build)
-            - Uploaded silently as a **Draft** so users & GitHub watchers are **not** notified.
-            - Click **Edit → Publish release** on GitHub whenever you are ready to release this build to users.
+            ### ⚡ KryptonPlayer ${{ needs.build.outputs.tag_name }} (Silent Draft Build)
+            - Uploaded silently as a **Draft** so users & GitHub watchers are **not** notified without your permission.
+            - Includes **Android APKs** + **Linux Flatpak bundle (`KryptonPlayer-linux-x86_64.flatpak`)** + Linux source archive.
+            - Click **Edit → Publish release** on GitHub whenever you are ready to release to users.
           draft: true
           prerelease: false
           make_latest: false
           files: |
-            ./app/build/outputs/apk/release/*.apk
+            release-assets/*.apk
+            release-assets/*.flatpak
+            release-assets/*.tar.*
+            release-assets/*.sha256
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # Official Public GitHub Release: Only runs when a v* tag is pushed (e.g. git push origin v0.16.5)
-      # or when manually dispatched with release=true.
-      - name: Create or Update Official Public Release
-        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release == true)
+      - name: Create Official Release (Manual Approved Dispatch Only)
+        if: github.event_name == 'workflow_dispatch' && inputs.release == true
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.app_version.outputs.tag_name }}
-          name: "KryptonPlayer ${{ steps.app_version.outputs.tag_name }} (Official Native TDLib MTProto 2.0)"
+          tag_name: ${{ needs.build.outputs.tag_name }}
+          name: "KryptonPlayer ${{ needs.build.outputs.tag_name }} (Android + Linux)"
           body: |
-            ### ⚡ KryptonPlayer ${{ steps.app_version.outputs.tag_name }} Release
-            - **Optimized Minified Binary**: Full R8 code & resource shrinking applied.
-            - **Native MTProto 2.0 Engine**: `libtdjni.so` strictly verified and packaged in APK.
-            - **Zero Server Bandwidth**: High-speed direct streaming and downloads via official Telegram MTProto TCP sockets.
-            - **Krypton Material 3 Expressive UI**: Sleek modern UI, custom icons, update manager, and advanced player controls.
-            - **Persistent Library Thumbnails**: Fast, zero-flicker offline thumbnails with `.thumb.jpg` caching.
+            ### ⚡ KryptonPlayer ${{ needs.build.outputs.tag_name }} Release
+            - **Android APKs**: R8-optimized release builds with verified native TDLib (`libtdjni.so`).
+            - **Linux Desktop (`KryptonPlayer-linux-x86_64.flatpak`)**: Self-contained GTK4 + Libadwaita + `libmpv` Flatpak bundle.
           draft: false
           prerelease: false
           make_latest: true
           files: |
-            ./app/build/outputs/apk/release/*.apk
+            release-assets/*.apk
+            release-assets/*.flatpak
+            release-assets/*.tar.*
+            release-assets/*.sha256
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
