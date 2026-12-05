@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <gresources>
-  <gresource prefix="/io/github/roxybasicneedbot/KryptonPlayer">
+  <gresource prefix="/io/github/roxybasicneedbot/Krypton-Player">
     <file alias="style.css">style.css</file>
     <file preprocess="xml-stripblanks">history.ui</file>
     <file preprocess="xml-stripblanks">playlist.ui</file>
@@ -9,7 +9,7 @@
     <file preprocess="xml-stripblanks">window.ui</file>
     <file preprocess="xml-stripblanks">shortcuts-dialog.ui</file>
   </gresource>
-  <gresource prefix="/io/github/roxybasicneedbot/KryptonPlayer/icons/scalable/actions">
+  <gresource prefix="/io/github/roxybasicneedbot/Krypton-Player/icons/scalable/actions">
     <file alias="krypton-ab-loop-symbolic.svg">../data/icons/scalable/actions/krypton-ab-loop-symbolic.svg</file>
     <file alias="krypton-cloud-symbolic.svg">../data/icons/scalable/actions/krypton-cloud-symbolic.svg</file>
     <file alias="krypton-explore-symbolic.svg">../data/icons/scalable/actions/krypton-explore-symbolic.svg</file>

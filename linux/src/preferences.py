@@ -33,7 +33,7 @@ from .storage import (
 from .utils import CONFIG_DIR, display, has_host_permission, is_flatpak
 
 logger = logging.getLogger(__name__)
-settings = Gio.Settings.new("io.github.roxybasicneedbot.KryptonPlayer")
+settings = Gio.Settings.new("io.github.roxybasicneedbot.Krypton-Player")
 
 
 def get_init_mpv_settings():
@@ -78,7 +78,7 @@ def sync_mpv_with_settings(window):
         mpv.loop_file = "inf"
 
 
-@Gtk.Template(resource_path="/io/github/roxybasicneedbot/KryptonPlayer/preferences.ui")
+@Gtk.Template(resource_path="/io/github/roxybasicneedbot/Krypton-Player/preferences.ui")
 class Preferences(Adw.Dialog):
     __gtype_name__ = "Preferences"
 

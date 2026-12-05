@@ -1,11 +1,11 @@
 # SOME DESCRIPTIVE TITLE.
 # Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
-# This file is distributed under the same license as the io.github.roxybasicneedbot.KryptonPlayer package.
+# This file is distributed under the same license as the io.github.roxybasicneedbot.Krypton-Player package.
 # FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: io.github.roxybasicneedbot.KryptonPlayer\n"
+"Project-Id-Version: io.github.roxybasicneedbot.Krypton-Player\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-11-23 08:37-0300\n"
 "PO-Revision-Date: 2026-06-29 16:01+0000\n"
@@ -18,28 +18,28 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
 "X-Generator: Weblate 2026.7.dev0\n"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.desktop.in:2 src/main.py:158 src/mpris.py:147
+#: data/io.github.roxybasicneedbot.Krypton-Player.desktop.in:2 src/main.py:158 src/mpris.py:147
 #: src/mpris.py:365 src/window.py:136 src/window.py:2095 src/window.blp:6
 #: src/window.blp:81 src/window.blp:450
 msgid "Krypton Player"
 msgstr "சினி"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.desktop.in:3
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:23
+#: data/io.github.roxybasicneedbot.Krypton-Player.desktop.in:3
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:23
 msgid "Play your videos"
 msgstr "உங்கள் வீடியோக்களை இயக்கவும்"
 
 #. TRANSLATORS: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
-#: data/io.github.roxybasicneedbot.KryptonPlayer.desktop.in:10
+#: data/io.github.roxybasicneedbot.Krypton-Player.desktop.in:10
 msgid "Audio;Video;Movie;TV;Film;Clip;Player;Krypton;mpv;"
 msgstr "பாடல்;காணொளி;திரைப்படம்;தொக;படம்;வெட்டு;இயக்கி;சினி;mpv;"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.desktop.in:18 src/shortcuts-dialog.blp:11
+#: data/io.github.roxybasicneedbot.Krypton-Player.desktop.in:18 src/shortcuts-dialog.blp:11
 #: src/window.blp:130
 msgid "New Window"
 msgstr "புதிய சாளரம்"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:25
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:25
 msgid ""
 "Krypton Player combines a clean interface with a high-performance engine to deliver a "
 "seamless viewing experience."
@@ -47,11 +47,11 @@ msgstr ""
 "Krypton Player ஒரு உயர் செயல்திறன் இயந்திரத்துடன் தூய்மையான இடைமுகத்தை ஒருங்கிணைத்து தடையற்ற "
 "பார்வை அனுபவத்தை வழங்குகிறது."
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:27
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:27
 msgid "Simple Design: A refined, distraction-free interface"
 msgstr "எளிய வடிவமைப்பு: சுத்திகரிக்கப்பட்ட, கவனச்சிதறல் இல்லாத இடைமுகம்"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:28
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:28
 msgid ""
 "MPV-Based: Leverages the robust power of MPV for great playback and format "
 "support"
@@ -59,33 +59,33 @@ msgstr ""
 "MPV அடிப்படையிலானது: சிறந்த பின்னணி மற்றும் வடிவமைப்பு ஆதரவுக்காக MPVயின் வலுவான "
 "சக்தியைப் பயன்படுத்துகிறது"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:29
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:29
 msgid ""
 "Audio and Subtitles: Control track selection and synchronization for both"
 msgstr ""
 "ஆடியோ மற்றும் வசன வரிகள்: டிராக் தேர்வு மற்றும் இரண்டின் ஒத்திசைவைக் கட்டுப்படுத்தவும்"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:30
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:30
 msgid ""
 "Video Controls: Easily adjust brightness, contrast, zoom, aspect ratio, etc."
 msgstr ""
 "வீடியோ கட்டுப்பாடுகள்: ஒளி, மாறுபாடு, சூம், விகித விகிதம் போன்றவற்றை எளிதாக "
 "சரிசெய்யவும்."
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:42
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:42
 msgid "Video Playing"
 msgstr "வீடியோ விளையாடுகிறது"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:46
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:46
 msgid "Video Options"
 msgstr "வீடியோ விருப்பங்கள்"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:50 src/preferences.blp:5
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:50 src/preferences.blp:5
 #: src/preferences.blp:77 src/window.blp:131 src/window.blp:566
 msgid "Preferences"
 msgstr "விருப்பத்தேர்வுகள்"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:54
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:54
 msgid "Main Window"
 msgstr "முதன்மையான சாளரம்"
 

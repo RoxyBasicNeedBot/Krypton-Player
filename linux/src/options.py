@@ -44,7 +44,7 @@ FLIP_H = os.path.join(DIR, "flip-h.glsl")
 FLIP_V = os.path.join(DIR, "flip-v.glsl")
 
 
-@Gtk.Template(resource_path="/io/github/roxybasicneedbot/KryptonPlayer/options.ui")
+@Gtk.Template(resource_path="/io/github/roxybasicneedbot/Krypton-Player/options.ui")
 class OptionsMenuButton(Gtk.MenuButton):
     __gtype_name__ = "OptionsMenuButton"
 

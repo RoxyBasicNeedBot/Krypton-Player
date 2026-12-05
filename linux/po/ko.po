@@ -1,11 +1,11 @@
 # SOME DESCRIPTIVE TITLE.
 # Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
-# This file is distributed under the same license as the io.github.roxybasicneedbot.KryptonPlayer package.
+# This file is distributed under the same license as the io.github.roxybasicneedbot.Krypton-Player package.
 # FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: io.github.roxybasicneedbot.KryptonPlayer\n"
+"Project-Id-Version: io.github.roxybasicneedbot.Krypton-Player\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-11-23 08:37-0300\n"
 "PO-Revision-Date: 2026-11-13 13:52+0000\n"
@@ -18,30 +18,30 @@ msgstr ""
 "Plural-Forms: nplurals=1; plural=0;\n"
 "X-Generator: Weblate 2026.12.dev0\n"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.desktop.in:2 src/main.py:158 src/mpris.py:147
+#: data/io.github.roxybasicneedbot.Krypton-Player.desktop.in:2 src/main.py:158 src/mpris.py:147
 #: src/mpris.py:365 src/window.py:136 src/window.py:2095 src/window.blp:6
 #: src/window.blp:81 src/window.blp:450
 msgid "Krypton Player"
 msgstr "Krypton Player"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.desktop.in:3
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:23
+#: data/io.github.roxybasicneedbot.Krypton-Player.desktop.in:3
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:23
 msgid "Play your videos"
 msgstr "보유 영상 재생"
 
 #. TRANSLATORS: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
-#: data/io.github.roxybasicneedbot.KryptonPlayer.desktop.in:10
+#: data/io.github.roxybasicneedbot.Krypton-Player.desktop.in:10
 msgid "Audio;Video;Movie;TV;Film;Clip;Player;Krypton;mpv;"
 msgstr ""
 "오디오;비디오;동영상;영화;TV;필름;클립;플레이"
 "어;Audio;Video;Movie;TV;Film;Clip;Player;Krypton;mpv;"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.desktop.in:18 src/shortcuts-dialog.blp:11
+#: data/io.github.roxybasicneedbot.Krypton-Player.desktop.in:18 src/shortcuts-dialog.blp:11
 #: src/window.blp:130
 msgid "New Window"
 msgstr "새 윈도우"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:25
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:25
 msgid ""
 "Krypton Player combines a clean interface with a high-performance engine to deliver a "
 "seamless viewing experience."
@@ -49,11 +49,11 @@ msgstr ""
 "Cine는 깔끔한 인터페이스와 고성능 엔진을 결합하여 매끄러운 시청 경험을 제공합"
 "니다."
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:27
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:27
 msgid "Simple Design: A refined, distraction-free interface"
 msgstr "심플한 디자인: 불필요한 요소가 없는 정돈된 인터페이스"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:28
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:28
 msgid ""
 "MPV-Based: Leverages the robust power of MPV for great playback and format "
 "support"
@@ -61,32 +61,32 @@ msgstr ""
 "MPV 기반: MPV의 강력한 엔진을 바탕으로 우수한 재생 품질과 다양한 포맷을 지원"
 "합니다"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:29
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:29
 msgid ""
 "Audio and Subtitles: Control track selection and synchronization for both"
 msgstr ""
 "오디오 및 자막: 오디오와 자막의 트랙을 선택하고 싱크를 간편하게 조절할 수 있"
 "습니다"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:30
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:30
 msgid ""
 "Video Controls: Easily adjust brightness, contrast, zoom, aspect ratio, etc."
 msgstr "비디오 제어: 밝기, 명암, 줌, 화면 비율 등을 손쉽게 설정할 수 있습니다."
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:42
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:42
 msgid "Video Playing"
 msgstr "비디오 재생 중"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:46
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:46
 msgid "Video Options"
 msgstr "비디오 옵션"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:50 src/preferences.blp:5
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:50 src/preferences.blp:5
 #: src/preferences.blp:77 src/window.blp:131 src/window.blp:566
 msgid "Preferences"
 msgstr "환경설정"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:54
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:54
 msgid "Main Window"
 msgstr "메인 윈도우"
 

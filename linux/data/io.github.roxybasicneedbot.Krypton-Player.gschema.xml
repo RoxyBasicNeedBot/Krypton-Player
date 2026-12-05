@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <schemalist gettext-domain="krypton-player">
-	<enum id="io.github.roxybasicneedbot.KryptonPlayer.LoopState">
+	<enum id="io.github.roxybasicneedbot.Krypton-Player.LoopState">
 		<value nick="off" value="0" />
 		<value nick="playlist" value="1" />
 		<value nick="file" value="2" />
 	</enum>
-	<schema id="io.github.roxybasicneedbot.KryptonPlayer" path="/io/github/roxybasicneedbot/KryptonPlayer/">
+	<schema id="io.github.roxybasicneedbot.Krypton-Player" path="/io/github/roxybasicneedbot/Krypton-Player/">
 		<key name="open-new-windows" type="b">
 			<default>true</default>
 		</key>
@@ -63,7 +63,7 @@
 		<key name="right-click" type="i">
 			<default>0</default>
 		</key>
-		<key name="loop-state" enum="io.github.roxybasicneedbot.KryptonPlayer.LoopState">
+		<key name="loop-state" enum="io.github.roxybasicneedbot.Krypton-Player.LoopState">
 			<default>'off'</default>
 		</key>
 		<key name="auto-window-resize" type="b">

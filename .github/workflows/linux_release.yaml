@@ -95,12 +95,12 @@ jobs:
       - name: Validate GSettings Schema, Desktop Entry & AppStream Metadata
         run: |
           glib-compile-schemas --strict --dry-run linux/data
-          cp linux/data/io.github.roxybasicneedbot.KryptonPlayer.desktop.in /tmp/io.github.roxybasicneedbot.KryptonPlayer.desktop
-          desktop-file-validate /tmp/io.github.roxybasicneedbot.KryptonPlayer.desktop
-          rm -f /tmp/io.github.roxybasicneedbot.KryptonPlayer.desktop
+          cp linux/data/io.github.roxybasicneedbot.Krypton-Player.desktop.in /tmp/io.github.roxybasicneedbot.Krypton-Player.desktop
+          desktop-file-validate /tmp/io.github.roxybasicneedbot.Krypton-Player.desktop
+          rm -f /tmp/io.github.roxybasicneedbot.Krypton-Player.desktop
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
-          ET.parse("linux/data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in")
+          ET.parse("linux/data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in")
           ET.parse("linux/src/krypton-player.gresource.xml")
           print("XML validation passed")
           PY
@@ -140,8 +140,8 @@ jobs:
 
       - name: Run official flatpak-builder-lint on Flathub manifest
         run: |
-          if [[ -f "linux/build-aux/flatpak/io.github.roxybasicneedbot.KryptonPlayer.flathub.json" ]]; then
-            flatpak-builder-lint manifest linux/build-aux/flatpak/io.github.roxybasicneedbot.KryptonPlayer.flathub.json
+          if [[ -f "linux/build-aux/flatpak/flathub/io.github.roxybasicneedbot.Krypton-Player.json" ]]; then
+            flatpak-builder-lint manifest linux/build-aux/flatpak/flathub/io.github.roxybasicneedbot.Krypton-Player.json
           fi
 
   publish-release:

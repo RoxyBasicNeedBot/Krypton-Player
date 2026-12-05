@@ -1,4 +1,4 @@
-<img style="vertical-align: middle;" src="data/icons/hicolor/scalable/apps/io.github.roxybasicneedbot.KryptonPlayer.svg" width="112" height="112" align="left">
+<img style="vertical-align: middle;" src="data/icons/hicolor/scalable/apps/io.github.roxybasicneedbot.Krypton-Player.svg" width="112" height="112" align="left">
 
 ### Krypton Player (Linux)
 
@@ -42,13 +42,13 @@ meson install -C _build
 
 ### Flathub / Flatpak Manifest
 
-- Local / GNOME Builder manifest: `build-aux/flatpak/io.github.roxybasicneedbot.KryptonPlayer.json`
-- Flathub submission manifest: `build-aux/flatpak/io.github.roxybasicneedbot.KryptonPlayer.flathub.json`
+- Local / GNOME Builder manifest: `build-aux/flatpak/io.github.roxybasicneedbot.Krypton-Player.json`
+- Flathub submission manifest: `build-aux/flatpak/flathub/io.github.roxybasicneedbot.Krypton-Player.json`
 
 Validate locally with:
 
 ```bash
-flatpak run --command=flatpak-builder-lint org.flatpak.Builder manifest build-aux/flatpak/io.github.roxybasicneedbot.KryptonPlayer.flathub.json
+flatpak run --command=flatpak-builder-lint org.flatpak.Builder manifest build-aux/flatpak/flathub/io.github.roxybasicneedbot.Krypton-Player.json
 ```
 
 ### Acknowledgements & License

@@ -47,7 +47,7 @@ logger = logging.getLogger(__name__)
 os.environ["GSK_RENDERER"] = "gl"
 
 # Set the icon shown in gnome sound settings
-os.environ["PIPEWIRE_PROPS"] = '{application.icon-name="io.github.roxybasicneedbot.KryptonPlayer"}'
+os.environ["PIPEWIRE_PROPS"] = '{application.icon-name="io.github.roxybasicneedbot.Krypton-Player"}'
 
 
 class KryptonApplication(Adw.Application):
@@ -55,9 +55,9 @@ class KryptonApplication(Adw.Application):
 
     def __init__(self):
         super().__init__(
-            application_id="io.github.roxybasicneedbot.KryptonPlayer",
+            application_id="io.github.roxybasicneedbot.Krypton-Player",
             flags=Gio.ApplicationFlags.HANDLES_OPEN,
-            resource_base_path="/io/github/roxybasicneedbot/KryptonPlayer",
+            resource_base_path="/io/github/roxybasicneedbot/Krypton-Player",
         )
 
         self.mpris = MPRIS(self)
@@ -164,7 +164,7 @@ class KryptonApplication(Adw.Application):
         APP_VERSION = sys.modules["__main__"].VERSION
         about = Adw.AboutDialog(
             application_name=_("Krypton Player"),
-            application_icon="io.github.roxybasicneedbot.KryptonPlayer",
+            application_icon="io.github.roxybasicneedbot.Krypton-Player",
             developer_name="RoxyBasicNeedBot",
             version=APP_VERSION,
             copyright="© 2026 RoxyBasicNeedBot",

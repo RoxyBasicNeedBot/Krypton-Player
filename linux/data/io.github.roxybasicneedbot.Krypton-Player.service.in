@@ -1,3 +1,3 @@
 [D-BUS Service]
-Name=io.github.roxybasicneedbot.KryptonPlayer
+Name=io.github.roxybasicneedbot.Krypton-Player
 Exec=@bindir@/krypton-player --gapplication-service

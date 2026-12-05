@@ -2,7 +2,7 @@
 Name=Krypton Player
 Comment=Play your videos
 Exec=krypton-player --new-window %U
-Icon=io.github.roxybasicneedbot.KryptonPlayer
+Icon=io.github.roxybasicneedbot.Krypton-Player
 Terminal=false
 Type=Application
 Categories=AudioVideo;Audio;Video;Player;GNOME;GTK;

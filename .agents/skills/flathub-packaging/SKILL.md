@@ -12,7 +12,7 @@ description: >
 
 ## 1. Application ID Rules
 - Must use reverse-DNS syntax (`tld.domain.AppName`), never ending with `.desktop`.
-- For GitHub-hosted projects without a custom domain, Flathub allows `io.github.<github-user-or-org>.<AppName>` matching the exact repository path (e.g., `io.github.roxybasicneedbot.KryptonPlayer` for `https://github.com/RoxyBasicNeedBot/Krypton-Player`).
+- For GitHub-hosted projects without a custom domain, Flathub allows `io.github.<github-user-or-org>.<AppName>` matching the exact repository path (e.g., `io.github.roxybasicneedbot.Krypton-Player` for `https://github.com/RoxyBasicNeedBot/Krypton-Player`).
 - Manifest filename, `.desktop` filename, `.metainfo.xml` filename, `<id>`, `<launchable>`, and icon filename MUST match the App ID verbatim.
 
 ## 2. Runtime & Multimedia Codecs (25.08+ / GNOME 48-49)

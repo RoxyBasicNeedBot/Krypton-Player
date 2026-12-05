@@ -1,7 +1,7 @@
 {
-    "id": "io.github.roxybasicneedbot.KryptonPlayer",
+    "id": "io.github.roxybasicneedbot.Krypton-Player",
     "runtime": "org.gnome.Platform",
-    "runtime-version": "50",
+    "runtime-version": "51",
     "sdk": "org.gnome.Sdk",
     "command": "krypton-player",
     "finish-args": [
@@ -18,7 +18,6 @@
         "--filesystem=xdg-run/gvfs",
         "--filesystem=xdg-run/gvfsd",
         "--talk-name=org.gtk.vfs.*",
-        "--own-name=org.mpris.MediaPlayer2.io.github.roxybasicneedbot.KryptonPlayer",
         "--env=LC_NUMERIC=C",
         "--env=GSK_RENDERER=gl"
     ],
@@ -291,13 +290,10 @@
             "buildsystem": "meson",
             "sources": [
                 {
-                    "type": "git",
-                    "url": "https://github.com/RoxyBasicNeedBot/Krypton-Player.git",
-                    "tag": "linux-v1.9.3",
-                    "commit": "1c0b7af877b84d641fed3d68d433d8a24e4bd312"
+                    "type": "dir",
+                    "path": "../../"
                 }
-            ],
-            "subdir": "linux"
+            ]
         }
     ]
 }

@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>io.github.roxybasicneedbot.KryptonPlayer</id>
+  <id>io.github.roxybasicneedbot.Krypton-Player</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
 
   <translation type="gettext">krypton-player</translation>
-  <launchable type="desktop-id">io.github.roxybasicneedbot.KryptonPlayer.desktop</launchable>
+  <launchable type="desktop-id">io.github.roxybasicneedbot.Krypton-Player.desktop</launchable>
   <content_rating type="oars-1.1" />
 
   <url type="homepage">https://github.com/RoxyBasicNeedBot/Krypton-Player</url>

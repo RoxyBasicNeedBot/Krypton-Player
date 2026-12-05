@@ -115,7 +115,7 @@ class OnboardingView(Gtk.Box):
         box.set_margin_top(12)
         box.set_margin_bottom(12)
 
-        logo = Gtk.Image(icon_name="io.github.roxybasicneedbot.KryptonPlayer", pixel_size=84)
+        logo = Gtk.Image(icon_name="io.github.roxybasicneedbot.Krypton-Player", pixel_size=84)
         box.append(logo)
 
         title = Gtk.Label(label=_("Welcome to Krypton Player"))

@@ -78,7 +78,7 @@ logger = logging.getLogger(__name__)
 gtk_setts: Gtk.Settings | None = Gtk.Settings.get_default()
 
 
-@Gtk.Template(resource_path="/io/github/roxybasicneedbot/KryptonPlayer/window.ui")
+@Gtk.Template(resource_path="/io/github/roxybasicneedbot/Krypton-Player/window.ui")
 class KryptonWindow(Adw.ApplicationWindow):
     __gtype_name__ = "KryptonWindow"
 
@@ -437,7 +437,7 @@ class KryptonWindow(Adw.ApplicationWindow):
         self._sb_back_btn.connect("clicked", lambda *_: self._navigate_back_in_page())
         top_left.append(self._sb_back_btn)
 
-        brand_icon = Gtk.Image(icon_name="io.github.roxybasicneedbot.KryptonPlayer", pixel_size=20)
+        brand_icon = Gtk.Image(icon_name="io.github.roxybasicneedbot.Krypton-Player", pixel_size=20)
         brand_lbl = Gtk.Label(label=_("Krypton Player"), xalign=0)
         brand_lbl.add_css_class("krypton-sidebar-brand")
         top_left.append(brand_icon)
@@ -857,7 +857,7 @@ class KryptonWindow(Adw.ApplicationWindow):
 
     def _present_shortcuts(self, *args):
         builder = Gtk.Builder.new_from_resource(
-            "/io/github/roxybasicneedbot/KryptonPlayer/shortcuts-dialog.ui"
+            "/io/github/roxybasicneedbot/Krypton-Player/shortcuts-dialog.ui"
         )
         self.shortcuts_dialog = cast(
             Adw.ShortcutsDialog,

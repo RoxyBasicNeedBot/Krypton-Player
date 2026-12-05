@@ -1,11 +1,11 @@
 # Krypton Player
 # Copyright (C) 2025 Diego Povliuk
-# This file is distributed under the same license as the io.github.roxybasicneedbot.KryptonPlayer package.
+# This file is distributed under the same license as the io.github.roxybasicneedbot.Krypton-Player package.
 # Mimolet <theMimolet@proton.me>, 2026.
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: io.github.roxybasicneedbot.KryptonPlayer\n"
+"Project-Id-Version: io.github.roxybasicneedbot.Krypton-Player\n"
 "Report-Msgid-Bugs-To: \n"
 "POT-Creation-Date: 2026-11-23 08:37-0300\n"
 "PO-Revision-Date: 2026-11-15 17:43+0000\n"
@@ -18,28 +18,28 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=n > 1;\n"
 "X-Generator: Weblate 2026.12.dev0\n"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.desktop.in:2 src/main.py:158 src/mpris.py:147
+#: data/io.github.roxybasicneedbot.Krypton-Player.desktop.in:2 src/main.py:158 src/mpris.py:147
 #: src/mpris.py:365 src/window.py:136 src/window.py:2095 src/window.blp:6
 #: src/window.blp:81 src/window.blp:450
 msgid "Krypton Player"
 msgstr "Krypton Player"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.desktop.in:3
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:23
+#: data/io.github.roxybasicneedbot.Krypton-Player.desktop.in:3
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:23
 msgid "Play your videos"
 msgstr "Visionnez vos vidéos"
 
 #. TRANSLATORS: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
-#: data/io.github.roxybasicneedbot.KryptonPlayer.desktop.in:10
+#: data/io.github.roxybasicneedbot.Krypton-Player.desktop.in:10
 msgid "Audio;Video;Movie;TV;Film;Clip;Player;Krypton;mpv;"
 msgstr "Audio;Video;Movie;TV;Film;Clip;Player;Krypton;mpv;Vidéo;Lecteur;Media;"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.desktop.in:18 src/shortcuts-dialog.blp:11
+#: data/io.github.roxybasicneedbot.Krypton-Player.desktop.in:18 src/shortcuts-dialog.blp:11
 #: src/window.blp:130
 msgid "New Window"
 msgstr "Nouvelle fenêtre"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:25
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:25
 msgid ""
 "Krypton Player combines a clean interface with a high-performance engine to deliver a "
 "seamless viewing experience."
@@ -47,11 +47,11 @@ msgstr ""
 "Krypton Player combine une interface épurée et un moteur haute performance pour offrir "
 "une expérience visuelle fluide."
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:27
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:27
 msgid "Simple Design: A refined, distraction-free interface"
 msgstr "Design simple : une interface raffinée, sans distraction"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:28
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:28
 msgid ""
 "MPV-Based: Leverages the robust power of MPV for great playback and format "
 "support"
@@ -59,34 +59,34 @@ msgstr ""
 "Basé sur MPV : Krypton Player exploite la puissance de MPV pour une lecture et une "
 "prise en charge exceptionnelle des différents formats"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:29
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:29
 msgid ""
 "Audio and Subtitles: Control track selection and synchronization for both"
 msgstr ""
 "Audio et sous-titres : Contrôlez la sélection et la synchronisation des "
 "pistes pour les deux"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:30
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:30
 msgid ""
 "Video Controls: Easily adjust brightness, contrast, zoom, aspect ratio, etc."
 msgstr ""
 "Commandes vidéo : réglez facilement la luminosité, le contraste, le zoom, le "
 "format d'image, etc."
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:42
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:42
 msgid "Video Playing"
 msgstr "Lecture vidéo"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:46
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:46
 msgid "Video Options"
 msgstr "Options vidéo"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:50 src/preferences.blp:5
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:50 src/preferences.blp:5
 #: src/preferences.blp:77 src/window.blp:131 src/window.blp:566
 msgid "Preferences"
 msgstr "Préférences"
 
-#: data/io.github.roxybasicneedbot.KryptonPlayer.metainfo.xml.in:54
+#: data/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in:54
 msgid "Main Window"
 msgstr "Fenêtre principale"
 

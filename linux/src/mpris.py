@@ -27,7 +27,7 @@ from .utils import idle_add_once
 
 logger = logging.getLogger(__name__)
 
-APP_ID = "io.github.roxybasicneedbot.KryptonPlayer"
+APP_ID = "io.github.roxybasicneedbot.Krypton-Player"
 MEDIAPLAYER2_PLAYER = "org.mpris.MediaPlayer2.Player"
 
 # some gnome extensions can spam properties which can cause frame drops

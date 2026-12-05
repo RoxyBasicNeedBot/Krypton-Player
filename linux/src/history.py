@@ -30,7 +30,7 @@ from .utils import idle_add_once, is_local_path
 logger = logging.getLogger(__name__)
 
 
-@Gtk.Template(resource_path="/io/github/roxybasicneedbot/KryptonPlayer/history.ui")
+@Gtk.Template(resource_path="/io/github/roxybasicneedbot/Krypton-Player/history.ui")
 class HistoryDialog(Adw.Dialog):
     __gtype_name__ = "HistoryDialog"
 

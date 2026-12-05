@@ -1,4 +1,4 @@
-application_id = 'io.github.roxybasicneedbot.KryptonPlayer'
+application_id = 'io.github.roxybasicneedbot.Krypton-Player'
 
 scalable_dir = 'hicolor' / 'scalable' / 'apps'
 install_data(

@@ -44,7 +44,7 @@ class PlaylistItemObj(GObject.Object):
         self.title = None
 
 
-@Gtk.Template(resource_path="/io/github/roxybasicneedbot/KryptonPlayer/playlist.ui")
+@Gtk.Template(resource_path="/io/github/roxybasicneedbot/Krypton-Player/playlist.ui")
 class Playlist(Adw.Dialog):
     __gtype_name__ = "Playlist"
 
