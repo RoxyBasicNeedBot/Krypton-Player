@@ -329,6 +329,26 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Inject CI API Config for Flatpak Build
+        run: |
+          umask 077
+          python3 - <<'PY'
+          import os
+          keys = ("ARCH_API_URL", "ARCH_CLIENT_KEY", "TMDB_API_KEY", "FANART_API_KEY", "OPENSUBTITLES_API_KEY")
+          with open("linux/_ci_build_config.env", "w", encoding="utf-8") as fh:
+              for k in keys:
+                  v = (os.environ.get(k) or "").replace("\r", "").replace("\n", "").strip()
+                  fh.write(f"{k}={v}\n")
+          os.chmod("linux/_ci_build_config.env", 0o600)
+          print("Baked CI API config status -> ARCH_API_URL set:", bool((os.environ.get("ARCH_API_URL") or "").strip()))
+          PY
+        env:
+          ARCH_API_URL: ${{ secrets.ARCH_API_URL }}
+          ARCH_CLIENT_KEY: ${{ secrets.ARCH_CLIENT_KEY }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          FANART_API_KEY: ${{ secrets.FANART_API_KEY }}
+          OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
+
       - name: Build Self-Contained Krypton Player Flatpak Bundle
         uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
@@ -337,16 +357,21 @@ jobs:
           cache-key: flatpak-builder-${{ github.sha }}
           upload-artifact: false
 
+      - name: Clean CI Secret File Before Packaging Source
+        if: always()
+        run: rm -f linux/_ci_build_config.env
+
       - name: Package Source Archive & Checksums
         run: |
+          test ! -e linux/_ci_build_config.env
           mkdir -p dist-linux
           cp KryptonPlayer-linux-x86_64.flatpak dist-linux/
           if command -v xz >/dev/null 2>&1; then
             SRC_ARC="KryptonPlayer-linux-source.tar.xz"
-            tar -cJf "dist-linux/${SRC_ARC}" --exclude="linux/_build" --exclude="linux/**/__pycache__" linux/
+            tar -cJf "dist-linux/${SRC_ARC}" --exclude="linux/_build" --exclude="linux/**/__pycache__" --exclude="linux/_ci_build_config.env" --exclude="linux/*.env" linux/
           else
             SRC_ARC="KryptonPlayer-linux-source.tar.gz"
-            tar -czf "dist-linux/${SRC_ARC}" --exclude="linux/_build" --exclude="linux/**/__pycache__" linux/
+            tar -czf "dist-linux/${SRC_ARC}" --exclude="linux/_build" --exclude="linux/**/__pycache__" --exclude="linux/_ci_build_config.env" --exclude="linux/*.env" linux/
           fi
           (cd dist-linux && sha256sum KryptonPlayer-linux-x86_64.flatpak "${SRC_ARC}" > KryptonPlayer-linux.sha256)
           ls -lh dist-linux/

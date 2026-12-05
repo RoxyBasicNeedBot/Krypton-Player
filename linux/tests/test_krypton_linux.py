@@ -379,6 +379,28 @@ class KryptonLinuxTests(unittest.TestCase):
             self.assertEqual(ns["ARCH_API_URL"], "https://worker.test.example/")
             self.assertEqual(ns["ARCH_CLIENT_KEY"], "sample-client-key")
 
+        # Verify CI-injected _ci_build_config.env inside Flatpak sandbox overrides placeholder .env
+        with tempfile.TemporaryDirectory() as tmp2:
+            repo_dir = os.path.join(tmp2, "repo")
+            linux_dir = os.path.join(repo_dir, "linux")
+            os.makedirs(linux_dir, exist_ok=True)
+            shutil.copy2(os.path.join(SRC_PARENT, "gen_build_config.py"), os.path.join(linux_dir, "gen_build_config.py"))
+            with open(os.path.join(repo_dir, ".env"), "w", encoding="utf-8") as fh:
+                fh.write("ARCH_API_URL=https://your-worker.domain.workers.dev/\n")
+            with open(os.path.join(linux_dir, "_ci_build_config.env"), "w", encoding="utf-8") as fh:
+                fh.write("ARCH_API_URL=https://ci-gateway.test.example\n")
+                fh.write("ARCH_CLIENT_KEY=ci-client-key\n")
+            out_ci = os.path.join(tmp2, "out", "build_config.py")
+            env = dict(os.environ)
+            env.pop("ARCH_API_URL", None)
+            env.pop("ARCH_CLIENT_KEY", None)
+            subprocess.run([sys.executable, os.path.join(linux_dir, "gen_build_config.py"), repo_dir, out_ci], env=env, check=True)
+            ns_ci = {}
+            with open(out_ci, "r", encoding="utf-8") as fh:
+                exec(fh.read(), ns_ci)
+            self.assertEqual(ns_ci["ARCH_API_URL"], "https://ci-gateway.test.example/")
+            self.assertEqual(ns_ci["ARCH_CLIENT_KEY"], "ci-client-key")
+
         prev_env = os.environ.get("ARCH_API_URL")
         try:
             os.environ["ARCH_API_URL"] = "https://env.worker.example"

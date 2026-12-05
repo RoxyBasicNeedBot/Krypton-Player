@@ -203,9 +203,15 @@ class SettingsPage(Gtk.Box):
             title=_("Explore data provider"),
             subtitle=_("Source for live movies and series metadata."),
         )
-        provider_row.set_model(Gtk.StringList.new(["IMDb Live API", "Backend Worker Gateway", "TMDB Direct API"]))
+        provider_row.set_model(Gtk.StringList.new([
+            _("IMDb Live API"),
+            _("Krypton Backend Gateway"),
+            _("TMDB Direct API"),
+        ]))
         p_map = ["imdb", "gateway", "tmdb"]
-        curr_p = settings.get_string("explore-provider") or "imdb"
+        builtin_url = get_builtin_api_base_url()
+        user_prov = settings.get_user_value("explore-provider")
+        curr_p = (user_prov.get_string() if user_prov is not None else None) or ("gateway" if builtin_url else (settings.get_string("explore-provider") or "imdb"))
         provider_row.set_selected(p_map.index(curr_p) if curr_p in p_map else 0)
         provider_row.connect(
             "notify::selected",
@@ -213,14 +219,20 @@ class SettingsPage(Gtk.Box):
         )
         cloud_group.add(provider_row)
 
-        builtin_url = get_builtin_api_base_url()
+        override_exp = Adw.ExpanderRow(
+            title=_("Custom Backend Override (Optional)"),
+            subtitle=_("Using built-in Krypton backend automatically")
+            if builtin_url
+            else _("Only needed if pointing to a self-hosted gateway"),
+        )
         self._worker_row = Adw.EntryRow(
-            title=_("Custom Backend URL Override") if builtin_url else _("Backend Worker Base URL")
+            title=_("Custom Backend URL")
         )
         self._worker_row.set_text(settings.get_string("api-base-url"))
         self._worker_row.connect("apply", self._on_worker_apply)
         self._worker_row.set_show_apply_button(True)
-        cloud_group.add(self._worker_row)
+        override_exp.add_row(self._worker_row)
+        cloud_group.add(override_exp)
 
         self._tg_row = Adw.ActionRow(title=_("Telegram Cloud session"), subtitle=_("Checking..."))
         self._tg_clear_btn = Gtk.Button(label=_("Disconnect"), valign=Gtk.Align.CENTER)

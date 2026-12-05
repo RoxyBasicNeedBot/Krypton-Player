@@ -85,6 +85,7 @@ build-dir/
 repo/
 .flatpak-builder/
 linux/_build/
+linux/_ci_build_config.env
 linux/ui-react/node_modules/
 linux/ui-react/dist/
 

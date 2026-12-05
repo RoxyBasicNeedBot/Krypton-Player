@@ -197,7 +197,10 @@ class Preferences(Adw.Dialog):
 
     def _init_api_prefs(self):
         providers = ["imdb", "gateway", "tmdb"]
-        curr = settings.get_string("explore-provider")
+        user_prov = settings.get_user_value("explore-provider")
+        curr = (user_prov.get_string() if user_prov is not None else None) or (
+            "gateway" if get_builtin_api_base_url() else (settings.get_string("explore-provider") or "imdb")
+        )
         self.explore_provider_row.set_selected(providers.index(curr) if curr in providers else 0)
         self.explore_provider_row.connect(
             "notify::selected",
@@ -208,8 +211,6 @@ class Preferences(Adw.Dialog):
         secrets = load_auth_secrets(include_builtin=False)
         self.api_client_key_row.set_text(secrets.get("api_client_key", ""))
         self.tmdb_api_key_row.set_text(secrets.get("tmdb_api_key", ""))
-        if get_builtin_api_base_url() and not settings.get_string("api-base-url"):
-            self.api_base_url_row.set_title(_("Custom Backend URL Override"))
 
     def _disconnect_settings(self, *a):
         raw_url = self.api_base_url_row.get_text().strip()

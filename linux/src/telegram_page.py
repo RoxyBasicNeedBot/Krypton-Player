@@ -129,13 +129,8 @@ class TelegramPage(Gtk.Box):
         card.append(title)
 
         has_builtin = bool(get_builtin_api_base_url())
-        desc_text = (
-            _("Paste your personal Telegram linking token below to unlock your cloud videos and channels.")
-            if has_builtin
-            else _("Enter your backend API URL and personal Telegram linking token to unlock your cloud videos and channels.")
-        )
         desc = Gtk.Label(
-            label=desc_text,
+            label=_("Paste your personal Telegram linking token below to unlock your cloud videos and channels."),
             wrap=True,
             justify=Gtk.Justification.CENTER,
         )
@@ -144,7 +139,7 @@ class TelegramPage(Gtk.Box):
 
         if has_builtin:
             pre_pill = Gtk.Label(
-                label=_("Backend API configured automatically"),
+                label=_("Krypton Backend configured automatically"),
                 halign=Gtk.Align.CENTER,
             )
             pre_pill.add_css_class("krypton-backend-badge")
@@ -171,7 +166,7 @@ class TelegramPage(Gtk.Box):
         )
         steps_box.append(
             Gtk.Label(
-                label="3. " + (_("Paste your linking token below") if has_builtin else _("Enter your API URL and paste the linking token below")),
+                label="3. " + _("Paste your linking token below"),
                 xalign=0,
                 wrap=True,
             )
@@ -190,18 +185,15 @@ class TelegramPage(Gtk.Box):
         if settings.get_string("api-base-url"):
             self._client_key_row.set_text(secrets.get("api_client_key", ""))
 
-        if has_builtin:
-            adv_exp = Adw.ExpanderRow(
-                title=_("Advanced server settings"),
-                subtitle=_("Using pre-configured Krypton backend"),
-            )
-            adv_exp.add_row(self._api_url_row)
-            adv_exp.add_row(self._client_key_row)
-            group.add(adv_exp)
-        else:
-            self._api_url_row.set_title(_("API Server URL"))
-            group.add(self._api_url_row)
-            group.add(self._client_key_row)
+        adv_exp = Adw.ExpanderRow(
+            title=_("Custom Backend Override (Optional)"),
+            subtitle=_("Using pre-configured Krypton backend automatically")
+            if has_builtin
+            else _("Only needed for self-hosted backend instances"),
+        )
+        adv_exp.add_row(self._api_url_row)
+        adv_exp.add_row(self._client_key_row)
+        group.add(adv_exp)
         card.append(group)
 
         self._gate_error_lbl = Gtk.Label(label="", wrap=True, xalign=0, visible=False)
@@ -366,7 +358,7 @@ class TelegramPage(Gtk.Box):
         token = clean_telegram_token(self._token_row.get_text())
 
         if not api_url:
-            self._show_gate_error(_("No backend API URL found. Enter one in Advanced settings or configure ARCH_API_URL at build time."))
+            self._show_gate_error(_("Built-in backend URL is not bundled in this local build. Open Custom Backend Override below or install the GitHub Actions Flatpak build."))
             return
         if not token:
             self._show_gate_error(_("Paste your Telegram linking token from @kryptonplayerbot."))

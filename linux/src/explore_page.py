@@ -216,28 +216,34 @@ class ExplorePage(Gtk.Box):
 
         providers = ["imdb", "gateway", "tmdb"]
         prov_names = Gtk.StringList.new([
-            _("IMDb Live API (api.imdbapi.dev)"),
-            _("Krypton Worker Gateway URL"),
-            _("Direct TMDB API (api.themoviedb.org)"),
+            _("IMDb Live API (No Key Required)"),
+            _("Krypton Backend Gateway"),
+            _("Direct TMDB API"),
         ])
-        curr = settings.get_string("explore-provider")
+        curr = self._resolved_provider()
         sel_idx = providers.index(curr) if curr in providers else 0
         prov_dd = Gtk.DropDown(model=prov_names, selected=sel_idx)
         box.append(prov_dd)
 
+        override_exp = Gtk.Expander(label=_("Custom override (optional)"))
+        override_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        override_box.set_margin_top(6)
+
         url_entry = Gtk.Entry(
             text=settings.get_string("api-base-url"),
-            placeholder_text="https://your-worker.domain.workers.dev/",
+            placeholder_text=_("Uses built-in backend automatically"),
         )
-        box.append(Gtk.Label(label=_("Gateway API URL (for Worker / Telegram)"), xalign=0, css_classes=["caption", "dim-label"]))
-        box.append(url_entry)
+        override_box.append(Gtk.Label(label=_("Custom Backend URL"), xalign=0, css_classes=["caption", "dim-label"]))
+        override_box.append(url_entry)
 
         secrets = load_auth_secrets()
         tmdb_entry = Gtk.PasswordEntry(show_peek_icon=True)
         tmdb_entry.set_text(secrets.get("tmdb_api_key", ""))
         tmdb_entry.set_property("placeholder-text", _("TMDB API Key (optional)"))
-        box.append(Gtk.Label(label=_("TMDB API Key"), xalign=0, css_classes=["caption", "dim-label"]))
-        box.append(tmdb_entry)
+        override_box.append(Gtk.Label(label=_("TMDB API Key"), xalign=0, css_classes=["caption", "dim-label"]))
+        override_box.append(tmdb_entry)
+        override_exp.set_child(override_box)
+        box.append(override_exp)
 
         apply_btn = Gtk.Button(label=_("Save & Reload"))
         apply_btn.add_css_class("suggested-action")

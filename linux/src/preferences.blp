@@ -321,16 +321,21 @@ template $Preferences: Adw.Dialog {
 					};
 				}
 
-				Adw.EntryRow api_base_url_row {
-					title: _("Backend API URL");
-				}
+				Adw.ExpanderRow {
+					title: _("Custom Backend &amp; API Keys (Optional)");
+					subtitle: _("Built-in Krypton backend and IMDb APIs work automatically");
 
-				Adw.PasswordEntryRow api_client_key_row {
-					title: _("API Client Key (Optional)");
-				}
+					Adw.EntryRow api_base_url_row {
+						title: _("Custom Backend URL");
+					}
 
-				Adw.PasswordEntryRow tmdb_api_key_row {
-					title: _("TMDB API Key (Optional)");
+					Adw.PasswordEntryRow api_client_key_row {
+						title: _("API Client Key");
+					}
+
+					Adw.PasswordEntryRow tmdb_api_key_row {
+						title: _("TMDB API Key");
+					}
 				}
 			}
 

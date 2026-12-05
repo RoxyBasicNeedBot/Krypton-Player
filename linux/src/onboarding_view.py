@@ -195,20 +195,14 @@ class OnboardingView(Gtk.Box):
         secrets = load_auth_secrets()
         has_builtin = bool(get_builtin_api_base_url())
 
-        self._worker_entry = Gtk.Entry(
-            placeholder_text="https://your-worker.workers.dev (optional)",
-            text=settings.get_string("api-base-url"),
-        )
         if has_builtin:
             pre_lbl = Gtk.Label(
-                label=_("Backend API configured automatically from build setup"),
+                label=_("Krypton Backend &amp; Explore APIs are configured automatically"),
                 xalign=0,
+                wrap=True,
             )
             pre_lbl.add_css_class("krypton-backend-badge")
             box.append(pre_lbl)
-        else:
-            box.append(Gtk.Label(label=_("Backend Worker URL (Optional)"), xalign=0, css_classes=["heading"]))
-            box.append(self._worker_entry)
 
         self._token_entry = Gtk.PasswordEntry(
             placeholder_text=_("Paste /start token for Telegram Cloud (optional)"),
@@ -284,9 +278,6 @@ class OnboardingView(Gtk.Box):
         self._finish()
 
     def _finish(self) -> None:
-        worker = normalize_api_base_url(self._worker_entry.get_text())
-        if worker:
-            settings.set_string("api-base-url", worker)
         token = clean_telegram_token(self._token_entry.get_text())
         if token:
             secrets = load_auth_secrets()

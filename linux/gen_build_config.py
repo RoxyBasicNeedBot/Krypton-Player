@@ -52,10 +52,17 @@ def main() -> int:
 
     repo_root = os.path.abspath(sys.argv[1])
     out_py = os.path.abspath(sys.argv[2])
+    linux_dir = os.path.dirname(os.path.abspath(__file__))
 
     merged_props: dict[str, str] = {}
-    merged_props.update(_parse_kv_file(os.path.join(repo_root, ".env")))
-    merged_props.update(_parse_kv_file(os.path.join(repo_root, "local.properties")))
+    for cfg_path in (
+        os.path.join(repo_root, ".env"),
+        os.path.join(repo_root, "local.properties"),
+        os.path.join(linux_dir, "_ci_build_config.env"),
+    ):
+        for k, v in _parse_kv_file(cfg_path).items():
+            if v:
+                merged_props[k] = v
 
     def get_secret(key: str) -> str:
         val = os.environ.get(key) or merged_props.get(key) or ""
