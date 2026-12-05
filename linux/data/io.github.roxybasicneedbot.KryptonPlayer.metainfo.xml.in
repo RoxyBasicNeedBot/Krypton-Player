@@ -18,40 +18,48 @@
   </developer>
 
   <name translate="no">Krypton Player</name>
-  <summary>Play your videos</summary>
+  <summary>Modern Linux video and music player powered by libmpv</summary>
   <description>
-    <p>Krypton Player combines a clean interface with a high-performance engine to deliver a seamless viewing experience.</p>
-		<ul>
-			<li>Simple Design: A refined, distraction-free interface</li>
-      <li>MPV-Based: Leverages the robust power of MPV for great playback and format support</li>
-      <li>Audio and Subtitles: Control track selection and synchronization for both</li>
-      <li>Video Controls: Easily adjust brightness, contrast, zoom, aspect ratio, etc.</li>
-		</ul>
+    <p>Krypton Player is a sleek GTK4 and libmpv desktop media player combining a distraction-free cinema viewport with an organized Home, Videos, Music, Queue, Explore, and Telegram Cloud hub.</p>
+    <ul>
+      <li>Screenbox-inspired collapsible sidebar with Home, Videos, Music, and Play Queue</li>
+      <li>Hardware-accelerated libmpv playback with custom GL shaders, A-B loop, and OSD controls</li>
+      <li>Full audio/subtitle track switching, live synchronization, and MPRIS2 media key integration</li>
+      <li>Automatic media folder scanning, quick resume cards, and floating Mini-Player bar</li>
+    </ul>
   </description>
 
   <branding>
-    <color type="primary" scheme_preference="light">#C7E7EC</color>
-    <color type="primary" scheme_preference="dark">#283C54</color>
+    <color type="primary" scheme_preference="light">#E5E5E5</color>
+    <color type="primary" scheme_preference="dark">#141418</color>
   </branding>
 
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/RoxyBasicNeedBot/Krypton-Player/main/linux/screenshots/video.png</image>
-      <caption>Video Playing</caption>
+      <image>https://raw.githubusercontent.com/RoxyBasicNeedBot/Krypton-Player/main/linux/screenshots/window.png</image>
+      <caption>Home and Recent media hub</caption>
     </screenshot>
     <screenshot>
       <image>https://raw.githubusercontent.com/RoxyBasicNeedBot/Krypton-Player/main/linux/screenshots/options.png</image>
-      <caption>Video Options</caption>
+      <caption>Video folders and media grid</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/RoxyBasicNeedBot/Krypton-Player/main/linux/screenshots/music.png</image>
+      <caption>Music library and floating mini-player</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/RoxyBasicNeedBot/Krypton-Player/main/linux/screenshots/video.png</image>
+      <caption>Distraction-free libmpv cinema playback</caption>
     </screenshot>
     <screenshot>
       <image>https://raw.githubusercontent.com/RoxyBasicNeedBot/Krypton-Player/main/linux/screenshots/preferences.png</image>
-      <caption>Preferences</caption>
-    </screenshot>
-    <screenshot>
-      <image>https://raw.githubusercontent.com/RoxyBasicNeedBot/Krypton-Player/main/linux/screenshots/window.png</image>
-      <caption>Main Window</caption>
+      <caption>Library and playback preferences</caption>
     </screenshot>
   </screenshots>
+
+  <provides>
+    <binary>krypton-player</binary>
+  </provides>
 
   <categories>
     <category>AudioVideo</category>
@@ -70,11 +78,13 @@
   </requires>
 
   <releases>
-    <release version="1.9.3" date="2026-12-04">
+    <release version="1.9.3" date="2026-12-05">
       <description translate="no">
         <ul>
-          <li>Fixed window not showing with an empty session playlist file</li>
-          <li>Fixed cursor centric zoom not working with left ctrl</li>
+          <li>New Screenbox-inspired navigation shell with collapsible sidebar and floating Mini-Player</li>
+          <li>Added Media Folder Scanner, Music Library (Songs, Albums, Artists), and active Play Queue</li>
+          <li>Integrated Explore catalog API and token-authenticated Telegram Cloud browser</li>
+          <li>Custom 24x24 monochrome symbolic icons and hardware-accelerated libmpv cinema player</li>
         </ul>
       </description>
     </release>

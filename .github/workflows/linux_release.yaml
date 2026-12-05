@@ -129,6 +129,20 @@ jobs:
             dist/*.tar.xz
             dist/*.sha256
 
+  flathub-lint:
+    name: Flathub Manifest Lint
+    if: hashFiles('linux/build-aux/flatpak/io.github.roxybasicneedbot.KryptonPlayer.flathub.json') != ''
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run official flatpak-builder-lint on Flathub manifest
+        run: |
+          flatpak-builder-lint manifest linux/build-aux/flatpak/io.github.roxybasicneedbot.KryptonPlayer.flathub.json
+
   publish-release:
     name: Publish Linux Release
     needs: validate-and-test

@@ -1,7 +1,7 @@
 {
     "id": "io.github.roxybasicneedbot.KryptonPlayer",
     "runtime": "org.gnome.Platform",
-    "runtime-version": "51",
+    "runtime-version": "50",
     "sdk": "org.gnome.Sdk",
     "command": "krypton-player",
     "finish-args": [
@@ -11,11 +11,14 @@
         "--device=dri",
         "--socket=wayland",
         "--socket=pulseaudio",
+        "--filesystem=xdg-videos:ro",
+        "--filesystem=xdg-music:ro",
         "--filesystem=xdg-pictures/Krypton Screenshots:create",
         "--filesystem=xdg-run/pipewire-0:ro",
         "--filesystem=xdg-run/gvfs",
         "--filesystem=xdg-run/gvfsd",
         "--talk-name=org.gtk.vfs.*",
+        "--own-name=org.mpris.MediaPlayer2.io.github.roxybasicneedbot.KryptonPlayer",
         "--env=LC_NUMERIC=C",
         "--env=GSK_RENDERER=gl"
     ],
@@ -66,7 +69,7 @@
                 }
             ],
             "modules": [
-                "shared-modules/lua5.1/lua-5.1.5.json",
+                "lua5.1/lua-5.1.5.json",
                 {
                     "name": "libass",
                     "config-opts": [

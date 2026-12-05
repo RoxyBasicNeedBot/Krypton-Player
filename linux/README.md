@@ -2,7 +2,7 @@
 
 ### Krypton Player (Linux)
 
-Play your videos
+Modern Linux video and music player powered by GTK4, Libadwaita, and libmpv.
 
 <br>
 
@@ -10,33 +10,46 @@ Play your videos
 - **Issues**: https://github.com/RoxyBasicNeedBot/Krypton-Player/issues
 - **Telegram**: https://t.me/KryptonPlayer
 
-### Description
-
-Krypton Player combines a clean interface with a high-performance engine to deliver a seamless viewing experience.
-
 ### Features
 
-- **Simple Design** — A refined, distraction-free interface
-- **MPV-Based** — Leverages the robust power of MPV for great playback and format support
-- **Audio and Subtitles** — Control track selection and synchronization for both
-- **Video Controls** — Easily adjust brightness, contrast, zoom, aspect ratio, etc.
+- **Screenbox-Inspired Shell** — Collapsible navigation sidebar, Home recent cards, Folder & Video grid, Music library (Songs / Albums / Artists), Play Queue, and floating Mini-Player
+- **MPV-Based Cinema Viewport** — Hardware-accelerated `libmpv` OpenGL rendering with clean auto-hiding OSD controls
+- **Audio & Subtitles** — Full track selection, sync offsets, speed presets, A-B loop, and video equalizer/flip controls
+- **Desktop Integration** — MPRIS2 media keys, file-manager associations, and XDG Portal support for Flatpak
 
-### Screenshot
+### Screenshots
 
-<p align="center"><img src="screenshots/video.png" alt="Video Playing"/></p>
+<p align="center"><img src="screenshots/window.png" alt="Home and Sidebar"/></p>
 
 <div>
   <details>
     <summary>More Screenshots (Expand):</summary><br>
-      <p align="center"><img height="943" src="screenshots/preferences.png" alt="Preferences"/></p>
-      <p align="center"><img src="screenshots/options.png" alt="Video Options"/></p>
-      <p align="center"><img src="screenshots/window.png" alt="Main Window"/></p>
+      <p align="center"><img src="screenshots/options.png" alt="Videos Library"/></p>
+      <p align="center"><img src="screenshots/music.png" alt="Music Library and Mini-Player"/></p>
+      <p align="center"><img src="screenshots/video.png" alt="Cinema Playback"/></p>
+      <p align="center"><img src="screenshots/preferences.png" alt="Settings"/></p>
   </details>
 </div>
 
-### Build from source
+### Build from Source
 
-Build with Meson (`meson setup build && meson install -C build`) or open the folder in GNOME Builder / Flatpak using `build-aux/flatpak/io.github.roxybasicneedbot.KryptonPlayer.json`.
+```bash
+cd linux
+meson setup _build --prefix="$HOME/.local"
+meson compile -C _build
+meson install -C _build
+```
+
+### Flathub / Flatpak Manifest
+
+- Local / GNOME Builder manifest: `build-aux/flatpak/io.github.roxybasicneedbot.KryptonPlayer.json`
+- Flathub submission manifest: `build-aux/flatpak/io.github.roxybasicneedbot.KryptonPlayer.flathub.json`
+
+Validate locally with:
+
+```bash
+flatpak run --command=flatpak-builder-lint org.flatpak.Builder manifest build-aux/flatpak/io.github.roxybasicneedbot.KryptonPlayer.flathub.json
+```
 
 ### Acknowledgements & License
 
