@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `███████████░░░░░░░░░` **56%** (14 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 05, 2026 • 18:08 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 05, 2026 • 18:15 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -411,11 +411,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`daa5cf2`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/daa5cf2fcf3a9d2f2743a76ec6ce9e5aaea9e6c4) | ci & ux: inject CI API secrets into Linux Flatpak build and make back... | `@RoxyBasicNeedBot` | Dec 05, 2026 |
+| [`ec6d286`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/ec6d286fe685de421f8c067eb229e3168c85133e) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 05, 2026 |
 | [`e4e696a`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/e4e696a045022a9abf906787b859e539b499b8fc) | Linux UI/UX: obsidian sidebar sections, 4-up Home Bento cards, Startu... | `@RoxyBasicNeedBot` | Dec 05, 2026 |
 | [`546918e`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/546918e7b258a227e296ab8443135e19ab0540d3) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 05, 2026 |
 | [`5bbcd76`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/5bbcd76669e479eb216cb15726187d81ba65b5f7) | fix(ci): use default flathub remote in flatpak-builder action | `@RoxyBasicNeedBot` | Dec 05, 2026 |
-| [`5a69b64`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/5a69b645058d3ddcea884586ffac9a645f9f3b0c) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 05, 2026 |
-| [`5149f70`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/5149f701742582947437134d01a19e9af8c3b926) | ci: build ~34MB Linux .flatpak bundle with APKs in draft release only | `@RoxyBasicNeedBot` | Dec 05, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
