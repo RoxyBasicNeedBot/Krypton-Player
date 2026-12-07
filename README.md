@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `████████████░░░░░░░░` **60%** (15 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 07, 2026 • 05:15 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 07, 2026 • 14:22 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -411,11 +411,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`690b8dd`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/690b8dd922027750dc8e1981bff881bae823c0e5) | fix & ui(android): crash guards and Mochi-style Settings/Home/Explore... | `@RoxyBasicNeedBot` | Dec 07, 2026 |
+| [`cd1310d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/cd1310de41371a66c37ee15fbdb97c638bf2400f) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 07, 2026 |
 | [`e27a76b`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/e27a76b274bd49f6f42bd87973f56330f97eee32) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 06, 2026 |
 | [`eace8c5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/eace8c50ea6f8c39cd5adf9895eb5dadfb7fcbac) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 06, 2026 |
 | [`58ab861`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/58ab86140890443cefe881794238e795dd45cf1c) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 06, 2026 |
-| [`0464eba`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/0464ebacb106a792c7bf03c32eccfd4e447080f1) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 06, 2026 |
-| [`b2f2573`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/b2f257345889aec8c081cfacb271285c16ca22c1) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 05, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
