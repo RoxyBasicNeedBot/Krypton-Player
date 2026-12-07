@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `████████████░░░░░░░░` **60%** (15 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 07, 2026 • 17:06 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 07, 2026 • 17:54 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -411,11 +411,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`a972578`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a97257887b98396e5e57d85aed1bf5299fb4ba2d) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 07, 2026 |
 | [`986f471`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/986f471d300cc8e1f7f47d73edb6ccf65b824c72) | feat & fix: player/telegram UI polish, auto-update popup, Mochi heade... | `@RoxyBasicNeedBot` | Dec 07, 2026 |
 | [`f1f49f3`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/f1f49f3a9fab6695e21f9af6c2235f366f864b3a) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 07, 2026 |
 | [`a60d0c5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a60d0c51652962bd66b8d06d3912689a401de317) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 07, 2026 |
 | [`5741dba`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/5741dbac41194507640fb6093a27061b1510025d) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 07, 2026 |
-| [`690b8dd`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/690b8dd922027750dc8e1981bff881bae823c0e5) | fix & ui(android): crash guards and Mochi-style Settings/Home/Explore... | `@RoxyBasicNeedBot` | Dec 07, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
