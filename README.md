@@ -96,13 +96,13 @@ License    : GNU Affero General Public License v3.0
 
 | ⭐ Stars | 🍴 Forks | 📥 Total Downloads | 👀 Watchers | 🏷️ Latest Release | 🐛 Open Issues |
 | :---: | :---: | :---: | :---: | :---: | :---: |
-| **15** | **8** | **170** | **5** | **[v0.16.31](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.31)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
+| **15** | **8** | **171** | **5** | **[v0.16.40](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.40)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
 <p>
   <b>🏆 Next Star Milestone:</b> `████████████░░░░░░░░` **60%** (15 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 07, 2026 • 14:22 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 07, 2026 • 14:48 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -120,13 +120,13 @@ License    : GNU Affero General Public License v3.0
 ## 📥 Download & Installation
 
 <!-- BOT:LATEST_RELEASE:START -->
-### 🚀 Latest Release: [KryptonPlayer v0.16.31](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.31) — `Nov 28, 2026`
+### 🚀 Latest Release: [KryptonPlayer v0.16.40 (Draft Build)](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.40) — `Dec 07, 2026`
 
 | Architecture / Variant | Size | Downloads | Direct Download |
 | :--- | :---: | :---: | :---: |
-| **ARM64-v8a** *(Recommended)* | `59.2 MB` | 56 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.31/app-arm64-v8a-release.apk) |
-| **ARMv7** *(32-bit)* | `55.8 MB` | 10 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.31/app-armeabi-v7a-release.apk) |
-| **Universal** *(All Devices)* | `148.5 MB` | 25 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.31/app-universal-release.apk) |
+| **ARM64-v8a** *(Recommended)* | `59.2 MB` | 1 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.40/app-arm64-v8a-release.apk) |
+| **ARMv7** *(32-bit)* | `55.8 MB` | 0 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.40/app-armeabi-v7a-release.apk) |
+| **Universal** *(All Devices)* | `148.5 MB` | 0 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.40/app-universal-release.apk) |
 <!-- BOT:LATEST_RELEASE:END -->
 
 ### Quick Install Steps
@@ -411,11 +411,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`5741dba`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/5741dbac41194507640fb6093a27061b1510025d) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 07, 2026 |
 | [`690b8dd`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/690b8dd922027750dc8e1981bff881bae823c0e5) | fix & ui(android): crash guards and Mochi-style Settings/Home/Explore... | `@RoxyBasicNeedBot` | Dec 07, 2026 |
 | [`cd1310d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/cd1310de41371a66c37ee15fbdb97c638bf2400f) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 07, 2026 |
 | [`e27a76b`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/e27a76b274bd49f6f42bd87973f56330f97eee32) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 06, 2026 |
 | [`eace8c5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/eace8c50ea6f8c39cd5adf9895eb5dadfb7fcbac) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 06, 2026 |
-| [`58ab861`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/58ab86140890443cefe881794238e795dd45cf1c) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 06, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
