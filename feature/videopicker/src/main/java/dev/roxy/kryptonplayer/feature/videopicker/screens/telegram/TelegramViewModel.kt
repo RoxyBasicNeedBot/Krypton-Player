@@ -163,9 +163,6 @@ class TelegramViewModel @Inject constructor(
     private val _showDownloadedOnly = MutableStateFlow(false)
     val showDownloadedOnly: StateFlow<Boolean> = _showDownloadedOnly.asStateFlow()
 
-    private val _showStats = MutableStateFlow(true)
-    val showStats: StateFlow<Boolean> = _showStats.asStateFlow()
-
     private val _isLinking = MutableStateFlow(false)
     val isLinking: StateFlow<Boolean> = _isLinking.asStateFlow()
 
@@ -1188,10 +1185,6 @@ class TelegramViewModel @Inject constructor(
 
     fun setShowDownloadedOnly(onlyDownloaded: Boolean) {
         _showDownloadedOnly.value = onlyDownloaded
-    }
-
-    fun toggleStats() {
-        _showStats.value = !_showStats.value
     }
 
     fun deleteVideo(dbId: String) {

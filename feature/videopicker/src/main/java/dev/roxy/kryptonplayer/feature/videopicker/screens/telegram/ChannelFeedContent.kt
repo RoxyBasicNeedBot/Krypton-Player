@@ -19,12 +19,14 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
-import androidx.compose.material3.CircularWavyProgressIndicator
 import dev.roxy.kryptonplayer.core.ui.components.ChannelLoadingPlaceholder
-import dev.roxy.kryptonplayer.core.ui.components.LottieTelegramBoost
-import dev.roxy.kryptonplayer.core.ui.components.LottieTelegramDelete
-import dev.roxy.kryptonplayer.core.ui.components.LottieTelegramDownload
 import dev.roxy.kryptonplayer.core.ui.components.LottieVerifiedBadge
+import dev.roxy.kryptonplayer.core.ui.components.MochiActionBottomSheet
+import dev.roxy.kryptonplayer.core.ui.components.MochiActionSheetHeader
+import dev.roxy.kryptonplayer.core.ui.components.MochiActionSheetRow
+import dev.roxy.kryptonplayer.core.ui.components.MochiDownloadActionControl
+import dev.roxy.kryptonplayer.core.ui.components.MochiQuickActionTile
+import dev.roxy.kryptonplayer.core.ui.components.MochiTokens
 import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
 import dev.roxy.kryptonplayer.core.ui.theme.NextColors
 import dev.roxy.kryptonplayer.core.ui.R as UiR
@@ -35,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -481,14 +484,16 @@ fun ChannelFeedContent(
                     onClick = { showBoostSheet = true },
                     shape = RoundedCornerShape(12.dp),
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = Color(0xFFFF9800).copy(alpha = 0.15f),
-                        contentColor = Color(0xFFFF9800)
+                        containerColor = MochiTokens.ElevatedSurface,
+                        contentColor = Color.White
                     ),
                     modifier = Modifier.size(38.dp)
                 ) {
-                    LottieTelegramBoost(
-                        size = 22.dp,
-                        tint = Color(0xFFFF9800)
+                    Icon(
+                        imageVector = Icons.Rounded.RocketLaunch,
+                        contentDescription = "Boost Channel",
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
 
@@ -503,8 +508,8 @@ fun ChannelFeedContent(
                     },
                     shape = RoundedCornerShape(12.dp),
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                        contentColor = MaterialTheme.colorScheme.primary
+                        containerColor = MochiTokens.ElevatedSurface,
+                        contentColor = Color.White
                     ),
                     modifier = Modifier.size(38.dp)
                 ) {
@@ -695,8 +700,8 @@ fun ChannelFeedContent(
                             ) {
                                 Surface(
                                     shape = RoundedCornerShape(24.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    border = NextColors.cardBorder(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                                    color = MochiTokens.CardSurface,
+                                    border = BorderStroke(0.6.dp, MochiTokens.HairlineBorder),
                                     shadowElevation = 6.dp,
                                     modifier = Modifier.padding(horizontal = 16.dp)
                                 ) {
@@ -705,15 +710,18 @@ fun ChannelFeedContent(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        CircularWavyProgressIndicator(
-                                            modifier = Modifier.size(20.dp),
-                                            color = MaterialTheme.colorScheme.primary
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = Color.White,
+                                            trackColor = Color.White.copy(alpha = 0.14f),
+                                            strokeCap = StrokeCap.Round,
                                         )
                                         Text(
                                             text = "Loading older channel posts...",
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface
+                                            color = Color.White
                                         )
                                     }
                                 }
@@ -1163,164 +1171,132 @@ fun ChannelPostCard(
     }
 
     if (showPostOptions) {
-        ModalBottomSheet(
+        val subtitleText = "${postVideo.formattedFileSize}${if (postVideo.formattedDuration.isNotEmpty()) " • " + postVideo.formattedDuration else ""}"
+        MochiActionBottomSheet(
             onDismissRequest = { showPostOptions = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            dragHandle = { BottomSheetDefaults.DragHandle() }
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // Header preview card
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainer)
-                        .border(NextColors.cardBorder(), RoundedCornerShape(16.dp))
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val effectiveThumbId = post.thumbFileId ?: post.fileId
-                        TelegramAsyncImage(
-                            thumbFileId = effectiveThumbId,
-                            chatId = post.channelId,
-                            messageId = post.messageId.toLong(),
-                            fallbackUrl = if (!effectiveThumbId.isNullOrEmpty()) dev.roxy.kryptonplayer.core.data.network.NetworkConfig.thumbnailUrl(effectiveThumbId) else null,
-                            contentDescription = null,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop,
-                            tdlibMediaResolver = viewModel.tdlibMediaResolver,
-                            imageDiskCache = viewModel.imageDiskCache
-                        )
-                    }
+            MochiActionSheetHeader(
+                title = post.fileName ?: "Telegram Post #${post.messageId}",
+                subtitle = subtitleText,
+                leading = {
+                    val effectiveThumbId = post.thumbFileId ?: post.fileId
+                    TelegramAsyncImage(
+                        thumbFileId = effectiveThumbId,
+                        chatId = post.channelId,
+                        messageId = post.messageId.toLong(),
+                        fallbackUrl = if (!effectiveThumbId.isNullOrEmpty()) dev.roxy.kryptonplayer.core.data.network.NetworkConfig.thumbnailUrl(effectiveThumbId) else null,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)),
+                        contentScale = ContentScale.Crop,
+                        tdlibMediaResolver = viewModel.tdlibMediaResolver,
+                        imageDiskCache = viewModel.imageDiskCache,
+                    )
+                },
+            )
 
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = post.fileName ?: "Telegram Post #${post.messageId}",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${postVideo.formattedFileSize}${if (postVideo.formattedDuration.isNotEmpty()) " • " + postVideo.formattedDuration else ""}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+            val downloadLabel = if (post.postType == "album") "Download (${post.mediaItems?.size ?: 0})" else "Download"
+            val onDownloadAction = {
+                showPostOptions = false
+                val albumItems = post.mediaItems
+                if (post.postType == "album" && !albumItems.isNullOrEmpty()) {
+                    albumItems.forEach { item ->
+                        viewModel.downloadToWatch(mapMediaItemToVideo(item, post, userToken))
                     }
+                } else {
+                    viewModel.downloadToWatch(postVideo)
                 }
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                // Actions List
-                NagramSubMenuItem(
-                    iconContent = {
-                        Icon(
-                            imageVector = Icons.Rounded.Download,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    },
-                    iconTint = MaterialTheme.colorScheme.primary,
-                    title = if (post.postType == "album") "Download Album (${post.mediaItems?.size ?: 0} items)" else "Download to Watch",
-                    subtitle = "Store in app sandbox for 100% instant playback",
-                    onClick = {
-                        showPostOptions = false
-                        val albumItems = post.mediaItems
-                        if (post.postType == "album" && !albumItems.isNullOrEmpty()) {
-                            albumItems.forEach { item ->
-                                viewModel.downloadToWatch(mapMediaItemToVideo(item, post, userToken))
-                            }
-                        } else {
-                            viewModel.downloadToWatch(postVideo)
-                        }
+            }
+            val onSaveGalleryAction = {
+                showPostOptions = false
+                val albumItems = post.mediaItems
+                if (post.postType == "album" && !albumItems.isNullOrEmpty()) {
+                    albumItems.forEach { item ->
+                        viewModel.saveToGallery(mapMediaItemToVideo(item, post, userToken))
                     }
-                )
+                } else {
+                    viewModel.saveToGallery(postVideo)
+                }
+            }
 
-                NagramSubMenuItem(
-                    icon = Icons.Filled.PhotoLibrary,
-                    iconTint = Color(0xFF4CAF50),
-                    title = if (post.postType == "album") "Save Album to Gallery" else "Save to Gallery",
-                    subtitle = "Export file directly to phone Gallery / Storage",
-                    onClick = {
-                        showPostOptions = false
-                        val albumItems = post.mediaItems
-                        if (post.postType == "album" && !albumItems.isNullOrEmpty()) {
-                            albumItems.forEach { item ->
-                                viewModel.saveToGallery(mapMediaItemToVideo(item, post, userToken))
-                            }
-                        } else {
-                            viewModel.saveToGallery(postVideo)
-                        }
-                    }
-                )
-
-                if (post.postType == "video") {
-                    val streamUri = viewModel.getPlayableUriForPost(post)
-                    NagramSubMenuItem(
-                        icon = Icons.Filled.PlayArrow,
-                        iconTint = Color(0xFF2AABEE),
-                        title = "Play in Video Player",
-                        subtitle = "Direct streaming with zero buffer loss",
+            if (post.postType == "video") {
+                val streamUri = viewModel.getPlayableUriForPost(post)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    MochiQuickActionTile(
+                        label = "Play",
+                        icon = Icons.Rounded.PlayArrow,
                         onClick = {
                             showPostOptions = false
                             onPlayVideo(streamUri, post.fileName ?: "video.mp4")
-                        }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    MochiQuickActionTile(
+                        label = downloadLabel,
+                        icon = Icons.Rounded.ArrowDownward,
+                        onClick = onDownloadAction,
+                        modifier = Modifier.weight(1f),
                     )
                 }
+                MochiActionSheetRow(
+                    title = "Save to Gallery",
+                    subtitle = "Export file directly to phone Gallery / Storage",
+                    icon = Icons.Rounded.PhotoLibrary,
+                    onClick = onSaveGalleryAction,
+                )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    MochiQuickActionTile(
+                        label = downloadLabel,
+                        icon = Icons.Rounded.ArrowDownward,
+                        onClick = onDownloadAction,
+                        modifier = Modifier.weight(1f),
+                    )
+                    MochiQuickActionTile(
+                        label = "Save Gallery",
+                        icon = Icons.Rounded.PhotoLibrary,
+                        onClick = onSaveGalleryAction,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
 
-                NagramSubMenuItem(
-                    icon = Icons.Filled.Schedule,
-                    iconTint = Color(0xFFFF9800),
-                    title = "Add to Watch Later Queue",
-                    subtitle = "Queue video for flexible background or night downloading",
+            MochiActionSheetRow(
+                title = "Add to Watch Later Queue",
+                subtitle = "Queue video for flexible background or night downloading",
+                icon = Icons.Rounded.Schedule,
+                onClick = {
+                    showPostOptions = false
+                    viewModel.addToWatchLater(
+                        fileId = post.fileId ?: post.postId,
+                        chatId = post.channelId,
+                        messageId = post.messageId.toLong(),
+                        title = post.fileName ?: post.caption ?: "Telegram Video #${post.messageId}",
+                        subtitle = "Channel #${post.channelId}",
+                        fileSize = post.fileSize ?: 0L,
+                        durationSeconds = post.duration?.toLong() ?: 0L,
+                        streamUrl = viewModel.getPlayableUriForPost(post).toString(),
+                        artworkUri = (post.thumbFileId ?: post.fileId)?.let { dev.roxy.kryptonplayer.core.data.network.NetworkConfig.thumbnailUrl(it) },
+                    )
+                },
+            )
+
+            if (isDownloaded) {
+                MochiActionSheetRow(
+                    title = "Remove Download",
+                    subtitle = "Delete downloaded file to free space",
+                    icon = Icons.Rounded.DeleteOutline,
+                    isDestructive = true,
                     onClick = {
                         showPostOptions = false
-                        viewModel.addToWatchLater(
-                            fileId = post.fileId ?: post.postId,
-                            chatId = post.channelId,
-                            messageId = post.messageId.toLong(),
-                            title = post.fileName ?: post.caption ?: "Telegram Video #${post.messageId}",
-                            subtitle = "Channel #${post.channelId}",
-                            fileSize = post.fileSize ?: 0L,
-                            durationSeconds = post.duration?.toLong() ?: 0L,
-                            streamUrl = viewModel.getPlayableUriForPost(post).toString(),
-                            artworkUri = (post.thumbFileId ?: post.fileId)?.let { dev.roxy.kryptonplayer.core.data.network.NetworkConfig.thumbnailUrl(it) }
-                        )
-                    }
+                        viewModel.deleteFromOffline(postVideo)
+                    },
                 )
-
-                if (isDownloaded) {
-                    NagramSubMenuItem(
-                        iconContent = {
-                            LottieTelegramDelete(size = 22.dp, tint = MaterialTheme.colorScheme.error)
-                        },
-                        iconTint = MaterialTheme.colorScheme.error,
-                        title = "Remove Download",
-                        subtitle = "Delete downloaded file to free space",
-                        isDestructive = true,
-                        onClick = {
-                            showPostOptions = false
-                            viewModel.deleteFromOffline(postVideo)
-                        }
-                    )
-                }
             }
         }
     }
@@ -1473,101 +1449,28 @@ fun VideoPostLayout(
             } else if (downloadProgress != null) {
                 val videoKey = post.fileId ?: post.messageId.toString()
                 val effectiveIsPaused = isPaused || viewModel?.isDownloadPaused(videoKey) == true
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    // Pause / Resume Button with circular progress
-                    Box(
-                        modifier = Modifier.size(30.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
+                MochiDownloadActionControl(
+                    downloadProgress = downloadProgress,
+                    isPaused = effectiveIsPaused,
+                    onStartDownload = onDownload,
+                    onPauseResume = {
                         if (effectiveIsPaused) {
-                            CircularProgressIndicator(
-                                progress = { if (downloadProgress > 0f) downloadProgress else 0.5f },
-                                modifier = Modifier.fillMaxSize(),
-                                strokeWidth = 2.dp,
-                                color = Color(0xFFFF9800),
-                                trackColor = Color.White.copy(alpha = 0.25f)
-                            )
+                            viewModel?.resumeDownload(videoKey)
                         } else {
-                            CircularWavyProgressIndicator(
-                                progress = { downloadProgress },
-                                modifier = Modifier.fillMaxSize(),
-                                color = MaterialTheme.colorScheme.primary,
-                                trackColor = Color.White.copy(alpha = 0.25f)
-                            )
+                            viewModel?.pauseDownload(videoKey)
                         }
-                        IconButton(
-                            onClick = {
-                                if (effectiveIsPaused) {
-                                    viewModel?.resumeDownload(videoKey)
-                                } else {
-                                    viewModel?.pauseDownload(videoKey)
-                                }
-                            },
-                            modifier = Modifier
-                                .size(26.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.65f))
-                        ) {
-                            Icon(
-                                imageVector = if (effectiveIsPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                                contentDescription = if (effectiveIsPaused) "Resume Download" else "Pause Download",
-                                tint = if (effectiveIsPaused) Color(0xFFFF9800) else Color.White,
-                                modifier = Modifier.size(13.dp)
-                            )
-                        }
-                    }
-
-                    // Full Cancel 'X' Button
-                    IconButton(
-                        onClick = { viewModel?.cancelDownload(videoKey) },
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.65f))
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = "Cancel Download",
-                            tint = Color(0xFFFF5252),
-                            modifier = Modifier.size(13.dp)
-                        )
-                    }
-                }
+                    },
+                    size = 30.dp,
+                    onCancel = { viewModel?.cancelDownload(videoKey) },
+                )
             } else {
-                IconButton(
-                    onClick = onDownload,
-                    modifier = Modifier
-                        .size(30.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    Color.Black.copy(alpha = 0.65f),
-                                    Color(0xFF1E293B).copy(alpha = 0.65f)
-                                )
-                            )
-                        )
-                        .border(
-                            width = 1.dp,
-                            brush = Brush.linearGradient(
-                                listOf(
-                                    Color(0xFF2AABEE).copy(alpha = 0.5f),
-                                    Color.White.copy(alpha = 0.2f)
-                                )
-                            ),
-                            shape = CircleShape
-                        )
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Download,
-                        contentDescription = "Download to Watch",
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
+                MochiDownloadActionControl(
+                    downloadProgress = null,
+                    isPaused = false,
+                    onStartDownload = onDownload,
+                    onPauseResume = {},
+                    size = 30.dp,
+                )
             }
         }
 
@@ -1906,74 +1809,28 @@ fun DocumentPostLayout(
         } else if (downloadProgress != null) {
             val videoKey = post.fileId ?: post.messageId.toString()
             val effectiveIsPaused = isPaused || viewModel?.isDownloadPaused(videoKey) == true
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                // Pause / Resume Button with circular progress
-                Box(
-                    modifier = Modifier.size(32.dp),
-                    contentAlignment = Alignment.Center
-                ) {
+            MochiDownloadActionControl(
+                downloadProgress = downloadProgress,
+                isPaused = effectiveIsPaused,
+                onStartDownload = onDownload,
+                onPauseResume = {
                     if (effectiveIsPaused) {
-                        CircularProgressIndicator(
-                            progress = { if (downloadProgress > 0f) downloadProgress else 0.5f },
-                            modifier = Modifier.fillMaxSize(),
-                            strokeWidth = 2.dp,
-                            color = Color(0xFFFF9800),
-                            trackColor = MaterialTheme.colorScheme.secondaryContainer
-                        )
+                        viewModel?.resumeDownload(videoKey)
                     } else {
-                        CircularWavyProgressIndicator(
-                            progress = { downloadProgress },
-                            modifier = Modifier.fillMaxSize(),
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        viewModel?.pauseDownload(videoKey)
                     }
-                    IconButton(
-                        onClick = {
-                            if (effectiveIsPaused) {
-                                viewModel?.resumeDownload(videoKey)
-                            } else {
-                                viewModel?.pauseDownload(videoKey)
-                            }
-                        },
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (effectiveIsPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                            contentDescription = if (effectiveIsPaused) "Resume Download" else "Pause Download",
-                            tint = if (effectiveIsPaused) Color(0xFFFF9800) else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
-                }
-
-                // Full Cancel 'X' Button
-                IconButton(
-                    onClick = { viewModel?.cancelDownload(videoKey) },
-                    modifier = Modifier.size(28.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = "Cancel Download",
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
-            }
+                },
+                size = 32.dp,
+                onCancel = { viewModel?.cancelDownload(videoKey) },
+            )
         } else {
-            IconButton(
-                onClick = onDownload,
-                modifier = Modifier.size(30.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Download,
-                    contentDescription = "Download",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
+            MochiDownloadActionControl(
+                downloadProgress = null,
+                isPaused = false,
+                onStartDownload = onDownload,
+                onPauseResume = {},
+                size = 30.dp,
+            )
         }
     }
 }
@@ -2066,74 +1923,28 @@ fun AudioPostLayout(
         } else if (downloadProgress != null) {
             val videoKey = post.fileId ?: post.messageId.toString()
             val effectiveIsPaused = isPaused || viewModel?.isDownloadPaused(videoKey) == true
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                // Pause / Resume Button with circular progress
-                Box(
-                    modifier = Modifier.size(30.dp),
-                    contentAlignment = Alignment.Center
-                ) {
+            MochiDownloadActionControl(
+                downloadProgress = downloadProgress,
+                isPaused = effectiveIsPaused,
+                onStartDownload = onDownload,
+                onPauseResume = {
                     if (effectiveIsPaused) {
-                        CircularProgressIndicator(
-                            progress = { if (downloadProgress > 0f) downloadProgress else 0.5f },
-                            modifier = Modifier.fillMaxSize(),
-                            strokeWidth = 2.dp,
-                            color = Color(0xFFFF9800),
-                            trackColor = MaterialTheme.colorScheme.secondaryContainer
-                        )
+                        viewModel?.resumeDownload(videoKey)
                     } else {
-                        CircularWavyProgressIndicator(
-                            progress = { downloadProgress },
-                            modifier = Modifier.fillMaxSize(),
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        viewModel?.pauseDownload(videoKey)
                     }
-                    IconButton(
-                        onClick = {
-                            if (effectiveIsPaused) {
-                                viewModel?.resumeDownload(videoKey)
-                            } else {
-                                viewModel?.pauseDownload(videoKey)
-                            }
-                        },
-                        modifier = Modifier.size(26.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (effectiveIsPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                            contentDescription = if (effectiveIsPaused) "Resume Download" else "Pause Download",
-                            tint = if (effectiveIsPaused) Color(0xFFFF9800) else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(13.dp)
-                        )
-                    }
-                }
-
-                // Full Cancel 'X' Button
-                IconButton(
-                    onClick = { viewModel?.cancelDownload(videoKey) },
-                    modifier = Modifier.size(26.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = "Cancel Download",
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
-            }
+                },
+                size = 30.dp,
+                onCancel = { viewModel?.cancelDownload(videoKey) },
+            )
         } else {
-            IconButton(
-                onClick = onDownload,
-                modifier = Modifier.size(30.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Download,
-                    contentDescription = "Download",
-                    tint = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
+            MochiDownloadActionControl(
+                downloadProgress = null,
+                isPaused = false,
+                onStartDownload = onDownload,
+                onPauseResume = {},
+                size = 30.dp,
+            )
         }
     }
 }

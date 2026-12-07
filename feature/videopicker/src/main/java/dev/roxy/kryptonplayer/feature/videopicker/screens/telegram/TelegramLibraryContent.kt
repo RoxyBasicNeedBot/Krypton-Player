@@ -102,8 +102,8 @@ import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
 import coil3.request.ImageRequest
 import coil3.request.crossfade
-import androidx.compose.material.icons.rounded.Download
-import dev.roxy.kryptonplayer.core.ui.components.LottieTelegramDownload
+import androidx.compose.material.icons.rounded.ArrowDownward
+import dev.roxy.kryptonplayer.core.ui.components.MochiTokens
 import dev.roxy.kryptonplayer.core.data.download.DownloadErrorInfo
 import dev.roxy.kryptonplayer.core.data.download.DownloadTask
 import dev.roxy.kryptonplayer.core.model.Video
@@ -1405,23 +1405,18 @@ private fun LibraryDownloadTaskCard(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background((if (task.isPaused) Color(0xFFFF9800) else MaterialTheme.colorScheme.primary).copy(alpha = 0.15f)),
+                        .background(
+                            if (task.isPaused) MochiTokens.PausedAccent.copy(alpha = 0.15f)
+                            else MochiTokens.ElevatedSurface
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (task.isPaused) {
-                        Icon(
-                            imageVector = Icons.Default.Pause,
-                            contentDescription = null,
-                            tint = Color(0xFFFF9800),
-                            modifier = Modifier.size(22.dp)
-                        )
-                    } else {
-                        LottieTelegramDownload(
-                            size = 24.dp,
-                            isPlaying = true,
-                            tint = Color(0xFF2AABEE)
-                        )
-                    }
+                    Icon(
+                        imageVector = if (task.isPaused) Icons.Default.Pause else Icons.Rounded.ArrowDownward,
+                        contentDescription = null,
+                        tint = if (task.isPaused) MochiTokens.PausedAccent else Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
@@ -1450,22 +1445,22 @@ private fun LibraryDownloadTaskCard(
                             Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(4.dp))
-                                    .background(Color(0xFF2AABEE).copy(alpha = 0.15f))
+                                    .background(Color.White.copy(alpha = 0.12f))
                                     .padding(horizontal = 4.dp, vertical = 1.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Download,
+                                    imageVector = Icons.Rounded.ArrowDownward,
                                     contentDescription = null,
-                                    tint = Color(0xFF2AABEE),
+                                    tint = Color.White,
                                     modifier = Modifier.size(9.dp)
                                 )
                                 Text(
                                     text = "Downloading",
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF2AABEE)
+                                    color = Color.White
                                 )
                             }
                         }

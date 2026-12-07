@@ -7,12 +7,14 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,26 +23,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.ui.res.painterResource
-import dev.roxy.kryptonplayer.core.ui.components.LottieTelegramDownload
-import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
-import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,6 +48,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import dev.roxy.kryptonplayer.core.ui.components.MochiTokens
 import dev.roxy.kryptonplayer.core.ui.theme.NextColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -66,14 +59,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.graphics.Brush
 import dev.roxy.kryptonplayer.core.ui.liquidglass.PlatformBackdrop
 import dev.roxy.kryptonplayer.core.ui.liquidglass.drawInteractiveGlass
 import dev.roxy.kryptonplayer.core.data.download.DownloadTask
@@ -147,25 +138,12 @@ fun FloatingDownloadBar(
                     } else {
                         Modifier
                             .clip(RoundedCornerShape(18.dp))
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color(0xEE161822),
-                                        Color(0xFA0F1017),
-                                    ),
-                                ),
-                            )
+                            .background(MochiTokens.CardSurface)
                     }
                 )
                 .border(
-                    width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.40f),
-                            Color.White.copy(alpha = 0.12f),
-                            Color.White.copy(alpha = 0.05f),
-                        ),
-                    ),
+                    width = 0.8.dp,
+                    color = MochiTokens.HairlineBorder,
                     shape = RoundedCornerShape(18.dp),
                 )
                 .clickable { showDetailsSheet = true }
@@ -185,25 +163,17 @@ fun FloatingDownloadBar(
                         CircularProgressIndicator(
                             progress = { avgProgress },
                             modifier = Modifier.size(34.dp),
-                            strokeWidth = 2.5.dp,
-                            color = if (allPaused) Color(0xFFFF9800) else Color(0xFF2AABEE),
-                            trackColor = (if (allPaused) Color(0xFFFF9800) else Color(0xFF2AABEE)).copy(alpha = 0.2f),
+                            strokeWidth = 2.dp,
+                            color = if (allPaused) MochiTokens.PausedAccent else Color.White,
+                            trackColor = Color.White.copy(alpha = 0.16f),
                             strokeCap = StrokeCap.Round
                         )
-                        if (allPaused) {
-                            Icon(
-                                imageVector = Icons.Filled.Pause,
-                                contentDescription = "Paused",
-                                tint = Color(0xFFFF9800),
-                                modifier = Modifier.size(16.dp)
-                            )
-                        } else {
-                            LottieTelegramDownload(
-                                size = 20.dp,
-                                isPlaying = true,
-                                tint = Color(0xFF2AABEE)
-                            )
-                        }
+                        Icon(
+                            imageVector = if (allPaused) Icons.Filled.Pause else Icons.Rounded.ArrowDownward,
+                            contentDescription = if (allPaused) "Paused" else "Downloading",
+                            tint = if (allPaused) MochiTokens.PausedAccent else Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
                     }
 
                     Column(modifier = Modifier.weight(1f)) {
@@ -215,7 +185,7 @@ fun FloatingDownloadBar(
                                 text = titleText,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = Color.White,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
@@ -225,14 +195,14 @@ fun FloatingDownloadBar(
                                 text = progressPercentText,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = if (allPaused) Color(0xFFFF9800) else Color(0xFF2AABEE)
+                                color = if (allPaused) MochiTokens.PausedAccent else Color.White
                             )
                         }
 
                         Text(
                             text = detailText,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MochiTokens.SubtleText,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -240,7 +210,7 @@ fun FloatingDownloadBar(
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         FilledTonalIconButton(
                             onClick = {
@@ -252,10 +222,10 @@ fun FloatingDownloadBar(
                             },
                             shape = CircleShape,
                             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = if (hasAnyActive) MaterialTheme.colorScheme.surfaceContainerHighest else Color(0xFFFF9800).copy(alpha = 0.15f),
-                                contentColor = if (hasAnyActive) Color(0xFF2AABEE) else Color(0xFFFF9800)
+                                containerColor = MochiTokens.ElevatedSurface,
+                                contentColor = if (hasAnyActive) Color.White else MochiTokens.PausedAccent
                             ),
-                            modifier = Modifier.size(36.dp)
+                            modifier = Modifier.size(34.dp)
                         ) {
                             Icon(
                                 imageVector = if (hasAnyActive) Icons.Filled.Pause else Icons.Filled.PlayArrow,
@@ -271,7 +241,7 @@ fun FloatingDownloadBar(
                             Icon(
                                 imageVector = Icons.Default.KeyboardArrowUp,
                                 contentDescription = "Expand Downloads",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = MochiTokens.SubtleText,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -283,8 +253,8 @@ fun FloatingDownloadBar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(2.dp),
-                    color = if (allPaused) Color(0xFFFF9800) else Color(0xFF2AABEE),
-                    trackColor = (if (allPaused) Color(0xFFFF9800) else Color(0xFF2AABEE)).copy(alpha = 0.15f),
+                    color = if (allPaused) MochiTokens.PausedAccent else Color.White,
+                    trackColor = Color.White.copy(alpha = 0.14f),
                     strokeCap = StrokeCap.Round
                 )
             }
@@ -298,81 +268,113 @@ fun FloatingDownloadBar(
             onDismissRequest = { showDetailsSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            containerColor = Color(0xFA14151D),
-            dragHandle = { BottomSheetDefaults.DragHandle() }
+            containerColor = MochiTokens.SheetBackground,
+            dragHandle = {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 10.dp, bottom = 6.dp)
+                        .width(36.dp)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(MochiTokens.DragHandle)
+                )
+            }
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "Active Downloads (${activeTasks.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                    if (activeTasks.isNotEmpty()) {
                         Text(
-                            text = "Active Downloads (${activeTasks.size})",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            text = if (activeTasks.all { it.isPaused }) "All downloads paused" else formatDownloadSpeed(activeTasks.sumOf { it.speedBytesPerSec }),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = if (activeTasks.all { it.isPaused }) MochiTokens.PausedAccent else MochiTokens.SubtleText
                         )
-                        if (activeTasks.isNotEmpty()) {
+                    }
+                }
+
+                if (activeTasks.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val resumeContainer = if (hasAnyActive) MochiTokens.CardSurface else Color.White
+                        val resumeContent = if (hasAnyActive) Color.White else MochiTokens.SheetBackground
+                        FilledTonalButton(
+                            onClick = {
+                                if (hasAnyActive) viewModel.pauseAllDownloads() else viewModel.resumeAllDownloads()
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            border = if (hasAnyActive) BorderStroke(0.75.dp, MochiTokens.HairlineBorder) else null,
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = resumeContainer,
+                                contentColor = resumeContent
+                            ),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (hasAnyActive) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (activeTasks.all { it.isPaused }) "All downloads paused" else formatDownloadSpeed(activeTasks.sumOf { it.speedBytesPerSec }),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (activeTasks.all { it.isPaused }) Color(0xFFFF9800) else Color(0xFF2AABEE)
+                                text = if (hasAnyActive) "Pause All" else "Resume All",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                    }
 
-                    if (activeTasks.isNotEmpty()) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        FilledTonalButton(
+                            onClick = { viewModel.cancelAllDownloads() },
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(0.75.dp, MochiTokens.DestructiveAccent.copy(alpha = 0.22f)),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MochiTokens.DestructiveSurface,
+                                contentColor = MochiTokens.DestructiveAccent
+                            ),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
                         ) {
-                            FilledTonalButton(
-                                onClick = {
-                                    if (hasAnyActive) viewModel.pauseAllDownloads() else viewModel.resumeAllDownloads()
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (hasAnyActive) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(if (hasAnyActive) "Pause All" else "Resume All", fontSize = 11.5.sp)
-                            }
-
-                            FilledTonalButton(
-                                onClick = { viewModel.cancelAllDownloads() },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
-                                    contentColor = MaterialTheme.colorScheme.error
-                                ),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Cancel All", fontSize = 11.5.sp)
-                            }
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Cancel All",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                HorizontalDivider(color = MochiTokens.HairlineBorder)
 
                 if (activeTasks.isEmpty()) {
                     Box(
@@ -440,13 +442,13 @@ private fun CardDownloadTaskRow(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background((if (task.isPaused) Color(0xFFFF9800) else Color(0xFF2AABEE)).copy(alpha = 0.12f)),
+                        .background(if (task.isPaused) MochiTokens.PausedAccent.copy(alpha = 0.14f) else MochiTokens.ElevatedSurface),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = if (task.isPaused) Icons.Filled.Pause else Icons.Default.Movie,
                         contentDescription = null,
-                        tint = if (task.isPaused) Color(0xFFFF9800) else Color(0xFF2AABEE),
+                        tint = if (task.isPaused) MochiTokens.PausedAccent else Color.White,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -468,22 +470,22 @@ private fun CardDownloadTaskRow(
                             Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(Color(0xFF2AABEE).copy(alpha = 0.15f))
+                                    .background(Color.White.copy(alpha = 0.12f))
                                     .padding(horizontal = 4.dp, vertical = 1.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Download,
+                                    imageVector = Icons.Rounded.ArrowDownward,
                                     contentDescription = null,
-                                    tint = Color(0xFF2AABEE),
+                                    tint = Color.White,
                                     modifier = Modifier.size(9.dp)
                                 )
                                 Text(
                                     text = "Downloading",
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF2AABEE)
+                                    color = Color.White
                                 )
                             }
                         }
@@ -532,8 +534,8 @@ private fun CardDownloadTaskRow(
                         onClick = onPauseResume,
                         shape = RoundedCornerShape(8.dp),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = if (task.isPaused) Color(0xFFFF9800).copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceContainerHighest,
-                            contentColor = if (task.isPaused) Color(0xFFFF9800) else Color(0xFF2AABEE)
+                            containerColor = if (task.isPaused) MochiTokens.PausedAccent.copy(alpha = 0.15f) else MochiTokens.ElevatedSurface,
+                            contentColor = if (task.isPaused) MochiTokens.PausedAccent else Color.White
                         ),
                         modifier = Modifier.size(32.dp)
                     ) {

@@ -5,6 +5,7 @@ package dev.roxy.kryptonplayer.feature.videopicker.screens.telegram
 import android.net.Uri
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,20 +36,15 @@ import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -76,12 +70,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.roxy.kryptonplayer.core.data.download.DownloadTask
 import dev.roxy.kryptonplayer.core.model.Video
+import dev.roxy.kryptonplayer.core.ui.components.MochiTokens
 import dev.roxy.kryptonplayer.core.ui.components.bouncyPress
-import dev.roxy.kryptonplayer.core.ui.components.LottieTelegramDownload
-import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
 import dev.roxy.kryptonplayer.core.ui.liquidglass.PlatformBackdrop
-import dev.roxy.kryptonplayer.core.ui.liquidglass.drawInteractiveGlass
-import dev.roxy.kryptonplayer.core.ui.liquidglass.liquidGlassBorderLaser
 import dev.roxy.kryptonplayer.core.ui.theme.NextColors
 
 /**
@@ -124,144 +115,153 @@ fun TelegramDownloadsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = Color(0xFF111319),
-        dragHandle = { BottomSheetDefaults.DragHandle() },
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        containerColor = MochiTokens.SheetBackground,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 10.dp, bottom = 6.dp)
+                    .width(36.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(MochiTokens.DragHandle)
+            )
+        },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Header: Title & Mass Actions in Liquid Glass
+            // Header: Clean Mochi Queue Title & Status
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(MochiTokens.CardSurface)
+                        .border(0.75.dp, MochiTokens.HairlineBorder, CircleShape),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .shadow(elevation = 6.dp, shape = CircleShape, spotColor = Color(0xFF2AABEE).copy(alpha = 0.4f))
-                            .clip(CircleShape)
-                            .background(Color(0xFF2AABEE).copy(alpha = 0.20f))
-                            .liquidGlassBorderLaser(
-                                laserColor = Color(0xFF2AABEE),
-                                coreColor = Color(0xFFE0F7FA),
-                                haloColor = Color(0xFF00B0FF),
-                                speedMillis = 3600,
-                                strokeWidth = 1.2.dp,
-                                glowWidth = 3.2.dp
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (processingTasks.isNotEmpty()) {
-                            LottieTelegramDownload(
-                                size = 22.dp,
-                                isPlaying = processingTasks.any { !it.isPaused },
-                                tint = Color(0xFF2AABEE)
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Rounded.Download,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-
-                    Column {
-                        Text(
-                            text = "Download Queue",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        if (processingTasks.isNotEmpty()) {
-                            val totalSpeed = processingTasks.sumOf { it.speedBytesPerSec }
-                            Text(
-                                text = if (processingTasks.all { it.isPaused }) "All downloads paused" else "${formatSpeed(totalSpeed)} transfer speed",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (processingTasks.all { it.isPaused }) Color(0xFFFF9800) else Color(0xFF2AABEE)
-                            )
-                        }
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.ArrowDownward,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
 
-                if (processingTasks.isNotEmpty() || queuedTasks.isNotEmpty()) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (processingTasks.isNotEmpty()) {
-                            FilledTonalButton(
-                                onClick = {
-                                    if (hasAnyProcessing) viewModel.pauseAllDownloads() else viewModel.resumeAllDownloads()
-                                },
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = Color.White.copy(alpha = 0.08f),
-                                    contentColor = if (hasAnyProcessing) Color(0xFFFF9800) else Color(0xFF2AABEE)
-                                ),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                modifier = Modifier.bouncyPress()
-                            ) {
-                                Icon(
-                                    imageVector = if (hasAnyProcessing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(if (hasAnyProcessing) "Pause All" else "Resume All", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-
-                        FilledTonalButton(
-                            onClick = { viewModel.cancelAllDownloads() },
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
-                                contentColor = MaterialTheme.colorScheme.error
-                            ),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier.bouncyPress()
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Cancel All", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                        }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Download Queue",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (processingTasks.isNotEmpty()) {
+                        val totalSpeed = processingTasks.sumOf { it.speedBytesPerSec }
+                        Text(
+                            text = if (processingTasks.all { it.isPaused }) "All downloads paused" else "${formatSpeed(totalSpeed)} transfer speed",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = if (processingTasks.all { it.isPaused }) MochiTokens.PausedAccent else MochiTokens.SubtleText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
 
-            // Tab Selector in Liquid Glass Pill style (Running | In Queue | Completed)
+            // Dedicated full-width action row so Pause All / Resume All / Cancel All never wrap
+            if (processingTasks.isNotEmpty() || queuedTasks.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (processingTasks.isNotEmpty()) {
+                        val resumeContainer = if (hasAnyProcessing) MochiTokens.CardSurface else Color.White
+                        val resumeContent = if (hasAnyProcessing) Color.White else MochiTokens.SheetBackground
+                        FilledTonalButton(
+                            onClick = {
+                                if (hasAnyProcessing) viewModel.pauseAllDownloads() else viewModel.resumeAllDownloads()
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            border = if (hasAnyProcessing) BorderStroke(0.75.dp, MochiTokens.HairlineBorder) else null,
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = resumeContainer,
+                                contentColor = resumeContent
+                            ),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .bouncyPress()
+                        ) {
+                            Icon(
+                                imageVector = if (hasAnyProcessing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (hasAnyProcessing) "Pause All" else "Resume All",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    FilledTonalButton(
+                        onClick = { viewModel.cancelAllDownloads() },
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(0.75.dp, MochiTokens.DestructiveAccent.copy(alpha = 0.22f)),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MochiTokens.DestructiveSurface,
+                            contentColor = MochiTokens.DestructiveAccent
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                            .bouncyPress()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Cancel All",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            // Tab Selector in clean Mochi Pill style (Running | In Queue | Completed)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Color(0xFF161824))
-                    .border(
-                        width = 1.dp,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.20f),
-                                Color.White.copy(alpha = 0.05f)
-                            )
-                        ),
-                        shape = RoundedCornerShape(18.dp)
-                    )
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MochiTokens.CardSurface)
+                    .border(0.75.dp, MochiTokens.HairlineBorder, RoundedCornerShape(16.dp))
                     .padding(4.dp)
             ) {
                 Row(
@@ -272,7 +272,7 @@ fun TelegramDownloadsSheet(
                         title = "Running",
                         count = processingTasks.size,
                         isSelected = selectedTab == 0,
-                        activeColor = Color(0xFF2AABEE),
+                        activeColor = Color.White,
                         modifier = Modifier.weight(1f),
                         onClick = { selectedTab = 0 }
                     )
@@ -280,7 +280,7 @@ fun TelegramDownloadsSheet(
                         title = "In Queue",
                         count = queuedTasks.size,
                         isSelected = selectedTab == 1,
-                        activeColor = Color(0xFFFF9800),
+                        activeColor = Color.White,
                         modifier = Modifier.weight(1f),
                         onClick = { selectedTab = 1 }
                     )
@@ -288,14 +288,14 @@ fun TelegramDownloadsSheet(
                         title = "Completed",
                         count = distinctCompletedVideos.size,
                         isSelected = selectedTab == 2,
-                        activeColor = Color(0xFF00E676),
+                        activeColor = Color.White,
                         modifier = Modifier.weight(1f),
                         onClick = { selectedTab = 2 }
                     )
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.20f))
+            HorizontalDivider(color = MochiTokens.HairlineBorder)
 
             // Tab Content
             when (selectedTab) {
@@ -303,7 +303,7 @@ fun TelegramDownloadsSheet(
                     // Running / Processing Tab (YT-DLP-Nis Liquid Glass Card)
                     if (processingTasks.isEmpty()) {
                         EmptyDownloadState(
-                            imageVector = Icons.Rounded.Download,
+                            imageVector = Icons.Rounded.ArrowDownward,
                             title = "No downloads running",
                             subtitle = "Downloads will appear here with live speed, exact ETA, and progress."
                         )
@@ -398,19 +398,19 @@ private fun LiquidGlassTabChip(
     onClick: () -> Unit
 ) {
     val bgColor by animateColorAsState(
-        targetValue = if (isSelected) activeColor.copy(alpha = 0.22f) else Color.Transparent,
+        targetValue = if (isSelected) MochiTokens.ElevatedSurface else Color.Transparent,
         animationSpec = spring(stiffness = 520f),
         label = "tabBg"
     )
     val textColor by animateColorAsState(
-        targetValue = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+        targetValue = if (isSelected) Color.White else MochiTokens.SubtleText,
         animationSpec = spring(stiffness = 520f),
         label = "tabText"
     )
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(bgColor)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -430,18 +430,20 @@ private fun LiquidGlassTabChip(
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                 color = textColor,
-                fontSize = 12.sp
+                fontSize = 12.sp,
+                maxLines = 1,
+                softWrap = false
             )
             if (count > 0) {
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(if (isSelected) activeColor else Color.White.copy(alpha = 0.16f))
+                        .background(if (isSelected) activeColor else Color.White.copy(alpha = 0.14f))
                         .padding(horizontal = 6.dp, vertical = 1.dp)
                 ) {
                     Text(
                         text = "$count",
-                        color = Color.White,
+                        color = if (isSelected) MochiTokens.SheetBackground else Color.White,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -575,7 +577,7 @@ private fun YtdlnisLiquidGlassDownloadCard(
                     .fillMaxHeight()
                     .fillMaxWidth(progressFraction)
                     .background(
-                        if (task.isPaused) Color(0x40FF9800) else Color(0x3B2AABEE)
+                        if (task.isPaused) MochiTokens.PausedAccent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.16f)
                     )
             )
         }
@@ -652,8 +654,14 @@ private fun YtdlnisLiquidGlassDownloadCard(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xEE161822))
-                            .border(NextColors.cardBorder(if (task.isPaused) Color(0xFFFF9800).copy(alpha = 0.40f) else Color(0xFF2AABEE).copy(alpha = 0.40f)), RoundedCornerShape(8.dp))
+                            .background(Color(0xE614151A))
+                            .border(
+                                NextColors.cardBorder(
+                                    if (task.isPaused) MochiTokens.PausedAccent.copy(alpha = 0.45f)
+                                    else Color.White.copy(alpha = 0.24f)
+                                ),
+                                RoundedCornerShape(8.dp)
+                            )
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Row(
@@ -661,16 +669,16 @@ private fun YtdlnisLiquidGlassDownloadCard(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
-                                imageVector = if (task.isPaused) Icons.Filled.Pause else Icons.Rounded.Download,
+                                imageVector = if (task.isPaused) Icons.Filled.Pause else Icons.Rounded.ArrowDownward,
                                 contentDescription = null,
-                                tint = if (task.isPaused) Color(0xFFFF9800) else Color(0xFF2AABEE),
+                                tint = if (task.isPaused) MochiTokens.PausedAccent else Color.White,
                                 modifier = Modifier.size(11.dp)
                             )
                             Text(
                                 text = if (task.isPaused) "Paused" else "Downloading",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (task.isPaused) Color(0xFFFF9800) else Color(0xFF2AABEE)
+                                color = if (task.isPaused) MochiTokens.PausedAccent else Color.White
                             )
                         }
                     }
@@ -705,18 +713,9 @@ private fun YtdlnisLiquidGlassDownloadCard(
                                 .size(34.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (task.isPaused) Color(0xFFFF9800).copy(alpha = 0.28f) else Color(0xEE161822)
+                                    if (task.isPaused) MochiTokens.PausedAccent.copy(alpha = 0.24f) else MochiTokens.CardSurface.copy(alpha = 0.92f)
                                 )
-                                .border(
-                                    width = 1.dp,
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color.White.copy(alpha = 0.35f),
-                                            Color.White.copy(alpha = 0.08f)
-                                        )
-                                    ),
-                                    shape = CircleShape
-                                )
+                                .border(0.75.dp, Color.White.copy(alpha = 0.20f), CircleShape)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
@@ -728,7 +727,7 @@ private fun YtdlnisLiquidGlassDownloadCard(
                             Icon(
                                 imageVector = if (task.isPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
                                 contentDescription = if (task.isPaused) "Resume" else "Pause",
-                                tint = if (task.isPaused) Color(0xFFFF9800) else Color(0xFF2AABEE),
+                                tint = if (task.isPaused) MochiTokens.PausedAccent else Color.White,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -825,7 +824,7 @@ private fun YtdlnisLiquidGlassDownloadCard(
                                 blurRadius = 3f
                             )
                         ),
-                        color = if (task.isPaused) Color(0xFFFF9800) else Color(0xFF64B5F6),
+                        color = if (task.isPaused) MochiTokens.PausedAccent else Color(0xFFE5E7EB),
                         fontSize = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -834,7 +833,7 @@ private fun YtdlnisLiquidGlassDownloadCard(
             }
         }
 
-        // 6. Glowing Progress Indicator Bar along the very bottom edge
+        // 6. Crisp Mochi Progress Indicator Bar along the very bottom edge
         if (!isQueued) {
             LinearProgressIndicator(
                 progress = { progressFraction },
@@ -842,8 +841,8 @@ private fun YtdlnisLiquidGlassDownloadCard(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .height(4.dp),
-                color = if (task.isPaused) Color(0xFFFF9800) else Color(0xFF2AABEE),
-                trackColor = Color.White.copy(alpha = 0.15f),
+                color = if (task.isPaused) MochiTokens.PausedAccent else Color.White,
+                trackColor = Color.White.copy(alpha = 0.16f),
                 strokeCap = StrokeCap.Round
             )
         }
@@ -870,18 +869,9 @@ private fun CompletedLiquidGlassDownloadRow(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color(0xFF161824))
-            .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.20f),
-                        Color.White.copy(alpha = 0.05f)
-                    )
-                ),
-                shape = RoundedCornerShape(18.dp)
-            )
+            .clip(RoundedCornerShape(16.dp))
+            .background(MochiTokens.CardSurface)
+            .border(0.75.dp, MochiTokens.HairlineBorder, RoundedCornerShape(16.dp))
             .clickable(onClick = onPlay)
             .padding(10.dp)
     ) {
@@ -947,14 +937,14 @@ private fun CompletedLiquidGlassDownloadRow(
                         Icon(
                             imageVector = Icons.Default.CheckCircle,
                             contentDescription = null,
-                            tint = Color(0xFF00E676),
+                            tint = Color.White,
                             modifier = Modifier.size(12.dp)
                         )
                         Text(
                             text = "Downloaded",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF00E676)
+                            color = Color.White
                         )
                     }
                     Text(

@@ -20,10 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
@@ -55,6 +52,10 @@ import coil3.request.crossfade
 import dev.roxy.kryptonplayer.core.model.ApplicationPreferences
 import dev.roxy.kryptonplayer.core.model.MediaLayoutMode
 import dev.roxy.kryptonplayer.core.model.Video
+import dev.roxy.kryptonplayer.core.ui.components.MochiActionBottomSheet
+import dev.roxy.kryptonplayer.core.ui.components.MochiActionSheetHeader
+import dev.roxy.kryptonplayer.core.ui.components.MochiActionSheetRow
+import dev.roxy.kryptonplayer.core.ui.components.MochiQuickActionTile
 import dev.roxy.kryptonplayer.core.ui.components.NextSegmentedListItem
 import dev.roxy.kryptonplayer.core.ui.components.tvFocusable
 import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
@@ -231,105 +232,104 @@ private fun VideoListItem(
                     )
                 }
 
-                DropdownMenu(
-                    expanded = showMenu,
-                    onDismissRequest = { showMenu = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Play") },
-                        onClick = {
-                            showMenu = false
-                            onClick()
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = NextIcons.Play,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                if (showMenu) {
+                    val displayTitle = if (preferences.showExtensionField) video.nameWithExtension else video.displayName
+                    MochiActionBottomSheet(
+                        onDismissRequest = { showMenu = false },
+                    ) {
+                        MochiActionSheetHeader(
+                            title = displayTitle,
+                            subtitle = "${video.formattedDuration} • ${video.formattedFileSize}",
+                            leading = {
+                                ThumbnailView(
+                                    video = video,
+                                    preferences = preferences.copy(
+                                        showDurationField = false,
+                                        showPlayedProgress = false,
+                                    ),
+                                    aspectRatio = 1f,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            },
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            MochiQuickActionTile(
+                                label = "Play",
+                                icon = NextIcons.Play,
+                                onClick = {
+                                    showMenu = false
+                                    onClick()
+                                },
+                                modifier = Modifier.weight(1f),
                             )
-                        },
-                    )
-                    if (onPlayNext != null) {
-                        DropdownMenuItem(
-                            text = { Text("Play Next") },
-                            onClick = {
-                                showMenu = false
-                                onPlayNext(video)
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.FastForward,
-                                    contentDescription = null,
+                            if (onPlayNext != null) {
+                                MochiQuickActionTile(
+                                    label = "Play Next",
+                                    icon = Icons.Rounded.FastForward,
+                                    onClick = {
+                                        showMenu = false
+                                        onPlayNext(video)
+                                    },
+                                    modifier = Modifier.weight(1f),
                                 )
-                            },
-                        )
-                    }
-                    if (onShare != null) {
-                        DropdownMenuItem(
-                            text = { Text("Share") },
-                            onClick = {
-                                showMenu = false
-                                onShare(video)
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = NextIcons.Share,
-                                    contentDescription = null,
+                            } else if (onShare != null) {
+                                MochiQuickActionTile(
+                                    label = "Share",
+                                    icon = NextIcons.Share,
+                                    onClick = {
+                                        showMenu = false
+                                        onShare(video)
+                                    },
+                                    modifier = Modifier.weight(1f),
                                 )
-                            },
-                        )
-                    }
-                    if (onRename != null) {
-                        DropdownMenuItem(
-                            text = { Text("Rename") },
-                            onClick = {
-                                showMenu = false
-                                onRename(video)
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = NextIcons.Edit,
-                                    contentDescription = null,
-                                )
-                            },
-                        )
-                    }
-                    if (onInfo != null) {
-                        DropdownMenuItem(
-                            text = { Text("Video Info") },
-                            onClick = {
-                                showMenu = false
-                                onInfo(video)
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = NextIcons.Info,
-                                    contentDescription = null,
-                                )
-                            },
-                        )
-                    }
-                    if (onDelete != null) {
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = "Delete",
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                            },
-                            onClick = {
-                                showMenu = false
-                                onDelete(video)
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    painter = painterResource(NextIcons.DeleteCustom),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error,
-                                )
-                            },
-                        )
+                            }
+                        }
+
+                        if (onShare != null && onPlayNext != null) {
+                            MochiActionSheetRow(
+                                title = "Share",
+                                icon = NextIcons.Share,
+                                onClick = {
+                                    showMenu = false
+                                    onShare(video)
+                                },
+                            )
+                        }
+                        if (onRename != null) {
+                            MochiActionSheetRow(
+                                title = "Rename",
+                                icon = NextIcons.Edit,
+                                onClick = {
+                                    showMenu = false
+                                    onRename(video)
+                                },
+                            )
+                        }
+                        if (onInfo != null) {
+                            MochiActionSheetRow(
+                                title = "Video Info",
+                                icon = NextIcons.Info,
+                                onClick = {
+                                    showMenu = false
+                                    onInfo(video)
+                                },
+                            )
+                        }
+                        if (onDelete != null) {
+                            MochiActionSheetRow(
+                                title = "Delete",
+                                painter = painterResource(NextIcons.DeleteCustom),
+                                isDestructive = true,
+                                onClick = {
+                                    showMenu = false
+                                    onDelete(video)
+                                },
+                            )
+                        }
                     }
                 }
             }

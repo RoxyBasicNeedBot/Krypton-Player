@@ -71,12 +71,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.HorizontalDivider
 import dev.roxy.kryptonplayer.feature.videopicker.composables.FolderInfoDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
@@ -168,9 +165,12 @@ import dev.roxy.kryptonplayer.core.ui.theme.PremiumMeshBackground
 import dev.roxy.kryptonplayer.core.ui.theme.LocalMeshBackgroundEnabled
 import dev.roxy.kryptonplayer.core.ui.theme.ForceDarkContent
 import dev.roxy.kryptonplayer.core.ui.components.AmbientThemeGlow
+import dev.roxy.kryptonplayer.core.ui.components.MochiActionBottomSheet
+import dev.roxy.kryptonplayer.core.ui.components.MochiActionSheetHeader
+import dev.roxy.kryptonplayer.core.ui.components.MochiActionSheetRow
+import dev.roxy.kryptonplayer.core.ui.components.MochiQuickActionTile
 import dev.roxy.kryptonplayer.core.ui.components.MochyNavigationDock
 import dev.roxy.kryptonplayer.core.ui.components.SimpFloatingNavigationBar
-import dev.roxy.kryptonplayer.core.ui.components.LottieTelegramLogo
 import dev.roxy.kryptonplayer.core.ui.components.MainNavTab
 import dev.roxy.kryptonplayer.core.ui.liquidglass.PlatformBackdrop
 import androidx.compose.material.icons.outlined.VideoLibrary
@@ -214,7 +214,6 @@ import dev.roxy.kryptonplayer.core.ui.theme.toImmersiveBackground
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.border
-import androidx.compose.material3.MenuDefaults
 import dev.roxy.kryptonplayer.feature.videopicker.state.rememberSelectionManager
 import android.content.Intent
 import android.provider.DocumentsContract
@@ -2451,152 +2450,68 @@ private fun FolderMoreMenuContent(
     onRefresh: () -> Unit,
     onShowFolderInfo: () -> Unit,
 ) {
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    if (!expanded) return
 
-    DropdownMenu(
-        expanded = expanded,
+    MochiActionBottomSheet(
         onDismissRequest = onDismissRequest,
-        modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
-            .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    if (isDark) {
-                        listOf(
-                            Color.White.copy(alpha = 0.35f),
-                            Color.White.copy(alpha = 0.08f),
-                        )
-                    } else {
-                        listOf(
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.60f),
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f),
-                        )
-                    },
-                ),
-                shape = RoundedCornerShape(20.dp),
-            ),
-        containerColor = if (isDark) Color(0xEE14151B) else MaterialTheme.colorScheme.surfaceContainerHigh,
-        shadowElevation = 16.dp,
-        tonalElevation = 6.dp,
     ) {
-        DropdownMenuItem(
-            text = { Text("Play All (${folder.allMediaList.size})") },
-            onClick = onPlayAll,
-            colors = MenuDefaults.itemColors(
-                textColor = MaterialTheme.colorScheme.onSurface,
-                leadingIconColor = MaterialTheme.colorScheme.primary,
-            ),
-            leadingIcon = {
+        MochiActionSheetHeader(
+            title = folder.name.ifBlank { "Folder" },
+            subtitle = "${folder.allMediaList.size} videos",
+            leading = {
                 Icon(
-                    imageVector = NextIcons.Play,
+                    imageVector = Icons.Rounded.VideoLibrary,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp),
                 )
-            }
+            },
         )
-        DropdownMenuItem(
-            text = { Text("Shuffle All") },
-            onClick = onShuffleAll,
-            colors = MenuDefaults.itemColors(
-                textColor = MaterialTheme.colorScheme.onSurface,
-                leadingIconColor = MaterialTheme.colorScheme.secondary,
-            ),
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Rounded.Shuffle,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.secondary,
-                )
-            }
-        )
-        HorizontalDivider(
-            modifier = Modifier.padding(vertical = 4.dp),
-            color = if (isDark) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-        )
-        DropdownMenuItem(
-            text = { Text("Select Videos") },
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            MochiQuickActionTile(
+                label = "Play All (${folder.allMediaList.size})",
+                icon = NextIcons.Play,
+                onClick = onPlayAll,
+                modifier = Modifier.weight(1f),
+            )
+            MochiQuickActionTile(
+                label = "Shuffle All",
+                icon = Icons.Rounded.Shuffle,
+                onClick = onShuffleAll,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        MochiActionSheetRow(
+            title = "Select Videos",
+            icon = NextIcons.SelectAll,
             onClick = onSelectVideos,
-            colors = MenuDefaults.itemColors(
-                textColor = MaterialTheme.colorScheme.onSurface,
-                leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            ),
-            leadingIcon = {
-                Icon(
-                    imageVector = NextIcons.SelectAll,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         )
-        DropdownMenuItem(
-            text = { Text("Sort By...") },
+        MochiActionSheetRow(
+            title = "Sort By...",
+            icon = NextIcons.Tune,
             onClick = onSortClick,
-            colors = MenuDefaults.itemColors(
-                textColor = MaterialTheme.colorScheme.onSurface,
-                leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            ),
-            leadingIcon = {
-                Icon(
-                    imageVector = NextIcons.Tune,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         )
-        DropdownMenuItem(
-            text = {
-                Text(if (currentLayoutMode == MediaLayoutMode.GRID) "View as List" else "View as Grid")
+        MochiActionSheetRow(
+            title = if (currentLayoutMode == MediaLayoutMode.GRID) "View as List" else "View as Grid",
+            icon = if (currentLayoutMode == MediaLayoutMode.GRID) {
+                Icons.AutoMirrored.Rounded.ViewList
+            } else {
+                Icons.Default.GridView
             },
             onClick = onToggleLayoutMode,
-            colors = MenuDefaults.itemColors(
-                textColor = MaterialTheme.colorScheme.onSurface,
-                leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            ),
-            leadingIcon = {
-                Icon(
-                    imageVector = if (currentLayoutMode == MediaLayoutMode.GRID) {
-                        Icons.AutoMirrored.Rounded.ViewList
-                    } else {
-                        Icons.Default.GridView
-                    },
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         )
-        HorizontalDivider(
-            modifier = Modifier.padding(vertical = 4.dp),
-            color = if (isDark) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-        )
-        DropdownMenuItem(
-            text = { Text("Refresh Folder") },
+        MochiActionSheetRow(
+            title = "Refresh Folder",
+            icon = NextIcons.Sync,
             onClick = onRefresh,
-            colors = MenuDefaults.itemColors(
-                textColor = MaterialTheme.colorScheme.onSurface,
-                leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            ),
-            leadingIcon = {
-                Icon(
-                    imageVector = NextIcons.Sync,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         )
-        DropdownMenuItem(
-            text = { Text("Folder Info") },
+        MochiActionSheetRow(
+            title = "Folder Info",
+            icon = NextIcons.Info,
             onClick = onShowFolderInfo,
-            colors = MenuDefaults.itemColors(
-                textColor = MaterialTheme.colorScheme.onSurface,
-                leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            ),
-            leadingIcon = {
-                Icon(
-                    imageVector = NextIcons.Info,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         )
     }
 }
@@ -2610,66 +2525,38 @@ private fun NavigationMoreMenuContent(
     onPlayRecentlyPlayed: () -> Unit,
     recentlyPlayedEnabled: Boolean,
 ) {
-    DropdownMenu(
-        expanded = expanded,
+    if (!expanded) return
+
+    MochiActionBottomSheet(
         onDismissRequest = onDismissRequest,
-        modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
-            .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.35f),
-                        Color.White.copy(alpha = 0.08f),
-                    ),
-                ),
-                shape = RoundedCornerShape(20.dp),
-            ),
-        containerColor = Color(0xEE14151B),
-        shadowElevation = 16.dp,
-        tonalElevation = 6.dp,
     ) {
-        DropdownMenuItem(
-            text = { Text(text = stringResource(id = R.string.open_local_video)) },
+        MochiActionSheetHeader(
+            title = "Library Options",
+            subtitle = "Open local files, stream URLs or resume",
+            leading = {
+                Icon(
+                    imageVector = Icons.Rounded.VideoLibrary,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp),
+                )
+            },
+        )
+        MochiActionSheetRow(
+            title = stringResource(id = R.string.open_local_video),
+            icon = NextIcons.FileOpen,
             onClick = onOpenLocalVideo,
-            colors = MenuDefaults.itemColors(textColor = Color.White),
-            leadingIcon = {
-                Icon(
-                    imageVector = NextIcons.FileOpen,
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.85f),
-                )
-            }
         )
-        DropdownMenuItem(
-            text = { Text(text = stringResource(id = R.string.open_network_stream)) },
+        MochiActionSheetRow(
+            title = stringResource(id = R.string.open_network_stream),
+            icon = NextIcons.Link,
             onClick = onOpenNetworkStream,
-            colors = MenuDefaults.itemColors(textColor = Color.White),
-            leadingIcon = {
-                Icon(
-                    imageVector = NextIcons.Link,
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.85f),
-                )
-            }
         )
-        DropdownMenuItem(
-            text = { Text(text = stringResource(id = R.string.recently_played)) },
+        MochiActionSheetRow(
+            title = stringResource(id = R.string.recently_played),
+            painter = painterResource(id = NextIcons.ContinuePlay),
             enabled = recentlyPlayedEnabled,
             onClick = onPlayRecentlyPlayed,
-            colors = MenuDefaults.itemColors(
-                textColor = Color.White,
-                disabledTextColor = Color.White.copy(alpha = 0.38f),
-                leadingIconColor = MaterialTheme.colorScheme.primary,
-                disabledLeadingIconColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.38f),
-            ),
-            leadingIcon = {
-                Icon(
-                    painter = painterResource(id = NextIcons.ContinuePlay),
-                    contentDescription = null,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
         )
     }
 }

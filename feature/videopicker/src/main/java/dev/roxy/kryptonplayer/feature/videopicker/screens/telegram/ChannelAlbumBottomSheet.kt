@@ -12,14 +12,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
-import dev.roxy.kryptonplayer.core.ui.components.LottieTelegramDownload
-import androidx.compose.material.icons.rounded.Download
+import dev.roxy.kryptonplayer.core.ui.components.MochiDownloadActionControl
+import dev.roxy.kryptonplayer.core.ui.components.MochiTokens
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -33,13 +31,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.res.painterResource
 import androidx.core.net.toUri
 import coil3.compose.AsyncImage
 import dev.roxy.kryptonplayer.core.data.network.models.ChannelPostDto
 import dev.roxy.kryptonplayer.core.data.network.models.MediaItemDto
 import dev.roxy.kryptonplayer.core.model.Video
-import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -324,77 +320,29 @@ fun AlbumGridItem(
                 .padding(4.dp)
         ) {
             if (isDownloaded && downloadProgress == null) {
-                Icon(
-                    painter = painterResource(id = NextIcons.TelegramCloudDone),
-                    contentDescription = "Downloaded",
-                    tint = Color.Unspecified,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .background(Color.Black.copy(alpha = 0.5f), CircleShape)
-                )
-            } else if (downloadProgress != null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    // Pause / Resume Button with Circular Progress
-                    Box(
-                        modifier = Modifier.size(24.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(
-                            progress = { if (isPaused) (if (downloadProgress > 0f) downloadProgress else 0.5f) else downloadProgress },
-                            modifier = Modifier.fillMaxSize(),
-                            strokeWidth = 2.dp,
-                            color = if (isPaused) Color(0xFFFF9800) else MaterialTheme.colorScheme.primary,
-                            trackColor = Color.White.copy(alpha = 0.25f)
-                        )
-                        IconButton(
-                            onClick = {
-                                if (isPaused) onResumeDownload?.invoke() else onPauseDownload?.invoke()
-                            },
-                            modifier = Modifier
-                                .size(22.dp)
-                                .background(Color.Black.copy(alpha = 0.6f), CircleShape)
-                        ) {
-                            Icon(
-                                imageVector = if (isPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                                contentDescription = if (isPaused) "Resume" else "Pause",
-                                tint = if (isPaused) Color(0xFFFF9800) else Color.White,
-                                modifier = Modifier.size(11.dp)
-                            )
-                        }
-                    }
-
-                    // Full Cancel 'X' Button
-                    IconButton(
-                        onClick = { onCancelDownload?.invoke() },
-                        modifier = Modifier
-                            .size(22.dp)
-                            .background(Color.Black.copy(alpha = 0.6f), CircleShape)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = "Cancel Download",
-                            tint = Color(0xFFFF5252),
-                            modifier = Modifier.size(12.dp)
-                        )
-                    }
-                }
-            } else if (video != null) {
-                IconButton(
-                    onClick = { onDownloadToWatch(video) },
+                Box(
                     modifier = Modifier
                         .size(24.dp)
-                        .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                        .clip(CircleShape)
+                        .background(MochiTokens.ElevatedSurface.copy(alpha = 0.9f)),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Download,
-                        contentDescription = null,
+                        imageVector = Icons.Filled.CheckCircle,
+                        contentDescription = "Downloaded",
                         tint = Color.White,
                         modifier = Modifier.size(14.dp)
                     )
                 }
+            } else if (downloadProgress != null || video != null) {
+                MochiDownloadActionControl(
+                    downloadProgress = downloadProgress,
+                    isPaused = isPaused,
+                    onStartDownload = { if (video != null) onDownloadToWatch(video) },
+                    onPauseResume = { if (isPaused) onResumeDownload?.invoke() else onPauseDownload?.invoke() },
+                    onCancel = if (downloadProgress != null) ({ onCancelDownload?.invoke() }) else null,
+                    size = 26.dp,
+                )
             }
         }
     }

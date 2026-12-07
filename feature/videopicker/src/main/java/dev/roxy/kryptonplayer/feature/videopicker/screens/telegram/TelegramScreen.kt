@@ -41,7 +41,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material3.*
 import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
@@ -74,16 +73,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.Image
 import coil3.compose.AsyncImage
 import dev.roxy.kryptonplayer.core.model.Video
+import dev.roxy.kryptonplayer.core.ui.components.MochyScrollBlurHeader
+import dev.roxy.kryptonplayer.core.ui.components.MochiActionBottomSheet
+import dev.roxy.kryptonplayer.core.ui.components.MochiActionSheetHeader
+import dev.roxy.kryptonplayer.core.ui.components.MochiActionSheetRow
+import dev.roxy.kryptonplayer.core.ui.components.MochiDownloadActionControl
+import dev.roxy.kryptonplayer.core.ui.components.MochiQuickActionTile
+import dev.roxy.kryptonplayer.core.ui.components.MochiTokens
 import dev.roxy.kryptonplayer.core.ui.components.NextTopAppBar
-import dev.roxy.kryptonplayer.core.ui.components.LottieTelegramLogo
-import dev.roxy.kryptonplayer.core.ui.components.LottieChannelLogo
-import dev.roxy.kryptonplayer.core.ui.components.LottieLibraryLogo
 import dev.roxy.kryptonplayer.core.ui.components.LottieVerifiedBadge
 import dev.roxy.kryptonplayer.core.ui.components.LottieHeartLikeButton
 import dev.roxy.kryptonplayer.core.ui.components.LottieTelegramBoost
 import dev.roxy.kryptonplayer.core.ui.components.LottieTelegramDelete
-import dev.roxy.kryptonplayer.core.ui.components.LottieTelegramDownload
-import dev.roxy.kryptonplayer.core.ui.components.LottieTelegramCheck
 import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
 import dev.roxy.kryptonplayer.core.ui.theme.PremiumMeshBackground
 import dev.roxy.kryptonplayer.core.ui.theme.NextColors
@@ -98,7 +99,6 @@ import dev.roxy.kryptonplayer.core.ui.liquidglass.drawInteractiveGlass
 import dev.roxy.kryptonplayer.core.ui.liquidglass.layerBackdrop
 import dev.roxy.kryptonplayer.core.ui.liquidglass.rememberBackdrop
 import dev.roxy.kryptonplayer.core.ui.liquidglass.rememberGlassInteraction
-import dev.roxy.kryptonplayer.core.ui.liquidglass.liquidGlassBorderLaser
 import dev.roxy.kryptonplayer.core.ui.components.bouncyPress
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.shadow
@@ -110,10 +110,19 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.withStyle
 
+import android.os.Build
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.Dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import dev.roxy.kryptonplayer.core.ui.components.createMochyElementBlurEffect
 
 enum class SearchUiMode {
     NONE,
@@ -135,7 +144,6 @@ fun TelegramRoute(
     val searchQuery by viewModel.searchQuery.collectAsState()
     val sortOrder by viewModel.sortOrder.collectAsState()
     val showDownloadedOnly by viewModel.showDownloadedOnly.collectAsState()
-    val showStats by viewModel.showStats.collectAsState()
     val playerPreferences by viewModel.playerPreferences.collectAsState()
     val isLinking by viewModel.isLinking.collectAsState()
     val linkError by viewModel.linkError.collectAsState()
@@ -196,7 +204,6 @@ fun TelegramRoute(
             searchQuery = searchQuery,
             sortOrder = sortOrder,
             showDownloadedOnly = showDownloadedOnly,
-            showStats = showStats,
             telegramFirstName = playerPreferences.telegramFirstName,
             telegramProfilePhoto = playerPreferences.telegramProfilePhoto,
             channels = channels,
@@ -209,7 +216,6 @@ fun TelegramRoute(
             onSearchQueryChange = viewModel::setSearchQuery,
             onSortOrderChange = viewModel::setSortOrder,
             onShowDownloadedOnlyChange = viewModel::setShowDownloadedOnly,
-            onToggleStats = viewModel::toggleStats,
             onDisconnect = viewModel::disconnectAccount,
             onNavigateUp = onNavigateUp,
             onPlayVideo = { uri, title -> onPlayVideo(uri, title, null, null) },
@@ -252,106 +258,120 @@ fun TelegramRoute(
 
     // TDLib engine diagnostics UI disabled
 
-    // Video Options Dialog (Two-Tier Download / Watch Party / Delete)
+    // Video Options Sheet (Mochi Dark Obsidian 3-dot Sheet)
     if (activeVideoOptions != null) {
         val video = activeVideoOptions!!
         val isOffline = remember(video, downloadedKeys) { viewModel.isVideoDownloaded(video, downloadedKeys) }
+        val statusSummary = remember(video, isOffline) {
+            listOfNotNull(
+                video.formattedDuration.takeIf { it.isNotEmpty() },
+                video.formattedFileSize.takeIf { it.isNotEmpty() },
+                if (isOffline) "Offline cached" else "Cloud stream",
+            ).joinToString(" • ")
+        }
 
-        AlertDialog(
+        MochiActionBottomSheet(
             onDismissRequest = { activeVideoOptions = null },
-            shape = RoundedCornerShape(28.dp),
-            title = { Text(video.nameWithExtension, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (isOffline) {
-                        ListItem(
-                            headlineContent = { Text("Play") },
-                            supportingContent = { Text("Instant 0-buffer playback from in-app cache") },
-                            leadingContent = { Icon(imageVector = Icons.Filled.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                            modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable {
-                                activeVideoOptions = null
-                                onPlayVideo(viewModel.getPlayableUri(video), video.nameWithExtension, null, null)
-                            }
-                        )
-                        ListItem(
-                            headlineContent = { Text("Remove from In-App Cache") },
-                            supportingContent = { Text("Delete local copy to free phone storage") },
-                            leadingContent = { LottieTelegramDelete(size = 24.dp, tint = MaterialTheme.colorScheme.error) },
-                            modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable {
-                                activeVideoOptions = null
-                                viewModel.deleteFromOffline(video)
-                            }
-                        )
-                    } else {
-                        ListItem(
-                            headlineContent = { Text("Download to In-App Cache") },
-                            supportingContent = { Text("Save inside app for 100% offline instant playback") },
-                            leadingContent = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Download,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            },
-                            modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable {
-                                activeVideoOptions = null
-                                viewModel.downloadToWatch(video)
-                            }
-                        )
-                    }
-                    ListItem(
-                        headlineContent = { Text("Save to Gallery") },
-                        supportingContent = { Text("Export to Movies/KryptonPlayer on device storage") },
-                        leadingContent = { Icon(imageVector = Icons.Filled.PhotoLibrary, contentDescription = null, tint = Color(0xFF4CAF50)) },
-                        modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable {
-                            activeVideoOptions = null
-                            viewModel.saveToGallery(video)
-                        }
+        ) {
+            MochiActionSheetHeader(
+                title = video.nameWithExtension,
+                subtitle = statusSummary,
+                leading = {
+                    Icon(
+                        imageVector = Icons.Rounded.Movie,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp),
                     )
-                    ListItem(
-                        headlineContent = { Text("Start Watch Party") },
-                        supportingContent = { Text("Watch synchronously with friends and chat") },
-                        leadingContent = { Icon(imageVector = Icons.Filled.LiveTv, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary) },
-                        modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable {
-                            activeVideoOptions = null
-                            val fileId = video.uriString.substringAfterLast("/")
-                            viewModel.createSyncRoom(fileId) { roomId, err ->
-                                if (roomId != null) {
-                                    createdRoomCode = roomId
-                                    createdVideo = video
-                                    showCreatedDialog = true
-                                } else {
-                                    Toast.makeText(context, err ?: "Failed to create Watch Party", Toast.LENGTH_SHORT).show()
-                                }
+                },
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                MochiQuickActionTile(
+                    label = if (isOffline) "Play" else "Stream",
+                    icon = Icons.Rounded.PlayArrow,
+                    onClick = {
+                        activeVideoOptions = null
+                        onPlayVideo(viewModel.getPlayableUri(video), video.nameWithExtension, null, null)
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                MochiQuickActionTile(
+                    label = "Watch Party",
+                    icon = Icons.Rounded.LiveTv,
+                    onClick = {
+                        activeVideoOptions = null
+                        val fileId = video.uriString.substringAfterLast("/")
+                        viewModel.createSyncRoom(fileId) { roomId, err ->
+                            if (roomId != null) {
+                                createdRoomCode = roomId
+                                createdVideo = video
+                                showCreatedDialog = true
+                            } else {
+                                Toast.makeText(context, err ?: "Failed to create Watch Party", Toast.LENGTH_SHORT).show()
                             }
                         }
-                    )
-                    ListItem(
-                        headlineContent = { Text("Share Link") },
-                        supportingContent = { Text("Generate a temporary public web link") },
-                        leadingContent = { Icon(imageVector = Icons.Filled.Share, contentDescription = null, tint = MaterialTheme.colorScheme.secondary) },
-                        modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable {
-                            showShareDialog = video
-                            activeVideoOptions = null
-                        }
-                    )
-                    ListItem(
-                        headlineContent = { Text("Delete from Cloud", color = MaterialTheme.colorScheme.error) },
-                        leadingContent = { LottieTelegramDelete(size = 24.dp, tint = MaterialTheme.colorScheme.error) },
-                        modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable {
-                            video.externalId?.let { viewModel.deleteVideo(it) }
-                            activeVideoOptions = null
-                        }
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { activeVideoOptions = null }) {
-                    Text("Close")
-                }
+                    },
+                    modifier = Modifier.weight(1f),
+                )
             }
-        )
+
+            if (isOffline) {
+                MochiActionSheetRow(
+                    title = "Remove from In-App Cache",
+                    subtitle = "Delete local copy to free phone storage",
+                    icon = Icons.Rounded.DeleteOutline,
+                    isDestructive = true,
+                    onClick = {
+                        activeVideoOptions = null
+                        viewModel.deleteFromOffline(video)
+                    },
+                )
+            } else {
+                MochiActionSheetRow(
+                    title = "Download to In-App Cache",
+                    subtitle = "Save inside app for 100% offline instant playback",
+                    icon = Icons.Rounded.ArrowDownward,
+                    onClick = {
+                        activeVideoOptions = null
+                        viewModel.downloadToWatch(video)
+                    },
+                )
+            }
+
+            MochiActionSheetRow(
+                title = "Save to Gallery",
+                subtitle = "Export to Movies/KryptonPlayer on device storage",
+                icon = Icons.Rounded.PhotoLibrary,
+                onClick = {
+                    activeVideoOptions = null
+                    viewModel.saveToGallery(video)
+                },
+            )
+
+            MochiActionSheetRow(
+                title = "Share Link",
+                subtitle = "Generate a temporary public web link",
+                icon = Icons.Rounded.Share,
+                onClick = {
+                    showShareDialog = video
+                    activeVideoOptions = null
+                },
+            )
+
+            MochiActionSheetRow(
+                title = "Delete from Cloud",
+                icon = Icons.Rounded.DeleteForever,
+                isDestructive = true,
+                onClick = {
+                    video.externalId?.let { viewModel.deleteVideo(it) }
+                    activeVideoOptions = null
+                },
+            )
+        }
     }
 
     // Share Link Dialog
@@ -616,7 +636,6 @@ internal fun TelegramScreen(
     searchQuery: String,
     sortOrder: TelegramSortOrder,
     showDownloadedOnly: Boolean,
-    showStats: Boolean,
     telegramFirstName: String,
     telegramProfilePhoto: String,
     channels: List<dev.roxy.kryptonplayer.core.data.network.models.ChannelResponse>,
@@ -628,7 +647,6 @@ internal fun TelegramScreen(
     onSearchQueryChange: (String) -> Unit,
     onSortOrderChange: (TelegramSortOrder) -> Unit,
     onShowDownloadedOnlyChange: (Boolean) -> Unit,
-    onToggleStats: () -> Unit,
     onDisconnect: () -> Unit,
     onNavigateUp: () -> Unit,
     onPlayVideo: (Uri, String) -> Unit,
@@ -742,7 +760,48 @@ internal fun TelegramScreen(
     val continueFabInteraction = rememberGlassInteraction()
     val pillInteraction = rememberGlassInteraction()
     val reelsFabInteraction = rememberGlassInteraction()
-    val topBarInteraction = rememberGlassInteraction()
+
+    val profileBitmap = remember(telegramProfilePhoto) {
+        if (telegramProfilePhoto.isNotEmpty()) {
+            try {
+                val byteArray = Base64.decode(telegramProfilePhoto, Base64.DEFAULT)
+                BitmapFactory.decodeByteArray(byteArray, 0, byteArray.size)
+            } catch (_: Exception) {
+                null
+            }
+        } else null
+    }
+    val profileDisplayName = remember(telegramFirstName) {
+        resolveTelegramDisplayName(
+            firstName = telegramFirstName,
+            fallback = "Telegram Cloud",
+        )
+    }
+    val defaultObsidianBg = Color(0xFF07080A)
+    var extractedHeroBg by remember(profileBitmap) { mutableStateOf(defaultObsidianBg) }
+    LaunchedEffect(profileBitmap) {
+        if (profileBitmap == null) {
+            extractedHeroBg = defaultObsidianBg
+        } else {
+            val resolved = withContext(Dispatchers.Default) {
+                runCatching {
+                    val palette = androidx.palette.graphics.Palette.from(profileBitmap).maximumColorCount(12).generate()
+                    val argb = palette.darkMutedSwatch?.rgb
+                        ?: palette.darkVibrantSwatch?.rgb
+                        ?: palette.mutedSwatch?.rgb
+                        ?: palette.dominantSwatch?.rgb
+                    argb?.let { androidx.compose.ui.graphics.lerp(Color(it), Color(0xFF060709), 0.74f) }
+                        ?: defaultObsidianBg
+                }.getOrDefault(defaultObsidianBg)
+            }
+            extractedHeroBg = resolved
+        }
+    }
+    val heroBgColor by animateColorAsState(
+        targetValue = extractedHeroBg,
+        animationSpec = tween(550),
+        label = "myCloudHeroBg",
+    )
 
     LaunchedEffect(selectedTabIndex) {
         val tabName = when (selectedTabIndex) {
@@ -870,10 +929,10 @@ internal fun TelegramScreen(
     val tdlibLiveStats by viewModel.tdlibStreamingStats.collectAsState()
     val tdlibAuth by viewModel.tdlibAuthState.collectAsState()
     val statusColor = when {
-        tdlibLiveStats != null -> Color(0xFF00E5FF)
-        tdlibAuth is dev.roxy.kryptonplayer.core.data.tdlib.TdlibManager.AuthState.Ready -> Color(0xFF00E676)
-        tdlibAuth is dev.roxy.kryptonplayer.core.data.tdlib.TdlibManager.AuthState.Initializing -> Color(0xFFFFA000)
-        else -> Color(0xFFFF7043)
+        tdlibLiveStats != null -> Color.White
+        tdlibAuth is dev.roxy.kryptonplayer.core.data.tdlib.TdlibManager.AuthState.Ready -> Color(0xFF4ADE80)
+        tdlibAuth is dev.roxy.kryptonplayer.core.data.tdlib.TdlibManager.AuthState.Initializing -> MochiTokens.PausedAccent
+        else -> MochiTokens.DestructiveAccent
     }
     var showSwitchChannelSheet by remember { mutableStateOf(false) }
     var showWatchLaterSheet by remember { mutableStateOf(false) }
@@ -928,24 +987,58 @@ internal fun TelegramScreen(
     }
 
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(androidx.compose.material3.rememberTopAppBarState())
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+    val heroBannerHeight = (screenHeightDp * 0.48f).dp.coerceIn(330.dp, 430.dp)
+    val heroBannerHeightPx = with(density) { heroBannerHeight.toPx() }
+    val isMyCloudHeroActive = selectedTabIndex == 0 &&
+        !isSelectionMode &&
+        !isSearchActive &&
+        uiState is TelegramUiState.Success
+    val cloudScrollProgress by remember(cloudLazyListState, heroBannerHeightPx) {
+        derivedStateOf {
+            if (cloudLazyListState.firstVisibleItemIndex > 0) 1f
+            else (cloudLazyListState.firstVisibleItemScrollOffset / heroBannerHeightPx).coerceIn(0f, 1f)
+        }
+    }
+    val isMyCloudCollapsed by remember(cloudScrollProgress, isMyCloudHeroActive) {
+        derivedStateOf { !isMyCloudHeroActive || cloudScrollProgress > 0.56f }
+    }
+    val cloudTopBarMorph by animateFloatAsState(
+        targetValue = if (isMyCloudCollapsed) 1f else 0f,
+        animationSpec = spring(
+            dampingRatio = if (isMyCloudCollapsed) 0.72f else 0.9f,
+            stiffness = 360f,
+        ),
+        label = "myCloudTopBarMorph",
+    )
+
     PremiumMeshBackground {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (selectedTabIndex == 0) Modifier.background(heroBgColor)
+                    else Modifier
+                )
+        ) {
             Scaffold(
-                modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+                modifier = if (selectedTabIndex == 0) {
+                    Modifier
+                } else {
+                    Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
+                },
                 containerColor = Color.Transparent,
                 topBar = {
                     if (isSelectionMode) {
-                        // Selection mode top bar
+                        // Selection mode top bar (seamless borderless header)
                         val currentVideos = (uiState as? TelegramUiState.Success)?.videos ?: emptyList()
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.85f),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(
-                                    border = NextColors.cardBorder(),
-                                    shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
-                                )
-                                .clip(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp))
+                        MochyScrollBlurHeader(
+                            scrollFraction = 1f,
+                            backdrop = backdrop,
+                            animateFraction = false,
+                            applyStatusBarsPadding = false,
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
                             TopAppBar(
                                 title = {
@@ -1141,125 +1234,44 @@ internal fun TelegramScreen(
                             }
                         }
                     } else {
-                        // Normal top bar (frosted liquid glass)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .then(
-                                    if (backdrop != null) {
-                                        Modifier.drawInteractiveGlass(
-                                            isDark = true,
-                                            backdrop = backdrop,
-                                            layer = null,
-                                            luminance = { 0.5f },
-                                            shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
-                                            interaction = topBarInteraction,
-                                            minScrim = 0.08f,
-                                            maxScrim = 0.28f,
-                                        )
-                                    } else {
-                                        Modifier
-                                            .clip(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp))
-                                            .background(
-                                                Brush.verticalGradient(
-                                                    colors = listOf(
-                                                        Color(0x5512131A),
-                                                        Color(0x7712131A),
-                                                    ),
-                                                ),
-                                            )
-                                    }
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color.White.copy(alpha = 0.25f),
-                                            Color.White.copy(alpha = 0.06f),
-                                        ),
-                                    ),
-                                    shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
-                                )
-                                .clip(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp))
+                        // Normal top bar (Mochi floating morphing chrome on My Cloud, seamless blur header elsewhere)
+                        val activeScrollFraction = if (selectedTabIndex == 0) {
+                            cloudTopBarMorph
+                        } else {
+                            ((-scrollBehavior.state.contentOffset) / 48f).coerceIn(0f, 1f)
+                        }
+                        MochyScrollBlurHeader(
+                            scrollFraction = activeScrollFraction,
+                            backdrop = backdrop,
+                            animateFraction = false,
+                            applyStatusBarsPadding = false,
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
                             TopAppBar(
                                 title = {
                                     if (selectedTabIndex == 0) {
-                                        // Profile / User header with Nagram Account Switcher Trigger
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        // Mochi Artist-style collapsed title: hidden at rest, fades/slides in beside Back when scrolled
+                                        Text(
+                                            text = profileDisplayName,
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 18.sp,
+                                            ),
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .clickable { showAccountSwitcherSheet = true }
-                                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                                        ) {
-                                            val bitmap = remember(telegramProfilePhoto) {
-                                                if (telegramProfilePhoto.isNotEmpty()) {
-                                                    try {
-                                                        val byteArray = Base64.decode(telegramProfilePhoto, Base64.DEFAULT)
-                                                        BitmapFactory.decodeByteArray(byteArray, 0, byteArray.size)
-                                                    } catch (e: Exception) { null }
-                                                } else null
-                                            }
-                                            val displayName = remember(telegramFirstName) {
-                                                resolveTelegramDisplayName(
-                                                    firstName = telegramFirstName,
-                                                    fallback = "Telegram Cloud",
-                                                )
-                                            }
-                                            if (bitmap != null) {
-                                                Image(
-                                                    bitmap = bitmap.asImageBitmap(),
-                                                    contentDescription = "Profile Photo",
-                                                    modifier = Modifier
-                                                        .size(36.dp)
-                                                        .clip(CircleShape)
-                                                        .border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape),
-                                                    contentScale = ContentScale.Crop
-                                                )
-                                            } else {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(36.dp)
-                                                        .clip(CircleShape)
-                                                        .background(
-                                                            brush = Brush.linearGradient(
-                                                                colors = listOf(
-                                                                    MaterialTheme.colorScheme.primary,
-                                                                    MaterialTheme.colorScheme.secondary
-                                                                )
-                                                            )
-                                                        ),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    val initial = remember(displayName) {
-                                                        displayName.take(1).uppercase().ifEmpty { "T" }
-                                                    }
-                                                    Text(
-                                                        text = initial,
-                                                        color = MaterialTheme.colorScheme.onPrimary,
-                                                        style = MaterialTheme.typography.titleSmall,
-                                                        fontWeight = FontWeight.Bold
-                                                    )
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable(enabled = cloudTopBarMorph > 0.35f) {
+                                                    showAccountSwitcherSheet = true
                                                 }
-                                            }
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                                modifier = Modifier.weight(1f, fill = false)
-                                            ) {
-                                                Text(
-                                                    text = displayName,
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f, fill = false)
-                                                )
-                                                LottieVerifiedBadge(size = 18.dp)
-                                            }
-                                        }
+                                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                                                .graphicsLayer {
+                                                    val m = cloudTopBarMorph.coerceIn(0f, 1f)
+                                                    alpha = m
+                                                    translationY = with(density) { 10.dp.toPx() } * (1f - m)
+                                                }
+                                        )
                                     } else if (selectedTabIndex == 1) {
                                         // Channels tab
                                         if (selectedChannel != null) {
@@ -1353,7 +1365,7 @@ internal fun TelegramScreen(
                                     }
                                 },
                                 navigationIcon = {
-                                    IconButton(onClick = {
+                                    val navBackAction = {
                                         if (selectedTabIndex == 1 && selectedChannel != null) {
                                             onSelectChannel(null)
                                         } else if (selectedTabIndex != 0) {
@@ -1361,173 +1373,213 @@ internal fun TelegramScreen(
                                         } else {
                                             onNavigateUp()
                                         }
-                                    }) {
-                                        Icon(imageVector = NextIcons.ArrowBack, contentDescription = "Back")
+                                    }
+                                    if (selectedTabIndex == 0) {
+                                        Box(modifier = Modifier.padding(start = 10.dp)) {
+                                            MochiTopCircleButton(
+                                                onClick = navBackAction,
+                                                morph = cloudTopBarMorph,
+                                            ) {
+                                                Icon(
+                                                    imageVector = NextIcons.ArrowBack,
+                                                    contentDescription = "Back",
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        IconButton(onClick = navBackAction) {
+                                            Icon(imageVector = NextIcons.ArrowBack, contentDescription = "Back")
+                                        }
                                     }
                                 },
                                 actions = {
                                     if (selectedTabIndex == 0) {
-                                        IconButton(onClick = { isSearchActive = true }) {
-                                            Icon(
-                                                painter = painterResource(id = NextIcons.TelegramNavSearch),
-                                                contentDescription = "Search",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        IconButton(onClick = { showDownloadsSheet = true }) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                if (activeDownloadTasks.isNotEmpty()) {
-                                                    val isDownloading = activeDownloadTasks.values.any { !it.isPaused }
-                                                    LottieTelegramDownload(
-                                                        size = 24.dp,
-                                                        isPlaying = isDownloading,
-                                                        tint = Color(0xFF2AABEE)
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.padding(end = 10.dp),
+                                        ) {
+                                            MochiTopCircleButton(
+                                                onClick = { isSearchActive = true },
+                                                morph = cloudTopBarMorph,
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(id = NextIcons.TelegramNavSearch),
+                                                    contentDescription = "Search",
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(17.dp),
+                                                )
+                                            }
+                                            Box {
+                                                MochiTopCircleButton(
+                                                    onClick = { showDownloadsSheet = true },
+                                                    morph = cloudTopBarMorph,
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.ArrowDownward,
+                                                        contentDescription = "Downloads",
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(17.dp),
                                                     )
+                                                }
+                                                if (activeDownloadTasks.isNotEmpty()) {
                                                     Box(
                                                         modifier = Modifier
                                                             .align(Alignment.TopEnd)
-                                                            .offset(x = 6.dp, y = (-4).dp)
+                                                            .offset(x = 3.dp, y = (-3).dp)
                                                             .clip(CircleShape)
-                                                            .background(
-                                                                Brush.linearGradient(
-                                                                    listOf(Color(0xFF2AABEE), Color(0xFF229ED9))
-                                                                )
-                                                            )
-                                                            .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape)
-                                                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                                                            .background(Color.White)
+                                                            .padding(horizontal = 4.5.dp, vertical = 1.dp)
                                                     ) {
                                                         Text(
                                                             text = "${activeDownloadTasks.size}",
-                                                            color = Color.White,
+                                                            color = MochiTokens.SheetBackground,
                                                             fontSize = 9.sp,
                                                             fontWeight = FontWeight.Bold
                                                         )
                                                     }
-                                                } else {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.Download,
-                                                        contentDescription = "Downloads",
-                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        modifier = Modifier.size(22.dp)
-                                                    )
                                                 }
                                             }
-                                        }
-                                        Box {
-                                            var menuExpanded by remember { mutableStateOf(false) }
-                                            IconButton(onClick = { menuExpanded = true }) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.MoreVert,
-                                                    contentDescription = "More options",
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                            DropdownMenu(
-                                                expanded = menuExpanded,
-                                                onDismissRequest = { menuExpanded = false },
-                                                shape = RoundedCornerShape(20.dp),
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(20.dp))
-                                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                            ) {
-                                                NagramSubMenuItem(
-                                                    icon = Icons.Default.Settings,
-                                                    iconTint = Color(0xFF2AABEE),
-                                                    title = "Telegram Cloud Settings",
-                                                    subtitle = "Auto-downloads, storage & playback options",
-                                                    onClick = {
-                                                        menuExpanded = false
-                                                        showCloudSettingsSheet = true
-                                                    }
-                                                )
-
-                                                NagramSubMenuItem(
-                                                    icon = Icons.Default.Storage,
-                                                    iconTint = MaterialTheme.colorScheme.primary,
-                                                    title = "Data and Storage",
-                                                    subtitle = "Manage disk cache & auto-download",
-                                                    onClick = {
-                                                        menuExpanded = false
-                                                        onOpenStorageSettings()
-                                                    }
-                                                )
-                                                NagramSubMenuItem(
-                                                    painter = painterResource(id = NextIcons.TelegramNavSort),
-                                                    iconTint = Color(0xFF2AABEE),
-                                                    title = "Sort & Filter",
-                                                    subtitle = "Order by date, size, or name",
-                                                    onClick = {
-                                                        menuExpanded = false
-                                                        showSortDialog = true
-                                                    }
-                                                )
-                                                NagramSubMenuItem(
-                                                    painter = painterResource(id = NextIcons.TelegramNavStats),
-                                                    iconTint = Color(0xFF9C27B0),
-                                                    title = if (showStats) "Hide Cloud Stats" else "Show Cloud Stats",
-                                                    onClick = {
-                                                        menuExpanded = false
-                                                        onToggleStats()
-                                                    }
-                                                )
-                                                 NagramSubMenuItem(
-                                                    painter = painterResource(id = NextIcons.TelegramNavRefresh),
-                                                    iconTint = Color(0xFF4CAF50),
-                                                    title = "Refresh",
-                                                    onClick = {
-                                                        menuExpanded = false
-                                                        onRefresh()
-                                                    }
-                                                )
-                                                NagramSubMenuItem(
-                                                    icon = Icons.Filled.Schedule,
-                                                    iconTint = Color(0xFFFF9800),
-                                                    title = "Watch Later Queue",
-                                                    onClick = {
-                                                        menuExpanded = false
-                                                        showWatchLaterSheet = true
-                                                    }
-                                                )
-                                                NagramSubMenuItem(
-                                                    iconContent = {
-                                                        LottieTelegramBoost(
-                                                            size = 22.dp,
-                                                            tint = Color(0xFFFF9800)
+                                            Box {
+                                                var menuExpanded by remember { mutableStateOf(false) }
+                                                MochiTopCircleButton(
+                                                    onClick = { menuExpanded = true },
+                                                    morph = cloudTopBarMorph,
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.MoreVert,
+                                                        contentDescription = "More options",
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(18.dp),
+                                                    )
+                                                }
+                                                if (menuExpanded) {
+                                                    MochiActionBottomSheet(
+                                                        onDismissRequest = { menuExpanded = false }
+                                                    ) {
+                                                        MochiActionSheetHeader(
+                                                            title = profileDisplayName,
+                                                            subtitle = "Telegram Cloud • Sync & tools",
+                                                            leading = {
+                                                                if (profileBitmap != null) {
+                                                                    Image(
+                                                                        bitmap = profileBitmap.asImageBitmap(),
+                                                                        contentDescription = null,
+                                                                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)),
+                                                                        contentScale = ContentScale.Crop,
+                                                                    )
+                                                                } else {
+                                                                    Icon(
+                                                                        painter = painterResource(id = NextIcons.TelegramMonochrome),
+                                                                        contentDescription = null,
+                                                                        tint = Color.White,
+                                                                        modifier = Modifier.size(20.dp),
+                                                                    )
+                                                                }
+                                                            }
                                                         )
-                                                    },
-                                                    iconTint = Color(0xFFFF9800),
-                                                    title = "Turbo & Channel Boost (/boost)",
-                                                    subtitle = "Speed booster & telegram boost link",
-                                                    onClick = {
-                                                        menuExpanded = false
-                                                        if (selectedChannel != null) {
-                                                            boostChannelTarget = selectedChannel
-                                                        } else {
-                                                            isTurboBoostActive = !isTurboBoostActive
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                        ) {
+                                                            MochiQuickActionTile(
+                                                                label = "Switch Account",
+                                                                icon = Icons.Rounded.Person,
+                                                                onClick = {
+                                                                    menuExpanded = false
+                                                                    showAccountSwitcherSheet = true
+                                                                },
+                                                                modifier = Modifier.weight(1f)
+                                                            )
+                                                            MochiQuickActionTile(
+                                                                label = "Refresh",
+                                                                painter = painterResource(id = NextIcons.TelegramNavRefresh),
+                                                                onClick = {
+                                                                    menuExpanded = false
+                                                                    onRefresh()
+                                                                },
+                                                                modifier = Modifier.weight(1f)
+                                                            )
                                                         }
+                                                        MochiActionSheetRow(
+                                                            title = "Sort & Filter",
+                                                            subtitle = "Order by date, size, or name",
+                                                            painter = painterResource(id = NextIcons.TelegramNavSort),
+                                                            onClick = {
+                                                                menuExpanded = false
+                                                                showSortDialog = true
+                                                            }
+                                                        )
+                                                        MochiActionSheetRow(
+                                                            title = "Telegram Cloud Settings",
+                                                            subtitle = "Auto-downloads, storage & playback options",
+                                                            icon = Icons.Rounded.Settings,
+                                                            onClick = {
+                                                                menuExpanded = false
+                                                                showCloudSettingsSheet = true
+                                                            }
+                                                        )
+                                                        MochiActionSheetRow(
+                                                            title = "Data and Storage",
+                                                            subtitle = "Manage disk cache & auto-download",
+                                                            icon = Icons.Rounded.Storage,
+                                                            onClick = {
+                                                                menuExpanded = false
+                                                                onOpenStorageSettings()
+                                                            }
+                                                        )
+                                                        MochiActionSheetRow(
+                                                            title = "Watch Later Queue",
+                                                            icon = Icons.Rounded.Schedule,
+                                                            onClick = {
+                                                                menuExpanded = false
+                                                                showWatchLaterSheet = true
+                                                            }
+                                                        )
+                                                        MochiActionSheetRow(
+                                                            title = "Join Watch Party",
+                                                            subtitle = "Watch synchronously with a room code",
+                                                            icon = Icons.Rounded.LiveTv,
+                                                            onClick = {
+                                                                menuExpanded = false
+                                                                onJoinWatchPartyClick()
+                                                            }
+                                                        )
+                                                        MochiActionSheetRow(
+                                                            title = "Turbo & Channel Boost (/boost)",
+                                                            subtitle = "Speed booster & telegram boost link",
+                                                            icon = Icons.Rounded.RocketLaunch,
+                                                            onClick = {
+                                                                menuExpanded = false
+                                                                if (selectedChannel != null) {
+                                                                    boostChannelTarget = selectedChannel
+                                                                } else {
+                                                                    isTurboBoostActive = !isTurboBoostActive
+                                                                }
+                                                            }
+                                                        )
+                                                        MochiActionSheetRow(
+                                                            title = "Guides & Bot (/learn)",
+                                                            subtitle = "Telegram bot tutorials & commands",
+                                                            icon = Icons.Rounded.School,
+                                                            onClick = {
+                                                                menuExpanded = false
+                                                                uriHandler.openUri("https://t.me/kryptonplayerbot?start=learn")
+                                                            }
+                                                        )
+                                                        MochiActionSheetRow(
+                                                            title = "Disconnect Account",
+                                                            painter = painterResource(id = NextIcons.TelegramLinkBroken),
+                                                            isDestructive = true,
+                                                            onClick = {
+                                                                menuExpanded = false
+                                                                onDisconnect()
+                                                            }
+                                                        )
                                                     }
-                                                )
-                                                NagramSubMenuItem(
-                                                    icon = Icons.Rounded.School,
-                                                    iconTint = Color(0xFF2196F3),
-                                                    title = "Guides & Bot (/learn)",
-                                                    subtitle = "Telegram bot tutorials & commands",
-                                                    onClick = {
-                                                        menuExpanded = false
-                                                        uriHandler.openUri("https://t.me/kryptonplayerbot?start=learn")
-                                                    }
-                                                )
-                                                HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-                                                NagramSubMenuItem(
-                                                    painter = painterResource(id = NextIcons.TelegramLinkBroken),
-                                                    iconTint = MaterialTheme.colorScheme.error,
-                                                    title = "Disconnect Account",
-                                                    isDestructive = true,
-                                                    onClick = {
-                                                        menuExpanded = false
-                                                        onDisconnect()
-                                                    }
-                                                )
+                                                }
                                             }
                                         }
                                     } else {
@@ -1543,48 +1595,36 @@ internal fun TelegramScreen(
                                         } else {
                                             IconButton(onClick = { showAddChannelDialog = true }) {
                                                 Icon(
-                                                    imageVector = Icons.Default.Add,
+                                                    imageVector = Icons.Rounded.Add,
                                                     contentDescription = "Add Channel",
-                                                    tint = MaterialTheme.colorScheme.primary
+                                                    tint = Color.White
                                                 )
                                             }
                                         }
                                         IconButton(onClick = { showDownloadsSheet = true }) {
                                             Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.ArrowDownward,
+                                                    contentDescription = "Downloads",
+                                                    tint = if (activeDownloadTasks.isNotEmpty()) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(22.dp)
+                                                )
                                                 if (activeDownloadTasks.isNotEmpty()) {
-                                                    val isDownloading = activeDownloadTasks.values.any { !it.isPaused }
-                                                    LottieTelegramDownload(
-                                                        size = 24.dp,
-                                                        isPlaying = isDownloading,
-                                                        tint = Color(0xFF2AABEE)
-                                                    )
                                                     Box(
                                                         modifier = Modifier
                                                             .align(Alignment.TopEnd)
                                                             .offset(x = 6.dp, y = (-4).dp)
                                                             .clip(CircleShape)
-                                                            .background(
-                                                                Brush.linearGradient(
-                                                                    listOf(Color(0xFF2AABEE), Color(0xFF229ED9))
-                                                                )
-                                                            )
-                                                            .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape)
-                                                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                                                            .background(Color.White)
+                                                            .padding(horizontal = 4.5.dp, vertical = 1.dp)
                                                     ) {
                                                         Text(
                                                             text = "${activeDownloadTasks.size}",
-                                                            color = Color.White,
+                                                            color = MochiTokens.SheetBackground,
                                                             fontSize = 9.sp,
                                                             fontWeight = FontWeight.Bold
                                                         )
                                                     }
-                                                } else {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.Download,
-                                                        contentDescription = "Downloads",
-                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        modifier = Modifier.size(22.dp)
-                                                    )
                                                 }
                                             }
                                         }
@@ -1594,130 +1634,126 @@ internal fun TelegramScreen(
                                                 Icon(
                                                     imageVector = Icons.Rounded.MoreVert,
                                                     contentDescription = "More options",
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    tint = Color.White.copy(alpha = 0.85f)
                                                 )
                                             }
-                                            DropdownMenu(
-                                                expanded = channelMenuExpanded,
-                                                onDismissRequest = { channelMenuExpanded = false },
-                                                shape = RoundedCornerShape(20.dp),
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(20.dp))
-                                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                            ) {
-                                                NagramSubMenuItem(
-                                                    icon = Icons.Default.Settings,
-                                                    iconTint = Color(0xFF2AABEE),
-                                                    title = "Telegram Cloud Settings",
-                                                    subtitle = "Auto-downloads, storage & playback options",
-                                                    onClick = {
-                                                        channelMenuExpanded = false
-                                                        showCloudSettingsSheet = true
-                                                    }
-                                                )
-
-                                                NagramSubMenuItem(
-                                                    icon = Icons.Default.Storage,
-                                                    iconTint = MaterialTheme.colorScheme.primary,
-                                                    title = "Data and Storage",
-                                                    subtitle = "Manage disk cache & auto-download",
-                                                    onClick = {
-                                                        channelMenuExpanded = false
-                                                        onOpenStorageSettings()
-                                                    }
-                                                )
-                                                NagramSubMenuItem(
-                                                    icon = Icons.Filled.Schedule,
-                                                    iconTint = Color(0xFFFF9800),
-                                                    title = "Watch Later Queue",
-                                                    subtitle = "Manage background & offline downloads",
-                                                    onClick = {
-                                                        channelMenuExpanded = false
-                                                        showWatchLaterSheet = true
-                                                    }
-                                                )
-                                                if (selectedChannel != null) {
-                                                    NagramSubMenuItem(
-                                                        icon = NextIcons.ArrowUpward,
-                                                        iconTint = Color(0xFF2AABEE),
-                                                        title = "Go to Top",
-                                                        onClick = {
-                                                            channelMenuExpanded = false
-                                                            scrollToTopTrigger = true
-                                                        }
-                                                    )
-                                                }
-                                                NagramSubMenuItem(
-                                                    painter = painterResource(id = NextIcons.TelegramNavRefresh),
-                                                    iconTint = Color(0xFF4CAF50),
-                                                    title = "Refresh",
-                                                    onClick = {
-                                                        channelMenuExpanded = false
-                                                        onRefresh()
-                                                    }
-                                                )
-                                                NagramSubMenuItem(
-                                                    icon = Icons.Default.Add,
-                                                    iconTint = Color(0xFF009688),
-                                                    title = "Add Channel",
-                                                    onClick = {
-                                                        channelMenuExpanded = false
-                                                        showAddChannelDialog = true
-                                                    }
-                                                )
-                                                if (channels.isNotEmpty()) {
-                                                    NagramSubMenuItem(
-                                                        icon = Icons.Default.Chat,
-                                                        iconTint = Color(0xFFFF9800),
-                                                        title = "Switch Channel",
-                                                        onClick = {
-                                                            channelMenuExpanded = false
-                                                            showSwitchChannelSheet = true
-                                                        }
-                                                    )
-                                                }
-                                                if (selectedChannel != null) {
-                                                    NagramSubMenuItem(
-                                                        iconContent = {
-                                                            LottieTelegramBoost(
-                                                                size = 22.dp,
-                                                                tint = Color(0xFFFF9800)
+                                            if (channelMenuExpanded) {
+                                                MochiActionBottomSheet(
+                                                    onDismissRequest = { channelMenuExpanded = false }
+                                                ) {
+                                                    MochiActionSheetHeader(
+                                                        title = selectedChannel?.let {
+                                                            resolveTelegramChannelTitle(it.channel_title, it.channel_username)
+                                                        } ?: "Telegram Channels",
+                                                        subtitle = if (selectedChannel != null) "Channel feed & tools" else "${channels.size} channels",
+                                                        leading = {
+                                                            Icon(
+                                                                imageVector = Icons.Rounded.ChatBubbleOutline,
+                                                                contentDescription = null,
+                                                                tint = Color.White,
+                                                                modifier = Modifier.size(21.dp)
                                                             )
-                                                        },
-                                                        iconTint = Color(0xFFFF9800),
-                                                        title = "Boost Channel (/boost)",
-                                                        subtitle = "Open official Telegram boost link",
-                                                        onClick = {
-                                                            channelMenuExpanded = false
-                                                            boostChannelTarget = selectedChannel
                                                         }
                                                     )
-                                                    NagramSubMenuItem(
-                                                        icon = Icons.Rounded.School,
-                                                        iconTint = Color(0xFF2196F3),
-                                                        title = "Guides & Bot (/learn)",
-                                                        subtitle = "Telegram bot tutorials & commands",
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                    ) {
+                                                        MochiQuickActionTile(
+                                                            label = "Refresh",
+                                                            painter = painterResource(id = NextIcons.TelegramNavRefresh),
+                                                            onClick = {
+                                                                channelMenuExpanded = false
+                                                                onRefresh()
+                                                            },
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                        MochiQuickActionTile(
+                                                            label = "Add Channel",
+                                                            icon = Icons.Rounded.Add,
+                                                            onClick = {
+                                                                channelMenuExpanded = false
+                                                                showAddChannelDialog = true
+                                                            },
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                    }
+                                                    MochiActionSheetRow(
+                                                        title = "Telegram Cloud Settings",
+                                                        subtitle = "Auto-downloads, storage & playback options",
+                                                        icon = Icons.Rounded.Settings,
                                                         onClick = {
                                                             channelMenuExpanded = false
-                                                            uriHandler.openUri("https://t.me/kryptonplayerbot?start=learn")
+                                                            showCloudSettingsSheet = true
                                                         }
                                                     )
-                                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-                                                    NagramSubMenuItem(
-                                                        iconContent = {
-                                                            LottieTelegramDelete(
-                                                                size = 20.dp,
-                                                                tint = MaterialTheme.colorScheme.error
-                                                            )
-                                                        },
-                                                        iconTint = MaterialTheme.colorScheme.error,
-                                                        title = "Remove Current Channel",
-                                                        isDestructive = true,
+                                                    MochiActionSheetRow(
+                                                        title = "Data and Storage",
+                                                        subtitle = "Manage disk cache & auto-download",
+                                                        icon = Icons.Rounded.Storage,
                                                         onClick = {
                                                             channelMenuExpanded = false
-                                                            channelToRemoveConfirm = selectedChannel
+                                                            onOpenStorageSettings()
                                                         }
                                                     )
+                                                    MochiActionSheetRow(
+                                                        title = "Watch Later Queue",
+                                                        subtitle = "Manage background & offline downloads",
+                                                        icon = Icons.Rounded.Schedule,
+                                                        onClick = {
+                                                            channelMenuExpanded = false
+                                                            showWatchLaterSheet = true
+                                                        }
+                                                    )
+                                                    if (selectedChannel != null) {
+                                                        MochiActionSheetRow(
+                                                            title = "Go to Top",
+                                                            icon = NextIcons.ArrowUpward,
+                                                            onClick = {
+                                                                channelMenuExpanded = false
+                                                                scrollToTopTrigger = true
+                                                            }
+                                                        )
+                                                    }
+                                                    if (channels.isNotEmpty()) {
+                                                        MochiActionSheetRow(
+                                                            title = "Switch Channel",
+                                                            icon = Icons.Rounded.ChatBubbleOutline,
+                                                            onClick = {
+                                                                channelMenuExpanded = false
+                                                                showSwitchChannelSheet = true
+                                                            }
+                                                        )
+                                                    }
+                                                    if (selectedChannel != null) {
+                                                        MochiActionSheetRow(
+                                                            title = "Boost Channel (/boost)",
+                                                            subtitle = "Open official Telegram boost link",
+                                                            icon = Icons.Rounded.RocketLaunch,
+                                                            onClick = {
+                                                                channelMenuExpanded = false
+                                                                boostChannelTarget = selectedChannel
+                                                            }
+                                                        )
+                                                        MochiActionSheetRow(
+                                                            title = "Guides & Bot (/learn)",
+                                                            subtitle = "Telegram bot tutorials & commands",
+                                                            icon = Icons.Rounded.School,
+                                                            onClick = {
+                                                                channelMenuExpanded = false
+                                                                uriHandler.openUri("https://t.me/kryptonplayerbot?start=learn")
+                                                            }
+                                                        )
+                                                        MochiActionSheetRow(
+                                                            title = "Remove Current Channel",
+                                                            icon = Icons.Rounded.DeleteOutline,
+                                                            isDestructive = true,
+                                                            onClick = {
+                                                                channelMenuExpanded = false
+                                                                channelToRemoveConfirm = selectedChannel
+                                                            }
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -1763,7 +1799,7 @@ internal fun TelegramScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Left circle: Continue Watching in Liquid Glass
+                // Left circle: Continue Watching in Mochi Obsidian Glass
                 val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
                 if (continueWatchingVideo2 != null) {
                     Box(
@@ -1772,7 +1808,7 @@ internal fun TelegramScreen(
                             .shadow(
                                 elevation = 8.dp,
                                 shape = CircleShape,
-                                spotColor = Color.Black.copy(alpha = 0.35f),
+                                spotColor = Color.Black.copy(alpha = 0.4f),
                             )
                             .clip(CircleShape)
                             .then(
@@ -1784,22 +1820,17 @@ internal fun TelegramScreen(
                                         luminance = { 0.5f },
                                         shape = CircleShape,
                                         interaction = continueFabInteraction,
-                                        minScrim = 0.12f,
-                                        maxScrim = 0.35f,
+                                        minScrim = 0.14f,
+                                        maxScrim = 0.36f,
                                     )
                                 } else {
-                                    Modifier.background(
-                                        if (isDark) Color(0x33FFFFFF) else Color(0x66FFFFFF)
-                                    )
+                                    Modifier.background(MochiTokens.CardSurface.copy(alpha = 0.88f))
                                 }
                             )
-                            .liquidGlassBorderLaser(
-                                laserColor = Color(0xFF00E5FF),
-                                coreColor = Color(0xFFE0F7FA),
-                                haloColor = Color(0xFF00B0FF),
-                                speedMillis = 3600,
-                                strokeWidth = 1.3.dp,
-                                glowWidth = 3.5.dp,
+                            .border(
+                                width = 0.85.dp,
+                                color = Color.White.copy(alpha = 0.18f),
+                                shape = CircleShape,
                             )
                             .bouncyPress()
                             .clickable(
@@ -1818,14 +1849,14 @@ internal fun TelegramScreen(
                             painter = painterResource(id = NextIcons.ContinuePlay),
                             contentDescription = "Continue Playing",
                             tint = Color.White,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 } else {
                     Spacer(modifier = Modifier.size(56.dp))
                 }
 
-                // Centre: My Cloud | Channels | Library nav pill (ArchiveTune Expressive Style)
+                // Centre: My Cloud | Channels | Library nav pill (Mochi Monochrome Pill)
                 BoxWithConstraints(
                     modifier = Modifier
                         .width(296.dp)
@@ -1839,11 +1870,10 @@ internal fun TelegramScreen(
                             interaction = pillInteraction,
                         )
                         .border(
-                            width = 1.dp,
+                            width = 0.85.dp,
                             brush = Brush.verticalGradient(
                                 colors = listOf(
-                                    Color.White.copy(alpha = 0.40f),
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.20f),
+                                    Color.White.copy(alpha = 0.24f),
                                     Color.White.copy(alpha = 0.08f),
                                 ),
                             ),
@@ -1870,22 +1900,10 @@ internal fun TelegramScreen(
                                 translationX = indicatorOffset.toPx()
                             }
                             .clip(RoundedCornerShape(22.dp))
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = 0.18f),
-                                        Color.White.copy(alpha = 0.08f),
-                                    ),
-                                ),
-                            )
+                            .background(Color.White.copy(alpha = 0.14f))
                             .border(
-                                width = 0.75.dp,
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = 0.35f),
-                                        Color.White.copy(alpha = 0.10f),
-                                    ),
-                                ),
+                                width = 0.7.dp,
+                                color = Color.White.copy(alpha = 0.22f),
                                 shape = RoundedCornerShape(22.dp),
                             ),
                     )
@@ -1897,7 +1915,7 @@ internal fun TelegramScreen(
                     ) {
                         // My Cloud Button
                         val cloudColor by animateColorAsState(
-                            targetValue = if (selectedTabIndex == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            targetValue = if (selectedTabIndex == 0) Color.White else MochiTokens.SubtleText,
                             animationSpec = spring(stiffness = 520f),
                             label = "cloudTabColor",
                         )
@@ -1917,9 +1935,11 @@ internal fun TelegramScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
                             ) {
-                                LottieTelegramLogo(
-                                    size = 22.dp,
-                                    isPlaying = selectedTabIndex == 0
+                                Icon(
+                                    imageVector = Icons.Rounded.Cloud,
+                                    contentDescription = "My Cloud",
+                                    tint = cloudColor,
+                                    modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
@@ -1936,13 +1956,13 @@ internal fun TelegramScreen(
                         Box(
                             modifier = Modifier
                                 .width(1.dp)
-                                .height(20.dp)
-                                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.18f))
+                                .height(18.dp)
+                                .background(Color.White.copy(alpha = 0.10f))
                         )
 
                         // Channels Button
                         val channelsColor by animateColorAsState(
-                            targetValue = if (selectedTabIndex == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            targetValue = if (selectedTabIndex == 1) Color.White else MochiTokens.SubtleText,
                             animationSpec = spring(stiffness = 520f),
                             label = "channelsTabColor",
                         )
@@ -1975,10 +1995,11 @@ internal fun TelegramScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
                             ) {
-                                LottieChannelLogo(
-                                    size = 22.dp,
-                                    isPlaying = selectedTabIndex == 1,
-                                    tint = channelsColor
+                                Icon(
+                                    imageVector = Icons.Rounded.ChatBubbleOutline,
+                                    contentDescription = "Channels",
+                                    tint = channelsColor,
+                                    modifier = Modifier.size(19.dp)
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
@@ -1995,13 +2016,13 @@ internal fun TelegramScreen(
                         Box(
                             modifier = Modifier
                                 .width(1.dp)
-                                .height(20.dp)
-                                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.18f))
+                                .height(18.dp)
+                                .background(Color.White.copy(alpha = 0.10f))
                         )
 
-                        // Library Button (SimpMusic Style)
+                        // Library Button
                         val libraryColor by animateColorAsState(
-                            targetValue = if (selectedTabIndex == 2) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            targetValue = if (selectedTabIndex == 2) Color.White else MochiTokens.SubtleText,
                             animationSpec = spring(stiffness = 520f),
                             label = "libraryTabColor",
                         )
@@ -2021,10 +2042,11 @@ internal fun TelegramScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
                             ) {
-                                LottieLibraryLogo(
-                                    size = 22.dp,
-                                    isPlaying = selectedTabIndex == 2,
-                                    tint = libraryColor
+                                Icon(
+                                    imageVector = Icons.Rounded.VideoLibrary,
+                                    contentDescription = "Library",
+                                    tint = libraryColor,
+                                    modifier = Modifier.size(19.dp)
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
@@ -2039,7 +2061,7 @@ internal fun TelegramScreen(
                     }
                 }
 
-                // Right circle: Reels in Liquid Glass (matching MediaPickerScreen)
+                // Right circle: Reels in Mochi Obsidian Glass
                 if (hasVideos2) {
                     Box(
                         modifier = Modifier
@@ -2047,7 +2069,7 @@ internal fun TelegramScreen(
                             .shadow(
                                 elevation = 8.dp,
                                 shape = CircleShape,
-                                spotColor = Color.Black.copy(alpha = 0.35f),
+                                spotColor = Color.Black.copy(alpha = 0.4f),
                             )
                             .clip(CircleShape)
                             .then(
@@ -2059,22 +2081,17 @@ internal fun TelegramScreen(
                                         luminance = { 0.5f },
                                         shape = CircleShape,
                                         interaction = reelsFabInteraction,
-                                        minScrim = 0.12f,
-                                        maxScrim = 0.35f,
+                                        minScrim = 0.14f,
+                                        maxScrim = 0.36f,
                                     )
                                 } else {
-                                    Modifier.background(
-                                        if (isDark) Color(0x33FFFFFF) else Color(0x66FFFFFF)
-                                    )
+                                    Modifier.background(MochiTokens.CardSurface.copy(alpha = 0.88f))
                                 }
                             )
-                            .liquidGlassBorderLaser(
-                                laserColor = Color(0xFFFFD54F),
-                                coreColor = Color(0xFFFFFBEB),
-                                haloColor = Color(0xFFF59E0B),
-                                speedMillis = 3600,
-                                strokeWidth = 1.3.dp,
-                                glowWidth = 3.5.dp,
+                            .border(
+                                width = 0.85.dp,
+                                color = Color.White.copy(alpha = 0.18f),
+                                shape = CircleShape,
                             )
                             .bouncyPress()
                             .clickable(
@@ -2097,7 +2114,7 @@ internal fun TelegramScreen(
                             painter = painterResource(id = NextIcons.Reel),
                             contentDescription = "Reels",
                             tint = Color.White,
-                            modifier = Modifier.size(26.dp)
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                 } else {
@@ -2132,14 +2149,15 @@ internal fun TelegramScreen(
                                     isRefreshing = isRefreshing,
                                     modifier = Modifier
                                         .align(Alignment.TopCenter)
+                                        .padding(top = paddingValues.calculateTopPadding())
                                         .size(56.dp),
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+                                    containerColor = MochiTokens.ElevatedSurface.copy(alpha = 0.92f),
                                 ) {
                                     LoadingIndicator(
                                         modifier = Modifier
                                             .align(Alignment.Center)
                                             .size(28.dp),
-                                        color = MaterialTheme.colorScheme.primary,
+                                        color = Color.White,
                                     )
                                 }
                             }
@@ -2187,163 +2205,486 @@ internal fun TelegramScreen(
                                         }
                                     }
                                     val totalFiles = distinctVideos.size
-                                    val totalSizeBytes = distinctVideos.sumOf { it.size }
-                                    val totalSizeFormatted = formatTelegramFileSize(totalSizeBytes)
                                     val downloadedCount = remember(distinctVideos, downloadedKeys) {
                                         distinctVideos.count { viewModel.isVideoDownloaded(it, downloadedKeys) }
                                     }
+                                    val totalBytes = remember(distinctVideos) {
+                                        distinctVideos.sumOf { it.size.coerceAtLeast(0L) }
+                                    }
+                                    val formattedTotalSize = remember(totalBytes) {
+                                        if (totalBytes > 0L) formatCloudBytes(totalBytes) else ""
+                                    }
+                                    val featuredVideo = remember(continueWatchingCloudVideo, distinctVideos) {
+                                        continueWatchingCloudVideo ?: distinctVideos.firstOrNull()
+                                    }
 
-                                    LazyColumn(
-                                        state = cloudLazyListState,
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(top = paddingValues.calculateTopPadding()),
-                                        contentPadding = PaddingValues(bottom = dynamicListBottomPadding)
-                                    ) {
-                                        item {
-                                            TelegramCloudHeroBanner(
-                                                title = "Telegram Cloud",
-                                                subtitle = "$totalFiles items • $totalSizeFormatted storage",
-                                                onPlayAll = {
-                                                    if (filteredVideos.isNotEmpty()) {
-                                                        val first = filteredVideos.first()
-                                                        onPlayVideo(viewModel.getPlayableUri(first), first.nameWithExtension)
-                                                    }
-                                                },
-                                                onReelsMode = {
-                                                    if (filteredVideos.isNotEmpty()) {
-                                                        onReelsClick(filteredVideos, 0, "Cloud Reels")
-                                                    }
-                                                },
-                                                onSyncPlay = onJoinWatchPartyClick,
-                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                        if (isMyCloudHeroActive) {
+                                            MochiProfileHeroBanner(
+                                                bitmap = profileBitmap,
+                                                height = heroBannerHeight,
+                                                scrollProgress = { cloudScrollProgress },
+                                                backgroundColor = heroBgColor,
                                             )
                                         }
 
-                                        // ArchiveTune Sleek Filter Chips Row
-                                        item {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .horizontalScroll(rememberScrollState())
-                                                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                FilterChip(
-                                                    selected = !showDownloadedOnly,
-                                                    onClick = { if (showDownloadedOnly) onShowDownloadedOnlyChange(false) },
-                                                    label = { Text("All ($totalFiles)") },
-                                                    shape = RoundedCornerShape(16.dp),
-                                                    colors = FilterChipDefaults.filterChipColors(
-                                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                                                        containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.65f),
-                                                        labelColor = MaterialTheme.colorScheme.onSurface
-                                                    ),
-                                                    border = null
-                                                )
-
-                                                FilterChip(
-                                                    selected = showDownloadedOnly,
-                                                    onClick = { onShowDownloadedOnlyChange(!showDownloadedOnly) },
-                                                    leadingIcon = {
-                                                        Icon(
-                                                            imageVector = Icons.Default.Bolt,
-                                                            contentDescription = null,
-                                                            modifier = Modifier.size(16.dp),
-                                                            tint = if (showDownloadedOnly) MaterialTheme.colorScheme.onPrimary else Color(0xFF00E5FF)
-                                                        )
-                                                    },
-                                                    label = { Text("Downloaded ($downloadedCount)") },
-                                                    shape = RoundedCornerShape(16.dp),
-                                                    colors = FilterChipDefaults.filterChipColors(
-                                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                                                        containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.65f),
-                                                        labelColor = MaterialTheme.colorScheme.onSurface
-                                                    ),
-                                                    border = null
-                                                )
-
-                                                FilterChip(
-                                                    selected = false,
-                                                    onClick = { showSortDialog = true },
-                                                    leadingIcon = {
-                                                        Icon(
-                                                            painter = painterResource(id = NextIcons.TelegramNavSort),
-                                                            contentDescription = "Sort",
-                                                            modifier = Modifier.size(15.dp),
-                                                            tint = MaterialTheme.colorScheme.primary
-                                                        )
-                                                    },
-                                                    label = { Text("Sort") },
-                                                    shape = RoundedCornerShape(16.dp),
-                                                    colors = FilterChipDefaults.filterChipColors(
-                                                        containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.65f),
-                                                        labelColor = MaterialTheme.colorScheme.onSurface
-                                                    ),
-                                                    border = null
-                                                )
-
-                                                FilterChip(
-                                                    selected = isTurboBoostActive,
-                                                    onClick = {
-                                                        isTurboBoostActive = !isTurboBoostActive
-                                                        if (isTurboBoostActive) {
-                                                            android.widget.Toast.makeText(
-                                                                context,
-                                                                "Turbo Boost Enabled: High-speed connection active!",
-                                                                android.widget.Toast.LENGTH_SHORT
-                                                            ).show()
-                                                        }
-                                                    },
-                                                    leadingIcon = {
-                                                        LottieTelegramBoost(
-                                                            size = 16.dp,
-                                                            isPlaying = isTurboBoostActive,
-                                                            tint = if (isTurboBoostActive) MaterialTheme.colorScheme.onPrimary else Color(0xFFFF9800)
-                                                        )
-                                                    },
-                                                    label = {
+                                        LazyColumn(
+                                            state = cloudLazyListState,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .then(
+                                                    if (isMyCloudHeroActive) Modifier
+                                                    else Modifier.padding(top = paddingValues.calculateTopPadding())
+                                                ),
+                                            contentPadding = PaddingValues(bottom = dynamicListBottomPadding)
+                                        ) {
+                                            if (isMyCloudHeroActive) {
+                                                // Mochi Artist-style full-bleed profile hero foreground
+                                                item(key = "mochy_my_cloud_hero") {
+                                                    Column(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(top = (heroBannerHeight * 0.50f).coerceAtLeast(165.dp))
+                                                            .padding(horizontal = 22.dp)
+                                                    ) {
                                                         Text(
-                                                            text = if (isTurboBoostActive) "Turbo 32X" else "Boost",
-                                                            fontWeight = if (isTurboBoostActive) FontWeight.Bold else FontWeight.Medium
+                                                            text = profileDisplayName,
+                                                            style = MaterialTheme.typography.displaySmall.copy(
+                                                                fontSize = 36.sp,
+                                                                lineHeight = 40.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                letterSpacing = (-0.8).sp,
+                                                            ),
+                                                            color = Color.White,
+                                                            maxLines = 2,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                            modifier = Modifier
+                                                                .clip(RoundedCornerShape(8.dp))
+                                                                .clickable { showAccountSwitcherSheet = true },
                                                         )
-                                                    },
-                                                    shape = RoundedCornerShape(16.dp),
-                                                    colors = FilterChipDefaults.filterChipColors(
-                                                        selectedContainerColor = Color(0xFFFF9800),
-                                                        selectedLabelColor = Color.White,
-                                                        containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.65f),
-                                                        labelColor = MaterialTheme.colorScheme.onSurface
-                                                    ),
-                                                    border = null
-                                                )
+                                                        Spacer(modifier = Modifier.height(5.dp))
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                            modifier = Modifier
+                                                                .clip(RoundedCornerShape(6.dp))
+                                                                .clickable { showAccountSwitcherSheet = true },
+                                                        ) {
+                                                            Icon(
+                                                                painter = painterResource(id = NextIcons.TelegramMonochrome),
+                                                                contentDescription = null,
+                                                                tint = Color.White.copy(alpha = 0.84f),
+                                                                modifier = Modifier.size(13.dp),
+                                                            )
+                                                            val statsLine = remember(totalFiles, formattedTotalSize, downloadedCount) {
+                                                                buildList {
+                                                                    add("Telegram Cloud")
+                                                                    add("$totalFiles ${if (totalFiles == 1) "video" else "videos"}")
+                                                                    if (formattedTotalSize.isNotEmpty()) add(formattedTotalSize)
+                                                                    if (downloadedCount > 0) add("$downloadedCount offline")
+                                                                }.joinToString(" • ")
+                                                            }
+                                                            Text(
+                                                                text = statsLine,
+                                                                style = MaterialTheme.typography.bodySmall.copy(
+                                                                    fontWeight = FontWeight.SemiBold,
+                                                                    fontSize = 12.sp,
+                                                                ),
+                                                                color = Color.White.copy(alpha = 0.72f),
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                            )
+                                                        }
+                                                        Spacer(modifier = Modifier.height(14.dp))
+                                                        // Mochi frosted matte silver Play Pill + Circle Actions
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(9.dp),
+                                                        ) {
+                                                            val canPlay = distinctVideos.isNotEmpty()
+                                                            Row(
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                modifier = Modifier
+                                                                    .height(35.dp)
+                                                                    .clip(RoundedCornerShape(50))
+                                                                    .background(Color.White.copy(alpha = if (canPlay) 0.68f else 0.28f))
+                                                                    .bouncyPress(enabled = canPlay)
+                                                                    .clickable(
+                                                                        enabled = canPlay,
+                                                                        interactionSource = remember { MutableInteractionSource() },
+                                                                        indication = null,
+                                                                        onClick = {
+                                                                            val target = featuredVideo ?: distinctVideos.firstOrNull()
+                                                                            if (target != null) {
+                                                                                onPlayVideo(viewModel.getPlayableUri(target), target.nameWithExtension)
+                                                                            }
+                                                                        },
+                                                                    )
+                                                                    .padding(start = 17.dp, end = 19.dp),
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Rounded.PlayArrow,
+                                                                    contentDescription = null,
+                                                                    tint = Color(0xFF1F1F23),
+                                                                    modifier = Modifier.size(18.dp),
+                                                                )
+                                                                Spacer(modifier = Modifier.width(6.dp))
+                                                                Text(
+                                                                    text = "Play",
+                                                                    style = MaterialTheme.typography.labelLarge.copy(
+                                                                        fontSize = 15.sp,
+                                                                        fontWeight = FontWeight.Bold,
+                                                                        letterSpacing = (-0.3).sp,
+                                                                    ),
+                                                                    color = Color(0xFF1F1F23),
+                                                                )
+                                                            }
+                                                            MochiHeroCircleAction(
+                                                                enabled = canPlay,
+                                                                onClick = {
+                                                                    val picked = distinctVideos.randomOrNull()
+                                                                    if (picked != null) {
+                                                                        onPlayVideo(viewModel.getPlayableUri(picked), picked.nameWithExtension)
+                                                                    }
+                                                                },
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Rounded.Shuffle,
+                                                                    contentDescription = "Shuffle Play",
+                                                                    tint = Color(0xFF1F1F23),
+                                                                    modifier = Modifier.size(16.dp),
+                                                                )
+                                                            }
+                                                            MochiHeroCircleAction(
+                                                                enabled = canPlay,
+                                                                onClick = {
+                                                                    onReelsClick(distinctVideos, 0, "Telegram Cloud")
+                                                                },
+                                                            ) {
+                                                                Icon(
+                                                                    painter = painterResource(id = NextIcons.Reel),
+                                                                    contentDescription = "Reels Mode",
+                                                                    tint = Color(0xFF1F1F23),
+                                                                    modifier = Modifier.size(16.dp),
+                                                                )
+                                                            }
+                                                            MochiHeroCircleAction(
+                                                                onClick = { showAccountSwitcherSheet = true },
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Rounded.Person,
+                                                                    contentDescription = "Switch Account",
+                                                                    tint = Color(0xFF1F1F23),
+                                                                    modifier = Modifier.size(16.dp),
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
 
-                                                FilterChip(
-                                                    selected = showStats,
-                                                    onClick = onToggleStats,
-                                                    leadingIcon = {
-                                                        Icon(
-                                                            painter = painterResource(id = NextIcons.TelegramNavStats),
-                                                            contentDescription = null,
-                                                            modifier = Modifier.size(15.dp),
-                                                            tint = if (showStats) MaterialTheme.colorScheme.onPrimary else Color(0xFFAB47BC)
-                                                        )
-                                                    },
-                                                    label = { Text("Stats") },
-                                                    shape = RoundedCornerShape(16.dp),
-                                                    colors = FilterChipDefaults.filterChipColors(
-                                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                                                        containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.65f),
-                                                        labelColor = MaterialTheme.colorScheme.onSurface
-                                                    ),
-                                                    border = null
-                                                )
+                                                // Mochi Spotlight Card ("New release" -> "Continue watching" / "Latest in cloud")
+                                                if (featuredVideo != null) {
+                                                    item(key = "mochy_cloud_spotlight") {
+                                                        val featuredProgress = downloadProgressMap[featuredVideo.externalId ?: ""]
+                                                            ?: downloadProgressMap[featuredVideo.id.toString()]
+                                                            ?: downloadProgressMap[featuredVideo.nameWithExtension]
+                                                        val isFeaturedDownloaded = remember(featuredVideo, featuredProgress, downloadedKeys) {
+                                                            viewModel.isVideoDownloaded(featuredVideo, downloadedKeys)
+                                                        }
+                                                        val featuredExt = remember(featuredVideo.nameWithExtension) {
+                                                            featuredVideo.nameWithExtension.substringAfterLast('.', "").uppercase()
+                                                        }
+                                                        val spotlightStreamUri = remember(featuredVideo.uriString) {
+                                                            try { Uri.parse(featuredVideo.uriString) } catch (_: Exception) { null }
+                                                        }
+                                                        val spotThumbId = spotlightStreamUri?.getQueryParameter("thumbFileId")
+                                                            ?: (featuredVideo.artworkUri?.substringAfterLast("/api/thumbnail/")?.takeIf { it.isNotEmpty() && !it.startsWith("http") })
+                                                            ?: if (featuredVideo.isImage) spotlightStreamUri?.getQueryParameter("fileId") else null
+
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .padding(horizontal = 22.dp)
+                                                                .padding(top = 18.dp)
+                                                                .clip(RoundedCornerShape(20.dp))
+                                                                .background(Color.White.copy(alpha = 0.08f))
+                                                                .border(1.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(20.dp))
+                                                                .clickable {
+                                                                    onPlayVideo(viewModel.getPlayableUri(featuredVideo), featuredVideo.nameWithExtension)
+                                                                }
+                                                                .padding(horizontal = 15.dp, vertical = 12.dp),
+                                                        ) {
+                                                            Column(modifier = Modifier.fillMaxWidth()) {
+                                                                Row(
+                                                                    verticalAlignment = Alignment.CenterVertically,
+                                                                    modifier = Modifier.fillMaxWidth(),
+                                                                ) {
+                                                                    Text(
+                                                                        text = if (continueWatchingCloudVideo != null) "Continue watching" else "Latest upload",
+                                                                        style = MaterialTheme.typography.labelMedium.copy(
+                                                                            fontWeight = FontWeight.SemiBold,
+                                                                            fontSize = 12.5.sp,
+                                                                        ),
+                                                                        color = Color.White,
+                                                                        maxLines = 1,
+                                                                        modifier = Modifier.weight(1f),
+                                                                    )
+                                                                    Text(
+                                                                        text = featuredVideo.formattedFileSize,
+                                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                                            fontWeight = FontWeight.SemiBold,
+                                                                            fontSize = 11.sp,
+                                                                        ),
+                                                                        color = Color.White.copy(alpha = 0.68f),
+                                                                        maxLines = 1,
+                                                                    )
+                                                                }
+                                                                Spacer(modifier = Modifier.height(8.dp))
+                                                                Row(
+                                                                    verticalAlignment = Alignment.CenterVertically,
+                                                                    modifier = Modifier.fillMaxWidth(),
+                                                                ) {
+                                                                    Box(
+                                                                        modifier = Modifier
+                                                                            .size(46.dp)
+                                                                            .clip(RoundedCornerShape(9.dp))
+                                                                            .background(MochiTokens.ElevatedSurface),
+                                                                    ) {
+                                                                        TelegramAsyncImage(
+                                                                            thumbFileId = spotThumbId,
+                                                                            chatId = spotlightStreamUri?.getQueryParameter("chatId")?.toLongOrNull(),
+                                                                            messageId = spotlightStreamUri?.getQueryParameter("messageId")?.toLongOrNull(),
+                                                                            fallbackUrl = featuredVideo.artworkUri,
+                                                                            contentDescription = null,
+                                                                            modifier = Modifier.fillMaxSize(),
+                                                                            contentScale = ContentScale.Crop,
+                                                                            tdlibMediaResolver = viewModel.tdlibMediaResolver,
+                                                                            imageDiskCache = viewModel.imageDiskCache,
+                                                                        )
+                                                                    }
+                                                                    Column(
+                                                                        modifier = Modifier
+                                                                            .weight(1f)
+                                                                            .padding(horizontal = 11.dp),
+                                                                    ) {
+                                                                        Text(
+                                                                            text = featuredVideo.displayName.ifBlank { featuredVideo.nameWithExtension },
+                                                                            style = MaterialTheme.typography.bodyLarge.copy(
+                                                                                fontSize = 15.sp,
+                                                                                fontWeight = FontWeight.Bold,
+                                                                            ),
+                                                                            color = Color.White,
+                                                                            maxLines = 1,
+                                                                            overflow = TextOverflow.Ellipsis,
+                                                                        )
+                                                                        Text(
+                                                                            text = listOfNotNull(
+                                                                                featuredExt.takeIf { it.isNotEmpty() },
+                                                                                featuredVideo.formattedDuration.takeIf { it.isNotEmpty() },
+                                                                                if (isFeaturedDownloaded) "Offline" else "Stream",
+                                                                            ).joinToString(" • "),
+                                                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                                                fontSize = 11.5.sp,
+                                                                                fontWeight = FontWeight.Medium,
+                                                                            ),
+                                                                            color = Color.White.copy(alpha = 0.60f),
+                                                                            maxLines = 1,
+                                                                            overflow = TextOverflow.Ellipsis,
+                                                                        )
+                                                                    }
+                                                                    MochiHeroCircleAction(
+                                                                        onClick = {
+                                                                            onPlayVideo(viewModel.getPlayableUri(featuredVideo), featuredVideo.nameWithExtension)
+                                                                        },
+                                                                    ) {
+                                                                        Icon(
+                                                                            imageVector = Icons.Rounded.PlayArrow,
+                                                                            contentDescription = "Play",
+                                                                            tint = Color(0xFF1F1F23),
+                                                                            modifier = Modifier.size(18.dp),
+                                                                        )
+                                                                    }
+                                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                                    if (isFeaturedDownloaded && featuredProgress == null) {
+                                                                        Box(
+                                                                            contentAlignment = Alignment.Center,
+                                                                            modifier = Modifier
+                                                                                .size(34.dp)
+                                                                                .clip(CircleShape)
+                                                                                .background(Color.White.copy(alpha = 0.68f)),
+                                                                        ) {
+                                                                            Icon(
+                                                                                imageVector = Icons.Rounded.CheckCircle,
+                                                                                contentDescription = "Saved",
+                                                                                tint = Color(0xFF1F1F23),
+                                                                                modifier = Modifier.size(16.dp),
+                                                                            )
+                                                                        }
+                                                                    } else {
+                                                                        val isSpotPaused = viewModel.isDownloadPaused(featuredVideo)
+                                                                        MochiDownloadActionControl(
+                                                                            downloadProgress = featuredProgress,
+                                                                            isPaused = isSpotPaused,
+                                                                            onStartDownload = { onDownload(featuredVideo) },
+                                                                            onPauseResume = {
+                                                                                if (isSpotPaused) viewModel.resumeDownload(featuredVideo)
+                                                                                else viewModel.pauseDownload(featuredVideo)
+                                                                            },
+                                                                            size = 34.dp,
+                                                                        )
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+
+                                                // Mochi Section Title ("Top songs ... >" equivalent)
+                                                item(key = "mochy_cloud_section_title") {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 4.dp),
+                                                    ) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            modifier = Modifier
+                                                                .clip(RoundedCornerShape(8.dp))
+                                                                .clickable { showSortDialog = true }
+                                                                .padding(vertical = 2.dp),
+                                                        ) {
+                                                            Text(
+                                                                text = "Cloud Videos",
+                                                                style = MaterialTheme.typography.titleMedium.copy(
+                                                                    fontSize = 18.sp,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    letterSpacing = (-0.4).sp,
+                                                                ),
+                                                                color = Color.White,
+                                                            )
+                                                            Spacer(modifier = Modifier.width(8.dp))
+                                                            Icon(
+                                                                imageVector = Icons.Rounded.MoreHoriz,
+                                                                contentDescription = "Sort and Filter",
+                                                                tint = Color.White.copy(alpha = 0.72f),
+                                                                modifier = Modifier.size(18.dp),
+                                                            )
+                                                            Spacer(modifier = Modifier.width(4.dp))
+                                                            Icon(
+                                                                imageVector = NextIcons.ArrowForward,
+                                                                contentDescription = null,
+                                                                tint = Color.White.copy(alpha = 0.58f),
+                                                                modifier = Modifier.size(15.dp),
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                             }
-                                        }
+
+                                            // Mochi Monochrome Filter Chips Row
+                                            item {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .horizontalScroll(rememberScrollState())
+                                                        .padding(horizontal = 22.dp, vertical = 4.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    FilterChip(
+                                                        selected = !showDownloadedOnly,
+                                                        onClick = { if (showDownloadedOnly) onShowDownloadedOnlyChange(false) },
+                                                        label = { Text("All ($totalFiles)") },
+                                                        shape = RoundedCornerShape(16.dp),
+                                                        colors = FilterChipDefaults.filterChipColors(
+                                                            selectedContainerColor = Color.White,
+                                                            selectedLabelColor = MochiTokens.SheetBackground,
+                                                            containerColor = MochiTokens.CardSurface,
+                                                            labelColor = Color.White
+                                                        ),
+                                                        border = null
+                                                    )
+
+                                                    FilterChip(
+                                                        selected = showDownloadedOnly,
+                                                        onClick = { onShowDownloadedOnlyChange(!showDownloadedOnly) },
+                                                        leadingIcon = {
+                                                            Icon(
+                                                                imageVector = Icons.Rounded.Bolt,
+                                                                contentDescription = null,
+                                                                modifier = Modifier.size(16.dp),
+                                                                tint = if (showDownloadedOnly) MochiTokens.SheetBackground else Color.White.copy(alpha = 0.85f)
+                                                            )
+                                                        },
+                                                        label = { Text("Downloaded ($downloadedCount)") },
+                                                        shape = RoundedCornerShape(16.dp),
+                                                        colors = FilterChipDefaults.filterChipColors(
+                                                            selectedContainerColor = Color.White,
+                                                            selectedLabelColor = MochiTokens.SheetBackground,
+                                                            containerColor = MochiTokens.CardSurface,
+                                                            labelColor = Color.White
+                                                        ),
+                                                        border = null
+                                                    )
+
+                                                    FilterChip(
+                                                        selected = false,
+                                                        onClick = { showSortDialog = true },
+                                                        leadingIcon = {
+                                                            Icon(
+                                                                painter = painterResource(id = NextIcons.TelegramNavSort),
+                                                                contentDescription = "Sort",
+                                                                modifier = Modifier.size(15.dp),
+                                                                tint = Color.White.copy(alpha = 0.85f)
+                                                            )
+                                                        },
+                                                        label = { Text("Sort") },
+                                                        shape = RoundedCornerShape(16.dp),
+                                                        colors = FilterChipDefaults.filterChipColors(
+                                                            containerColor = MochiTokens.CardSurface,
+                                                            labelColor = Color.White
+                                                        ),
+                                                        border = null
+                                                    )
+
+                                                    FilterChip(
+                                                        selected = isTurboBoostActive,
+                                                        onClick = {
+                                                            isTurboBoostActive = !isTurboBoostActive
+                                                            if (isTurboBoostActive) {
+                                                                android.widget.Toast.makeText(
+                                                                    context,
+                                                                    "Turbo Boost Enabled: High-speed connection active!",
+                                                                    android.widget.Toast.LENGTH_SHORT
+                                                                ).show()
+                                                            }
+                                                        },
+                                                        leadingIcon = {
+                                                            Icon(
+                                                                imageVector = Icons.Rounded.RocketLaunch,
+                                                                contentDescription = null,
+                                                                modifier = Modifier.size(15.dp),
+                                                                tint = if (isTurboBoostActive) MochiTokens.SheetBackground else Color.White.copy(alpha = 0.85f)
+                                                            )
+                                                        },
+                                                        label = {
+                                                            Text(
+                                                                text = if (isTurboBoostActive) "Turbo 32X" else "Boost",
+                                                                fontWeight = if (isTurboBoostActive) FontWeight.Bold else FontWeight.Medium
+                                                            )
+                                                        },
+                                                        shape = RoundedCornerShape(16.dp),
+                                                        colors = FilterChipDefaults.filterChipColors(
+                                                            selectedContainerColor = Color.White,
+                                                            selectedLabelColor = MochiTokens.SheetBackground,
+                                                            containerColor = MochiTokens.CardSurface,
+                                                            labelColor = Color.White
+                                                        ),
+                                                        border = null
+                                                    )
+                                                }
+                                            }
 
                                         if (isTurboBoostActive) {
                                             item {
@@ -2351,9 +2692,9 @@ internal fun TelegramScreen(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .padding(horizontal = 16.dp, vertical = 4.dp),
-                                                    shape = RoundedCornerShape(16.dp),
-                                                    color = Color(0xFFFF9800).copy(alpha = 0.12f),
-                                                    border = NextColors.cardBorder(Color(0xFFFF9800).copy(alpha = 0.35f))
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    color = MochiTokens.CardSurface,
+                                                    border = BorderStroke(0.6.dp, MochiTokens.HairlineBorder)
                                                 ) {
                                                     Row(
                                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -2363,13 +2704,13 @@ internal fun TelegramScreen(
                                                         Icon(
                                                             imageVector = Icons.Rounded.RocketLaunch,
                                                             contentDescription = null,
-                                                            tint = Color(0xFFFF9800),
-                                                            modifier = Modifier.size(18.dp)
+                                                            tint = Color.White,
+                                                            modifier = Modifier.size(17.dp)
                                                         )
                                                         Text(
                                                             text = "Turbo Boost Active • High speed connection & instant buffer cache",
                                                             style = MaterialTheme.typography.labelMedium,
-                                                            color = MaterialTheme.colorScheme.onSurface,
+                                                            color = Color.White,
                                                             fontWeight = FontWeight.Medium,
                                                             modifier = Modifier.weight(1f)
                                                         )
@@ -2380,22 +2721,12 @@ internal fun TelegramScreen(
                                                             Icon(
                                                                 imageVector = Icons.Default.Close,
                                                                 contentDescription = "Dismiss",
-                                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                tint = MochiTokens.SubtleText,
                                                                 modifier = Modifier.size(14.dp)
                                                             )
                                                         }
                                                     }
                                                 }
-                                            }
-                                        }
-
-                                        if (showStats && totalFiles > 0) {
-                                            item {
-                                                CloudStatsCard(
-                                                    totalFiles = totalFiles,
-                                                    totalSizeFormatted = totalSizeFormatted,
-                                                    onDismiss = onToggleStats
-                                                )
                                             }
                                         }
 
@@ -2419,7 +2750,7 @@ internal fun TelegramScreen(
                                                     else if (isLearnCloud) "Open Guides (/learn)"
                                                     else null,
                                                     onActionClick = if (showDownloadedOnly) ({ onShowDownloadedOnlyChange(false) })
-                                                    else if (isBoostCloud) ({ onToggleStats() })
+                                                    else if (isBoostCloud) ({ isTurboBoostActive = true })
                                                     else if (isLearnCloud) ({ uriHandler.openUri("https://t.me/kryptonplayerbot?start=learn") })
                                                     else null,
                                                     showBoostIcon = isBoostCloud,
@@ -2480,6 +2811,7 @@ internal fun TelegramScreen(
                                     }
                                 }
                             }
+                        }
                         }
                     }
 
@@ -3748,11 +4080,11 @@ fun ArchiveTuneChannelCard(
                 onClick = onClick,
                 onLongClick = { menuExpanded = true }
             ),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            containerColor = MochiTokens.CardSurface
         ),
-        border = NextColors.cardBorder(),
+        border = BorderStroke(0.6.dp, MochiTokens.HairlineBorder),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
@@ -3879,16 +4211,16 @@ fun ArchiveTuneChannelCard(
                 if (channel.video_count > 0) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                        border = NextColors.cardBorder(MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                        color = MochiTokens.ElevatedSurface,
+                        border = BorderStroke(0.6.dp, MochiTokens.HairlineBorder)
                     ) {
                         Text(
                             text = "${channel.video_count} vids",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = Color.White.copy(alpha = 0.85f),
                             fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         )
                     }
                 }
@@ -3905,70 +4237,78 @@ fun ArchiveTuneChannelCard(
                             Icon(
                                 imageVector = Icons.Rounded.MoreVert,
                                 contentDescription = "Channel Options",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                tint = MochiTokens.SubtleText,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
 
-                        DropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        ) {
-                            if (onBoostClick != null) {
-                                DropdownMenuItem(
-                                    text = { Text("Boost Channel (/boost)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) },
-                                    leadingIcon = {
-                                        LottieTelegramBoost(
-                                            size = 20.dp,
-                                            tint = Color(0xFFFF9800)
-                                        )
-                                    },
+                        if (menuExpanded) {
+                            val shelfUriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+                            val channelTitle = resolveTelegramChannelTitle(
+                                title = channel.channel_title,
+                                username = channel.channel_username,
+                            )
+                            MochiActionBottomSheet(
+                                onDismissRequest = { menuExpanded = false }
+                            ) {
+                                MochiActionSheetHeader(
+                                    title = channelTitle,
+                                    subtitle = subtitleText,
+                                    leading = {
+                                        if (bitmap != null) {
+                                            Image(
+                                                bitmap = bitmap.asImageBitmap(),
+                                                contentDescription = null,
+                                                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)),
+                                                contentScale = ContentScale.Crop
+                                            )
+                                        } else {
+                                            Text(
+                                                text = channelTitle.take(1).uppercase().ifEmpty { "C" },
+                                                color = Color.White,
+                                                fontWeight = FontWeight.Bold,
+                                                style = MaterialTheme.typography.titleMedium
+                                            )
+                                        }
+                                    }
+                                )
+                                if (onBoostClick != null) {
+                                    MochiActionSheetRow(
+                                        title = "Boost Channel (/boost)",
+                                        subtitle = "Open official Telegram boost link",
+                                        icon = Icons.Rounded.RocketLaunch,
+                                        onClick = {
+                                            menuExpanded = false
+                                            onBoostClick()
+                                        }
+                                    )
+                                }
+                                MochiActionSheetRow(
+                                    title = "Guides & Bot (/learn)",
+                                    subtitle = "Telegram bot tutorials & commands",
+                                    icon = Icons.Rounded.School,
                                     onClick = {
                                         menuExpanded = false
-                                        onBoostClick()
+                                        shelfUriHandler.openUri("https://t.me/kryptonplayerbot?start=learn")
+                                    }
+                                )
+                                MochiActionSheetRow(
+                                    title = "Remove Channel",
+                                    icon = Icons.Rounded.DeleteOutline,
+                                    isDestructive = true,
+                                    onClick = {
+                                        menuExpanded = false
+                                        onRemoveClick()
                                     }
                                 )
                             }
-                            val shelfUriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-                            DropdownMenuItem(
-                                text = { Text("Guides & Bot (/learn)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Rounded.School,
-                                        contentDescription = null,
-                                        tint = Color(0xFF2196F3),
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    shelfUriHandler.openUri("https://t.me/kryptonplayerbot?start=learn")
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Remove Channel", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) },
-                                leadingIcon = {
-                                    LottieTelegramDelete(
-                                        size = 20.dp,
-                                        tint = MaterialTheme.colorScheme.error
-                                    )
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    onRemoveClick()
-                                }
-                            )
                         }
                     }
 
                     Icon(
                         imageVector = NextIcons.ArrowForward,
                         contentDescription = "Open Channel",
-                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                        tint = MochiTokens.SubtleText,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -3992,415 +4332,242 @@ fun TelegramVideoItem(
     onDownload: () -> Unit,
     onLongClick: () -> Unit
 ) {
-    val selectionBorder = if (isSelected) {
-        BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-    } else {
-        NextColors.cardBorder()
-    }
-    Card(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .then(
+                if (isSelected) {
+                    Modifier.background(Color.White.copy(alpha = 0.09f))
+                } else {
+                    Modifier
+                }
+            )
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
-            ),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isSelected)
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
-            else
-                MaterialTheme.colorScheme.surfaceContainerLow
-        ),
-        border = selectionBorder,
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            )
+            .padding(horizontal = 22.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Box(
+            modifier = Modifier
+                .size(width = 68.dp, height = 46.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(MochiTokens.ElevatedSurface)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(width = 116.dp, height = 76.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .border(NextColors.cardBorder(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)), RoundedCornerShape(16.dp))
-            ) {
-                val streamUri = try { Uri.parse(video.uriString) } catch (e: Exception) { null }
-                val chatId = streamUri?.getQueryParameter("chatId")?.toLongOrNull()
-                val messageId = streamUri?.getQueryParameter("messageId")?.toLongOrNull()
-                val fileIdFromUri = streamUri?.getQueryParameter("fileId")
-                val thumbFileIdFromUri = streamUri?.getQueryParameter("thumbFileId")
-                    ?: (video.artworkUri?.substringAfterLast("/api/thumbnail/")?.takeIf { it.isNotEmpty() && !it.startsWith("http") })
-                    ?: if (video.isImage) fileIdFromUri else null
+            val streamUri = try { Uri.parse(video.uriString) } catch (e: Exception) { null }
+            val chatId = streamUri?.getQueryParameter("chatId")?.toLongOrNull()
+            val messageId = streamUri?.getQueryParameter("messageId")?.toLongOrNull()
+            val fileIdFromUri = streamUri?.getQueryParameter("fileId")
+            val thumbFileIdFromUri = streamUri?.getQueryParameter("thumbFileId")
+                ?: (video.artworkUri?.substringAfterLast("/api/thumbnail/")?.takeIf { it.isNotEmpty() && !it.startsWith("http") })
+                ?: if (video.isImage) fileIdFromUri else null
 
-                TelegramAsyncImage(
-                    thumbFileId = thumbFileIdFromUri,
-                    chatId = chatId,
-                    messageId = messageId,
-                    fallbackUrl = video.artworkUri,
-                    contentDescription = "Thumbnail",
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                    tdlibMediaResolver = viewModel?.tdlibMediaResolver,
-                    imageDiskCache = viewModel?.imageDiskCache
+            TelegramAsyncImage(
+                thumbFileId = thumbFileIdFromUri,
+                chatId = chatId,
+                messageId = messageId,
+                fallbackUrl = video.artworkUri,
+                contentDescription = "Thumbnail",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+                tdlibMediaResolver = viewModel?.tdlibMediaResolver,
+                imageDiskCache = viewModel?.imageDiskCache
+            )
+
+            if (isLoading) {
+                LoadingIndicator(
+                    modifier = Modifier.align(Alignment.Center).size(26.dp),
+                    color = Color.White,
                 )
-                
-                if (isLoading) {
-                    LoadingIndicator(
-                        modifier = Modifier.align(Alignment.Center).size(36.dp),
-                        color = MaterialTheme.colorScheme.primary,
+            }
+
+            if (video.formattedDuration.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(3.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(Color.Black.copy(alpha = 0.72f))
+                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                ) {
+                    Text(
+                        text = video.formattedDuration,
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.Bold
                     )
                 }
+            }
 
-                // Duration Badge overlay on thumbnail
-                if (video.formattedDuration.isNotEmpty()) {
+            Box(modifier = Modifier.align(Alignment.TopStart)) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = isSelectionMode,
+                    enter = fadeIn() + scaleIn(),
+                    exit = fadeOut() + scaleOut()
+                ) {
                     Box(
                         modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(4.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color.Black.copy(alpha = 0.75f))
-                            .padding(horizontal = 4.dp, vertical = 1.5.dp)
+                            .size(24.dp)
+                            .padding(3.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isSelected) Color.White
+                                else Color.Black.copy(alpha = 0.65f)
+                            )
+                            .border(
+                                1.2.dp,
+                                if (isSelected) Color.White
+                                else Color.White.copy(alpha = 0.55f),
+                                CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = video.formattedDuration,
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-
-                // Selection checkmark overlay
-                Box(modifier = Modifier.align(Alignment.TopStart)) {
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = isSelectionMode,
-                        enter = fadeIn() + scaleIn(),
-                        exit = fadeOut() + scaleOut()
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .padding(4.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (isSelected) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.8f)
-                                )
-                                .border(
-                                    1.5.dp,
-                                    if (isSelected) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                    CircleShape
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Icons.Filled.CheckCircle,
-                                    contentDescription = "Selected",
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            
-            Spacer(modifier = Modifier.width(8.dp))
-            
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = video.nameWithExtension,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    val ext = remember(video.nameWithExtension) {
-                        video.nameWithExtension.substringAfterLast('.', "").uppercase()
-                    }
-                    if (ext.isNotEmpty()) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        ) {
-                            Text(
-                                text = ext,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = "Selected",
+                                tint = MochiTokens.SheetBackground,
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }
-                    Text(
-                        text = video.formattedFileSize,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
-            
-            Spacer(modifier = Modifier.width(8.dp))
-            
-            // Actions - hidden in selection mode (batch actions are in top bar)
-            if (!isSelectionMode) {
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.Center) {
-                val context = LocalContext.current
-                val downloadedKeys by viewModel?.downloadedKeys?.collectAsState() ?: remember { mutableStateOf(emptySet()) }
-                val isDownloaded = remember(video, downloadProgress, downloadedKeys) {
-                    if (viewModel != null) {
-                        viewModel.isVideoDownloaded(video, downloadedKeys)
-                    } else {
-                        downloadedKeys.contains(video.nameWithExtension) ||
+        }
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = video.displayName.ifBlank { video.nameWithExtension },
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 14.5.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val ext = remember(video.nameWithExtension) {
+                video.nameWithExtension.substringAfterLast('.', "").uppercase()
+            }
+            val metaLine = remember(ext, video.formattedFileSize, video.formattedDuration) {
+                listOfNotNull(
+                    ext.takeIf { it.isNotEmpty() },
+                    video.formattedFileSize.takeIf { it.isNotEmpty() },
+                    video.formattedDuration.takeIf { it.isNotEmpty() },
+                ).joinToString(" • ")
+            }
+            if (metaLine.isNotEmpty()) {
+                Text(
+                    text = metaLine,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    color = Color.White.copy(alpha = 0.60f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        if (!isSelectionMode) {
+            val downloadedKeys by viewModel?.downloadedKeys?.collectAsState() ?: remember { mutableStateOf(emptySet()) }
+            val isDownloaded = remember(video, downloadProgress, downloadedKeys) {
+                if (viewModel != null) {
+                    viewModel.isVideoDownloaded(video, downloadedKeys)
+                } else {
+                    downloadedKeys.contains(video.nameWithExtension) ||
                         (video.externalId != null && downloadedKeys.contains(video.externalId)) ||
                         downloadedKeys.contains(video.id.toString())
-                    }
                 }
+            }
 
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 if (isDownloaded && downloadProgress == null) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
-                        modifier = Modifier.padding(4.dp)
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(id = NextIcons.TelegramCloudDone),
-                                contentDescription = "Saved",
-                                tint = Color.Unspecified,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = "Saved",
+                        tint = Color.White.copy(alpha = 0.72f),
+                        modifier = Modifier
+                            .padding(horizontal = 4.dp)
+                            .size(18.dp),
+                    )
                 } else if (downloadProgress != null) {
                     val isSavingToGallery = viewModel?.isSavingToGallery(video) == true
                     val isPaused = viewModel?.isDownloadPaused(video) == true
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .border(
-                                width = 1.dp,
-                                color = if (isSavingToGallery) Color(0xFF4CAF50).copy(alpha = 0.36f)
-                                else if (isPaused) Color(0xFFFF9800).copy(alpha = 0.32f)
-                                else MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                                shape = CircleShape
-                            )
-                    ) {
-                        if (isSavingToGallery) {
+                    if (isSavingToGallery) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(MochiTokens.ElevatedSurface)
+                                .border(0.75.dp, Color(0xFF4ADE80).copy(alpha = 0.45f), CircleShape)
+                        ) {
                             CircularProgressIndicator(
                                 progress = { downloadProgress.coerceIn(0.01f, 1f) },
                                 modifier = Modifier.size(26.dp),
                                 strokeWidth = 2.dp,
-                                color = Color(0xFF4CAF50),
-                                trackColor = MaterialTheme.colorScheme.secondaryContainer,
+                                color = Color(0xFF4ADE80),
+                                trackColor = Color.White.copy(alpha = 0.14f)
                             )
-                        } else if (isPaused) {
-                            CircularProgressIndicator(
-                                progress = { if (downloadProgress > 0f) downloadProgress else 0.5f },
-                                modifier = Modifier.size(26.dp),
-                                strokeWidth = 2.dp,
-                                color = Color(0xFFFF9800),
-                                trackColor = MaterialTheme.colorScheme.secondaryContainer
-                            )
-                        } else if (downloadProgress < 0f) {
-                            CircularWavyProgressIndicator(
-                                modifier = Modifier.size(26.dp),
-                                color = MaterialTheme.colorScheme.tertiary,
-                                trackColor = MaterialTheme.colorScheme.secondaryContainer,
-                            )
-                        } else {
-                            CircularWavyProgressIndicator(
-                                progress = { downloadProgress },
-                                modifier = Modifier.size(26.dp),
-                                color = MaterialTheme.colorScheme.tertiary,
-                                trackColor = MaterialTheme.colorScheme.secondaryContainer,
-                            )
-                        }
-                        IconButton(
-                            enabled = !isSavingToGallery,
-                            onClick = {
-                                if (isPaused) {
-                                    viewModel?.resumeDownload(video)
-                                } else {
-                                    viewModel?.pauseDownload(video)
-                                }
-                            },
-                            modifier = Modifier.size(28.dp)
-                        ) {
                             Icon(
-                                imageVector = when {
-                                    isSavingToGallery -> Icons.Filled.PhotoLibrary
-                                    isPaused -> Icons.Filled.PlayArrow
-                                    else -> Icons.Filled.Pause
-                                },
-                                contentDescription = when {
-                                    isSavingToGallery -> "Saving to Gallery"
-                                    isPaused -> "Resume Download"
-                                    else -> "Pause Download"
-                                },
-                                tint = when {
-                                    isSavingToGallery -> Color(0xFF4CAF50)
-                                    isPaused -> Color(0xFFFF9800)
-                                    else -> MaterialTheme.colorScheme.primary
-                                },
+                                imageVector = Icons.Rounded.PhotoLibrary,
+                                contentDescription = "Saving to Gallery",
+                                tint = Color(0xFF4ADE80),
                                 modifier = Modifier.size(13.dp)
                             )
                         }
-                    }
-                } else {
-                    IconButton(
-                        onClick = onDownload,
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(
-                                        Color(0xFF2AABEE).copy(alpha = 0.18f),
-                                        Color(0xFF229ED9).copy(alpha = 0.08f)
-                                    )
-                                )
-                            )
-                            .border(
-                                width = 1.dp,
-                                brush = Brush.linearGradient(
-                                    listOf(
-                                        Color(0xFF2AABEE).copy(alpha = 0.45f),
-                                        Color(0xFF229ED9).copy(alpha = 0.20f)
-                                    )
-                                ),
-                                shape = CircleShape
-                            )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Download,
-                            contentDescription = "Download to Watch",
-                            modifier = Modifier.size(16.dp),
-                            tint = Color(0xFF2AABEE)
+                    } else {
+                        MochiDownloadActionControl(
+                            downloadProgress = downloadProgress,
+                            isPaused = isPaused,
+                            onStartDownload = onDownload,
+                            onPauseResume = {
+                                if (isPaused) viewModel?.resumeDownload(video)
+                                else viewModel?.pauseDownload(video)
+                            },
+                            size = 30.dp,
                         )
                     }
+                } else {
+                    MochiDownloadActionControl(
+                        downloadProgress = null,
+                        isPaused = false,
+                        onStartDownload = onDownload,
+                        onPauseResume = {},
+                        size = 30.dp,
+                    )
                 }
-                Spacer(modifier = Modifier.height(2.dp))
-                FilledTonalIconButton(
+
+                IconButton(
                     onClick = onMoreOptionsClick,
-                    shape = CircleShape,
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    ),
-                    modifier = Modifier.size(30.dp)
+                    modifier = Modifier.size(30.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.MoreVert,
+                        imageVector = Icons.Rounded.MoreHoriz,
                         contentDescription = "More Options",
-                        modifier = Modifier.size(16.dp)
+                        tint = Color.White.copy(alpha = 0.76f),
+                        modifier = Modifier.size(19.dp),
                     )
                 }
             }
-            } // end if (!isSelectionMode)
         }
     }
 }
 
 
-
-@Composable
-private fun CloudStatsCard(
-    totalFiles: Int,
-    totalSizeFormatted: String,
-    onDismiss: () -> Unit
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ),
-        border = NextColors.cardBorder(),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .padding(14.dp)
-                .fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f))
-                        .border(
-                            NextColors.cardBorder(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                            RoundedCornerShape(14.dp)
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(id = NextIcons.TelegramCloud),
-                        contentDescription = null,
-                        tint = Color.Unspecified,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-                Column {
-                    Text(
-                        text = "Cloud Storage Statistics",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "$totalFiles files • $totalSizeFormatted total",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            FilledTonalIconButton(
-                onClick = onDismiss,
-                shape = RoundedCornerShape(10.dp),
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f),
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                ),
-                modifier = Modifier.size(32.dp)
-            ) {
-                Icon(
-                    imageVector = NextIcons.Close,
-                    contentDescription = "Dismiss",
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -4738,144 +4905,6 @@ private fun StepItem(
 
 
 @Composable
-fun TelegramCloudHeroBanner(
-    title: String,
-    subtitle: String,
-    onPlayAll: () -> Unit,
-    onReelsMode: () -> Unit,
-    onSyncPlay: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val tertiaryColor = MaterialTheme.colorScheme.tertiary
-
-    Card(
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ),
-        border = NextColors.cardBorder(),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            primaryColor.copy(alpha = 0.22f),
-                            tertiaryColor.copy(alpha = 0.12f),
-                            Color.Transparent
-                        )
-                    )
-                )
-                .padding(18.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(CircleShape)
-                            .background(primaryColor.copy(alpha = 0.18f))
-                            .border(1.dp, primaryColor.copy(alpha = 0.35f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Cloud,
-                            contentDescription = null,
-                            tint = primaryColor,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    // Sync Play / Watch Party action button
-                    FilledTonalIconButton(
-                        onClick = onSyncPlay,
-                        shape = CircleShape,
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f),
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.LiveTv,
-                            contentDescription = "Sync Play",
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Button(
-                        onClick = onPlayAll,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        shape = RoundedCornerShape(16.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.PlayArrow,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Play All", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    }
-
-                    FilledTonalButton(
-                        onClick = onReelsMode,
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.8f),
-                            contentColor = MaterialTheme.colorScheme.onSurface
-                        ),
-                        shape = RoundedCornerShape(16.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Movie,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text("Reels Mode", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 fun TelegramChannelsHeroBanner(
     title: String,
     subtitle: String,
@@ -5151,6 +5180,172 @@ private fun AnimatedAddChannelItem(
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.primary
         )
+    }
+}
+
+private fun mochySmoothStep(from: Float, to: Float, x: Float): Float {
+    val t = ((x - from) / (to - from)).coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}
+
+@Composable
+private fun MochiTopCircleButton(
+    onClick: () -> Unit,
+    morph: Float = 0f,
+    size: Dp = 34.dp,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .drawBehind {
+                drawCircle(Color.Black.copy(alpha = 0.34f + 0.14f * morph.coerceIn(0f, 1f)))
+            }
+            .border(0.6.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+            .bouncyPress()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            ),
+        content = content,
+    )
+}
+
+@Composable
+private fun MochiHeroCircleAction(
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = if (enabled) 0.68f else 0.24f))
+            .bouncyPress(enabled = enabled)
+            .clickable(
+                enabled = enabled,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            ),
+        content = content,
+    )
+}
+
+@Composable
+private fun MochiProfileHeroBanner(
+    bitmap: Bitmap?,
+    height: Dp,
+    scrollProgress: () -> Float,
+    backgroundColor: Color,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(height)
+            .graphicsLayer {
+                val p = scrollProgress().coerceIn(0f, 1f)
+                translationY = -p * size.height * 0.8f
+                val zoom = 1f + p * 0.18f
+                scaleX = zoom
+                scaleY = zoom
+                transformOrigin = TransformOrigin(0.5f, 0.35f)
+                alpha = 1f - mochySmoothStep(0.24f, 0.88f, p)
+                compositingStrategy = if (p > 0f && p < 0.88f) {
+                    CompositingStrategy.Offscreen
+                } else {
+                    CompositingStrategy.Auto
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && p > 0.02f) {
+                    val softRadius = mochySmoothStep(0.02f, 0.72f, p) * 28f
+                    renderEffect = createMochyElementBlurEffect(softRadius)
+                }
+            }
+            .drawWithContent {
+                drawContent()
+                val p = scrollProgress().coerceIn(0f, 1f)
+                if (p > 0f && p < 0.88f) {
+                    drawRect(Color.Black.copy(alpha = 0.22f * p))
+                }
+            },
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                Color(0xFF232632),
+                                Color(0xFF101218),
+                                backgroundColor,
+                            ),
+                        ),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(id = NextIcons.TelegramMonochrome),
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.08f),
+                    modifier = Modifier.size(130.dp),
+                )
+            }
+        }
+
+        // Mochy BannerScrims: top readability dim + soft melt into page backgroundColor
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .drawBehind {
+                    val h = size.height
+                    drawRect(Color.Black.copy(alpha = 0.14f))
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.52f),
+                            1f to Color.Transparent,
+                            endY = h * 0.30f,
+                        ),
+                        size = androidx.compose.ui.geometry.Size(size.width, h * 0.30f),
+                    )
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.50f to backgroundColor.copy(alpha = 0.56f),
+                            0.82f to backgroundColor.copy(alpha = 0.92f),
+                            1f to backgroundColor,
+                            startY = h * 0.40f,
+                            endY = h,
+                        ),
+                        topLeft = Offset(0f, h * 0.40f),
+                        size = androidx.compose.ui.geometry.Size(size.width, h * 0.60f),
+                    )
+                },
+        )
+    }
+}
+
+private fun formatCloudBytes(bytes: Long): String {
+    if (bytes <= 0L) return ""
+    val kb = bytes / 1024.0
+    val mb = kb / 1024.0
+    val gb = mb / 1024.0
+    return when {
+        gb >= 1.0 -> String.format(java.util.Locale.US, "%.1f GB", gb)
+        mb >= 1.0 -> String.format(java.util.Locale.US, "%.0f MB", mb)
+        else -> String.format(java.util.Locale.US, "%.0f KB", kb.coerceAtLeast(1.0))
     }
 }
 

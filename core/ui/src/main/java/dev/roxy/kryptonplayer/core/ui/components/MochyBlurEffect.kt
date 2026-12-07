@@ -455,6 +455,7 @@ fun MochyScrollBlurHeader(
     backdrop: PlatformBackdrop? = null,
     maxBlurRadius: Dp = 22.dp,
     animateFraction: Boolean = true,
+    applyStatusBarsPadding: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -474,6 +475,10 @@ fun MochyScrollBlurHeader(
         Modifier.drawBackdrop(
             backdrop = backdrop,
             shape = { RectangleShape },
+            // Disable Kyant Backdrop's default Highlight/Shadow so rectangular top headers stay borderless.
+            highlight = null,
+            shadow = null,
+            innerShadow = null,
             effects = {
                 runCatching {
                     vibrancy()
@@ -541,9 +546,13 @@ fun MochyScrollBlurHeader(
         }
 
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding(),
+            modifier = if (applyStatusBarsPadding) {
+                Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+            } else {
+                Modifier.fillMaxWidth()
+            },
             content = content,
         )
     }

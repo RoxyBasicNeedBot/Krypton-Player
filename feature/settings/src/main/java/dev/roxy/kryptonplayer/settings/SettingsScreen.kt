@@ -17,18 +17,16 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -55,6 +53,9 @@ import dev.roxy.kryptonplayer.core.ui.R
 import dev.roxy.kryptonplayer.core.ui.components.AppUpdateSheet
 import dev.roxy.kryptonplayer.core.ui.components.CancelButton
 import dev.roxy.kryptonplayer.core.ui.components.DoneButton
+import dev.roxy.kryptonplayer.core.ui.components.MochiActionBottomSheet
+import dev.roxy.kryptonplayer.core.ui.components.MochiActionSheetHeader
+import dev.roxy.kryptonplayer.core.ui.components.MochiActionSheetRow
 import dev.roxy.kryptonplayer.core.ui.components.MochyMotion
 import dev.roxy.kryptonplayer.core.ui.components.NextDialog
 import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
@@ -333,55 +334,37 @@ private fun SettingsQuickMenu(
     onOpenNetworkStream: () -> Unit,
     onCheckForUpdates: () -> Unit,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    DropdownMenu(
-        expanded = expanded,
+    if (!expanded) return
+
+    MochiActionBottomSheet(
         onDismissRequest = onDismissRequest,
-        containerColor = colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.14f)),
     ) {
-        DropdownMenuItem(
-            text = { Text(text = stringResource(id = R.string.open_local_video)) },
+        MochiActionSheetHeader(
+            title = "Quick Actions",
+            subtitle = "Open media or check app updates",
+            leading = {
+                Icon(
+                    imageVector = Icons.Rounded.Settings,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp),
+                )
+            },
+        )
+        MochiActionSheetRow(
+            title = stringResource(id = R.string.open_local_video),
+            icon = NextIcons.FileOpen,
             onClick = onOpenLocalVideo,
-            colors = MenuDefaults.itemColors(
-                textColor = colorScheme.onSurface,
-                leadingIconColor = colorScheme.onSurfaceVariant,
-            ),
-            leadingIcon = {
-                Icon(
-                    imageVector = NextIcons.FileOpen,
-                    contentDescription = null,
-                )
-            },
         )
-        DropdownMenuItem(
-            text = { Text(text = stringResource(id = R.string.open_network_stream)) },
+        MochiActionSheetRow(
+            title = stringResource(id = R.string.open_network_stream),
+            icon = NextIcons.Link,
             onClick = onOpenNetworkStream,
-            colors = MenuDefaults.itemColors(
-                textColor = colorScheme.onSurface,
-                leadingIconColor = colorScheme.onSurfaceVariant,
-            ),
-            leadingIcon = {
-                Icon(
-                    imageVector = NextIcons.Link,
-                    contentDescription = null,
-                )
-            },
         )
-        DropdownMenuItem(
-            text = { Text(text = "Check for updates") },
+        MochiActionSheetRow(
+            title = "Check for updates",
+            icon = NextIcons.Update,
             onClick = onCheckForUpdates,
-            colors = MenuDefaults.itemColors(
-                textColor = colorScheme.onSurface,
-                leadingIconColor = colorScheme.onSurfaceVariant,
-            ),
-            leadingIcon = {
-                Icon(
-                    imageVector = NextIcons.Update,
-                    contentDescription = null,
-                )
-            },
         )
     }
 }

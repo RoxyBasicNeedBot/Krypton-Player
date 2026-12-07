@@ -1,7 +1,5 @@
 package dev.roxy.kryptonplayer.feature.videopicker.screens.telegram
-import androidx.compose.ui.res.painterResource
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,8 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
 import dev.roxy.kryptonplayer.core.ui.components.LottieTelegramDelete
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Download
-import dev.roxy.kryptonplayer.core.ui.components.LottieTelegramDownload
+import androidx.compose.material.icons.rounded.ArrowDownward
+import dev.roxy.kryptonplayer.core.ui.components.MochiTokens
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -321,23 +319,24 @@ private fun WatchLaterCard(
                         CircularProgressIndicator(
                             modifier = Modifier.size(22.dp),
                             strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.primary
+                            color = Color.White,
+                            trackColor = Color.White.copy(alpha = 0.16f)
                         )
                     }
                     else -> {
                         FilledTonalIconButton(
                             onClick = onDownload,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = CircleShape,
                             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                                contentColor = MaterialTheme.colorScheme.primary
+                                containerColor = MochiTokens.ElevatedSurface,
+                                contentColor = Color.White
                             ),
                             modifier = Modifier.size(34.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Download,
+                                imageVector = Icons.Rounded.ArrowDownward,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = Color.White,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
