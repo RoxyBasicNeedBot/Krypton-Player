@@ -464,21 +464,65 @@ class TelegramViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val authResponse = telegramRepository.verifyToken(token)
-                if (authResponse != null) {
-                    val streamConfig = authResponse.streamConfig
+                val profileResponse = if (
+                    authResponse == null ||
+                    authResponse.first_name.isNullOrBlank() ||
+                    authResponse.profile_photo.isNullOrBlank()
+                ) {
+                    telegramRepository.getUserProfile(token)
+                } else {
+                    null
+                }
+
+                if (authResponse != null || profileResponse != null) {
+                    val streamConfig = authResponse?.streamConfig
                     val botToken = streamConfig?.botToken
                     val apiId = streamConfig?.apiId ?: 0
                     val apiHash = streamConfig?.apiHash ?: ""
 
-                    preferencesRepository.updatePlayerPreferences {
-                        it.copy(
-                            telegramUserId = authResponse.user_id,
-                            telegramUsername = authResponse.username ?: it.telegramUsername,
-                            telegramFirstName = authResponse.first_name ?: it.telegramFirstName,
-                            telegramProfilePhoto = authResponse.profile_photo ?: it.telegramProfilePhoto,
-                            telegramBotToken = if (!botToken.isNullOrEmpty()) botToken else it.telegramBotToken,
-                            telegramApiId = if (apiId != 0) apiId else it.telegramApiId,
-                            telegramApiHash = if (apiHash.isNotEmpty()) apiHash else it.telegramApiHash
+                    preferencesRepository.updatePlayerPreferences { prefs ->
+                        val resolvedUserId = authResponse?.user_id ?: prefs.telegramUserId
+                        val resolvedFirstName = authResponse?.first_name?.takeIf { it.isNotBlank() }
+                            ?: profileResponse?.firstName?.takeIf { it.isNotBlank() }
+                            ?: prefs.telegramFirstName
+                        val resolvedUsername = authResponse?.username?.takeIf { it.isNotBlank() && !it.equals("Unknown", ignoreCase = true) }
+                            ?: profileResponse?.username?.takeIf { it.isNotBlank() && !it.equals("Unknown", ignoreCase = true) }
+                            ?: prefs.telegramUsername.takeIf { !it.equals("Unknown", ignoreCase = true) }
+                            ?: ""
+                        val resolvedPhoto = authResponse?.profile_photo?.takeIf { it.isNotBlank() }
+                            ?: profileResponse?.profilePhoto?.takeIf { it.isNotBlank() }
+                            ?: prefs.telegramProfilePhoto
+                        val resolvedBotToken = if (!botToken.isNullOrEmpty()) botToken else prefs.telegramBotToken
+                        val resolvedApiId = if (apiId != 0) apiId else prefs.telegramApiId
+                        val resolvedApiHash = if (apiHash.isNotEmpty()) apiHash else prefs.telegramApiHash
+
+                        val updatedSavedAccounts = prefs.savedTelegramAccounts.map { account ->
+                            if (account.token == token || (resolvedUserId != 0L && account.userId == resolvedUserId)) {
+                                account.copy(
+                                    userId = resolvedUserId,
+                                    firstName = resolvedFirstName.ifBlank { account.firstName },
+                                    username = resolvedUsername.ifBlank {
+                                        account.username.takeIf { !it.equals("Unknown", ignoreCase = true) }.orEmpty()
+                                    },
+                                    profilePhoto = resolvedPhoto.ifBlank { account.profilePhoto },
+                                    botToken = resolvedBotToken,
+                                    apiId = resolvedApiId,
+                                    apiHash = resolvedApiHash,
+                                )
+                            } else {
+                                account
+                            }
+                        }
+
+                        prefs.copy(
+                            telegramUserId = resolvedUserId,
+                            telegramUsername = resolvedUsername,
+                            telegramFirstName = resolvedFirstName,
+                            telegramProfilePhoto = resolvedPhoto,
+                            telegramBotToken = resolvedBotToken,
+                            telegramApiId = resolvedApiId,
+                            telegramApiHash = resolvedApiHash,
+                            savedTelegramAccounts = updatedSavedAccounts,
                         )
                     }
 
@@ -488,17 +532,6 @@ class TelegramViewModel @Inject constructor(
                             apiId = apiId,
                             apiHash = apiHash
                         )
-                    }
-                } else {
-                    val profileResponse = telegramRepository.getUserProfile(token)
-                    if (profileResponse != null) {
-                        preferencesRepository.updatePlayerPreferences {
-                            it.copy(
-                                telegramFirstName = profileResponse.firstName ?: "",
-                                telegramUsername = profileResponse.username ?: "Unknown",
-                                telegramProfilePhoto = profileResponse.profilePhoto ?: ""
-                            )
-                        }
                     }
                 }
             } catch (e: Exception) {
@@ -967,10 +1000,11 @@ class TelegramViewModel @Inject constructor(
                 val response = telegramRepository.verifyToken(clean)
                 if (response != null && response.success) {
                     val streamConfig = response.streamConfig
+                    val cleanUsername = response.username?.takeIf { it.isNotBlank() && !it.equals("Unknown", ignoreCase = true) }.orEmpty()
                     val newAccount = dev.roxy.kryptonplayer.core.model.TelegramAccount(
                         token = clean,
                         userId = response.user_id,
-                        username = response.username ?: "Unknown",
+                        username = cleanUsername,
                         firstName = response.first_name ?: "",
                         profilePhoto = response.profile_photo ?: "",
                         botToken = streamConfig?.botToken ?: "",
@@ -983,7 +1017,7 @@ class TelegramViewModel @Inject constructor(
                         it.copy(
                             telegramToken = clean,
                             telegramUserId = response.user_id,
-                            telegramUsername = response.username ?: "Unknown",
+                            telegramUsername = cleanUsername,
                             telegramFirstName = response.first_name ?: "",
                             telegramProfilePhoto = response.profile_photo ?: "",
                             telegramBotToken = streamConfig?.botToken ?: "",
@@ -1064,10 +1098,11 @@ class TelegramViewModel @Inject constructor(
                 val response = telegramRepository.verifyToken(clean)
                 if (response != null && response.success) {
                     val streamConfig = response.streamConfig
+                    val cleanUsername = response.username?.takeIf { it.isNotBlank() && !it.equals("Unknown", ignoreCase = true) }.orEmpty()
                     val newAccount = dev.roxy.kryptonplayer.core.model.TelegramAccount(
                         token = clean,
                         userId = response.user_id,
-                        username = response.username ?: "Unknown",
+                        username = cleanUsername,
                         firstName = response.first_name ?: "",
                         profilePhoto = response.profile_photo ?: "",
                         botToken = streamConfig?.botToken ?: "",
@@ -1079,7 +1114,7 @@ class TelegramViewModel @Inject constructor(
                         it.copy(
                             telegramToken = clean,
                             telegramUserId = response.user_id,
-                            telegramUsername = response.username ?: "Unknown",
+                            telegramUsername = cleanUsername,
                             telegramFirstName = response.first_name ?: "",
                             telegramProfilePhoto = response.profile_photo ?: "",
                             telegramBotToken = streamConfig?.botToken ?: "",

@@ -1,6 +1,7 @@
 package dev.roxy.kryptonplayer.feature.videopicker.screens.mediapicker
 
 import android.net.Uri
+import android.os.Build
 import dev.roxy.kryptonplayer.core.common.CrashBreadcrumbs
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -179,10 +180,14 @@ import androidx.compose.material.icons.rounded.Search
 import dev.roxy.kryptonplayer.core.ui.liquidglass.rememberBackdrop
 import dev.roxy.kryptonplayer.core.ui.liquidglass.layerBackdrop
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberTopAppBarState
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import dev.roxy.kryptonplayer.core.ui.components.MochyScrollBlurHeader
+import dev.roxy.kryptonplayer.core.ui.components.createMochyElementBlurEffect
+import dev.roxy.kryptonplayer.core.ui.components.rememberMochyCollapseProgress
+import kotlin.math.PI
+import kotlin.math.sin
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackMediaItem
@@ -359,8 +364,14 @@ internal fun MediaPickerScreen(
         }
     }
     val homeLazyGridState = rememberLazyGridState()
+    val exploreScrollState = rememberScrollState()
+    val exploreSeeAllGridState = rememberLazyGridState()
     val folderLazyGridState = remember(uiState.folderName) { LazyGridState() }
     val lazyGridState = if (uiState.folderName == null) homeLazyGridState else folderLazyGridState
+
+    val homeCollapseProgress by rememberMochyCollapseProgress(homeLazyGridState, enterDp = 24.dp, exitDp = 6.dp)
+    val exploreMainCollapseProgress by rememberMochyCollapseProgress(exploreScrollState, enterDp = 24.dp, exitDp = 6.dp)
+    val exploreSeeAllCollapseProgress by rememberMochyCollapseProgress(exploreSeeAllGridState, enterDp = 24.dp, exitDp = 6.dp)
 
     val folderScrollOffset by remember(folderLazyGridState) {
         derivedStateOf {
@@ -639,19 +650,17 @@ internal fun MediaPickerScreen(
             val isWideScreen = maxWidth >= 600.dp
 
                 val isHomeRoot = selectedTab == MediaPickerTab.HOME && uiState.folderName == null && !selectionManager.isInSelectionMode
-                val homeTopAppBarScrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
+                val isExploreRoot = selectedTab == MediaPickerTab.EXPLORE && !selectionManager.isInSelectionMode
+                val isSearchRoot = selectedTab == MediaPickerTab.SEARCH && uiState.folderName == null && !selectionManager.isInSelectionMode
+                val exploreCollapseProgress = if (tmdbExploreState.activeSeeAllCategory != null) {
+                    exploreSeeAllCollapseProgress
+                } else {
+                    exploreMainCollapseProgress
+                }
 
                 Scaffold(
                     containerColor = Color.Transparent,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .then(
-                        if (isHomeRoot) {
-                            Modifier.nestedScroll(homeTopAppBarScrollBehavior.nestedScrollConnection)
-                        } else {
-                            Modifier
-                        }
-                    ),
+                    modifier = Modifier.fillMaxSize(),
                 floatingActionButton = {
                     val currentVideos = (uiState.mediaDataState as? DataState.Success)?.value?.mediaList ?: emptyList()
                     if (currentVideos.isNotEmpty() && !selectionManager.isInSelectionMode && selectedTab == MediaPickerTab.HOME) {
@@ -874,69 +883,251 @@ internal fun MediaPickerScreen(
                             ),
                             modifier = Modifier.fillMaxWidth(),
                         )
-                    } else if (selectedTab == MediaPickerTab.SETTINGS) {
-                        // MochySettingsView has its own full-bleed immersive dot-grid header and statusBarsPadding!
-                    } else {
-                        NextTopAppBar(
-                            scrollBehavior = if (isHomeRoot) homeTopAppBarScrollBehavior else null,
-                            title = {
-                                if (selectedTab == MediaPickerTab.EXPLORE) {
-                                    Text(
-                                        text = "Explore",
-                                        style = MaterialTheme.typography.titleLarge.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                            letterSpacing = 0.2.sp
-                                        ),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                } else if (selectedTab == MediaPickerTab.SEARCH) {
-                                    Text(
-                                        text = "Search",
-                                        style = MaterialTheme.typography.titleLarge.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                            letterSpacing = 0.2.sp
-                                        ),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                } else {
-                                    val titleText = (uiState.folderName ?: stringResource(R.string.app_name)).takeIf { !selectionManager.isInSelectionMode } ?: ""
-                                    if (titleText.isNotEmpty()) {
-                                        if (uiState.folderName == null) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                AnimatedAppLogo(
-                                                    modifier = Modifier.size(26.dp),
-                                                    useGradient = false,
-                                                    singleColor = MaterialTheme.colorScheme.onSurface,
-                                                    animateOnEntry = true,
-                                                    allowTapToReplay = true,
-                                                )
-                                                Text(
-                                                    text = titleText,
-                                                    style = MaterialTheme.typography.titleLarge.copy(
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        letterSpacing = 0.25.sp
-                                                    ),
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        } else {
+                    } else if (selectedTab == MediaPickerTab.SETTINGS || isSearchRoot) {
+                        // MochySettingsView and EmbeddedSearchTabView render their own full-bleed Mochi glass headers.
+                    } else if (isHomeRoot) {
+                        val p = homeCollapseProgress.coerceIn(0f, 1f)
+                        val logoAlpha = (1f - p * 1.65f).coerceIn(0f, 1f)
+                        val homeAlpha = ((p - 0.22f) / 0.78f).coerceIn(0f, 1f)
+                        MochyScrollBlurHeader(
+                            scrollFraction = p,
+                            backdrop = backdrop,
+                            animateFraction = false,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(60.dp)
+                                    .padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Box(
+                                    modifier = Modifier.weight(1f),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    if (logoAlpha > 0.001f) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.graphicsLayer {
+                                                alpha = logoAlpha
+                                                val scale = 1f - p * 0.22f
+                                                scaleX = scale
+                                                scaleY = scale
+                                                transformOrigin = TransformOrigin(0f, 0.5f)
+                                                val blurPx = ((p * 15f) / 3f).toInt() * 3f
+                                                renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx > 0.5f) {
+                                                    createMochyElementBlurEffect(blurPx)
+                                                } else {
+                                                    null
+                                                }
+                                            },
+                                        ) {
+                                            AnimatedAppLogo(
+                                                modifier = Modifier.size(26.dp),
+                                                useGradient = false,
+                                                singleColor = MaterialTheme.colorScheme.onSurface,
+                                                animateOnEntry = true,
+                                                allowTapToReplay = true,
+                                            )
                                             Text(
-                                                text = titleText,
+                                                text = stringResource(R.string.app_name),
                                                 style = MaterialTheme.typography.titleLarge.copy(
                                                     fontWeight = FontWeight.SemiBold,
-                                                    letterSpacing = 0.2.sp
+                                                    letterSpacing = 0.25.sp,
                                                 ),
                                                 maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                overflow = TextOverflow.Ellipsis,
                                             )
                                         }
                                     }
+
+                                    if (homeAlpha > 0.001f) {
+                                        Text(
+                                            text = "Home",
+                                            style = MaterialTheme.typography.headlineSmall.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 26.sp,
+                                                letterSpacing = (-0.5).sp,
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.graphicsLayer {
+                                                alpha = homeAlpha
+                                                val scale = 0.90f + 0.10f * homeAlpha
+                                                scaleX = scale
+                                                scaleY = scale
+                                                transformOrigin = TransformOrigin(0f, 0.5f)
+                                                val blurPx = (((1f - homeAlpha) * 14f) / 3f).toInt() * 3f
+                                                renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx > 0.5f) {
+                                                    createMochyElementBlurEffect(blurPx)
+                                                } else {
+                                                    null
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.graphicsLayer {
+                                        val s = 1f - p * 0.06f
+                                        scaleX = s
+                                        scaleY = s
+                                        transformOrigin = TransformOrigin(1f, 0.5f)
+                                    },
+                                ) {
+                                    LiquidGlassIconButton(
+                                        onClick = {
+                                            CrashBreadcrumbs.recordClick("Link / Network Stream Icon", "Home Top Bar", "Opening Network Stream Dialog")
+                                            showUrlDialog = true
+                                        },
+                                        size = 38.dp,
+                                        backdrop = backdrop,
+                                    ) {
+                                        Icon(
+                                            imageVector = NextIcons.Link,
+                                            contentDescription = stringResource(id = R.string.open_network_stream),
+                                            modifier = Modifier.size(20.dp),
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                    AnimatedTelegramButton(
+                                        onClick = {
+                                            CrashBreadcrumbs.recordClick("Telegram Cloud Icon", "Home Top Bar", "Navigating to Telegram Screen")
+                                            onTelegramClick()
+                                        },
+                                        backdrop = backdrop,
+                                    )
+                                    HeaderProfileAvatar(
+                                        profilePicUri = profilePicUri,
+                                        onClick = {
+                                            CrashBreadcrumbs.recordClick("Profile Avatar Icon", "Home Top Bar", "Navigating to Krypton Hub")
+                                            onSettingsClick()
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    } else if (isExploreRoot) {
+                        val p = exploreCollapseProgress.coerceIn(0f, 1f)
+                        MochyScrollBlurHeader(
+                            scrollFraction = p,
+                            backdrop = backdrop,
+                            animateFraction = false,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(62.dp)
+                                    .padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Box(
+                                    modifier = Modifier.weight(1f),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    val subAlpha = (1f - p * 1.8f).coerceIn(0f, 1f)
+                                    Text(
+                                        text = "Explore",
+                                        style = MaterialTheme.typography.headlineSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 27.sp,
+                                            letterSpacing = (-0.4).sp,
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.graphicsLayer {
+                                            translationY = -7.dp.toPx() * (1f - p)
+                                            val scale = 1f - 0.16f * p
+                                            scaleX = scale
+                                            scaleY = scale
+                                            transformOrigin = TransformOrigin(0f, 0.5f)
+                                            val blurPx = ((sin(p * PI.toFloat()) * 10f) / 3f).toInt() * 3f
+                                            renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx > 0.5f) {
+                                                createMochyElementBlurEffect(blurPx)
+                                            } else {
+                                                null
+                                            }
+                                        },
+                                    )
+                                    if (subAlpha > 0.001f) {
+                                        Text(
+                                            text = "Movies, series & stars",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.74f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.graphicsLayer {
+                                                alpha = subAlpha
+                                                translationY = 13.dp.toPx() - p * 6.dp.toPx()
+                                                val blurPx = ((p * 12f) / 3f).toInt() * 3f
+                                                renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx > 0.5f) {
+                                                    createMochyElementBlurEffect(blurPx)
+                                                } else {
+                                                    null
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.graphicsLayer {
+                                        val s = 1f - p * 0.06f
+                                        scaleX = s
+                                        scaleY = s
+                                        transformOrigin = TransformOrigin(1f, 0.5f)
+                                    },
+                                ) {
+                                    LiquidGlassIconButton(
+                                        onClick = {
+                                            detailBackStack = detailBackStack + TmdbDetailDestination.TmdbSearch
+                                        },
+                                        size = 38.dp,
+                                        backdrop = backdrop,
+                                    ) {
+                                        Icon(
+                                            imageVector = NextIcons.Search,
+                                            contentDescription = "Search Movies, Shows & Actors",
+                                            modifier = Modifier.size(20.dp),
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                    HeaderProfileAvatar(
+                                        profilePicUri = profilePicUri,
+                                        onClick = {
+                                            CrashBreadcrumbs.recordClick("Profile Avatar Icon", "Explore Top Bar", "Navigating to Krypton Hub")
+                                            onSettingsClick()
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        NextTopAppBar(
+                            title = {
+                                val titleText = (uiState.folderName ?: stringResource(R.string.app_name)).takeIf { !selectionManager.isInSelectionMode } ?: ""
+                                if (titleText.isNotEmpty()) {
+                                    Text(
+                                        text = titleText,
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            letterSpacing = 0.2.sp
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             },
                             colors = TopAppBarDefaults.topAppBarColors(
@@ -1055,134 +1246,7 @@ internal fun MediaPickerScreen(
                                             )
                                         }
                                     }
-                                } else if (selectedTab == MediaPickerTab.HOME || selectedTab == MediaPickerTab.SEARCH) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier.padding(end = 4.dp),
-                                    ) {
-                                        if (selectedTab == MediaPickerTab.HOME) {
-                                            LiquidGlassIconButton(
-                                                onClick = {
-                                                    CrashBreadcrumbs.recordClick("Link / Network Stream Icon", "Home Top Bar", "Opening Network Stream Dialog")
-                                                    showUrlDialog = true
-                                                },
-                                                size = 38.dp,
-                                                backdrop = backdrop,
-                                            ) {
-                                                Icon(
-                                                    imageVector = NextIcons.Link,
-                                                    contentDescription = stringResource(id = R.string.open_network_stream),
-                                                    modifier = Modifier.size(20.dp),
-                                                    tint = MaterialTheme.colorScheme.onSurface,
-                                                )
-                                            }
-                                            AnimatedTelegramButton(
-                                                onClick = {
-                                                    CrashBreadcrumbs.recordClick("Telegram Cloud Icon", "Home Top Bar", "Navigating to Telegram Screen")
-                                                    onTelegramClick()
-                                                },
-                                                backdrop = backdrop,
-                                            )
-                                        }
-
-                                        // Mochy 1:1 Persistent Top Bar Profile Avatar
-                                        Box(
-                                            modifier = Modifier
-                                                .size(38.dp)
-                                                .clip(CircleShape)
-                                                .clickable {
-                                                    CrashBreadcrumbs.recordClick("Profile Avatar Icon", "Home Top Bar", "Navigating to Krypton Hub")
-                                                    onSettingsClick()
-                                                },
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            if (!profilePicUri.isNullOrBlank()) {
-                                                val model = if (profilePicUri!!.contains("://")) profilePicUri else "file://$profilePicUri"
-                                                AsyncImage(
-                                                    model = model,
-                                                    placeholder = painterResource(id = R.drawable.person),
-                                                    error = painterResource(id = R.drawable.person),
-                                                    contentDescription = "Profile",
-                                                    modifier = Modifier
-                                                        .size(36.dp)
-                                                        .clip(CircleShape),
-                                                    contentScale = ContentScale.Crop,
-                                                )
-                                            } else {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(36.dp)
-                                                        .clip(CircleShape)
-                                                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                                                    contentAlignment = Alignment.Center,
-                                                ) {
-                                                    Icon(
-                                                        painter = painterResource(id = R.drawable.person),
-                                                        contentDescription = "Profile",
-                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        modifier = Modifier.size(20.dp),
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                } else if (selectedTab == MediaPickerTab.EXPLORE) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier.padding(end = 4.dp),
-                                    ) {
-                                        IconButton(onClick = {
-                                            detailBackStack = detailBackStack + TmdbDetailDestination.TmdbSearch
-                                        }) {
-                                            Icon(
-                                                imageVector = NextIcons.Search,
-                                                contentDescription = "Search Movies, Shows & Actors"
-                                            )
-                                        }
-                                        Box(
-                                            modifier = Modifier
-                                                .size(38.dp)
-                                                .clip(CircleShape)
-                                                .clickable {
-                                                    CrashBreadcrumbs.recordClick("Profile Avatar Icon", "Explore Top Bar", "Navigating to Krypton Hub")
-                                                    onSettingsClick()
-                                                },
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            if (!profilePicUri.isNullOrBlank()) {
-                                                val model = if (profilePicUri!!.contains("://")) profilePicUri else "file://$profilePicUri"
-                                                AsyncImage(
-                                                    model = model,
-                                                    placeholder = painterResource(id = R.drawable.person),
-                                                    error = painterResource(id = R.drawable.person),
-                                                    contentDescription = "Profile",
-                                                    modifier = Modifier
-                                                        .size(36.dp)
-                                                        .clip(CircleShape),
-                                                    contentScale = ContentScale.Crop,
-                                                )
-                                            } else {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(36.dp)
-                                                        .clip(CircleShape)
-                                                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                                                    contentAlignment = Alignment.Center,
-                                                ) {
-                                                    Icon(
-                                                        painter = painterResource(id = R.drawable.person),
-                                                        contentDescription = "Profile",
-                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        modifier = Modifier.size(20.dp),
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
                                 }
-
                             },
                         )
                     }
@@ -1567,6 +1631,7 @@ internal fun MediaPickerScreen(
                                             isRefreshing = isExplicitRefreshing,
                                             modifier = Modifier
                                                 .align(Alignment.TopCenter)
+                                                .padding(top = scaffoldPadding.calculateTopPadding())
                                                 .size(56.dp),
                                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                         ) {
@@ -1601,6 +1666,8 @@ internal fun MediaPickerScreen(
                         },
                         contentPadding = updatedScaffoldPadding,
                         focusTrigger = searchTabFocusTrigger,
+                        profilePicUri = profilePicUri,
+                        onAvatarClick = onSettingsClick,
                     )
                 } else if (currentTab == MediaPickerTab.EXPLORE) {
                     TmdbExploreView(
@@ -1619,7 +1686,9 @@ internal fun MediaPickerScreen(
                         },
                         onLoadMore = tmdbExploreViewModel::loadNextPage,
                         contentPadding = updatedScaffoldPadding,
-                        onRetry = tmdbExploreViewModel::fetchAllData
+                        onRetry = tmdbExploreViewModel::fetchAllData,
+                        scrollState = exploreScrollState,
+                        seeAllGridState = exploreSeeAllGridState,
                     )
                 } else {
                     LaunchedEffect(currentTab) {
@@ -2695,5 +2764,49 @@ private fun AnimatedTelegramButton(
             tint = Color.White,
             modifier = Modifier.size(20.dp),
         )
+    }
+}
+
+@Composable
+private fun HeaderProfileAvatar(
+    profilePicUri: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(38.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!profilePicUri.isNullOrBlank()) {
+            val model = if (profilePicUri.contains("://")) profilePicUri else "file://$profilePicUri"
+            AsyncImage(
+                model = model,
+                placeholder = painterResource(id = R.drawable.person),
+                error = painterResource(id = R.drawable.person),
+                contentDescription = "Profile",
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape),
+                contentScale = ContentScale.Crop,
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.person),
+                    contentDescription = "Profile",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
     }
 }

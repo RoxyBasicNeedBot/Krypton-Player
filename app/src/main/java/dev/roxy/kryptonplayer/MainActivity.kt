@@ -35,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -146,14 +147,17 @@ class MainActivity : ComponentActivity() {
             val updateState by viewModel.updateState.collectAsStateWithLifecycle()
             var showStartupUpdateDialog by remember { mutableStateOf(false) }
             var pendingStartupUpdateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
-            var dismissedVersion by remember { mutableStateOf<String?>(null) }
+            var dismissedVersion by rememberSaveable { mutableStateOf<String?>(null) }
+            var activePermissionSheetType by remember { mutableStateOf<AppPermissionType?>(null) }
 
-            LaunchedEffect(updateState, isOnboardingCompleted) {
+            LaunchedEffect(updateState, isOnboardingCompleted, activePermissionSheetType) {
                 when (val state = updateState) {
                     is UpdateState.Available -> {
                         pendingStartupUpdateInfo = state.info
+                        val versionKey = state.info.tagName.ifBlank { state.info.versionName }
                         if (isOnboardingCompleted &&
-                            !viewModel.isUpdatePromptSnoozed() &&
+                            activePermissionSheetType == null &&
+                            !viewModel.isUpdatePromptSnoozed(versionKey) &&
                             dismissedVersion != state.info.versionName
                         ) {
                             showStartupUpdateDialog = true
@@ -242,7 +246,7 @@ class MainActivity : ComponentActivity() {
                             showStartupUpdateDialog = false
                         },
                         onRemindLater = {
-                            viewModel.snoozeUpdatePrompt()
+                            viewModel.snoozeUpdatePrompt(info.tagName.ifBlank { info.versionName })
                             dismissedVersion = info.versionName
                             showStartupUpdateDialog = false
                         },
@@ -273,7 +277,6 @@ class MainActivity : ComponentActivity() {
                         color = MaterialTheme.colorScheme.surface,
                     ) {
                         val permPrefs = remember { getSharedPreferences("krypton_permission_prefs", Context.MODE_PRIVATE) }
-                        var activePermissionSheetType by remember { mutableStateOf<AppPermissionType?>(null) }
                         var isCurrentSheetRePermission by remember { mutableStateOf(false) }
 
                         val storagePermissionLauncher = rememberLauncherForActivityResult(
@@ -354,6 +357,9 @@ class MainActivity : ComponentActivity() {
 
                         LifecycleEventEffect(event = Lifecycle.Event.ON_START) {
                             checkPermissionsState()
+                            if (viewModel.isOnboardingCompleted.value) {
+                                viewModel.checkForUpdatesOnForeground()
+                            }
                         }
 
                         if (isOnboardingCompleted) {

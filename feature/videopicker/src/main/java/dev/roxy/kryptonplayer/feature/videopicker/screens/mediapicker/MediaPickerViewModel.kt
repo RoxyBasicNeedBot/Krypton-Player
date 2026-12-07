@@ -86,6 +86,15 @@ class MediaPickerViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
+            appUpdateManager.updateState.collect { state ->
+                val tag = (state as? UpdateState.Available)?.info?.let {
+                    it.tagName.ifBlank { it.versionName }
+                } ?: ""
+                _isUpdateSnoozed.value = appUpdateManager.isUpdatePromptSnoozed(tag)
+            }
+        }
+
+        viewModelScope.launch {
             preferencesRepository.applicationPreferences.collect {
                 uiStateInternal.update { currentState ->
                     currentState.copy(
@@ -110,7 +119,9 @@ class MediaPickerViewModel @Inject constructor(
     }
 
     fun snoozeUpdatePrompt() {
-        appUpdateManager.snoozeUpdatePrompt()
+        val activeInfo = (updateState.value as? UpdateState.Available)?.info
+        val tag = activeInfo?.tagName?.ifBlank { activeInfo.versionName } ?: ""
+        appUpdateManager.snoozeUpdatePrompt(tag)
         _isUpdateSnoozed.value = true
     }
 

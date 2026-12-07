@@ -90,6 +90,7 @@ fun SettingsScreen(
     var showAllSettings by rememberSaveable { mutableStateOf(false) }
     var showUpdateSheet by remember { mutableStateOf(false) }
     var pendingUpdateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var awaitingManualCheckFeedback by remember { mutableStateOf(false) }
     var isMoreMenuExpanded by rememberSaveable { mutableStateOf(false) }
     var showNetworkStreamDialog by rememberSaveable { mutableStateOf(false) }
 
@@ -132,26 +133,36 @@ fun SettingsScreen(
         when (val state = updateState) {
             is UpdateState.Available -> {
                 pendingUpdateInfo = state.info
-                showUpdateSheet = true
+                if (awaitingManualCheckFeedback) {
+                    showUpdateSheet = true
+                    awaitingManualCheckFeedback = false
+                }
             }
             is UpdateState.Downloading -> {
                 if (state.info != null) pendingUpdateInfo = state.info
+                awaitingManualCheckFeedback = false
             }
             is UpdateState.ReadyToInstall -> {
                 if (state.info != null) pendingUpdateInfo = state.info
+                awaitingManualCheckFeedback = false
             }
             is UpdateState.UpToDate -> {
-                Toast.makeText(context, "You're on the latest version (v$appVersion)", Toast.LENGTH_SHORT).show()
-                viewModel.resetUpdateState()
+                if (awaitingManualCheckFeedback) {
+                    Toast.makeText(context, "You're on the latest version (v$appVersion)", Toast.LENGTH_SHORT).show()
+                    awaitingManualCheckFeedback = false
+                }
             }
             is UpdateState.Error -> {
                 if (state.info != null) {
                     pendingUpdateInfo = state.info
-                    showUpdateSheet = true
-                } else {
+                    if (awaitingManualCheckFeedback || showUpdateSheet) {
+                        showUpdateSheet = true
+                    }
+                } else if (awaitingManualCheckFeedback) {
                     Toast.makeText(context, state.message, Toast.LENGTH_SHORT).show()
                     viewModel.resetUpdateState()
                 }
+                awaitingManualCheckFeedback = false
             }
             else -> Unit
         }
@@ -166,7 +177,10 @@ fun SettingsScreen(
             is UpdateState.Downloading -> showUpdateSheet = true
             is UpdateState.ReadyToInstall -> viewModel.installApk(state.apkUri)
             is UpdateState.Checking -> Unit
-            else -> viewModel.checkForUpdates(manual = true)
+            else -> {
+                awaitingManualCheckFeedback = true
+                viewModel.checkForUpdates(manual = true)
+            }
         }
     }
 
@@ -231,7 +245,20 @@ fun SettingsScreen(
             },
             onCheckForUpdates = {
                 isMoreMenuExpanded = false
-                viewModel.checkForUpdates(manual = true)
+                when (val state = updateState) {
+                    is UpdateState.Available -> {
+                        pendingUpdateInfo = state.info
+                        showUpdateSheet = true
+                    }
+                    is UpdateState.Downloading, is UpdateState.ReadyToInstall -> {
+                        showUpdateSheet = true
+                    }
+                    is UpdateState.Checking -> Unit
+                    else -> {
+                        awaitingManualCheckFeedback = true
+                        viewModel.checkForUpdates(manual = true)
+                    }
+                }
             },
         )
     }

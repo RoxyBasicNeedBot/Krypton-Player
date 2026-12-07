@@ -1,6 +1,7 @@
 package dev.roxy.kryptonplayer.feature.videopicker.composables
 
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -12,8 +13,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -77,6 +81,8 @@ fun TmdbExploreView(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onRetry: () -> Unit = {},
+    scrollState: ScrollState = rememberScrollState(),
+    seeAllGridState: LazyGridState = rememberLazyGridState(),
 ) {
     val actorMinWidth = 110.dp
     val mediaMinWidth = 125.dp
@@ -147,6 +153,7 @@ fun TmdbExploreView(
 
                 LazyVerticalGrid(
                     modifier = Modifier.fillMaxSize(),
+                    state = seeAllGridState,
                     columns = GridCells.Fixed(spans),
                     contentPadding = PaddingValues(horizontal = contentHorizontalPadding, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(itemSpacing),
@@ -318,14 +325,18 @@ fun TmdbExploreView(
             }
         }
     } else {
-        val scrollState = rememberScrollState()
+        val layoutDirection = LocalLayoutDirection.current
         Column(
             modifier = modifier
                 .fillMaxSize()
                 .background(Color(0xFF07090E))
                 .verticalScroll(scrollState)
-                .padding(contentPadding)
+                .padding(
+                    start = contentPadding.calculateStartPadding(layoutDirection),
+                    end = contentPadding.calculateEndPadding(layoutDirection),
+                )
         ) {
+            Spacer(modifier = Modifier.height(contentPadding.calculateTopPadding()))
             val billboardItems = remember(tmdbExploreState.trending, tmdbExploreState.popularMovies) {
                 (tmdbExploreState.trending + tmdbExploreState.popularMovies).distinctBy { it.uniqueKey }.take(8)
             }
@@ -419,7 +430,7 @@ fun TmdbExploreView(
                 onActorClick = onTmdbActorClick
             )
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(contentPadding.calculateBottomPadding() + 24.dp))
         }
     }
 }

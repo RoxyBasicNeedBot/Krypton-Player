@@ -341,7 +341,7 @@ fun AccountSwitcherBottomSheet(
             onDismissRequest = { accountToRemove = null },
             title = { Text("Remove Account?") },
             text = {
-                Text("Are you sure you want to remove '${acc.firstName.ifEmpty { acc.username.ifEmpty { "Account" } }}' from this device?")
+                Text("Are you sure you want to remove '${resolveTelegramDisplayName(acc.firstName, "this account")}' from this device?")
             },
             confirmButton = {
                 TextButton(
@@ -396,13 +396,7 @@ private fun AccountItemCard(
     onClick: () -> Unit,
     onDeleteClick: () -> Unit
 ) {
-    val displayName = account.firstName.ifEmpty { account.username.ifEmpty { "Telegram User" } }
-    val subtitle = when {
-        account.username.isNotEmpty() -> "@${account.username}"
-        account.userId != 0L -> "ID: ${account.userId}"
-        account.token.isNotEmpty() -> "Token: ${account.token.take(12)}..."
-        else -> "Logged In"
-    }
+    val displayName = resolveTelegramDisplayName(account.firstName, fallback = "Telegram User")
 
     Surface(
         onClick = onClick,
@@ -471,28 +465,21 @@ private fun AccountItemCard(
                 }
             }
 
-            // Name & Info
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = displayName,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    LottieVerifiedBadge(size = 16.dp)
-                }
+            // Name & Verified Badge only (no @username subtitle)
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = displayName,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
+                LottieVerifiedBadge(size = 16.dp)
             }
 
             // Status Indicator & Delete Action

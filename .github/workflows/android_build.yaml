@@ -78,6 +78,7 @@ jobs:
       version: ${{ steps.app_version.outputs.version }}
       version_code: ${{ steps.app_version.outputs.version_code }}
       tag_name: ${{ steps.app_version.outputs.tag_name }}
+      release_id: ${{ steps.draft_release.outputs.id || steps.public_release.outputs.id }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -310,17 +311,56 @@ jobs:
           ARCH_API_URL: ${{ secrets.ARCH_API_URL }}
           IS_RELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.release == true }}
 
-      - name: Upload Release APKs for Unified Draft Release
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
+      # Never auto-publishes without explicit permission (uploads directly to Draft Release; 0 Actions Artifact quota used)
+      - name: Upload Silent Draft Release (Android APKs, No User Notification)
+        id: draft_release
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !(github.event_name == 'workflow_dispatch' && inputs.release == true) && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/tags/v'))
+        uses: softprops/action-gh-release@v2
         with:
-          name: krypton-android-apks
-          path: ./app/build/outputs/apk/release/*.apk
-          retention-days: 1
+          tag_name: ${{ steps.app_version.outputs.tag_name }}
+          name: "KryptonPlayer ${{ steps.app_version.outputs.tag_name }} (Draft Build)"
+          body: |
+            ### ⚡ KryptonPlayer ${{ steps.app_version.outputs.tag_name }} (Silent Draft Build)
+            - Uploaded silently as a **Draft** so users & GitHub watchers are **not** notified without your permission.
+            - Includes **Android APKs** + **Linux Flatpak bundle (`KryptonPlayer-linux-x86_64.flatpak`)** + Linux source archive.
+            - Click **Edit → Publish release** on GitHub whenever you are ready to release to users.
+          draft: true
+          prerelease: false
+          make_latest: false
+          files: |
+            ./app/build/outputs/apk/release/*.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create Official Release (Manual Approved Dispatch Only)
+        id: public_release
+        if: github.event_name == 'workflow_dispatch' && inputs.release == true && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/tags/v'))
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.app_version.outputs.tag_name }}
+          name: "KryptonPlayer ${{ steps.app_version.outputs.tag_name }} (Android + Linux)"
+          body: |
+            ### ⚡ KryptonPlayer ${{ steps.app_version.outputs.tag_name }} Release
+            - **Android APKs**: R8-optimized release builds with verified native TDLib (`libtdjni.so`).
+            - **Linux Desktop (`KryptonPlayer-linux-x86_64.flatpak`)**: Self-contained GTK4 + Libadwaita + `libmpv` Flatpak bundle.
+          draft: false
+          prerelease: false
+          make_latest: true
+          files: |
+            ./app/build/outputs/apk/release/*.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   build-linux-flatpak:
     name: Build Linux Flatpak (.flatpak Bundle)
-    if: github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: [build]
+    if: >-
+      needs.build.result == 'success' &&
+      needs.build.outputs.release_id != '' &&
+      github.actor != 'dependabot[bot]' &&
+      github.actor != 'renovate[bot]' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
@@ -376,75 +416,54 @@ jobs:
           (cd dist-linux && sha256sum KryptonPlayer-linux-x86_64.flatpak "${SRC_ARC}" > KryptonPlayer-linux.sha256)
           ls -lh dist-linux/
 
-      - name: Upload Linux Bundle for Unified Draft Release
-        uses: actions/upload-artifact@v4
-        with:
-          name: krypton-linux-bundle
-          path: dist-linux/*
-          retention-days: 1
-
-  release-draft:
-    name: Upload Unified Draft Release (Android APKs + Linux Flatpak)
-    needs: [build, build-linux-flatpak]
-    if: always() && needs.build.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/tags/v'))
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download Android APKs
-        uses: actions/download-artifact@v4
-        with:
-          name: krypton-android-apks
-          path: release-assets
-
-      - name: Download Linux Flatpak Bundle
-        uses: actions/download-artifact@v4
-        continue-on-error: true
-        with:
-          name: krypton-linux-bundle
-          path: release-assets
-
-      - name: List Unified Release Assets
-        run: ls -lh release-assets/
-
-      # Never auto-publishes without explicit permission (always draft: true unless manually dispatched with release=true)
-      - name: Upload Silent Draft Release (Android APKs + Linux Flatpak)
-        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.release == true) }}
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ needs.build.outputs.tag_name }}
-          name: "KryptonPlayer ${{ needs.build.outputs.tag_name }} (Draft Build)"
-          body: |
-            ### ⚡ KryptonPlayer ${{ needs.build.outputs.tag_name }} (Silent Draft Build)
-            - Uploaded silently as a **Draft** so users & GitHub watchers are **not** notified without your permission.
-            - Includes **Android APKs** + **Linux Flatpak bundle (`KryptonPlayer-linux-x86_64.flatpak`)** + Linux source archive.
-            - Click **Edit → Publish release** on GitHub whenever you are ready to release to users.
-          draft: true
-          prerelease: false
-          make_latest: false
-          files: |
-            release-assets/*.apk
-            release-assets/*.flatpak
-            release-assets/*.tar.*
-            release-assets/*.sha256
+      - name: Upload Linux Bundle Directly to Release (Zero Actions Artifact Storage)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RELEASE_ID: ${{ needs.build.outputs.release_id }}
+        run: |
+          python3 - <<'PY'
+          import glob, json, os, sys, time, urllib.error, urllib.parse, urllib.request
 
-      - name: Create Official Release (Manual Approved Dispatch Only)
-        if: github.event_name == 'workflow_dispatch' && inputs.release == true
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ needs.build.outputs.tag_name }}
-          name: "KryptonPlayer ${{ needs.build.outputs.tag_name }} (Android + Linux)"
-          body: |
-            ### ⚡ KryptonPlayer ${{ needs.build.outputs.tag_name }} Release
-            - **Android APKs**: R8-optimized release builds with verified native TDLib (`libtdjni.so`).
-            - **Linux Desktop (`KryptonPlayer-linux-x86_64.flatpak`)**: Self-contained GTK4 + Libadwaita + `libmpv` Flatpak bundle.
-          draft: false
-          prerelease: false
-          make_latest: true
-          files: |
-            release-assets/*.apk
-            release-assets/*.flatpak
-            release-assets/*.tar.*
-            release-assets/*.sha256
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          repo = os.environ["GITHUB_REPOSITORY"]
+          release_id = os.environ["RELEASE_ID"]
+          token = os.environ["GITHUB_TOKEN"]
+          headers_json = {
+              "Authorization": f"Bearer {token}",
+              "Accept": "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28",
+          }
+
+          assets_url = f"https://api.github.com/repos/{repo}/releases/{release_id}/assets?per_page=100"
+          req = urllib.request.Request(assets_url, headers=headers_json)
+          with urllib.request.urlopen(req, timeout=60) as resp:
+              existing = {a["name"]: a["id"] for a in json.loads(resp.read().decode("utf-8"))}
+
+          files = sorted(glob.glob("dist-linux/*"))
+          if not files:
+              sys.exit("No Linux release assets found in dist-linux/")
+
+          for path in files:
+              name = os.path.basename(path)
+              if name in existing:
+                  del_url = f"https://api.github.com/repos/{repo}/releases/assets/{existing[name]}"
+                  del_req = urllib.request.Request(del_url, headers=headers_json, method="DELETE")
+                  with urllib.request.urlopen(del_req, timeout=60):
+                      pass
+
+              upload_url = f"https://uploads.github.com/repos/{repo}/releases/{release_id}/assets?name={urllib.parse.quote(name)}"
+              with open(path, "rb") as fh:
+                  data = fh.read()
+              up_headers = {**headers_json, "Content-Type": "application/octet-stream"}
+              for attempt in range(1, 4):
+                  try:
+                      up_req = urllib.request.Request(upload_url, data=data, headers=up_headers, method="POST")
+                      with urllib.request.urlopen(up_req, timeout=300) as resp:
+                          print(f"Uploaded {name} ({len(data)} bytes) -> HTTP {resp.status}")
+                      break
+                  except urllib.error.HTTPError as exc:
+                      body = exc.read().decode("utf-8", errors="replace")
+                      if attempt == 3 or exc.code < 500:
+                          raise RuntimeError(f"Failed uploading {name}: HTTP {exc.code} {body}") from exc
+                      time.sleep(attempt * 3)
+          PY

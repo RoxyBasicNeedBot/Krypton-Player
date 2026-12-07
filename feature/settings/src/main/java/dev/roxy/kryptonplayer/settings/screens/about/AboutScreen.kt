@@ -206,7 +206,6 @@ fun AboutScreen(
         when (val state = updateState) {
             is UpdateState.Available -> {
                 pendingUpdateInfo = state.info
-                showUpdateDialog = true
             }
             is UpdateState.Downloading -> {
                 if (state.info != null) pendingUpdateInfo = state.info
@@ -214,16 +213,9 @@ fun AboutScreen(
             is UpdateState.ReadyToInstall -> {
                 if (state.info != null) pendingUpdateInfo = state.info
             }
-            is UpdateState.UpToDate -> {
-                showUpToDateDialog = true
-            }
             is UpdateState.Error -> {
                 if (state.info != null) {
                     pendingUpdateInfo = state.info
-                    showUpdateDialog = true
-                } else {
-                    updateErrorMessage = state.message
-                    showUpdateErrorDialog = true
                 }
             }
             else -> Unit

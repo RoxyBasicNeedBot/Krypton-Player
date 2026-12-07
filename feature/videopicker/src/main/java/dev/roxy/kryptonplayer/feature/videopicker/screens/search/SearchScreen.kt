@@ -3,7 +3,11 @@
 package dev.roxy.kryptonplayer.feature.videopicker.screens.search
 
 import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
@@ -15,16 +19,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,17 +72,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp as lerpDp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.roxy.kryptonplayer.core.common.CrashBreadcrumbs
@@ -84,10 +102,16 @@ import dev.roxy.kryptonplayer.core.model.MediaLayoutMode
 import dev.roxy.kryptonplayer.core.ui.R
 import dev.roxy.kryptonplayer.core.ui.components.ChannelLoadingPlaceholder
 import dev.roxy.kryptonplayer.core.ui.components.ListSectionTitle
+import dev.roxy.kryptonplayer.core.ui.components.MochyMotion
+import dev.roxy.kryptonplayer.core.ui.components.MochyScrollBlurHeader
 import dev.roxy.kryptonplayer.core.ui.components.NextSegmentedListItem
 import dev.roxy.kryptonplayer.core.ui.components.NextTopAppBar
+import dev.roxy.kryptonplayer.core.ui.components.createMochyElementBlurEffect
+import dev.roxy.kryptonplayer.core.ui.components.rememberMochyCollapseProgress
 import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
 import dev.roxy.kryptonplayer.core.ui.extensions.plus
+import dev.roxy.kryptonplayer.core.ui.liquidglass.layerBackdrop
+import dev.roxy.kryptonplayer.core.ui.liquidglass.rememberBackdrop
 import dev.roxy.kryptonplayer.core.ui.theme.LocalPlaybackController
 import dev.roxy.kryptonplayer.core.ui.theme.PremiumMeshBackground
 import dev.roxy.kryptonplayer.feature.videopicker.composables.FolderItem
@@ -141,12 +165,40 @@ fun EmbeddedSearchTabView(
     onFolderClick: (folderPath: String) -> Unit,
     contentPadding: PaddingValues = PaddingValues(),
     focusTrigger: Int = 0,
+    profilePicUri: String? = null,
+    onAvatarClick: () -> Unit = {},
     viewModel: SearchViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     var selectedFilter by rememberSaveable { mutableStateOf(SearchCategoryFilter.ALL) }
+    var isSearchFocused by remember { mutableStateOf(false) }
+
+    val searchBackdrop = rememberBackdrop(MaterialTheme.colorScheme.background)
+    val suggestionsListState = rememberLazyListState()
+    val resultsGridState = rememberLazyGridState()
+
+    val suggestionsCollapse by rememberMochyCollapseProgress(suggestionsListState)
+    val resultsCollapse by rememberMochyCollapseProgress(resultsGridState)
+    val scrollCollapse = if (uiState.query.isBlank()) suggestionsCollapse else resultsCollapse
+
+    val activeCollapse by animateFloatAsState(
+        targetValue = if (isSearchFocused || uiState.query.isNotBlank()) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = MochyMotion.CollapseDurationMs,
+            easing = MochyMotion.CollapseEasing,
+        ),
+        label = "embedded_search_active_collapse",
+    )
+    val collapseProgress = maxOf(scrollCollapse, activeCollapse)
+
+    BackHandler(enabled = isSearchFocused) {
+        isSearchFocused = false
+        focusManager.clearFocus()
+        keyboardController?.hide()
+    }
 
     LaunchedEffect(focusTrigger) {
         if (focusTrigger > 0) {
@@ -157,139 +209,34 @@ fun EmbeddedSearchTabView(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(top = contentPadding.calculateTopPadding()),
-    ) {
-        // Modern AMOLED Glass Search Input Bar
-        Column(
+    val filteredResults = remember(uiState.searchResults, selectedFilter) {
+        when (selectedFilter) {
+            SearchCategoryFilter.ALL -> uiState.searchResults
+            SearchCategoryFilter.VIDEOS -> uiState.searchResults.copy(folders = emptyList())
+            SearchCategoryFilter.FOLDERS -> uiState.searchResults.copy(videos = emptyList())
+        }
+    }
+
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val expandedHeaderContentHeight = 180.dp
+    val listContentPadding = PaddingValues(
+        top = statusBarTop + expandedHeaderContentHeight,
+        bottom = contentPadding.calculateBottomPadding(),
+    )
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .fillMaxSize()
+                .layerBackdrop(searchBackdrop),
         ) {
-            OutlinedTextField(
-                value = uiState.query,
-                onValueChange = { viewModel.onEvent(SearchUiEvent.OnQueryChange(it)) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focusRequester)
-                    .testTag("embedded_search_input"),
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.search_videos_and_folders),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(21.dp),
-                    )
-                },
-                trailingIcon = {
-                    if (uiState.query.isNotEmpty()) {
-                        IconButton(
-                            onClick = {
-                                CrashBreadcrumbs.recordClick("Clear Search Query", "EmbeddedSearchTabView")
-                                viewModel.onEvent(SearchUiEvent.OnQueryChange(""))
-                            },
-                        ) {
-                            Icon(
-                                imageVector = NextIcons.Close,
-                                contentDescription = stringResource(R.string.clear_history),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    } else if (uiState.isSearching) {
-                        LoadingIndicator(
-                            modifier = Modifier.size(24.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(
-                    onSearch = {
-                        viewModel.onEvent(SearchUiEvent.OnSearch(uiState.query))
-                        keyboardController?.hide()
-                    },
-                ),
-                shape = RoundedCornerShape(18.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color(0xFF171922),
-                    unfocusedContainerColor = Color(0xFF12131A),
-                    focusedBorderColor = Color.White.copy(alpha = 0.34f),
-                    unfocusedBorderColor = Color.White.copy(alpha = 0.14f),
-                    cursorColor = Color.White,
-                ),
-            )
-
-            // Filter Pills Row (All Media / Videos / Folders + Quick Query Tags)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SearchCategoryFilter.entries.forEach { filter ->
-                    val isSelected = selectedFilter == filter
-                    Surface(
-                        onClick = { selectedFilter = filter },
-                        shape = RoundedCornerShape(50),
-                        color = if (isSelected) Color.White else Color(0xFF15171F),
-                        border = BorderStroke(
-                            width = 0.8.dp,
-                            color = if (isSelected) Color.White else Color.White.copy(alpha = 0.16f),
-                        ),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(
-                                imageVector = filter.icon,
-                                contentDescription = null,
-                                tint = if (isSelected) Color.Black else Color.White.copy(alpha = 0.85f),
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Text(
-                                text = filter.label,
-                                fontSize = 12.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) Color.Black else Color.White.copy(alpha = 0.90f),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        val bottomOnlyPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding())
-        val filteredResults = remember(uiState.searchResults, selectedFilter) {
-            when (selectedFilter) {
-                SearchCategoryFilter.ALL -> uiState.searchResults
-                SearchCategoryFilter.VIDEOS -> uiState.searchResults.copy(folders = emptyList())
-                SearchCategoryFilter.FOLDERS -> uiState.searchResults.copy(videos = emptyList())
-            }
-        }
-
-        Box(modifier = Modifier.fillMaxSize()) {
             if (uiState.query.isBlank()) {
                 SuggestionsContent(
                     searchHistory = uiState.searchHistory,
                     popularFolders = uiState.popularFolders,
                     preferences = uiState.preferences,
-                    contentPadding = bottomOnlyPadding,
+                    listState = suggestionsListState,
+                    contentPadding = listContentPadding,
                     onHistoryItemClick = { viewModel.onEvent(SearchUiEvent.OnHistoryItemClick(it)) },
                     onRemoveHistoryItem = { viewModel.onEvent(SearchUiEvent.OnRemoveHistoryItem(it)) },
                     onClearHistory = { viewModel.onEvent(SearchUiEvent.OnClearHistory) },
@@ -301,12 +248,225 @@ fun EmbeddedSearchTabView(
                     searchResults = filteredResults,
                     preferences = uiState.preferences,
                     isSearching = uiState.isSearching,
-                    contentPadding = bottomOnlyPadding,
+                    gridState = resultsGridState,
+                    contentPadding = listContentPadding,
                     onFolderClick = onFolderClick,
                     onVideoClick = onPlayVideo,
                     onVideoLoaded = { viewModel.onEvent(SearchUiEvent.AddToSync(it)) },
                     onHistoryItemClick = { viewModel.onEvent(SearchUiEvent.OnHistoryItemClick(it)) },
                 )
+            }
+        }
+
+        // Mochi SearchGlassTopBar: smooth collapse of "Search" headline into compact blur-frosted bar + avatar
+        MochyScrollBlurHeader(
+            scrollFraction = collapseProgress,
+            backdrop = searchBackdrop,
+            animateFraction = false,
+            modifier = Modifier.align(Alignment.TopCenter),
+        ) {
+            val p = collapseProgress.coerceIn(0f, 1f)
+            val headerTopGap = 12.dp
+            val titleHeight = 46.dp
+            val searchTopOffset = lerpDp(headerTopGap + titleHeight + 4.dp, headerTopGap, p)
+
+            Box(modifier = Modifier.fillMaxWidth()) {
+                // Morphing "Search" headline that blurs, shrinks and glides upward on scroll/focus
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(top = headerTopGap, start = 18.dp, end = 66.dp)
+                        .height(titleHeight)
+                        .graphicsLayer {
+                            val a = (1f - p * 1.6f).coerceIn(0f, 1f)
+                            alpha = a
+                            translationY = -p * 24.dp.toPx()
+                            val scale = 1f - p * 0.18f
+                            scaleX = scale
+                            scaleY = scale
+                            transformOrigin = TransformOrigin(0f, 0.5f)
+                            val blurPx = ((p * 14f) / 3f).toInt() * 3f
+                            renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && a > 0.001f && blurPx > 0.5f) {
+                                createMochyElementBlurEffect(blurPx)
+                            } else {
+                                null
+                            }
+                        },
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(
+                        text = stringResource(R.string.search),
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 30.sp,
+                            letterSpacing = (-0.5).sp,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                // Gliding Search Bar + Filter Pills that rise smoothly and reserve space for the avatar
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            top = searchTopOffset,
+                            start = 16.dp,
+                            end = 16.dp,
+                            bottom = 10.dp,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedTextField(
+                        value = uiState.query,
+                        onValueChange = { viewModel.onEvent(SearchUiEvent.OnQueryChange(it)) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(end = lerpDp(0.dp, 46.dp, p))
+                            .focusRequester(focusRequester)
+                            .onFocusChanged { isSearchFocused = it.isFocused }
+                            .testTag("embedded_search_input"),
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.search_videos_and_folders),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(21.dp),
+                            )
+                        },
+                        trailingIcon = {
+                            if (uiState.query.isNotEmpty()) {
+                                IconButton(
+                                    onClick = {
+                                        CrashBreadcrumbs.recordClick("Clear Search Query", "EmbeddedSearchTabView")
+                                        viewModel.onEvent(SearchUiEvent.OnQueryChange(""))
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = NextIcons.Close,
+                                        contentDescription = stringResource(R.string.clear_history),
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            } else if (uiState.isSearching) {
+                                LoadingIndicator(
+                                    modifier = Modifier.size(24.dp),
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                viewModel.onEvent(SearchUiEvent.OnSearch(uiState.query))
+                                keyboardController?.hide()
+                            },
+                        ),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = Color(0xFF171922),
+                            unfocusedContainerColor = Color(0xFF12131A),
+                            focusedBorderColor = Color.White.copy(alpha = 0.34f),
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.14f),
+                            cursorColor = Color.White,
+                        ),
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SearchCategoryFilter.entries.forEach { filter ->
+                            val isSelected = selectedFilter == filter
+                            Surface(
+                                onClick = { selectedFilter = filter },
+                                shape = RoundedCornerShape(50),
+                                color = if (isSelected) Color.White else Color(0xFF15171F),
+                                border = BorderStroke(
+                                    width = 0.8.dp,
+                                    color = if (isSelected) Color.White else Color.White.copy(alpha = 0.16f),
+                                ),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = filter.icon,
+                                        contentDescription = null,
+                                        tint = if (isSelected) Color.Black else Color.White.copy(alpha = 0.85f),
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                    Text(
+                                        text = filter.label,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) Color.Black else Color.White.copy(alpha = 0.90f),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Persistent top-right Avatar gliding slightly to center beside the collapsed search field
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = lerpDp(headerTopGap + 5.dp, headerTopGap + 9.dp, p), end = 16.dp)
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .clickable {
+                            CrashBreadcrumbs.recordClick("Profile Avatar Icon", "Search Top Bar", "Navigating to Krypton Hub")
+                            onAvatarClick()
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (!profilePicUri.isNullOrBlank()) {
+                        val model = if (profilePicUri.contains("://")) profilePicUri else "file://$profilePicUri"
+                        AsyncImage(
+                            model = model,
+                            placeholder = painterResource(id = R.drawable.person),
+                            error = painterResource(id = R.drawable.person),
+                            contentDescription = "Profile",
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape),
+                            contentScale = ContentScale.Crop,
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.person),
+                                contentDescription = "Profile",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -454,6 +614,7 @@ private fun SuggestionsContent(
     searchHistory: List<String>,
     popularFolders: List<Folder>,
     preferences: ApplicationPreferences,
+    listState: LazyListState = rememberLazyListState(),
     contentPadding: PaddingValues = PaddingValues(),
     onHistoryItemClick: (String) -> Unit,
     onRemoveHistoryItem: (String) -> Unit,
@@ -461,6 +622,7 @@ private fun SuggestionsContent(
     onFolderClick: (String) -> Unit,
 ) {
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(vertical = 8.dp) + contentPadding,
     ) {
@@ -589,6 +751,7 @@ private fun SearchResultsContent(
     searchResults: SearchResults,
     preferences: ApplicationPreferences,
     isSearching: Boolean,
+    gridState: LazyGridState = rememberLazyGridState(),
     contentPadding: PaddingValues = PaddingValues(),
     onFolderClick: (String) -> Unit,
     onVideoClick: (Uri) -> Unit,
@@ -603,7 +766,10 @@ private fun SearchResultsContent(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 40.dp),
+                .padding(
+                    top = contentPadding.calculateTopPadding() + 32.dp,
+                    bottom = contentPadding.calculateBottomPadding(),
+                ),
             contentAlignment = Alignment.TopCenter,
         ) {
             ChannelLoadingPlaceholder(
@@ -626,7 +792,10 @@ private fun SearchResultsContent(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = 40.dp),
+                    .padding(
+                        top = contentPadding.calculateTopPadding() + 32.dp,
+                        bottom = contentPadding.calculateBottomPadding(),
+                    ),
                 contentAlignment = Alignment.TopCenter,
             ) {
                 ChannelLoadingPlaceholder(
@@ -659,6 +828,7 @@ private fun SearchResultsContent(
             MediaView(
                 rootFolder = searchResults.asRootFolder(),
                 preferences = preferences,
+                lazyGridState = gridState,
                 onFolderClick = onFolderClick,
                 onVideoClick = onVideoClick,
                 onVideoLoaded = onVideoLoaded,

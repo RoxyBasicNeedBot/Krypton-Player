@@ -62,10 +62,20 @@ class MainViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            delay(2500) // gentle initial delay for smooth app launch
-            try {
-                appUpdateManager.checkForUpdates(manual = false)
-            } catch (_: Exception) {}
+            delay(1500) // gentle initial delay for smooth app launch
+            checkForUpdatesNow()
+        }
+    }
+
+    private suspend fun checkForUpdatesNow() {
+        try {
+            appUpdateManager.checkForUpdates(manual = false)
+        } catch (_: Exception) {}
+    }
+
+    fun checkForUpdatesOnForeground() {
+        viewModelScope.launch {
+            checkForUpdatesNow()
         }
     }
 
@@ -138,12 +148,12 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun snoozeUpdatePrompt() {
-        appUpdateManager.snoozeUpdatePrompt()
+    fun snoozeUpdatePrompt(tag: String = "") {
+        appUpdateManager.snoozeUpdatePrompt(tag)
     }
 
-    fun isUpdatePromptSnoozed(): Boolean {
-        return appUpdateManager.isUpdatePromptSnoozed()
+    fun isUpdatePromptSnoozed(tag: String = ""): Boolean {
+        return appUpdateManager.isUpdatePromptSnoozed(tag)
     }
 
     fun skipVersion(tag: String) {

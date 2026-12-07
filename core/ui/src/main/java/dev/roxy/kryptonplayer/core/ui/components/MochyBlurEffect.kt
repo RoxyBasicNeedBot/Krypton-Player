@@ -1,5 +1,9 @@
 package dev.roxy.kryptonplayer.core.ui.components
 
+import android.graphics.RenderEffect as AndroidRenderEffect
+import android.graphics.Shader
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
@@ -7,6 +11,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.InteractionSource
@@ -20,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -43,8 +49,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -96,30 +104,20 @@ object MochyMotion {
     const val CollapseDurationMs: Int = 900
 }
 
-/**
- * Hysteresis latch + settle collapse progress matching Mochi Music's top bar physics.
- * Once the scroll crosses [enterDp], the header smoothly finishes collapsing to `1f` even if the
- * finger lifts mid-gesture, and stays collapsed until scrolled back above [exitDp].
- */
 @Composable
-fun rememberMochyCollapseProgress(
-    listState: LazyListState,
-    enterDp: Dp = 24.dp,
-    exitDp: Dp = 6.dp,
+private fun rememberMochyCollapseProgressImpl(
+    stateKey: Any,
+    enterDp: Dp,
+    exitDp: Dp,
+    computeCollapsed: (enterPx: Float, exitPx: Float, previous: Boolean) -> Boolean,
 ): State<Float> {
     val density = LocalDensity.current
     val enterPx = with(density) { enterDp.toPx() }
     val exitPx = with(density) { exitDp.toPx() }
-    val latch = remember(listState) { booleanArrayOf(false) }
-    val collapsed by remember(listState, enterPx, exitPx) {
+    val latch = remember(stateKey) { booleanArrayOf(false) }
+    val collapsed by remember(stateKey, enterPx, exitPx) {
         derivedStateOf {
-            val offset = listState.firstVisibleItemScrollOffset.toFloat()
-            val next = when {
-                listState.firstVisibleItemIndex > 0 -> true
-                offset > enterPx -> true
-                offset < exitPx -> false
-                else -> latch[0]
-            }
+            val next = computeCollapsed(enterPx, exitPx, latch[0])
             latch[0] = next
             next
         }
@@ -132,6 +130,82 @@ fun rememberMochyCollapseProgress(
         ),
         label = "mochy_collapse_progress",
     )
+}
+
+/**
+ * Hysteresis latch + settle collapse progress matching Mochi Music's top bar physics.
+ * Once the scroll crosses [enterDp], the header smoothly finishes collapsing to `1f` even if the
+ * finger lifts mid-gesture, and stays collapsed until scrolled back above [exitDp].
+ */
+@Composable
+fun rememberMochyCollapseProgress(
+    listState: LazyListState,
+    enterDp: Dp = 24.dp,
+    exitDp: Dp = 6.dp,
+): State<Float> = rememberMochyCollapseProgressImpl(
+    stateKey = listState,
+    enterDp = enterDp,
+    exitDp = exitDp,
+) { enterPx, exitPx, prev ->
+    val offset = listState.firstVisibleItemScrollOffset.toFloat()
+    when {
+        listState.firstVisibleItemIndex > 0 -> true
+        offset > enterPx -> true
+        offset < exitPx -> false
+        else -> prev
+    }
+}
+
+/** [LazyGridState] overload of [rememberMochyCollapseProgress] for Home and Media grids. */
+@Composable
+fun rememberMochyCollapseProgress(
+    gridState: LazyGridState,
+    enterDp: Dp = 24.dp,
+    exitDp: Dp = 6.dp,
+): State<Float> = rememberMochyCollapseProgressImpl(
+    stateKey = gridState,
+    enterDp = enterDp,
+    exitDp = exitDp,
+) { enterPx, exitPx, prev ->
+    val offset = gridState.firstVisibleItemScrollOffset.toFloat()
+    when {
+        gridState.firstVisibleItemIndex > 0 -> true
+        offset > enterPx -> true
+        offset < exitPx -> false
+        else -> prev
+    }
+}
+
+/** [ScrollState] overload of [rememberMochyCollapseProgress] for scrollable feeds like Explore. */
+@Composable
+fun rememberMochyCollapseProgress(
+    scrollState: ScrollState,
+    enterDp: Dp = 24.dp,
+    exitDp: Dp = 6.dp,
+): State<Float> = rememberMochyCollapseProgressImpl(
+    stateKey = scrollState,
+    enterDp = enterDp,
+    exitDp = exitDp,
+) { enterPx, exitPx, prev ->
+    val offset = scrollState.value.toFloat()
+    when {
+        offset > enterPx -> true
+        offset < exitPx -> false
+        else -> prev
+    }
+}
+
+/**
+ * Guarded API 31+ blur RenderEffect using CLAMP tile mode for cross-fading Mochi title transitions.
+ */
+@RequiresApi(Build.VERSION_CODES.S)
+fun createMochyElementBlurEffect(radiusPx: Float): RenderEffect? {
+    if (radiusPx <= 0.5f) return null
+    return runCatching {
+        AndroidRenderEffect
+            .createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP)
+            .asComposeRenderEffect()
+    }.getOrNull()
 }
 
 private const val DefaultMaxTilt = 5f

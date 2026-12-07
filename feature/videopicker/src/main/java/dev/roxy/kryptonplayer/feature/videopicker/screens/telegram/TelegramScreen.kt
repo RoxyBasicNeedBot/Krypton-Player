@@ -198,7 +198,6 @@ fun TelegramRoute(
             showDownloadedOnly = showDownloadedOnly,
             showStats = showStats,
             telegramFirstName = playerPreferences.telegramFirstName,
-            telegramUsername = playerPreferences.telegramUsername,
             telegramProfilePhoto = playerPreferences.telegramProfilePhoto,
             channels = channels,
             selectedChannel = selectedChannel,
@@ -619,7 +618,6 @@ internal fun TelegramScreen(
     showDownloadedOnly: Boolean,
     showStats: Boolean,
     telegramFirstName: String,
-    telegramUsername: String,
     telegramProfilePhoto: String,
     channels: List<dev.roxy.kryptonplayer.core.data.network.models.ChannelResponse>,
     selectedChannel: dev.roxy.kryptonplayer.core.data.network.models.ChannelResponse?,
@@ -649,14 +647,12 @@ internal fun TelegramScreen(
     onLoadMoreChannelVideos: () -> Unit = {},
     viewModel: TelegramViewModel,
 ) {
-    // 1. FLAG_SECURE ONLY on Telegram cloud screen (Release hygiene)
+    // Ensure screenshots remain allowed on Telegram Cloud screen
     val context = LocalContext.current
-    DisposableEffect(Unit) {
-        val window = (context as? android.app.Activity)?.window
-        window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-        onDispose {
-            window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-        }
+    LaunchedEffect(Unit) {
+        (context as? android.app.Activity)?.window?.clearFlags(
+            android.view.WindowManager.LayoutParams.FLAG_SECURE
+        )
     }
 
     // 2. Security verdict re-checked on every resume
@@ -1206,6 +1202,12 @@ internal fun TelegramScreen(
                                                     } catch (e: Exception) { null }
                                                 } else null
                                             }
+                                            val displayName = remember(telegramFirstName) {
+                                                resolveTelegramDisplayName(
+                                                    firstName = telegramFirstName,
+                                                    fallback = "Telegram Cloud",
+                                                )
+                                            }
                                             if (bitmap != null) {
                                                 Image(
                                                     bitmap = bitmap.asImageBitmap(),
@@ -1231,9 +1233,8 @@ internal fun TelegramScreen(
                                                         ),
                                                     contentAlignment = Alignment.Center
                                                 ) {
-                                                    val initial = remember(telegramFirstName, telegramUsername) {
-                                                        val name = telegramFirstName.ifEmpty { telegramUsername }
-                                                        if (name.isNotEmpty()) name.take(1).uppercase() else "?"
+                                                    val initial = remember(displayName) {
+                                                        displayName.take(1).uppercase().ifEmpty { "T" }
                                                     }
                                                     Text(
                                                         text = initial,
@@ -1243,28 +1244,20 @@ internal fun TelegramScreen(
                                                     )
                                                 }
                                             }
-                                            Column {
-                                                val displayName = remember(telegramFirstName, telegramUsername) {
-                                                    telegramFirstName.ifEmpty { telegramUsername }
-                                                }
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                                ) {
-                                                    Text(
-                                                        text = displayName,
-                                                        style = MaterialTheme.typography.titleMedium,
-                                                        fontWeight = FontWeight.Bold,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                    LottieVerifiedBadge(size = 18.dp)
-                                                }
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            ) {
                                                 Text(
-                                                    text = if (telegramUsername.isNotEmpty() && telegramUsername != "Unknown") "@$telegramUsername" else "Telegram Cloud",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    text = displayName,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false)
                                                 )
+                                                LottieVerifiedBadge(size = 18.dp)
                                             }
                                         }
                                     } else if (selectedTabIndex == 1) {
@@ -1302,9 +1295,12 @@ internal fun TelegramScreen(
                                                             }
                                                         }
                                                     } else {
-                                                        val fallbackTitle = selectedChannel.channel_title?.takeIf { it.isNotBlank() } ?: selectedChannel.channel_username?.takeIf { it.isNotBlank() } ?: "Channel"
+                                                        val fallbackTitle = resolveTelegramChannelTitle(
+                                                            title = selectedChannel.channel_title,
+                                                            username = selectedChannel.channel_username,
+                                                        )
                                                         Text(
-                                                            text = fallbackTitle.trim().take(1).uppercase().ifEmpty { "C" },
+                                                            text = fallbackTitle.take(1).uppercase().ifEmpty { "C" },
                                                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                                                             fontWeight = FontWeight.Bold,
                                                             style = MaterialTheme.typography.titleSmall
@@ -1313,19 +1309,17 @@ internal fun TelegramScreen(
                                                 }
                                                 Column {
                                                     Text(
-                                                        text = selectedChannel.channel_title ?: selectedChannel.channel_username ?: "Channel",
+                                                        text = resolveTelegramChannelTitle(
+                                                            title = selectedChannel.channel_title,
+                                                            username = selectedChannel.channel_username,
+                                                        ),
                                                         style = MaterialTheme.typography.titleMedium,
                                                         fontWeight = FontWeight.Bold,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
                                                     val formattedSubs = remember(selectedChannel.member_count) {
-                                                        val count = selectedChannel.member_count
-                                                        if (count >= 1000) {
-                                                            String.format("%.1fK", count / 1000f).replace(".0", "")
-                                                        } else {
-                                                            count.toString()
-                                                        }
+                                                        formatTelegramCountCompact(selectedChannel.member_count)
                                                     }
                                                     Text(
                                                         text = "$formattedSubs subscribers",
@@ -2562,7 +2556,7 @@ internal fun TelegramScreen(
                                                         onValueChange = { channelSearchFilter = it },
                                                         placeholder = {
                                                             Text(
-                                                                "Search channels or @username...",
+                                                                "Search channels...",
                                                                 style = MaterialTheme.typography.bodyMedium,
                                                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
                                                             )
@@ -2770,9 +2764,13 @@ internal fun TelegramScreen(
                                                             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
                                                         contentAlignment = Alignment.Center
                                                     ) {
-                                                        val name = ch.channel_title?.takeIf { it.isNotBlank() } ?: ch.channel_username?.takeIf { it.isNotBlank() } ?: "C"
+                                                        val name = resolveTelegramChannelTitle(
+                                                            title = ch.channel_title,
+                                                            username = ch.channel_username,
+                                                            fallback = "C",
+                                                        )
                                                         Text(
-                                                            text = name.trim().take(1).uppercase().ifEmpty { "C" },
+                                                            text = name.take(1).uppercase().ifEmpty { "C" },
                                                             style = MaterialTheme.typography.labelSmall,
                                                             fontSize = 10.sp,
                                                             fontWeight = FontWeight.Bold,
@@ -2780,7 +2778,10 @@ internal fun TelegramScreen(
                                                         )
                                                     }
                                                     Text(
-                                                        text = ch.channel_title ?: ch.channel_username ?: "Channel",
+                                                        text = resolveTelegramChannelTitle(
+                                                            title = ch.channel_title,
+                                                            username = ch.channel_username,
+                                                        ),
                                                         style = MaterialTheme.typography.labelMedium,
                                                         fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
                                                         color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2854,7 +2855,10 @@ internal fun TelegramScreen(
                                         if (matchingPosts.isEmpty()) {
                                             val isBoostQuery = debouncedTypedQuery.trim().equals("/boost", ignoreCase = true) || debouncedTypedQuery.contains("boost", ignoreCase = true)
                                             val isLearnQuery = debouncedTypedQuery.trim().equals("/learn", ignoreCase = true) || debouncedTypedQuery.contains("learn", ignoreCase = true)
-                                            val channelDisplayName = selectedChannel.channel_title?.takeIf { it.isNotBlank() } ?: selectedChannel.channel_username ?: "Channel"
+                                            val channelDisplayName = resolveTelegramChannelTitle(
+                                                title = selectedChannel.channel_title,
+                                                username = selectedChannel.channel_username,
+                                            )
                                             ChannelLoadingPlaceholder(
                                                 lottieRes = if (debouncedTypedQuery.isEmpty()) {
                                                     UiR.raw.anim_duck_empty
@@ -3399,7 +3403,10 @@ internal fun TelegramScreen(
                                         }
                                     }
                                 } else {
-                                    val fallbackTitle = channel.channel_title ?: channel.channel_username ?: "Channel"
+                                    val fallbackTitle = resolveTelegramChannelTitle(
+                                        title = channel.channel_title,
+                                        username = channel.channel_username,
+                                    )
                                     Text(
                                         text = fallbackTitle.take(1).uppercase(),
                                         color = Color.White,
@@ -3411,7 +3418,10 @@ internal fun TelegramScreen(
                             
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = channel.channel_title ?: channel.channel_username ?: "Channel",
+                                    text = resolveTelegramChannelTitle(
+                                        title = channel.channel_title,
+                                        username = channel.channel_username,
+                                    ),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface,
@@ -3420,7 +3430,10 @@ internal fun TelegramScreen(
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = channel.channel_username?.let { if (it.startsWith("@")) it else "@$it" } ?: "Telegram Channel",
+                                    text = formatTelegramChannelStatsSubtitle(
+                                        memberCount = channel.member_count,
+                                        videoCount = channel.video_count,
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontSize = 12.sp
@@ -3456,7 +3469,7 @@ internal fun TelegramScreen(
         AlertDialog(
             onDismissRequest = { channelToRemoveConfirm = null },
             title = { Text("Remove Channel") },
-            text = { Text("Are you sure you want to remove '${target.channel_title ?: target.channel_username ?: "this channel"}'? All cached videos will be deleted from your database.") },
+            text = { Text("Are you sure you want to remove '${resolveTelegramChannelTitle(target.channel_title, target.channel_username, "this channel")}'? All cached videos will be deleted from your database.") },
             confirmButton = {
                 Button(
                     onClick = {
@@ -3804,11 +3817,13 @@ fun ArchiveTuneChannelCard(
                         contentScale = ContentScale.Crop
                     )
                 } else {
-                    val fallbackTitle = channel.channel_title?.takeIf { it.isNotBlank() }
-                        ?: channel.channel_username?.takeIf { it.isNotBlank() }
-                        ?: "C"
+                    val fallbackTitle = resolveTelegramChannelTitle(
+                        title = channel.channel_title,
+                        username = channel.channel_username,
+                        fallback = "C",
+                    )
                     Text(
-                        text = fallbackTitle.trim().removePrefix("@").take(1).uppercase().ifEmpty { "C" },
+                        text = fallbackTitle.take(1).uppercase().ifEmpty { "C" },
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleMedium
@@ -3826,7 +3841,10 @@ fun ArchiveTuneChannelCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = channel.channel_title ?: channel.channel_username ?: "Channel",
+                        text = resolveTelegramChannelTitle(
+                            title = channel.channel_title,
+                            username = channel.channel_username,
+                        ),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -3838,31 +3856,10 @@ fun ArchiveTuneChannelCard(
                 }
 
                 val subtitleText = remember(channel) {
-                    buildString {
-                        val username = channel.channel_username?.trim()
-                        if (!username.isNullOrEmpty()) {
-                            append(if (username.startsWith("@")) username else "@$username")
-                        }
-                        val count = channel.member_count
-                        val subs = if (count >= 1_000_000) {
-                            String.format("%.1fM", count / 1_000_000f).replace(".0", "")
-                        } else if (count >= 1000) {
-                            String.format("%.1fK", count / 1000f).replace(".0", "")
-                        } else if (count > 0) {
-                            count.toString()
-                        } else null
-                        if (subs != null) {
-                            if (isNotEmpty()) append(" • ")
-                            append("$subs subs")
-                        }
-                        if (channel.video_count > 0) {
-                            if (isNotEmpty()) append(" • ")
-                            append("${channel.video_count} videos")
-                        }
-                        if (isEmpty()) {
-                            append("Telegram Channel")
-                        }
-                    }
+                    formatTelegramChannelStatsSubtitle(
+                        memberCount = channel.member_count,
+                        videoCount = channel.video_count,
+                    )
                 }
                 Text(
                     text = subtitleText,
@@ -5154,5 +5151,59 @@ private fun AnimatedAddChannelItem(
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.primary
         )
+    }
+}
+
+/** Resolves a clean user display name strictly from Telegram's first_name without falling back to @username. */
+internal fun resolveTelegramDisplayName(
+    firstName: String?,
+    fallback: String = "Telegram Cloud",
+): String {
+    return firstName
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() && !it.equals("Unknown", ignoreCase = true) }
+        ?: fallback
+}
+
+/** Resolves a clean channel title, stripping any accidental @ handle if falling back to username. */
+internal fun resolveTelegramChannelTitle(
+    title: String?,
+    username: String? = null,
+    fallback: String = "Channel",
+): String {
+    return title
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+        ?: username
+            ?.trim()
+            ?.removePrefix("@")
+            ?.takeIf { it.isNotEmpty() && !it.equals("Unknown", ignoreCase = true) }
+        ?: fallback
+}
+
+/** Formats subscriber and member counts compactly (e.g. 1.2K, 1.5M). */
+internal fun formatTelegramCountCompact(count: Int): String {
+    return when {
+        count >= 1_000_000 -> String.format("%.1fM", count / 1_000_000f).replace(".0", "")
+        count >= 1000 -> String.format("%.1fK", count / 1000f).replace(".0", "")
+        else -> count.toString()
+    }
+}
+
+/** Formats the channel subtitle strictly from subscriber/video counts without exposing @username. */
+internal fun formatTelegramChannelStatsSubtitle(
+    memberCount: Int,
+    videoCount: Int,
+    emptyFallback: String = "Telegram Channel",
+): String = buildString {
+    if (memberCount > 0) {
+        append("${formatTelegramCountCompact(memberCount)} subs")
+    }
+    if (videoCount > 0) {
+        if (isNotEmpty()) append(" • ")
+        append("$videoCount videos")
+    }
+    if (isEmpty()) {
+        append(emptyFallback)
     }
 }

@@ -140,7 +140,11 @@ fun TelegramBoostBottomSheet(
                             }
                         }
                     } else {
-                        val fallbackTitle = channel.channel_title ?: channel.channel_username ?: "C"
+                        val fallbackTitle = resolveTelegramChannelTitle(
+                            title = channel.channel_title,
+                            username = channel.channel_username,
+                            fallback = "C",
+                        )
                         Text(
                             text = fallbackTitle.take(1).uppercase(),
                             color = MaterialTheme.colorScheme.primary,
@@ -159,7 +163,11 @@ fun TelegramBoostBottomSheet(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = channel.channel_title ?: channel.channel_username ?: "Telegram Channel",
+                            text = resolveTelegramChannelTitle(
+                                title = channel.channel_title,
+                                username = channel.channel_username,
+                                fallback = "Telegram Channel",
+                            ),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -171,15 +179,10 @@ fun TelegramBoostBottomSheet(
                     }
 
                     val formattedSubs = remember(channel.member_count) {
-                        val count = channel.member_count
-                        if (count >= 1000) {
-                            String.format("%.1fK", count / 1000f).replace(".0", "")
-                        } else {
-                            count.toString()
-                        }
+                        formatTelegramCountCompact(channel.member_count)
                     }
                     Text(
-                        text = if (!channel.channel_username.isNullOrEmpty()) "${channel.channel_username} • $formattedSubs subscribers" else "$formattedSubs subscribers",
+                        text = "$formattedSubs subscribers",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

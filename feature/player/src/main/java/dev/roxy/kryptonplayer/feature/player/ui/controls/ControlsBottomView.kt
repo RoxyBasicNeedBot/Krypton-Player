@@ -11,6 +11,7 @@ import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,7 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,6 +44,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +57,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -73,9 +75,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -100,7 +105,9 @@ import dev.roxy.kryptonplayer.feature.player.extensions.drawableRes
 import dev.roxy.kryptonplayer.feature.player.extensions.noRippleClickable
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -215,85 +222,223 @@ fun ControlsBottomView(
             thumbnailState = thumbnailState,
         )
 
-        // Bottom Actions Row (Left & Right clusters matching Nosved Player 1:1)
-        Row(
+        // Bottom Actions Row: primary controls on main row + expandable arrow tray for secondary tools
+        var showSecondaryTools by remember { mutableStateOf(false) }
+        DisposableEffect(Unit) {
+            onDispose { showSecondaryTools = false }
+        }
+        val arrowRotation by animateFloatAsState(
+            targetValue = if (showSecondaryTools) 180f else 0f,
+            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+            label = "bottom_tools_arrow_rotation",
+        )
+
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Left Group: Lock, Video Scale, PiP, Headset (Background Play)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            val isCompactWidth = maxWidth < 340.dp
+            val buttonSize = if (isCompactWidth) 38.dp else 42.dp
+            val buttonSpacing = if (isCompactWidth) 8.dp else 10.dp
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                PlayerButton(onClick = onLockControlsClick) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_lock_open),
-                        contentDescription = "Lock Controls",
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                PlayerButton(
-                    onClick = onVideoContentScaleClick,
-                    onLongClick = onVideoContentScaleLongClick,
+                AnimatedVisibility(
+                    visible = showSecondaryTools,
+                    enter = fadeIn(tween(180)) +
+                        expandVertically(
+                            expandFrom = Alignment.Bottom,
+                            animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f),
+                        ) +
+                        scaleIn(
+                            initialScale = 0.92f,
+                            transformOrigin = TransformOrigin(0.92f, 1f),
+                            animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f),
+                        ),
+                    exit = fadeOut(tween(140)) +
+                        shrinkVertically(shrinkTowards = Alignment.Bottom) +
+                        scaleOut(
+                            targetScale = 0.94f,
+                            transformOrigin = TransformOrigin(0.92f, 1f),
+                        ),
+                    modifier = Modifier.align(Alignment.End),
                 ) {
-                    Icon(
-                        painter = painterResource(videoContentScale.drawableRes()),
-                        contentDescription = "Aspect Ratio",
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                if (isPipSupported) {
-                    PlayerButton(onClick = onPictureInPictureClick) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_pip),
-                            contentDescription = "Picture in Picture",
-                            modifier = Modifier.size(20.dp)
-                        )
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = Color(0xD9111319),
+                        border = BorderStroke(
+                            width = 0.9.dp,
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.26f),
+                                    Color.White.copy(alpha = 0.08f),
+                                ),
+                            ),
+                        ),
+                        shadowElevation = 10.dp,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (isPipSupported) {
+                                SecondaryPlayerToolChip(
+                                    iconRes = R.drawable.ic_pip,
+                                    label = "PiP",
+                                    onClick = {
+                                        showSecondaryTools = false
+                                        onPictureInPictureClick()
+                                    },
+                                )
+                            }
+                            SecondaryPlayerToolChip(
+                                iconRes = R.drawable.ic_headset,
+                                label = "Background",
+                                onClick = {
+                                    showSecondaryTools = false
+                                    onPlayInBackgroundClick()
+                                },
+                            )
+                            SecondaryPlayerToolChip(
+                                iconRes = R.drawable.ic_usb_cast_custom,
+                                label = "USB Cast",
+                                onClick = {
+                                    showSecondaryTools = false
+                                    onUsbCastClick()
+                                },
+                            )
+                        }
                     }
                 }
-                PlayerButton(onClick = onPlayInBackgroundClick) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_headset),
-                        contentDescription = "Play in Background",
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
 
-            // Right Group: Up Next Queue, USB Cast, Screen Rotation
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                PlayerButton(onClick = onPlaylistClick) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ViewList,
-                        contentDescription = "Up Next Queue",
-                        modifier = Modifier.size(20.dp),
-                        tint = Color.White
-                    )
-                }
-                PlayerButton(onClick = onUsbCastClick) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_usb_cast_custom),
-                        contentDescription = "USB Stream to PC",
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                PlayerButton(onClick = onRotateClick) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_screen_rotation),
-                        contentDescription = "Rotate Screen",
-                        modifier = Modifier.size(20.dp)
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // Left Primary Group: Lock, Video Scale, Up Next Queue (scroll-safe on narrow splits)
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(buttonSpacing),
+                    ) {
+                        PlayerButton(
+                            size = buttonSize,
+                            onClick = onLockControlsClick,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_lock_open),
+                                contentDescription = "Lock Controls",
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        PlayerButton(
+                            size = buttonSize,
+                            onClick = onVideoContentScaleClick,
+                            onLongClick = onVideoContentScaleLongClick,
+                        ) {
+                            Icon(
+                                painter = painterResource(videoContentScale.drawableRes()),
+                                contentDescription = "Aspect Ratio",
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        PlayerButton(
+                            size = buttonSize,
+                            onClick = onPlaylistClick,
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ViewList,
+                                contentDescription = "Up Next Queue",
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    // Right Essential Group: More Tools Arrow + Rotate Screen (guaranteed non-overlapping)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(buttonSpacing),
+                    ) {
+                        PlayerButton(
+                            size = buttonSize,
+                            containerColor = if (showSecondaryTools) {
+                                Color.White.copy(alpha = 0.24f)
+                            } else {
+                                Color.Transparent
+                            },
+                            onClick = { showSecondaryTools = !showSecondaryTools },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowUp,
+                                contentDescription = if (showSecondaryTools) "Hide extra tools" else "More tools",
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .graphicsLayer { rotationZ = arrowRotation },
+                            )
+                        }
+                        PlayerButton(
+                            size = buttonSize,
+                            onClick = onRotateClick,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_screen_rotation),
+                                contentDescription = "Rotate Screen",
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 
+}
+
+@Composable
+private fun SecondaryPlayerToolChip(
+    iconRes: Int,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = Color.White.copy(alpha = 0.11f),
+        border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.18f)),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = label,
+                tint = Color.White.copy(alpha = 0.95f),
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White.copy(alpha = 0.95f),
+                    fontSize = 12.sp,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }
 
 @kotlin.OptIn(ExperimentalMaterial3Api::class)

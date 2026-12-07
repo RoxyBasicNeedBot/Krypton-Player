@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.content.pm.Signature
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import androidx.annotation.Keep
@@ -27,6 +28,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -83,6 +86,8 @@ data class GitHubReleaseDto(
     @SerializedName("body") val body: String? = null,
     @SerializedName("published_at") val publishedAt: String? = null,
     @SerializedName("html_url") val htmlUrl: String? = null,
+    @SerializedName("draft") val draft: Boolean = false,
+    @SerializedName("prerelease") val prerelease: Boolean = false,
     @SerializedName("assets") val assets: List<GitHubAssetDto> = emptyList(),
 )
 
@@ -240,10 +245,21 @@ class AppUpdateManager @Inject constructor(
         private const val KEY_PENDING_INSTALL_URI = "pending_install_uri"
         private const val KEY_PENDING_APK_PATH = "pending_apk_path"
         private const val KEY_PROMPT_SNOOZE_TIMESTAMP = "update_prompt_snooze_timestamp"
+        private const val KEY_PROMPT_SNOOZED_TAG = "update_prompt_snoozed_tag"
 
-        private const val THROTTLE_INTERVAL_MS = 6L * 3600L * 1000L // 6 hours
+        // Mochi-style 15-minute in-memory check cache so cold app starts always check GitHub
+        // (with free ETag 304 revalidation) instead of silently skipping for 6 hours on disk.
+        private const val AUTO_CHECK_MEMORY_CACHE_MS = 15L * 60L * 1000L
         private const val SNOOZE_DURATION_MS = 24L * 3600L * 1000L // 24 hours
     }
+
+    private val checkMutex = Mutex()
+
+    @Volatile
+    private var lastAutoCheckSuccessElapsedMs: Long = 0L
+
+    @Volatile
+    private var lastCachedReleaseDto: GitHubReleaseDto? = null
 
     private val prefs: SharedPreferences by lazy {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -438,29 +454,60 @@ class AppUpdateManager @Inject constructor(
     }
 
     /**
-     * Snoozes the update prompt for the specified duration (default 24 hours).
+     * Snoozes the update prompt for the specified release tag and duration (default 24 hours).
      */
-    fun snoozeUpdatePrompt(durationMs: Long = SNOOZE_DURATION_MS) {
+    fun snoozeUpdatePrompt(
+        versionTag: String = "",
+        durationMs: Long = SNOOZE_DURATION_MS,
+    ) {
         val snoozeTime = System.currentTimeMillis()
-        prefs.edit().putLong(KEY_PROMPT_SNOOZE_TIMESTAMP, snoozeTime).apply()
-        Log.i(TAG, "Snoozed update prompt for ${durationMs / 3600000L} hours at $snoozeTime")
+        val effectiveTag = versionTag.ifBlank {
+            val activeInfo = (_updateState.value as? UpdateState.Available)?.info
+            activeInfo?.tagName?.ifBlank { activeInfo.versionName }.orEmpty()
+        }
+        val cleanTag = if (effectiveTag.isNotBlank()) VersionComparator.cleanTag(effectiveTag) else ""
+        prefs.edit()
+            .putLong(KEY_PROMPT_SNOOZE_TIMESTAMP, snoozeTime)
+            .apply {
+                if (cleanTag.isNotBlank()) {
+                    putString(KEY_PROMPT_SNOOZED_TAG, cleanTag)
+                } else {
+                    remove(KEY_PROMPT_SNOOZED_TAG)
+                }
+            }
+            .apply()
+        Log.i(TAG, "Snoozed update prompt for tag=${cleanTag.ifBlank { "any" }} (${durationMs / 3600000L}h) at $snoozeTime")
     }
 
     /**
-     * Returns true if the update prompt is currently snoozed.
+     * Returns true if the update prompt is currently snoozed for [versionTag] (or globally if blank).
      */
-    fun isUpdatePromptSnoozed(durationMs: Long = SNOOZE_DURATION_MS): Boolean {
+    fun isUpdatePromptSnoozed(
+        versionTag: String = "",
+        durationMs: Long = SNOOZE_DURATION_MS,
+    ): Boolean {
         val snoozeTime = prefs.getLong(KEY_PROMPT_SNOOZE_TIMESTAMP, 0L)
         if (snoozeTime <= 0L) return false
-        val isSnoozed = (System.currentTimeMillis() - snoozeTime) < durationMs
-        return isSnoozed
+        if ((System.currentTimeMillis() - snoozeTime) >= durationMs) return false
+        val snoozedTag = prefs.getString(KEY_PROMPT_SNOOZED_TAG, "").orEmpty()
+        val candidateClean = if (versionTag.isNotBlank()) VersionComparator.cleanTag(versionTag) else ""
+        if (candidateClean.isNotBlank() && snoozedTag.isNotBlank() &&
+            !candidateClean.equals(snoozedTag, ignoreCase = true)
+        ) {
+            // A newer release came out since the user snoozed an older tag.
+            return false
+        }
+        return true
     }
 
     /**
      * Clears the update prompt snooze state.
      */
     fun clearUpdatePromptSnooze() {
-        prefs.edit().remove(KEY_PROMPT_SNOOZE_TIMESTAMP).apply()
+        prefs.edit()
+            .remove(KEY_PROMPT_SNOOZE_TIMESTAMP)
+            .remove(KEY_PROMPT_SNOOZED_TAG)
+            .apply()
     }
 
     private fun isVersionSkipped(tag: String): Boolean {
@@ -582,134 +629,17 @@ class AppUpdateManager @Inject constructor(
         }
     }
 
-    suspend fun checkForUpdates(
-        currentVersionCode: Int = 0,
-        currentVersionName: String = "",
-        manual: Boolean = false,
-    ): AppUpdateInfo? = withContext(Dispatchers.IO) {
-        if (!BuildConfig.ENABLE_SELF_UPDATE) {
-            Log.d(TAG, "Krypton Player self-update is disabled by build configuration.")
-            _updateState.value = UpdateState.Idle
-            return@withContext null
-        }
+    private fun readCachedReleaseDto(): GitHubReleaseDto? {
+        val cachedJson = prefs.getString(KEY_CACHED_RELEASE_JSON, null)
+        if (cachedJson.isNullOrBlank()) return null
+        return runCatching { gson.fromJson(cachedJson, GitHubReleaseDto::class.java) }.getOrNull()
+    }
 
-        val now = System.currentTimeMillis()
-        val lastCheck = prefs.getLong(KEY_LAST_CHECK_TIME, 0L)
-
-        if (!manual && (now - lastCheck < THROTTLE_INTERVAL_MS) && lastCheck > 0L) {
-            Log.d(TAG, "Krypton Player update check throttled (checked within last 6 hours). Skipping auto-check.")
-            return@withContext null
-        }
-
-        _updateState.value = UpdateState.Checking
-        val (activeCode, activeName) = resolveCurrentVersion(currentVersionCode, currentVersionName)
-        val cachedEtag = prefs.getString(KEY_CACHED_ETAG, null)
-
-        val requestBuilder = Request.Builder()
-            .url(RELEASES_LATEST_URL)
-            .header("Accept", "application/vnd.github+json")
-            .header("X-GitHub-Api-Version", "2022-11-28")
-            .header("User-Agent", USER_AGENT)
-
-        if (!cachedEtag.isNullOrBlank()) {
-            requestBuilder.header("If-None-Match", cachedEtag)
-        }
-
-        var releaseDto: GitHubReleaseDto? = null
-
-        try {
-            val response: Response = httpClient.newCall(requestBuilder.build()).execute()
-            response.use { resp ->
-                val code = resp.code
-
-                if (code == 304) {
-                    // Not Modified - release hasn't changed. Use cached JSON.
-                    Log.d(TAG, "GitHub releases returned 304 Not Modified. Using cached release data.")
-                    val cachedJson = prefs.getString(KEY_CACHED_RELEASE_JSON, null)
-                    if (!cachedJson.isNullOrBlank()) {
-                        releaseDto = gson.fromJson(cachedJson, GitHubReleaseDto::class.java)
-                    }
-                    prefs.edit().putLong(KEY_LAST_CHECK_TIME, now).apply()
-                } else if (code in 200..299) {
-                    val bodyString = resp.body?.string()
-                    if (!bodyString.isNullOrBlank()) {
-                        releaseDto = gson.fromJson(bodyString, GitHubReleaseDto::class.java)
-                        val newEtag = resp.header("ETag")
-                        prefs.edit()
-                            .putLong(KEY_LAST_CHECK_TIME, now)
-                            .putString(KEY_CACHED_RELEASE_JSON, bodyString)
-                            .apply {
-                                if (!newEtag.isNullOrBlank()) {
-                                    putString(KEY_CACHED_ETAG, newEtag)
-                                }
-                            }
-                            .apply()
-                    }
-                } else if (code == 403 || code == 429) {
-                    val remaining = resp.header("x-ratelimit-remaining")
-                    val reset = resp.header("x-ratelimit-reset")
-                    Log.w(TAG, "GitHub API rate limit reached (HTTP $code, remaining=$remaining, reset=$reset).")
-                    val cachedJson = prefs.getString(KEY_CACHED_RELEASE_JSON, null)
-                    if (!cachedJson.isNullOrBlank()) {
-                        Log.i(TAG, "Rate limited by GitHub API; falling back to cached release data.")
-                        releaseDto = gson.fromJson(cachedJson, GitHubReleaseDto::class.java)
-                    } else {
-                        if (manual) {
-                            _updateState.value = UpdateState.Error("GitHub API rate limit reached. Please try again later.")
-                        } else {
-                            _updateState.value = UpdateState.Idle
-                        }
-                        return@withContext null
-                    }
-                } else {
-                    Log.w(TAG, "GitHub releases API returned error HTTP $code: ${resp.message}")
-                    val cachedJson = prefs.getString(KEY_CACHED_RELEASE_JSON, null)
-                    if (!cachedJson.isNullOrBlank()) {
-                        Log.i(TAG, "Falling back to cached release data after HTTP $code.")
-                        releaseDto = gson.fromJson(cachedJson, GitHubReleaseDto::class.java)
-                    } else {
-                        if (manual) {
-                            _updateState.value = UpdateState.Error("Server returned code $code: ${resp.message}")
-                        } else {
-                            _updateState.value = UpdateState.Idle
-                        }
-                        return@withContext null
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Error reaching GitHub releases API: ${e.message}")
-            val cachedJson = prefs.getString(KEY_CACHED_RELEASE_JSON, null)
-            if (!cachedJson.isNullOrBlank()) {
-                Log.i(TAG, "Network exception; falling back to cached release data.")
-                releaseDto = gson.fromJson(cachedJson, GitHubReleaseDto::class.java)
-            } else {
-                if (manual) {
-                    _updateState.value = UpdateState.Error(e.message ?: "Failed to connect to update servers.")
-                } else {
-                    _updateState.value = UpdateState.Idle
-                }
-                return@withContext null
-            }
-        }
-
-        if (releaseDto?.tagName.isNullOrBlank()) {
-            val cachedJson = prefs.getString(KEY_CACHED_RELEASE_JSON, null)
-            if (!cachedJson.isNullOrBlank()) {
-                releaseDto = gson.fromJson(cachedJson, GitHubReleaseDto::class.java)
-            }
-        }
-
-        val release = releaseDto
-        if (release == null || release.tagName.isBlank()) {
-            if (manual) {
-                _updateState.value = UpdateState.Error("No releases available for Krypton Player.")
-            } else {
-                _updateState.value = UpdateState.Idle
-            }
-            return@withContext null
-        }
-
+    private fun buildAppUpdateInfo(
+        release: GitHubReleaseDto,
+        activeCode: Int,
+        activeName: String,
+    ): AppUpdateInfo {
         val remoteVersionName = VersionComparator.cleanTag(release.tagName)
         val remoteVersionCode = VersionComparator.extractVersionCode(
             tag = release.tagName,
@@ -723,12 +653,6 @@ class AppUpdateManager @Inject constructor(
             remoteVersionName = remoteVersionName,
             currentVersionName = activeName,
         )
-
-        if (!manual && isVersionSkipped(release.tagName)) {
-            Log.d(TAG, "Release ${release.tagName} was skipped by user. Suppressing update dialog.")
-            _updateState.value = UpdateState.Idle
-            return@withContext null
-        }
 
         val bestAsset = selectBestAsset(release.assets)
 
@@ -754,18 +678,10 @@ class AppUpdateManager @Inject constructor(
             )
         }.sortedWith(compareByDescending<ApkAsset> { it.isRecommended }.thenBy { it.abi })
 
-        // Check if there is a .sha256 checksum asset in the release
-        val targetApkName = bestAsset?.name ?: ""
-        val sha256Asset = release.assets.firstOrNull {
-            it.name.equals("$targetApkName.sha256", ignoreCase = true) ||
-                it.name.endsWith(".sha256", ignoreCase = true)
-        }
-
         val expectedSha = bestAsset?.digest?.removePrefix("sha256:")?.trim()
-
         val defaultApkName = if (remoteVersionName.isNotBlank()) "Krypton-Player-v$remoteVersionName.apk" else "Krypton-Player.apk"
 
-        val info = AppUpdateInfo(
+        return AppUpdateInfo(
             versionName = remoteVersionName,
             versionCode = remoteVersionCode,
             changelog = release.body ?: "",
@@ -780,16 +696,212 @@ class AppUpdateManager @Inject constructor(
             sha256Expected = expectedSha,
             apkAssets = parsedAssets,
         )
+    }
 
-        Log.d(TAG, "Krypton Player update check result: remote=$remoteVersionName (code=$remoteVersionCode), current=$activeName (code=$activeCode), isNewer=$isNewer, asset=${info.fileName}")
-
-        if (isNewer) {
-            _updateState.value = UpdateState.Available(info)
-        } else {
-            _updateState.value = UpdateState.UpToDate(activeName)
+    private fun fetchLatestReleaseFallback(): GitHubReleaseDto? {
+        return try {
+            val req = Request.Builder()
+                .url(RELEASES_ALL_URL)
+                .header("Accept", "application/vnd.github+json")
+                .header("X-GitHub-Api-Version", "2022-11-28")
+                .header("User-Agent", USER_AGENT)
+                .build()
+            httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                val jsonStr = resp.body?.string()?.trim() ?: return null
+                val releases = gson.fromJson(jsonStr, Array<GitHubReleaseDto>::class.java) ?: return null
+                releases
+                    .filter { !it.draft && !it.prerelease && it.tagName.isNotBlank() }
+                    .maxWithOrNull { a, b ->
+                        VersionComparator.compare(
+                            VersionComparator.cleanTag(a.tagName),
+                            VersionComparator.cleanTag(b.tagName),
+                        )
+                    }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Fallback release lookup failed: ${e.message}")
+            null
         }
+    }
 
-        return@withContext info
+    suspend fun checkForUpdates(
+        currentVersionCode: Int = 0,
+        currentVersionName: String = "",
+        manual: Boolean = false,
+    ): AppUpdateInfo? = withContext(Dispatchers.IO) {
+        checkMutex.withLock {
+            if (!BuildConfig.ENABLE_SELF_UPDATE) {
+                Log.d(TAG, "Krypton Player self-update is disabled by build configuration.")
+                _updateState.value = UpdateState.Idle
+                return@withLock null
+            }
+
+            if (!manual) {
+                val activeState = _updateState.value
+                if (activeState is UpdateState.Downloading ||
+                    activeState is UpdateState.Verifying ||
+                    activeState is UpdateState.ReadyToInstall
+                ) {
+                    return@withLock null
+                }
+            }
+
+            val now = System.currentTimeMillis()
+            val elapsedNow = SystemClock.elapsedRealtime()
+            val (activeCode, activeName) = resolveCurrentVersion(currentVersionCode, currentVersionName)
+
+            val lastAuto = lastAutoCheckSuccessElapsedMs
+            if (!manual && lastAuto > 0L && (elapsedNow - lastAuto < AUTO_CHECK_MEMORY_CACHE_MS)) {
+                val memRelease = lastCachedReleaseDto ?: readCachedReleaseDto()
+                if (memRelease != null && memRelease.tagName.isNotBlank()) {
+                    val info = buildAppUpdateInfo(memRelease, activeCode, activeName)
+                    if (info.isUpdateAvailable && isVersionSkipped(memRelease.tagName)) {
+                        _updateState.value = UpdateState.Idle
+                        return@withLock null
+                    }
+                    _updateState.value = if (info.isUpdateAvailable) {
+                        UpdateState.Available(info)
+                    } else {
+                        UpdateState.UpToDate(activeName)
+                    }
+                    return@withLock info
+                }
+            }
+
+            _updateState.value = UpdateState.Checking
+            val cachedEtag = prefs.getString(KEY_CACHED_ETAG, null)
+
+            val requestBuilder = Request.Builder()
+                .url(RELEASES_LATEST_URL)
+                .header("Accept", "application/vnd.github+json")
+                .header("X-GitHub-Api-Version", "2022-11-28")
+                .header("User-Agent", USER_AGENT)
+
+            if (!cachedEtag.isNullOrBlank()) {
+                requestBuilder.header("If-None-Match", cachedEtag)
+            }
+
+            var releaseDto: GitHubReleaseDto? = null
+            var networkSucceeded = false
+
+            try {
+                val response: Response = httpClient.newCall(requestBuilder.build()).execute()
+                response.use { resp ->
+                    val code = resp.code
+
+                    if (code == 304) {
+                        Log.d(TAG, "GitHub releases returned 304 Not Modified. Using cached release data.")
+                        releaseDto = readCachedReleaseDto()
+                        if (releaseDto != null) {
+                            networkSucceeded = true
+                            prefs.edit().putLong(KEY_LAST_CHECK_TIME, now).apply()
+                        } else {
+                            releaseDto = fetchLatestReleaseFallback()
+                            networkSucceeded = releaseDto != null
+                        }
+                    } else if (code in 200..299) {
+                        val bodyString = resp.body?.string()
+                        if (!bodyString.isNullOrBlank()) {
+                            releaseDto = gson.fromJson(bodyString, GitHubReleaseDto::class.java)
+                            networkSucceeded = true
+                            val newEtag = resp.header("ETag")
+                            prefs.edit()
+                                .putLong(KEY_LAST_CHECK_TIME, now)
+                                .putString(KEY_CACHED_RELEASE_JSON, bodyString)
+                                .apply {
+                                    if (!newEtag.isNullOrBlank()) {
+                                        putString(KEY_CACHED_ETAG, newEtag)
+                                    }
+                                }
+                                .apply()
+                        }
+                    } else if (code == 404) {
+                        Log.i(TAG, "releases/latest returned 404; querying all non-draft releases.")
+                        releaseDto = fetchLatestReleaseFallback()
+                        if (releaseDto != null) {
+                            networkSucceeded = true
+                            prefs.edit()
+                                .putLong(KEY_LAST_CHECK_TIME, now)
+                                .putString(KEY_CACHED_RELEASE_JSON, gson.toJson(releaseDto))
+                                .apply()
+                        }
+                    } else if (code == 403 || code == 429) {
+                        val remaining = resp.header("x-ratelimit-remaining")
+                        val reset = resp.header("x-ratelimit-reset")
+                        Log.w(TAG, "GitHub API rate limit reached (HTTP $code, remaining=$remaining, reset=$reset).")
+                        releaseDto = readCachedReleaseDto()
+                        if (releaseDto == null) {
+                            if (manual) {
+                                _updateState.value = UpdateState.Error("GitHub API rate limit reached. Please try again later.")
+                            } else {
+                                _updateState.value = UpdateState.Idle
+                            }
+                            return@withLock null
+                        }
+                    } else {
+                        Log.w(TAG, "GitHub releases API returned error HTTP $code: ${resp.message}")
+                        releaseDto = readCachedReleaseDto()
+                        if (releaseDto == null) {
+                            if (manual) {
+                                _updateState.value = UpdateState.Error("Server returned code $code: ${resp.message}")
+                            } else {
+                                _updateState.value = UpdateState.Idle
+                            }
+                            return@withLock null
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Error reaching GitHub releases API: ${e.message}")
+                releaseDto = readCachedReleaseDto()
+                if (releaseDto == null) {
+                    if (manual) {
+                        _updateState.value = UpdateState.Error(e.message ?: "Failed to connect to update servers.")
+                    } else {
+                        _updateState.value = UpdateState.Idle
+                    }
+                    return@withLock null
+                }
+            }
+
+            if (releaseDto?.tagName.isNullOrBlank()) {
+                releaseDto = readCachedReleaseDto()
+            }
+
+            val release = releaseDto
+            if (release == null || release.tagName.isBlank()) {
+                if (manual) {
+                    _updateState.value = UpdateState.Error("No releases available for Krypton Player.")
+                } else {
+                    _updateState.value = UpdateState.Idle
+                }
+                return@withLock null
+            }
+
+            if (networkSucceeded) {
+                lastCachedReleaseDto = release
+                lastAutoCheckSuccessElapsedMs = SystemClock.elapsedRealtime()
+            }
+
+            val info = buildAppUpdateInfo(release, activeCode, activeName)
+
+            if (!manual && info.isUpdateAvailable && isVersionSkipped(release.tagName)) {
+                Log.d(TAG, "Release ${release.tagName} was skipped by user. Suppressing update dialog.")
+                _updateState.value = UpdateState.Idle
+                return@withLock null
+            }
+
+            Log.d(TAG, "Krypton Player update check result: remote=${info.versionName} (code=${info.versionCode}), current=$activeName (code=$activeCode), isNewer=${info.isUpdateAvailable}, asset=${info.fileName}")
+
+            if (info.isUpdateAvailable) {
+                _updateState.value = UpdateState.Available(info)
+            } else {
+                _updateState.value = UpdateState.UpToDate(activeName)
+            }
+
+            info
+        }
     }
 
     fun downloadAndInstall(info: AppUpdateInfo, asset: ApkAsset? = null) {
@@ -1253,6 +1365,7 @@ class AppUpdateManager @Inject constructor(
                 val (activeCode, activeName) = resolveCurrentVersion(0, "")
 
                 for (rel in releases) {
+                    if (rel.draft) continue
                     val ver = VersionComparator.cleanTag(rel.tagName)
                     val relCode = VersionComparator.extractVersionCode(
                         tag = rel.tagName,

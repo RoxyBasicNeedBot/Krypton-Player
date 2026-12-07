@@ -424,11 +424,12 @@ fun ChannelFeedContent(
                             contentScale = ContentScale.Crop
                         )
                     } else {
-                        val fallbackTitle = channel.channel_title?.takeIf { it.isNotBlank() }
-                            ?: channel.channel_username?.takeIf { it.isNotBlank() }
-                            ?: "Channel"
+                        val fallbackTitle = resolveTelegramChannelTitle(
+                            title = channel.channel_title,
+                            username = channel.channel_username,
+                        )
                         Text(
-                            text = fallbackTitle.trim().removePrefix("@").take(1).uppercase().ifEmpty { "C" },
+                            text = fallbackTitle.take(1).uppercase().ifEmpty { "C" },
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.titleMedium
@@ -445,7 +446,10 @@ fun ChannelFeedContent(
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = channel.channel_title ?: channel.channel_username ?: "Channel",
+                            text = resolveTelegramChannelTitle(
+                                title = channel.channel_title,
+                                username = channel.channel_username,
+                            ),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -456,12 +460,7 @@ fun ChannelFeedContent(
                         LottieVerifiedBadge(size = 18.dp)
                     }
                     val formattedSubs = remember(channel.member_count) {
-                        val count = channel.member_count
-                        if (count >= 1000) {
-                            String.format("%.1fK", count / 1000f).replace(".0", "")
-                        } else {
-                            count.toString()
-                        }
+                        formatTelegramCountCompact(channel.member_count)
                     }
                     Surface(
                         shape = RoundedCornerShape(6.dp),

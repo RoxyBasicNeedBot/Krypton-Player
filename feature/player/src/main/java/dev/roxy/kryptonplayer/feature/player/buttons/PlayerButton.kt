@@ -4,8 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
@@ -72,22 +75,36 @@ fun PlayerButton(
     val directOnClick = if (onLongClick == null) onClick else ({})
 
     if (LocalUseMaterialYouControls.current) {
-        FilledTonalIconButton(
-            onClick = directOnClick,
-            enabled = isEnabled,
+        Box(
             modifier = modifier.size(size),
-            interactionSource = interactionSource,
-            content = content
-        )
+            contentAlignment = Alignment.Center,
+        ) {
+            FilledTonalIconButton(
+                onClick = directOnClick,
+                enabled = isEnabled,
+                modifier = Modifier.size(size),
+                interactionSource = interactionSource,
+                content = content,
+            )
+        }
     } else {
         val effectiveBg = when {
             containerColor != Color.Transparent -> containerColor
-            glassStyle -> Color.White.copy(alpha = 0.12f)
+            glassStyle -> Color.White.copy(alpha = 0.13f)
             else -> Color.Transparent
         }
         val effectiveBorder = when {
-            glassStyle -> Modifier.border(0.8.dp, Color.White.copy(alpha = 0.20f), CircleShape)
-            containerColor != Color.Transparent -> Modifier.border(0.8.dp, containerColor.copy(alpha = 0.3f), CircleShape)
+            glassStyle -> Modifier.border(
+                width = 0.85.dp,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.28f),
+                        Color.White.copy(alpha = 0.10f),
+                    ),
+                ),
+                shape = CircleShape,
+            )
+            containerColor != Color.Transparent -> Modifier.border(0.85.dp, containerColor.copy(alpha = 0.35f), CircleShape)
             else -> Modifier
         }
 
@@ -103,23 +120,30 @@ fun PlayerButton(
                 )
             )
         ) {
-            IconButton(
-                onClick = directOnClick,
-                enabled = isEnabled,
-                modifier = modifier
-                    .size(size)
-                    .clip(CircleShape)
-                    .background(effectiveBg, CircleShape)
-                    .then(effectiveBorder),
-                interactionSource = interactionSource,
-                colors = IconButtonDefaults.iconButtonColors(
-                    containerColor = Color.Transparent,
-                    contentColor = Color.White.copy(alpha = if (isEnabled) 0.95f else 0.4f),
-                    disabledContainerColor = Color.Transparent,
-                    disabledContentColor = Color.White.copy(alpha = 0.3f),
-                ),
-                content = content,
-            )
+            // Fixed Box bounds keep the button's layout footprint strictly equal to [size]
+            // across Material3 versions so adjacent buttons never collide on narrower screens.
+            Box(
+                modifier = modifier.size(size),
+                contentAlignment = Alignment.Center,
+            ) {
+                IconButton(
+                    onClick = directOnClick,
+                    enabled = isEnabled,
+                    modifier = Modifier
+                        .size(size)
+                        .clip(CircleShape)
+                        .background(effectiveBg, CircleShape)
+                        .then(effectiveBorder),
+                    interactionSource = interactionSource,
+                    colors = IconButtonDefaults.iconButtonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = Color.White.copy(alpha = if (isEnabled) 0.95f else 0.4f),
+                        disabledContainerColor = Color.Transparent,
+                        disabledContentColor = Color.White.copy(alpha = 0.3f),
+                    ),
+                    content = content,
+                )
+            }
         }
     }
 }
