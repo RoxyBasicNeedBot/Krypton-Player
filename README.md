@@ -411,11 +411,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`a60d0c5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a60d0c51652962bd66b8d06d3912689a401de317) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 07, 2026 |
 | [`5741dba`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/5741dbac41194507640fb6093a27061b1510025d) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 07, 2026 |
 | [`690b8dd`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/690b8dd922027750dc8e1981bff881bae823c0e5) | fix & ui(android): crash guards and Mochi-style Settings/Home/Explore... | `@RoxyBasicNeedBot` | Dec 07, 2026 |
 | [`cd1310d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/cd1310de41371a66c37ee15fbdb97c638bf2400f) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 07, 2026 |
 | [`e27a76b`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/e27a76b274bd49f6f42bd87973f56330f97eee32) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 06, 2026 |
-| [`eace8c5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/eace8c50ea6f8c39cd5adf9895eb5dadfb7fcbac) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 06, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
@@ -440,7 +440,7 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>30 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>31 commits</sub></td>
   </tr>
 </table>
 </div>
