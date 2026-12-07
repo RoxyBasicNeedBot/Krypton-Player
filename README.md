@@ -96,13 +96,13 @@ License    : GNU Affero General Public License v3.0
 
 | ⭐ Stars | 🍴 Forks | 📥 Total Downloads | 👀 Watchers | 🏷️ Latest Release | 🐛 Open Issues |
 | :---: | :---: | :---: | :---: | :---: | :---: |
-| **15** | **8** | **169** | **5** | **[v0.16.31](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.31)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
+| **15** | **8** | **170** | **5** | **[v0.16.31](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.31)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
 <p>
   <b>🏆 Next Star Milestone:</b> `████████████░░░░░░░░` **60%** (15 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 06, 2026 • 23:44 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 07, 2026 • 05:15 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -124,7 +124,7 @@ License    : GNU Affero General Public License v3.0
 
 | Architecture / Variant | Size | Downloads | Direct Download |
 | :--- | :---: | :---: | :---: |
-| **ARM64-v8a** *(Recommended)* | `59.2 MB` | 55 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.31/app-arm64-v8a-release.apk) |
+| **ARM64-v8a** *(Recommended)* | `59.2 MB` | 56 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.31/app-arm64-v8a-release.apk) |
 | **ARMv7** *(32-bit)* | `55.8 MB` | 10 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.31/app-armeabi-v7a-release.apk) |
 | **Universal** *(All Devices)* | `148.5 MB` | 25 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.31/app-universal-release.apk) |
 <!-- BOT:LATEST_RELEASE:END -->
@@ -411,11 +411,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`e27a76b`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/e27a76b274bd49f6f42bd87973f56330f97eee32) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 06, 2026 |
 | [`eace8c5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/eace8c50ea6f8c39cd5adf9895eb5dadfb7fcbac) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 06, 2026 |
 | [`58ab861`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/58ab86140890443cefe881794238e795dd45cf1c) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 06, 2026 |
 | [`0464eba`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/0464ebacb106a792c7bf03c32eccfd4e447080f1) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 06, 2026 |
 | [`b2f2573`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/b2f257345889aec8c081cfacb271285c16ca22c1) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 05, 2026 |
-| [`b88e50e`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/b88e50e786d02f24ab21b88ec56c68af13ee5798) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 05, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
