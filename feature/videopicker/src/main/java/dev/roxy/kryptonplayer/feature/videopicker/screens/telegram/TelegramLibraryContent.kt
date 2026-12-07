@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.FolderZip
+import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Movie
@@ -286,7 +287,7 @@ fun TelegramLibraryContent(
                     onClick = { selectedFilter = if (selectedFilter == LibraryFilter.DOWNLOADS) LibraryFilter.ALL else LibraryFilter.DOWNLOADS },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Rounded.Download,
+                            imageVector = Icons.Rounded.ArrowDownward,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )

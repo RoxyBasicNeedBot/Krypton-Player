@@ -2308,7 +2308,7 @@ internal fun TelegramScreen(
                                                                     .height(35.dp)
                                                                     .clip(RoundedCornerShape(50))
                                                                     .background(Color.White.copy(alpha = if (canPlay) 0.68f else 0.28f))
-                                                                    .bouncyPress(enabled = canPlay)
+                                                                    .then(if (canPlay) Modifier.bouncyPress() else Modifier)
                                                                     .clickable(
                                                                         enabled = canPlay,
                                                                         interactionSource = remember { MutableInteractionSource() },
@@ -4129,6 +4129,12 @@ fun ArchiveTuneChannelCard(
                     }
                 } else null
             }
+            val subtitleText = remember(channel) {
+                formatTelegramChannelStatsSubtitle(
+                    memberCount = channel.member_count,
+                    videoCount = channel.video_count,
+                )
+            }
 
             Box(
                 modifier = Modifier
@@ -4187,12 +4193,6 @@ fun ArchiveTuneChannelCard(
                     LottieVerifiedBadge(size = 18.dp)
                 }
 
-                val subtitleText = remember(channel) {
-                    formatTelegramChannelStatsSubtitle(
-                        memberCount = channel.member_count,
-                        videoCount = channel.video_count,
-                    )
-                }
                 Text(
                     text = subtitleText,
                     style = MaterialTheme.typography.bodyMedium,
@@ -5226,7 +5226,7 @@ private fun MochiHeroCircleAction(
             .size(34.dp)
             .clip(CircleShape)
             .background(Color.White.copy(alpha = if (enabled) 0.68f else 0.24f))
-            .bouncyPress(enabled = enabled)
+            .then(if (enabled) Modifier.bouncyPress() else Modifier)
             .clickable(
                 enabled = enabled,
                 interactionSource = remember { MutableInteractionSource() },
