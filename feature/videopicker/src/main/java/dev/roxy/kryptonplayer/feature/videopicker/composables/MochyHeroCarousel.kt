@@ -46,7 +46,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -141,15 +140,14 @@ data class MochyHeroLabel(
     val subject: String? = null
 )
 
-private enum class HeroPillKind { Play, Pause, View, Roll, Rolling, Shuffle }
+private enum class HeroPillKind { Play, Pause, View, Roll, Rolling }
 
 /**
  * Mochy-Grade Hero Carousel for Krypton Player Home Tab:
  * - Card 0: "Continue Playing" Banner with dynamic progress and play/pause pill
  * - Card 1: "Gacha here! / Random plays" with 3D cylindrical drum reel, coral pointer kickback & slot machine physics
- * - Card 2: "Surprise Me / Discover" instant library shuffle card
  *
- * Includes Mochy's asymmetric spring drift, user-drag curved wipe, and dynamic pill indicators.
+ * Includes Mochy's asymmetric spring drift and user-drag curved wipe.
  */
 @Composable
 fun MochyHeroCarousel(
@@ -166,7 +164,7 @@ fun MochyHeroCarousel(
     val lastPlayed = videos.firstOrNull()
     val gachaCandidates = remember(videos) { videos.shuffled().take(12) }
 
-    val pageCount = if (videos.size >= 2) 3 else 1
+    val pageCount = if (videos.size >= 2) 2 else 1
     val isSingleItem = pageCount == 1
 
     val pagerState = rememberPagerState(
@@ -301,7 +299,7 @@ fun MochyHeroCarousel(
                             }
                         )
                     }
-                    1 -> {
+                    else -> {
                         // Card 1: Gacha Random Play
                         GachaPage(
                             state = gacha,
@@ -312,47 +310,7 @@ fun MochyHeroCarousel(
                             }
                         )
                     }
-                    else -> {
-                        // Card 2: Surprise Me / Library Shuffle
-                        ShuffleHeroPage(
-                            totalVideos = videos.size,
-                            pageOffset = { pageOffset },
-                            onShuffleClick = {
-                                val random = videos.random()
-                                onVideoClick(random.uriString.toUri())
-                            }
-                        )
-                    }
                 }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Mochy Dynamic Pill Pager Indicators
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            repeat(pageCount) { index ->
-                val isSelected = pagerState.currentPage == index
-                val targetWidth = if (isSelected) 26.dp else 8.dp
-                val animWidth by animateFloatAsState(
-                    targetValue = targetWidth.value,
-                    animationSpec = spring(dampingRatio = 0.8f, stiffness = 500f),
-                    label = "pillWidth"
-                )
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 3.dp)
-                        .height(4.dp)
-                        .width(animWidth.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(
-                            if (isSelected) Color(0xFF38B6FF) else Color.White.copy(alpha = 0.18f)
-                        )
-                )
             }
         }
     }
@@ -642,72 +600,6 @@ private fun GachaPage(
     }
 }
 
-/** Card 2: Surprise Me / Library Shuffle */
-@Composable
-private fun ShuffleHeroPage(
-    totalVideos: Int,
-    pageOffset: () -> Float,
-    onShuffleClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.linearGradient(
-                    listOf(Color(0xFF0F1E36), Color(0xFF091424), Color(0xFF07090E))
-                )
-            )
-    ) {
-        MochyHeroScrims()
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .mochyTextDrift(pageOffset)
-        ) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 20.dp, end = 20.dp, bottom = 64.dp)
-            ) {
-                Text(
-                    text = "Discover • $totalVideos items",
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF00ED82)
-                )
-
-                Spacer(Modifier.height(5.dp))
-
-                Text(
-                    text = "Surprise Me",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    maxLines = 1
-                )
-
-                Spacer(Modifier.height(4.dp))
-
-                Text(
-                    text = "Jump directly into an unwatched library pick.",
-                    fontSize = 12.5.sp,
-                    color = HeroLabelColor,
-                    maxLines = 1
-                )
-
-                Spacer(Modifier.height(14.dp))
-
-                MochyHeroPill(
-                    kind = HeroPillKind.Shuffle,
-                    label = "Shuffle Play",
-                    onClick = onShuffleClick
-                )
-            }
-        }
-    }
-}
-
 /** Mochy's Signature 33dp Translucent Hero Pill with Scale/Spring Glyphs */
 @Composable
 private fun MochyHeroPill(
@@ -749,14 +641,6 @@ private fun MochyHeroPill(
                 }
                 HeroPillKind.Roll, HeroPillKind.Rolling -> {
                     GachaDie(spinning = kind == HeroPillKind.Rolling)
-                }
-                HeroPillKind.Shuffle -> {
-                    Icon(
-                        imageVector = Icons.Rounded.Shuffle,
-                        contentDescription = null,
-                        tint = HeroPillContent,
-                        modifier = Modifier.size(15.dp)
-                    )
                 }
                 else -> {
                     Icon(

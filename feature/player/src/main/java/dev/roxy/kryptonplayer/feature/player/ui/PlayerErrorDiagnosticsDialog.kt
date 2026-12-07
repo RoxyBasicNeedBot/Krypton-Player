@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
+import dev.roxy.kryptonplayer.core.common.extensions.safeQueryParameter
 import dev.roxy.kryptonplayer.core.ui.components.LottieTelegramDelete
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.OutlinedTextField
@@ -370,8 +371,8 @@ fun PlayerErrorDiagnosticsDialog(
                         onClick = {
                             // Find fallback online stream URL
                             val fileName = currentUri.lastPathSegment ?: mediaTitle
-                            val fileId = currentUri.getQueryParameter("fileId") ?: ""
-                            val fallback = currentUri.getQueryParameter("fallback")
+                            val fileId = currentUri.safeQueryParameter("fileId") ?: ""
+                            val fallback = currentUri.safeQueryParameter("fallback")
                                 ?: TelegramDownloadManager.getFallbackUrl(fileName)
                                 ?: TelegramDownloadManager.getFallbackUrl(fileId)
                                 ?: (if (fileId.isNotEmpty()) dev.roxy.kryptonplayer.core.data.network.NetworkConfig.streamUrl(fileId) else null)

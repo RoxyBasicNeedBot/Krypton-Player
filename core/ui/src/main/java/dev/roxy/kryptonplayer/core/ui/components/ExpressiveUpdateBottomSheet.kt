@@ -422,6 +422,7 @@ fun ExpressiveUpdateBottomSheet(
 
                         Spacer(modifier = Modifier.height(10.dp))
 
+                        val changelogScrollState = rememberScrollState()
                         // Scrollable / Expandable Markdown Content
                         Box(
                             modifier = Modifier
@@ -430,10 +431,13 @@ fun ExpressiveUpdateBottomSheet(
                                     if (isChangelogExpanded) {
                                         Modifier
                                     } else {
-                                        Modifier.heightIn(max = 240.dp)
+                                        // Only attach an inner scroll container while height-bounded;
+                                        // expanded notes scroll inside the outer sheet Column.
+                                        Modifier
+                                            .heightIn(max = 240.dp)
+                                            .verticalScroll(changelogScrollState)
                                     },
-                                )
-                                .verticalScroll(rememberScrollState()),
+                                ),
                         ) {
                             ChangelogMarkdown(
                                 markdown = info.changelog,

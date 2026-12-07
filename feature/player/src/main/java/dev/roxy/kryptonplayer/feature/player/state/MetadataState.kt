@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import dev.roxy.kryptonplayer.core.common.extensions.safeQueryParameter
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackController
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackStateSnapshot
 import java.net.URLDecoder
@@ -50,9 +51,9 @@ class MetadataState(private val player: PlaybackController) {
             }
         }
 
-        val queryTitle = uri?.getQueryParameter("title")
-            ?: uri?.getQueryParameter("caption")
-            ?: uri?.getQueryParameter("name")
+        val queryTitle = uri?.safeQueryParameter("title")
+            ?: uri?.safeQueryParameter("caption")
+            ?: uri?.safeQueryParameter("name")
 
         val rawTitle = queryTitle?.takeIf { it.isNotBlank() }
             ?: item?.title?.takeIf { it.isNotBlank() && !isGenericStreamName(it) }

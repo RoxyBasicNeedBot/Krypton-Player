@@ -282,8 +282,6 @@ fun SettingsScreen(
                     onNavigateToHome = onNavigateToHome,
                     onNavigateToExplore = onNavigateToExplore,
                     onSearchClick = onSearchClick,
-                    onMoreMenuClick = { isMoreMenuExpanded = true },
-                    moreMenuContent = quickMenu,
                 )
             } else {
                 AllSettingsContent(

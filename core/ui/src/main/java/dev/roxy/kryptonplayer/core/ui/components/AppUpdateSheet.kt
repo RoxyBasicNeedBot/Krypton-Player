@@ -657,6 +657,7 @@ fun AppUpdateSheet(
 
                         Spacer(modifier = Modifier.height(10.dp))
 
+                        val changelogScrollState = rememberScrollState()
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -664,10 +665,13 @@ fun AppUpdateSheet(
                                     if (isChangelogExpanded) {
                                         Modifier
                                     } else {
-                                        Modifier.heightIn(max = 220.dp)
+                                        // Only attach an inner scroll container while height-bounded;
+                                        // expanded notes scroll inside the outer sheet Column.
+                                        Modifier
+                                            .heightIn(max = 220.dp)
+                                            .verticalScroll(changelogScrollState)
                                     },
-                                )
-                                .verticalScroll(rememberScrollState()),
+                                ),
                         ) {
                             ChangelogMarkdown(
                                 markdown = info.changelog,

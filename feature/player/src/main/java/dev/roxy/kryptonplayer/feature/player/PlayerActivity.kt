@@ -28,6 +28,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import dev.roxy.kryptonplayer.core.common.extensions.getMediaContentUri
+import dev.roxy.kryptonplayer.core.common.extensions.safeQueryParameter
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackController
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackEvent
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackLoopMode
@@ -76,6 +77,8 @@ class PlayerActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         playerApi = PlayerApi(this)
+        // Eagerly materialize the Hilt ViewModel on the main thread before any background coroutines run.
+        val playerViewModel = viewModel
 
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -83,7 +86,7 @@ class PlayerActivity : ComponentActivity() {
         )
 
         setContent {
-            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val uiState by playerViewModel.uiState.collectAsStateWithLifecycle()
             val appPreferences = uiState.applicationPreferences ?: dev.roxy.kryptonplayer.core.model.ApplicationPreferences()
             CompositionLocalProvider(
                 LocalUseMaterialYouControls provides (uiState.playerPreferences?.useMaterialYouControls == true),
@@ -98,7 +101,7 @@ class PlayerActivity : ComponentActivity() {
                 ) {
                     MediaPlayerScreen(
                         player = playbackController,
-                        viewModel = viewModel,
+                        viewModel = playerViewModel,
                         playerPreferences = uiState.playerPreferences ?: return@KryptonPlayerTheme,
                         appPreferences = appPreferences,
                         onSelectSubtitleClick = {
@@ -242,62 +245,72 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    private suspend fun playVideo(uri: Uri) = withContext(Dispatchers.Default) {
-        val isTelegramMedia = intent.getBooleanExtra("is_telegram_cloud", false) ||
+    private suspend fun playVideo(uri: Uri) = withContext(Dispatchers.Main.immediate) {
+        val currentIntent = intent
+        val isTelegramMedia = currentIntent.getBooleanExtra("is_telegram_cloud", false) ||
             uri.scheme == "tdlib" ||
             uri.path?.contains("offline_media") == true ||
             (uri.scheme == "file" && (uri.path?.contains("/files/") == true || uri.path?.contains("offline_media") == true))
 
-        val mediaContentUri = if (isTelegramMedia) null else getMediaContentUri(uri)
-        val playlist = playerApi.getPlaylist().takeIf { it.isNotEmpty() }
+        val apiPlaylist = playerApi.getPlaylist()
+        val apiTitle = playerApi.title
+        val apiPosition = playerApi.position?.toLong()
+        val apiSubs = playerApi.getSubs().map { it.uri }
+
+        val mediaContentUri = if (isTelegramMedia) {
+            null
+        } else {
+            withContext(Dispatchers.IO) { getMediaContentUri(uri) }
+        }
+
+        val playlist = apiPlaylist.takeIf { it.isNotEmpty() }
             ?: mediaContentUri?.let { mediaUri ->
-                viewModel.getPlaylistFromUri(mediaUri)
-                    .map { it.uriString }
-                    .toMutableList()
-                    .apply {
-                        if (!contains(mediaUri.toString())) {
-                            add(index = 0, element = mediaUri.toString())
+                // ViewModelLazy must be read on Main; getPlaylistFromUri already switches to Default internally.
+                val sortedVideos = viewModel.getPlaylistFromUri(mediaUri)
+                withContext(Dispatchers.Default) {
+                    sortedVideos
+                        .map { it.uriString }
+                        .toMutableList()
+                        .apply {
+                            if (!contains(mediaUri.toString())) {
+                                add(index = 0, element = mediaUri.toString())
+                            }
                         }
-                    }
+                }
             } ?: listOf(uri.toString())
 
-        val mediaItemIndexToPlay = playlist.indexOfFirst {
-            it == (mediaContentUri ?: uri).toString()
-        }.takeIf { it >= 0 } ?: 0
-
-        val mediaItems = playlist.mapIndexed { index, itemUriStr ->
-            val parsedUri = itemUriStr.toUri()
-            val streamTitle = if (index == mediaItemIndexToPlay) {
-                playerApi.title
-                    ?: parsedUri.getQueryParameter("title")
-                    ?: parsedUri.getQueryParameter("caption")
-                    ?: parsedUri.lastPathSegment
-                    ?: ""
-            } else {
-                parsedUri.lastPathSegment ?: ""
+        val targetUriStr = (mediaContentUri ?: uri).toString()
+        val (mediaItemIndexToPlay, mediaItems) = withContext(Dispatchers.Default) {
+            val indexToPlay = playlist.indexOfFirst { it == targetUriStr }.takeIf { it >= 0 } ?: 0
+            val items = playlist.mapIndexed { index, itemUriStr ->
+                val parsedUri = itemUriStr.toUri()
+                val streamTitle = if (index == indexToPlay) {
+                    apiTitle
+                        ?: parsedUri.safeQueryParameter("title")
+                        ?: parsedUri.safeQueryParameter("caption")
+                        ?: parsedUri.lastPathSegment
+                        ?: ""
+                } else {
+                    parsedUri.lastPathSegment ?: ""
+                }
+                val itemSubs = if (index == indexToPlay) apiSubs else emptyList()
+                dev.roxy.kryptonplayer.core.common.playback.PlaybackMediaItem(
+                    mediaId = itemUriStr,
+                    uri = parsedUri,
+                    title = streamTitle,
+                    positionMs = if (index == indexToPlay) apiPosition ?: 0L else 0L,
+                    externalSubtitles = itemSubs,
+                )
             }
-            val apiSubs = if (index == mediaItemIndexToPlay) {
-                playerApi.getSubs().map { it.uri }
-            } else {
-                emptyList()
-            }
-            dev.roxy.kryptonplayer.core.common.playback.PlaybackMediaItem(
-                mediaId = itemUriStr,
-                uri = parsedUri,
-                title = streamTitle,
-                positionMs = if (index == mediaItemIndexToPlay) playerApi.position?.toLong() ?: 0L else 0L,
-                externalSubtitles = apiSubs,
-            )
+            indexToPlay to items
         }
 
-        withContext(Dispatchers.Main) {
-            playbackController.setPlaylist(
-                items = mediaItems,
-                startIndex = mediaItemIndexToPlay,
-                startPositionMs = playerApi.position?.toLong() ?: -1L,
-                playWhenReady = viewModel.playWhenReady,
-            )
-        }
+        playbackController.setPlaylist(
+            items = mediaItems,
+            startIndex = mediaItemIndexToPlay,
+            startPositionMs = apiPosition ?: -1L,
+            playWhenReady = viewModel.playWhenReady,
+        )
     }
 
     override fun finish() {

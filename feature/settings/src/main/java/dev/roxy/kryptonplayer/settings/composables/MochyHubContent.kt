@@ -57,7 +57,6 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Person
@@ -83,7 +82,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -95,6 +93,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -106,6 +105,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp as lerpDp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import dev.roxy.kryptonplayer.core.data.update.AppUpdateInfo
@@ -114,7 +114,6 @@ import dev.roxy.kryptonplayer.core.ui.R
 import dev.roxy.kryptonplayer.core.ui.components.CancelButton
 import dev.roxy.kryptonplayer.core.ui.components.DoneButton
 import dev.roxy.kryptonplayer.core.ui.components.MochyBottomBlurScrim
-import dev.roxy.kryptonplayer.core.ui.components.MochyMotion
 import dev.roxy.kryptonplayer.core.ui.components.MochyNavigationDock
 import dev.roxy.kryptonplayer.core.ui.components.MochyPromptButton
 import dev.roxy.kryptonplayer.core.ui.components.MochyPromptButtonState
@@ -122,6 +121,7 @@ import dev.roxy.kryptonplayer.core.ui.components.MochyScrollBlurHeader
 import dev.roxy.kryptonplayer.core.ui.components.NextDialog
 import dev.roxy.kryptonplayer.core.ui.components.mochyItemPress
 import dev.roxy.kryptonplayer.core.ui.components.mochyScrollFadeEdge
+import dev.roxy.kryptonplayer.core.ui.components.rememberMochyCollapseProgress
 import dev.roxy.kryptonplayer.core.ui.components.toPromptButtonState
 import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
 import dev.roxy.kryptonplayer.core.ui.liquidglass.layerBackdrop
@@ -165,8 +165,6 @@ fun MochyHubContent(
     onNavigateToHome: () -> Unit,
     onNavigateToExplore: () -> Unit,
     onSearchClick: () -> Unit,
-    onMoreMenuClick: () -> Unit,
-    moreMenuContent: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -281,15 +279,7 @@ fun MochyHubContent(
         }
     }
 
-    val scrollFraction by remember {
-        derivedStateOf {
-            if (listState.firstVisibleItemIndex > 0) {
-                1f
-            } else {
-                (listState.firstVisibleItemScrollOffset / 110f).coerceIn(0f, 1f)
-            }
-        }
-    }
+    val collapseProgress by rememberMochyCollapseProgress(listState)
 
     Box(
         modifier = Modifier
@@ -313,7 +303,7 @@ fun MochyHubContent(
                 contentPadding = PaddingValues(
                     start = 18.dp,
                     end = 18.dp,
-                    top = 72.dp,
+                    top = 92.dp,
                     bottom = 132.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -492,78 +482,50 @@ fun MochyHubContent(
             }
         }
 
-        // Floating scroll-reactive frosted glass header
+        // Smooth Mochi collapsing frosted glass header (latch-and-settle curve, zero bottom border seam)
         MochyScrollBlurHeader(
-            scrollFraction = scrollFraction,
+            scrollFraction = collapseProgress,
             backdrop = backdrop,
+            animateFraction = false,
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
-            val easedScroll = MochyMotion.EaseOut.transform(scrollFraction)
-            Row(
+            val headerHeight = lerpDp(86.dp, 58.dp, collapseProgress)
+            val titleScale = 1f - 0.22f * collapseProgress
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 640.dp)
                     .align(Alignment.Center)
-                    .height(64.dp)
+                    .height(headerHeight)
                     .padding(horizontal = 18.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .graphicsLayer {
+                            transformOrigin = TransformOrigin(0f, 0.5f)
+                            scaleX = titleScale
+                            scaleY = titleScale
+                            translationY = (1f - collapseProgress) * 6f
+                        },
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_launcher_monochrome),
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(25.dp),
+                        modifier = Modifier.size(28.dp),
                     )
                     Text(
                         text = appName,
-                        fontSize = (24f - 4f * easedScroll).sp,
+                        fontSize = 28.sp,
                         fontWeight = FontWeight.Bold,
                         color = colorScheme.onSurface,
-                        letterSpacing = (-0.5f + 0.2f * easedScroll).sp,
-                        modifier = Modifier.graphicsLayer {
-                            translationY = (1f - easedScroll) * 2f
-                        },
+                        letterSpacing = (-0.5).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    Surface(
-                        shape = CircleShape,
-                        color = colorScheme.surfaceContainerHigh.copy(alpha = 0.90f),
-                        border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.20f)),
-                    ) {
-                        Text(
-                            text = "HUB",
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.2.sp,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        )
-                    }
-                }
-
-                Box {
-                    Surface(
-                        shape = CircleShape,
-                        color = colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
-                        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.18f)),
-                    ) {
-                        IconButton(
-                            onClick = onMoreMenuClick,
-                            modifier = Modifier.testTag("settings_more_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.MoreVert,
-                                contentDescription = "Quick actions",
-                                tint = colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                    moreMenuContent()
                 }
             }
         }
@@ -1685,30 +1647,22 @@ private fun ContributorCreditRow(
 }
 
 /**
- * Signature Mochi Featured "App Settings" Card — primary entry into all 14 settings modules.
+ * Signature Mochi Featured "App Settings" Card — primary entry into all 14 settings modules,
+ * with a bottom-anchored character artwork slot matching Mochi Music's ModuleStoreCard layout.
  */
 @Composable
 private fun AppSettingsHeroCard(
     onClick: () -> Unit,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val infiniteTransition = rememberInfiniteTransition(label = "app_settings_card_anim")
-    val iconPulse by infiniteTransition.animateFloat(
-        initialValue = 0.96f,
-        targetValue = 1.04f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2200),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "app_settings_icon_pulse",
-    )
 
     MochyGlassCard(
         modifier = Modifier
             .fillMaxWidth()
+            .height(112.dp)
             .testTag("hub_app_settings_card"),
         texture = MochyCardTexture.CONCENTRIC_RADAR,
-        cornerRadius = 24.dp,
+        cornerRadius = 26.dp,
         enable3DTilt = true,
         maxTilt = 4.5f,
         shimmerSweep = true,
@@ -1717,63 +1671,30 @@ private fun AppSettingsHeroCard(
     ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 18.dp),
+                .fillMaxSize()
+                .padding(start = 18.dp, end = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(15.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Box(
+            AppSettingsCharacterSlot(
                 modifier = Modifier
-                    .size(52.dp)
-                    .graphicsLayer {
-                        scaleX = iconPulse
-                        scaleY = iconPulse
-                    }
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color.White, Color(0xFFD6D8E0)),
-                        ),
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Tune,
-                    contentDescription = "App Settings",
-                    tint = Color.Black,
-                    modifier = Modifier.size(25.dp),
-                )
-            }
+                    .align(Alignment.Bottom)
+                    .padding(top = 10.dp)
+                    .width(78.dp)
+                    .fillMaxHeight()
+                    .testTag("all_settings_character_slot"),
+            )
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = "App Settings",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = colorScheme.onSurface,
-                    )
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.16f),
-                        border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.26f)),
-                    ) {
-                        Text(
-                            text = "ALL",
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                        )
-                    }
-                }
+                Text(
+                    text = "App Settings",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = colorScheme.onSurface,
+                )
                 Text(
                     text = "Player, gestures, audio, subtitles, lyrics, decoder & system",
                     style = MaterialTheme.typography.bodySmall,
@@ -1799,6 +1720,51 @@ private fun AppSettingsHeroCard(
                 }
             }
         }
+    }
+}
+
+/**
+ * Designated bottom-cropped anime character slot beside "App Settings" (mirrors Mochi Music's
+ * ModuleStoreCard cutout sitting flush on the card's bottom edge).
+ *
+ * Replace this Box with:
+ * Image(
+ *     painter = painterResource(id = R.drawable.your_anime_character),
+ *     contentDescription = null,
+ *     contentScale = ContentScale.Fit,
+ *     alignment = Alignment.BottomCenter,
+ *     modifier = modifier,
+ * )
+ */
+@Composable
+private fun AppSettingsCharacterSlot(
+    modifier: Modifier = Modifier,
+) {
+    val slotShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    Box(
+        modifier = modifier
+            .clip(slotShape)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.10f),
+                        Color.White.copy(alpha = 0.03f),
+                    ),
+                ),
+            )
+            .border(
+                width = 0.9.dp,
+                color = Color.White.copy(alpha = 0.18f),
+                shape = slotShape,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Tune,
+            contentDescription = "Character slot",
+            tint = Color.White.copy(alpha = 0.42f),
+            modifier = Modifier.size(24.dp),
+        )
     }
 }
 

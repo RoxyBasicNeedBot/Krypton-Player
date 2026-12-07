@@ -142,9 +142,9 @@ private fun Context.getDataColumn(
  * @return filename of the file
  */
 fun Context.getFilenameFromUri(uri: Uri): String {
-    val queryTitle = uri.getQueryParameter("title")
-        ?: uri.getQueryParameter("caption")
-        ?: uri.getQueryParameter("name")
+    val queryTitle = uri.safeQueryParameter("title")
+        ?: uri.safeQueryParameter("caption")
+        ?: uri.safeQueryParameter("name")
     if (!queryTitle.isNullOrBlank()) {
         return queryTitle
     }

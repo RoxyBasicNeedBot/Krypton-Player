@@ -27,14 +27,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -53,15 +54,16 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
-import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.runtime.rememberCoroutineScope
 import dev.roxy.kryptonplayer.core.data.network.NetworkConfig
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.math.abs
 
 @Composable
 fun TmdbExploreView(
@@ -423,13 +425,13 @@ fun TmdbExploreView(
 }
 
 
+private const val BillboardLoopMultiplier = 400
+
 /**
- * Modern AMOLED Cinema Peek Hero Carousel:
- * - HorizontalPager with side-peek contentPadding and smooth scale/alpha interpolation
- * - Dual-layer visual: blurred/scrimmed widescreen backdrop + crisp floating mini poster card
- * - Top trending badge & gold star rating badge (no TMDB logo)
- * - Clean title, year, media type badge, 2-line overview, and high-contrast action buttons
- * - External animated pill page indicators below the carousel
+ * Cinema Peek Hero Carousel for the Explore Tab:
+ * - Forward-looping HorizontalPager with scale/alpha focus interpolation and backdrop parallax
+ * - Non-canceling auto-advance loop that resets cleanly on user drag
+ * - Clean cinema backdrop, top rank & star rating pills, typography, and Explore pill CTA
  */
 @Composable
 fun JioHotstarHeroBillboard(
@@ -442,39 +444,54 @@ fun JioHotstarHeroBillboard(
     }
     if (validItems.isEmpty()) return
 
-    val pagerState = rememberPagerState(
-        initialPage = 0,
-        pageCount = { validItems.size }
-    )
+    val totalItems = validItems.size
+    val isLooping = totalItems > 1
+    val pageCount = if (isLooping) totalItems * BillboardLoopMultiplier else totalItems
+    val initialPage = if (isLooping) (BillboardLoopMultiplier / 2) * totalItems else 0
+
+    val pagerState = key(totalItems) {
+        rememberPagerState(
+            initialPage = initialPage,
+            pageCount = { pageCount }
+        )
+    }
     val isDragged by pagerState.interactionSource.collectIsDraggedAsState()
     val coroutineScope = rememberCoroutineScope()
 
-    LaunchedEffect(pagerState.currentPage, isDragged, validItems.size) {
-        if (validItems.size > 1 && !isDragged) {
-            delay(4800L)
-            val nextPage = (pagerState.currentPage + 1) % validItems.size
-            pagerState.animateScrollToPage(
-                page = nextPage,
-                animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing)
-            )
+    // Key only on (pagerState, totalItems, isDragged) — never on currentPage, so animateScrollToPage
+    // is never canceled mid-slide when the page index ticks over halfway through a transition.
+    if (isLooping && !isDragged) {
+        LaunchedEffect(pagerState, totalItems, isDragged) {
+            while (isActive) {
+                snapshotFlow { pagerState.isScrollInProgress }.first { !it }
+                delay(4800L)
+                if (!isDragged && !pagerState.isScrollInProgress) {
+                    val nextPage = (pagerState.settledPage + 1).coerceAtMost(pageCount - 1)
+                    pagerState.animateScrollToPage(
+                        page = nextPage,
+                        animationSpec = tween(durationMillis = 720, easing = FastOutSlowInEasing)
+                    )
+                }
+            }
         }
     }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
+            .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         HorizontalPager(
             state = pagerState,
-            contentPadding = PaddingValues(horizontal = 18.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp),
             pageSpacing = 12.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(378.dp)
+                .height(332.dp)
         ) { page ->
-            val item = validItems[page]
+            val realPage = page.mod(totalItems)
+            val item = validItems[realPage]
             val id: Int
             val title: String
             val posterPath: String?
@@ -508,31 +525,43 @@ fun JioHotstarHeroBillboard(
                 else -> return@HorizontalPager
             }
 
+            val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).coerceIn(-1f, 1f)
+            val focus = 1f - abs(pageOffset)
+
             val backdropImage = backdropPath ?: posterPath
             val backdropUrl = backdropImage?.let {
-                NetworkConfig.tmdbImageUrl(if (backdropPath != null) "w780" else "w500", it)
-            }
-            val posterUrl = (posterPath ?: backdropPath)?.let {
-                NetworkConfig.tmdbImageUrl("w342", it)
+                NetworkConfig.tmdbImageUrl(if (backdropPath != null) "w1280" else "w780", it)
             }
 
             Card(
                 modifier = Modifier
                     .fillMaxSize()
+                    .graphicsLayer {
+                        val scale = 0.93f + 0.07f * focus
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = 0.58f + 0.42f * focus
+                    }
                     .clickable { onMediaClick(id, isTv) },
-                shape = RoundedCornerShape(26.dp),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                shape = RoundedCornerShape(24.dp),
+                border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.14f)),
                 colors = CardDefaults.cardColors(
-                    containerColor = Color(0xFF0B0D14)
+                    containerColor = Color(0xFF0A0D14)
                 ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)
+                elevation = CardDefaults.cardElevation(defaultElevation = 12.dp)
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     if (backdropUrl != null) {
                         AsyncImage(
                             model = backdropUrl,
                             contentDescription = title,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    scaleX = 1.08f
+                                    scaleY = 1.08f
+                                    translationX = pageOffset * 26f
+                                },
                             contentScale = ContentScale.Crop
                         )
                     } else {
@@ -541,62 +570,62 @@ fun JioHotstarHeroBillboard(
                                 .fillMaxSize()
                                 .background(
                                     Brush.linearGradient(
-                                        colors = listOf(Color(0xFF1A1E2E), Color(0xFF0B0D14))
+                                        colors = listOf(Color(0xFF1A1E2E), Color(0xFF0A0D14))
                                     )
                                 )
                         )
                     }
 
-                    // Top vignette for badge legibility
+                    // Top subtle vignette for rank & rating chips
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(110.dp)
+                            .height(92.dp)
                             .align(Alignment.TopCenter)
                             .background(
                                 Brush.verticalGradient(
                                     colors = listOf(
-                                        Color.Black.copy(alpha = 0.72f),
+                                        Color.Black.copy(alpha = 0.62f),
                                         Color.Transparent
                                     )
                                 )
                             )
                     )
 
-                    // Rich multi-stop bottom AMOLED cinema gradient
+                    // Rich cinema bottom gradient for razor-sharp typography contrast
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(275.dp)
+                            .height(235.dp)
                             .align(Alignment.BottomCenter)
                             .background(
                                 Brush.verticalGradient(
                                     0.0f to Color.Transparent,
-                                    0.32f to Color(0x880B0D14),
-                                    0.65f to Color(0xEB0B0D14),
-                                    1.0f to Color(0xFF090B11)
+                                    0.35f to Color(0x66080A10),
+                                    0.70f to Color(0xE0080A10),
+                                    1.0f to Color(0xFF080A10)
                                 )
                             )
                     )
 
-                    // Top Row: Spotlight Rank Pill + Rating Pill
+                    // Top Row: Spotlight Rank Pill + TMDB Rating Pill
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
                             .align(Alignment.TopCenter),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = Color.Black.copy(alpha = 0.68f),
-                            border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.22f))
+                            color = Color.Black.copy(alpha = 0.56f),
+                            border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.20f))
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.5.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -605,10 +634,10 @@ fun JioHotstarHeroBillboard(
                                         .background(Color(0xFFFF4D6D))
                                 )
                                 Text(
-                                    text = "SPOTLIGHT #${page + 1}",
-                                    fontSize = 10.5.sp,
+                                    text = "#${realPage + 1} TRENDING",
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.8.sp,
+                                    letterSpacing = 0.9.sp,
                                     color = Color.White
                                 )
                             }
@@ -617,23 +646,23 @@ fun JioHotstarHeroBillboard(
                         if (rating > 0.0) {
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = Color.Black.copy(alpha = 0.72f),
-                                border = BorderStroke(0.8.dp, Color(0xFFFFC107).copy(alpha = 0.55f))
+                                color = Color.Black.copy(alpha = 0.60f),
+                                border = BorderStroke(0.7.dp, Color(0xFFFFC107).copy(alpha = 0.45f))
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.5.dp)
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Star,
                                         contentDescription = "Rating",
                                         tint = Color(0xFFFFC107),
-                                        modifier = Modifier.size(14.dp)
+                                        modifier = Modifier.size(13.dp)
                                     )
-                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Spacer(modifier = Modifier.width(3.5.dp))
                                     Text(
                                         text = String.format(Locale.US, "%.1f", rating),
-                                        fontSize = 11.5.sp,
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = Color.White
                                     )
@@ -642,172 +671,78 @@ fun JioHotstarHeroBillboard(
                         }
                     }
 
-                    // Bottom Content: Floating Poster Card + Metadata + Actions
+                    // Bottom Content: Clean Eyebrow, Title, Overview & Action Pill
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .align(Alignment.BottomCenter)
-                            .padding(horizontal = 16.dp, vertical = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                            .align(Alignment.BottomStart)
+                            .padding(horizontal = 18.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.Bottom,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            if (posterUrl != null) {
-                                Card(
-                                    modifier = Modifier
-                                        .width(74.dp)
-                                        .height(108.dp),
-                                    shape = RoundedCornerShape(14.dp),
-                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
-                                    elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
-                                ) {
-                                    AsyncImage(
-                                        model = posterUrl,
-                                        contentDescription = title,
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentScale = ContentScale.Crop
-                                    )
-                                }
-                            }
-
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = Color.White.copy(alpha = 0.16f),
-                                        border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.24f))
-                                    ) {
-                                        Text(
-                                            text = if (isTv) "SERIES" else "MOVIE",
-                                            fontSize = 9.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            letterSpacing = 0.7.sp,
-                                            color = Color.White,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-
-                                    val year = releaseDate?.take(4)
-                                    if (!year.isNullOrBlank()) {
-                                        Text(
-                                            text = year,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Color.White.copy(alpha = 0.85f)
-                                        )
-                                    }
-
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = Color.White.copy(alpha = 0.10f)
-                                    ) {
-                                        Text(
-                                            text = "4K HDR",
-                                            fontSize = 9.5.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Color.White.copy(alpha = 0.88f),
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-
-                                Text(
-                                    text = title,
-                                    style = MaterialTheme.typography.titleLarge.copy(
-                                        fontSize = 21.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        lineHeight = 25.sp,
-                                        letterSpacing = (-0.2).sp
-                                    ),
-                                    color = Color.White,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-
-                                if (!overview.isNullOrBlank()) {
-                                    Text(
-                                        text = overview,
-                                        fontSize = 12.sp,
-                                        color = Color.White.copy(alpha = 0.76f),
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        lineHeight = 16.sp
-                                    )
-                                }
-                            }
+                        val year = releaseDate?.take(4)?.takeIf { it.isNotBlank() }
+                        val eyebrow = if (year != null) {
+                            "${if (isTv) "SERIES" else "MOVIE"}  •  $year"
+                        } else {
+                            if (isTv) "SERIES" else "MOVIE"
                         }
 
-                        // Action Buttons Row
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Button(
-                                onClick = { onMediaClick(id, isTv) },
-                                shape = RoundedCornerShape(16.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color.White,
-                                    contentColor = Color.Black
-                                ),
-                                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(42.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.PlayArrow,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                    tint = Color.Black
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Explore Details",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
-                                    color = Color.Black
-                                )
-                            }
+                        Text(
+                            text = eyebrow,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp,
+                            color = Color.White.copy(alpha = 0.78f)
+                        )
 
-                            var isWatchlisted by remember(id) { mutableStateOf(false) }
-                            OutlinedButton(
-                                onClick = { isWatchlisted = !isWatchlisted },
-                                shape = RoundedCornerShape(16.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = if (isWatchlisted) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f),
-                                    contentColor = Color.White
-                                ),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isWatchlisted) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.24f)
-                                ),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                                modifier = Modifier.height(42.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (isWatchlisted) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkAdd,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(17.dp),
-                                    tint = Color.White
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = if (isWatchlisted) "Saved" else "Watchlist",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 12.5.sp,
-                                    color = Color.White
-                                )
-                            }
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                lineHeight = 26.sp,
+                                letterSpacing = (-0.3).sp
+                            ),
+                            color = Color.White,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        if (!overview.isNullOrBlank()) {
+                            Text(
+                                text = overview,
+                                fontSize = 12.sp,
+                                color = Color.White.copy(alpha = 0.76f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                lineHeight = 16.5.sp
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(2.dp))
+
+                        Button(
+                            onClick = { onMediaClick(id, isTv) },
+                            shape = RoundedCornerShape(50),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color.White,
+                                contentColor = Color.Black
+                            ),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            modifier = Modifier.height(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = Color.Black
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "View Details",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.5.sp,
+                                color = Color.Black
+                            )
                         }
                     }
                 }
@@ -815,33 +750,41 @@ fun JioHotstarHeroBillboard(
         }
 
         // Sleek external pill indicator strip
-        Spacer(modifier = Modifier.height(10.dp))
-        Row(
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            repeat(validItems.size) { pageIndex ->
-                val isSelected = pagerState.currentPage == pageIndex
-                val width by animateDpAsState(
-                    targetValue = if (isSelected) 24.dp else 6.dp,
-                    animationSpec = tween(durationMillis = 260),
-                    label = "billboardIndicatorWidth"
-                )
-                val indicatorColor = if (isSelected) Color.White else Color.White.copy(alpha = 0.26f)
+        if (totalItems > 1) {
+            Spacer(modifier = Modifier.height(10.dp))
+            val realCurrentPage = pagerState.currentPage.mod(totalItems)
+            Row(
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                repeat(totalItems) { pageIndex ->
+                    val isSelected = realCurrentPage == pageIndex
+                    val width by animateDpAsState(
+                        targetValue = if (isSelected) 22.dp else 6.dp,
+                        animationSpec = tween(durationMillis = 260),
+                        label = "billboardIndicatorWidth"
+                    )
+                    val indicatorColor = if (isSelected) Color.White else Color.White.copy(alpha = 0.26f)
 
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 3.dp)
-                        .width(width)
-                        .height(5.dp)
-                        .clip(CircleShape)
-                        .background(indicatorColor)
-                        .clickable {
-                            coroutineScope.launch {
-                                pagerState.animateScrollToPage(pageIndex)
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 3.dp)
+                            .width(width)
+                            .height(5.dp)
+                            .clip(CircleShape)
+                            .background(indicatorColor)
+                            .clickable {
+                                val target = (pagerState.settledPage + (pageIndex - realCurrentPage))
+                                    .coerceIn(0, pageCount - 1)
+                                coroutineScope.launch {
+                                    pagerState.animateScrollToPage(
+                                        page = target,
+                                        animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
+                                    )
+                                }
                             }
-                        }
-                )
+                    )
+                }
             }
         }
     }

@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.navigation
+import dev.roxy.kryptonplayer.core.common.extensions.safeQueryParameter
 import dev.roxy.kryptonplayer.feature.player.PlayerActivity
 import dev.roxy.kryptonplayer.feature.player.ReelsActivity
 import dev.roxy.kryptonplayer.feature.player.model.ReelItem
@@ -40,7 +41,7 @@ fun NavGraphBuilder.mediaNavGraph(
                 val intent = Intent(context, PlayerActivity::class.java).apply {
                     action = Intent.ACTION_VIEW
                     data = uri
-                    val queryTitle = uri.getQueryParameter("title")
+                    val queryTitle = uri.safeQueryParameter("title")
                     if (!queryTitle.isNullOrBlank()) {
                         putExtra("title", queryTitle)
                     }

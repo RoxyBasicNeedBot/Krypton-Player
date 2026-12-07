@@ -37,3 +37,9 @@ val Uri.isLocalPhotoPickerUri: Boolean
  */
 val Uri.isCloudPhotoPickerUri: Boolean
     get() = toString().contains("com.google.android.apps.photos.cloudpicker")
+
+/**
+ * Returns the query parameter for [key] when this URI is hierarchical, or null for opaque URIs.
+ */
+fun Uri.safeQueryParameter(key: String): String? =
+    if (isHierarchical) runCatching { getQueryParameter(key) }.getOrNull() else null

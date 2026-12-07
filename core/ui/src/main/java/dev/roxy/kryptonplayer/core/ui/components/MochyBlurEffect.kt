@@ -19,10 +19,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -45,6 +49,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -82,6 +87,50 @@ object MochyMotion {
     val SpringGentle = spring<Float>(
         dampingRatio = Spring.DampingRatioNoBouncy,
         stiffness = 420f,
+    )
+
+    /** Mochi Music header collapse curve (snappy departure, long silky deceleration). */
+    val CollapseEasing: Easing = CubicBezierEasing(0.57f, 0.53f, 0f, 1f)
+
+    /** Standard duration (ms) for Mochi latch-and-settle header collapse. */
+    const val CollapseDurationMs: Int = 900
+}
+
+/**
+ * Hysteresis latch + settle collapse progress matching Mochi Music's top bar physics.
+ * Once the scroll crosses [enterDp], the header smoothly finishes collapsing to `1f` even if the
+ * finger lifts mid-gesture, and stays collapsed until scrolled back above [exitDp].
+ */
+@Composable
+fun rememberMochyCollapseProgress(
+    listState: LazyListState,
+    enterDp: Dp = 24.dp,
+    exitDp: Dp = 6.dp,
+): State<Float> {
+    val density = LocalDensity.current
+    val enterPx = with(density) { enterDp.toPx() }
+    val exitPx = with(density) { exitDp.toPx() }
+    val latch = remember(listState) { booleanArrayOf(false) }
+    val collapsed by remember(listState, enterPx, exitPx) {
+        derivedStateOf {
+            val offset = listState.firstVisibleItemScrollOffset.toFloat()
+            val next = when {
+                listState.firstVisibleItemIndex > 0 -> true
+                offset > enterPx -> true
+                offset < exitPx -> false
+                else -> latch[0]
+            }
+            latch[0] = next
+            next
+        }
+    }
+    return animateFloatAsState(
+        targetValue = if (collapsed) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = MochyMotion.CollapseDurationMs,
+            easing = MochyMotion.CollapseEasing,
+        ),
+        label = "mochy_collapse_progress",
     )
 }
 
@@ -322,8 +371,8 @@ fun MochyFrostedGlass(
 
 /**
  * Progressive scroll-reactive frosted glass top bar.
- * Stays invisible at scroll = 0 and smoothly blooms into a live blurred obsidian glass
- * bar with a crisp hairline bottom border as [scrollFraction] moves from 0f to 1f.
+ * Stays transparent at scroll = 0 and blends seamlessly into a gradient-faded obsidian glass bar
+ * with no hard bottom border line as [scrollFraction] moves from 0f to 1f.
  */
 @Composable
 fun MochyScrollBlurHeader(
@@ -331,27 +380,21 @@ fun MochyScrollBlurHeader(
     modifier: Modifier = Modifier,
     backdrop: PlatformBackdrop? = null,
     maxBlurRadius: Dp = 22.dp,
+    animateFraction: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val isDark = colorScheme.background.luminance() < 0.5f
     val clamped = scrollFraction.coerceIn(0f, 1f)
-    val smoothFraction by animateFloatAsState(
-        targetValue = clamped,
-        animationSpec = MochyMotion.SpringSmooth,
-        label = "mochy_scroll_header_fraction",
-    )
-
-    val scrimColor = colorScheme.background.copy(
-        alpha = if (backdrop != null) {
-            (0.76f * smoothFraction).coerceIn(0f, 0.82f)
-        } else {
-            (0.92f * smoothFraction).coerceIn(0f, 0.94f)
-        },
-    )
-    val hairlineColor = colorScheme.onSurface.copy(
-        alpha = (if (isDark) 0.10f else 0.08f) * smoothFraction,
-    )
+    val smoothFraction = if (animateFraction) {
+        animateFloatAsState(
+            targetValue = clamped,
+            animationSpec = MochyMotion.SpringSmooth,
+            label = "mochy_scroll_header_fraction",
+        ).value
+    } else {
+        clamped
+    }
 
     val blurModifier = if (backdrop != null && smoothFraction > 0.01f) {
         Modifier.drawBackdrop(
@@ -372,39 +415,64 @@ fun MochyScrollBlurHeader(
                 }
             },
             onDrawSurface = {
-                drawRect(scrimColor)
+                // Soft vertical fade gradient eliminates hard divider/border artifacts at the bottom edge
+                val alphaScale = smoothFraction.coerceIn(0f, 1f)
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0.0f to colorScheme.background.copy(alpha = 0.88f * alphaScale),
+                        0.50f to colorScheme.background.copy(alpha = 0.64f * alphaScale),
+                        0.82f to colorScheme.background.copy(alpha = 0.24f * alphaScale),
+                        1.0f to Color.Transparent,
+                    ),
+                )
             },
         )
     } else {
-        Modifier.background(
-            Brush.verticalGradient(
-                colors = listOf(
-                    scrimColor,
-                    scrimColor.copy(alpha = scrimColor.alpha * 0.85f),
-                ),
-            ),
-        )
+        Modifier.drawBehind {
+            if (smoothFraction > 0.01f) {
+                val alphaScale = smoothFraction.coerceIn(0f, 1f)
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0.0f to colorScheme.background.copy(alpha = 0.94f * alphaScale),
+                        0.50f to colorScheme.background.copy(alpha = 0.72f * alphaScale),
+                        0.82f to colorScheme.background.copy(alpha = 0.28f * alphaScale),
+                        1.0f to Color.Transparent,
+                    ),
+                )
+            }
+        }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(blurModifier)
-            .drawWithContent {
-                drawContent()
-                if (smoothFraction > 0.02f) {
-                    val strokePx = 0.75.dp.toPx()
-                    drawLine(
-                        color = hairlineColor,
-                        start = Offset(0f, size.height - strokePx / 2f),
-                        end = Offset(size.width, size.height - strokePx / 2f),
-                        strokeWidth = strokePx,
-                    )
-                }
-            }
-            .statusBarsPadding(),
-        content = content,
-    )
+    Box(modifier = modifier.fillMaxWidth()) {
+        if (smoothFraction > 0.01f) {
+            // Progressive mask fades both the blur layer and gradient scrim to 0% at the bottom edge
+            // so scrolling never shows a sharp blur seam or horizontal border line.
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0.0f to Color.Black,
+                                0.68f to Color.Black,
+                                1.0f to Color.Transparent,
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    }
+                    .then(blurModifier),
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding(),
+            content = content,
+        )
+    }
 }
 
 /**
