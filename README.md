@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `████████████░░░░░░░░` **60%** (15 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 08, 2026 • 05:07 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 08, 2026 • 05:14 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -411,11 +411,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`f4cc784`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/f4cc784b0209b18528aaa17776fe324bc157e4bc) | fix(videopicker): restore Cloud icon import in MochySettingsView | `@RoxyBasicNeedBot` | Dec 08, 2026 |
+| [`7d2385b`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/7d2385be7ec9a49913dfc1ef641fb8ecea9feb5f) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 08, 2026 |
 | [`8e3ac08`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8e3ac08d669cc83f5b9f8c1c0584479b9ffefe28) | feat(tdlib,ui): speed up TDLib streaming and polish Mochy folder, car... | `@RoxyBasicNeedBot` | Dec 08, 2026 |
 | [`944c863`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/944c863c1b080cd7be69f16f177a96759ae24f98) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 07, 2026 |
 | [`382c3b7`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/382c3b79cc8cecb0c0577306dfbb3bfbd693c1f6) | fix(telegram): resolve icon imports, bouncyPress call, and subtitle s... | `@RoxyBasicNeedBot` | Dec 07, 2026 |
-| [`1fbb513`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/1fbb51337b51de7b4a89ab84d9133c2dfe8a1128) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 07, 2026 |
-| [`97a018d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/97a018dd94f214c6d141779313034e2cecb7ad10) | ui(android): Mochi-style Telegram My Cloud hero, monochrome sheets &... | `@RoxyBasicNeedBot` | Dec 07, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
