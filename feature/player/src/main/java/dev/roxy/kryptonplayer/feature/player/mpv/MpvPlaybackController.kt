@@ -13,6 +13,7 @@ import dev.roxy.kryptonplayer.core.common.playback.PlaybackFailure
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackLoopMode
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackMediaItem
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackStateSnapshot
+import dev.roxy.kryptonplayer.core.data.reporting.MediaDiagnosticsTracker
 import dev.roxy.kryptonplayer.core.data.repository.MediaRepository
 import dev.roxy.kryptonplayer.core.data.repository.PreferencesRepository
 import dev.roxy.kryptonplayer.core.data.tdlib.TelegramStreamingProxy
@@ -549,6 +550,18 @@ class MpvPlaybackController @Inject constructor(
         activeProxyUrl = proxyUrl
 
         val targetUriString = proxyUrl ?: resolvedItem.uri.toString()
+        val isLocal = resolvedItem.uri.scheme.let { it.equals("file", true) || it.equals("content", true) }
+        MediaDiagnosticsTracker.onPlaybackStart(
+            title = resolvedItem.title.ifBlank { resolvedItem.uri.lastPathSegment ?: "Unknown" },
+            uri = resolvedItem.uri.toString(),
+            isLocalFile = isLocal,
+        )
+        MediaDiagnosticsTracker.onPlaybackStateChanged(
+            state = "LOADING",
+            playing = playWhenReady,
+            positionMs = resolvedStartMs,
+            durationMs = resolvedItem.durationMs,
+        )
         val startSeconds = resolvedStartMs.takeIf { it > 0L }?.div(1000.0)
         pausedByCore = !playWhenReady
         currentLoadGeneration = PlaybackSession.state.value.generation + 1L
@@ -865,10 +878,22 @@ class MpvPlaybackController @Inject constructor(
                 if (nowPlaying && !pausedByCore && !pausedForCache) {
                     _state.value.currentItem?.mediaId?.let(::startOrResumeWatchTracking)
                     if (prevPlaying != nowPlaying) {
+                        MediaDiagnosticsTracker.onPlaybackStateChanged(
+                            state = "PLAYING",
+                            playing = true,
+                            positionMs = _state.value.currentPositionMs,
+                            durationMs = _state.value.durationMs,
+                        )
                         _events.tryEmit(PlaybackEvent.IsPlayingChanged(true))
                     }
                 } else {
                     if (prevPlaying != nowPlaying) {
+                        MediaDiagnosticsTracker.onPlaybackStateChanged(
+                            state = "PAUSED",
+                            playing = false,
+                            positionMs = _state.value.currentPositionMs,
+                            durationMs = _state.value.durationMs,
+                        )
                         _events.tryEmit(PlaybackEvent.IsPlayingChanged(false))
                         flushWatchAndPositionAsync(clearActiveUri = false)
                     } else {
@@ -895,8 +920,16 @@ class MpvPlaybackController @Inject constructor(
 
     override fun eventProperty(property: String, value: String) {
         when (property) {
-            "video-codec" -> _state.update { it.copy(videoCodec = value) }
-            "audio-codec" -> _state.update { it.copy(audioCodec = value) }
+            "video-codec" -> {
+                _state.update { it.copy(videoCodec = value) }
+                val snap = _state.value
+                MediaDiagnosticsTracker.onVideoFormatChanged(value, snap.videoWidth, snap.videoHeight, snap.containerFps)
+            }
+            "audio-codec" -> {
+                _state.update { it.copy(audioCodec = value) }
+                val snap = _state.value
+                MediaDiagnosticsTracker.onAudioFormatChanged(value, snap.audioChannels, snap.audioSampleRate)
+            }
             "hwdec-current" -> _state.update { it.copy(hwdecCurrent = value) }
             "video-params/gamma" -> _state.update { it.copy(colorTransfer = value) }
             "aid", "sid" -> refreshTracksFromMpv()
@@ -976,6 +1009,12 @@ class MpvPlaybackController @Inject constructor(
                 } else {
                     pauseWatchTimerOnly()
                 }
+                MediaDiagnosticsTracker.onPlaybackStateChanged(
+                    state = if (nowPlaying) "PLAYING" else "READY",
+                    playing = nowPlaying,
+                    positionMs = _state.value.currentPositionMs,
+                    durationMs = _state.value.durationMs,
+                )
                 if (!prevPlaying && nowPlaying) {
                     _events.tryEmit(PlaybackEvent.IsPlayingChanged(true))
                 }
@@ -1058,6 +1097,18 @@ class MpvPlaybackController @Inject constructor(
                         val failure = PlaybackFailure(
                             message = msg,
                             uri = _state.value.currentItem?.uri?.toString(),
+                        )
+                        MediaDiagnosticsTracker.onPlaybackError(
+                            errorCodeName = "MPV_END_FILE_ERROR",
+                            errorCode = -1,
+                            message = msg,
+                            cause = null,
+                        )
+                        MediaDiagnosticsTracker.onPlaybackStateChanged(
+                            state = "ERROR",
+                            playing = false,
+                            positionMs = _state.value.currentPositionMs,
+                            durationMs = _state.value.durationMs,
                         )
                         Log.e(TAG, "libmpv playback error: $msg")
                         _state.update {

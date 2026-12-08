@@ -265,6 +265,22 @@ object AppLogCollector {
             }.trimEnd()
         )
 
+        val sanitizedTdlibSection = LogSanitizer.sanitizeAll(
+            buildString {
+                appendLine("Auth State: ${mediaDiag.tdlibAuthState}")
+                appendLine("Credentials Configured: ${mediaDiag.tdlibCredentialsConfigured}")
+                appendLine("Native TDLib Loaded: ${mediaDiag.tdlibNativeLoaded}")
+                appendLine("Streaming Status: ${mediaDiag.tdlibStreamingStatus}")
+                if (mediaDiag.tdlibLastError.isNotBlank()) {
+                    appendLine("Last TDLib Error: ${mediaDiag.tdlibLastError}")
+                }
+                if (mediaDiag.tdlibEvents.isNotEmpty()) {
+                    appendLine("Recent TDLib Events:")
+                    mediaDiag.tdlibEvents.forEach { appendLine("  $it") }
+                }
+            }.trimEnd()
+        )
+
         val sanitizedLogcatBlock = if (logcatLines.isNotEmpty()) {
             LogSanitizer.sanitizeAll(logcatLines.joinToString("\n") { it.raw })
         } else {
@@ -294,6 +310,10 @@ object AppLogCollector {
 
             appendLine("------------------- MEDIA ENGINE DIAGNOSTICS --------------------")
             appendLine(sanitizedMediaSection)
+            appendLine()
+
+            appendLine("------------------ TDLIB / TELEGRAM DIAGNOSTICS -----------------")
+            appendLine(sanitizedTdlibSection)
             appendLine()
 
             appendLine("------------------- RECENT USER BREADCRUMBS --------------------")

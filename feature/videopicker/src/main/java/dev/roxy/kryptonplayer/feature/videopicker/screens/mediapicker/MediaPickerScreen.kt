@@ -348,6 +348,8 @@ internal fun MediaPickerScreen(
     val context = LocalContext.current
     val permissionState = rememberPermissionState(permission = storagePermission)
     var hasMediaAccess by remember { mutableStateOf(context.hasMediaAccessPermission()) }
+    val currentlyGranted = permissionState.status.isGranted || hasMediaAccess
+    var wasMediaAccessGranted by remember { mutableStateOf(currentlyGranted) }
 
     val storagePermissionsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -359,10 +361,11 @@ internal fun MediaPickerScreen(
         }
     }
 
-    LaunchedEffect(permissionState.status.isGranted, hasMediaAccess) {
-        if (permissionState.status.isGranted || hasMediaAccess) {
+    LaunchedEffect(currentlyGranted) {
+        if (currentlyGranted && !wasMediaAccessGranted) {
             onEvent(MediaPickerUiEvent.Refresh)
         }
+        wasMediaAccessGranted = currentlyGranted
     }
     val homeLazyGridState = rememberLazyGridState()
     val exploreScrollState = rememberScrollState()

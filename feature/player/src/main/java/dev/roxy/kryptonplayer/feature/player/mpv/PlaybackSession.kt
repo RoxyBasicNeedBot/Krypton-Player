@@ -699,12 +699,12 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
         setPropertyString("demuxer-max-back-bytes", "48MiB")
         setPropertyString(
             "demuxer-lavf-o",
-            "http_persistent=0,rw_timeout=45000000,reconnect=1,reconnect_on_network_error=1,reconnect_streamed=1," +
+            "rw_timeout=45000000,reconnect=1,reconnect_on_network_error=1,reconnect_streamed=1," +
                 "reconnect_delay_max=5,reconnect_max_retries=8,reconnect_delay_total_max=45",
         )
         setPropertyString(
             "stream-lavf-o",
-            "rw_timeout=45000000,reconnect=1,reconnect_on_network_error=1,reconnect_on_http_error=5xx,reconnect_streamed=1," +
+            "http_persistent=0,rw_timeout=45000000,reconnect=1,reconnect_on_network_error=1,reconnect_on_http_error=5xx,reconnect_streamed=1," +
                 "reconnect_delay_max=5,reconnect_max_retries=8,reconnect_delay_total_max=45",
         )
     }

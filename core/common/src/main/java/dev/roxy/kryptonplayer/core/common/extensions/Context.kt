@@ -27,8 +27,9 @@ import java.io.InputStream
 import java.net.URL
 import java.nio.charset.Charset
 import java.nio.charset.StandardCharsets
-import kotlin.coroutines.suspendCoroutine
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.mozilla.universalchardet.UniversalDetector
 
@@ -203,39 +204,101 @@ fun Context.getMediaContentUri(uri: Uri): Uri? {
     return null
 }
 
-suspend fun Context.scanPaths(paths: List<String>): Boolean = suspendCoroutine { continuation ->
-    try {
-        MediaScannerConnection.scanFile(
-            this@scanPaths,
-            paths.toTypedArray(),
-            arrayOf("video/*"),
-        ) { path, uri ->
-            Log.d("ScanPath", "scanPaths: path=$path, uri=$uri")
-            continuation.resumeWith(Result.success(true))
+private val SCANNABLE_VIDEO_EXTENSIONS = setOf(
+    "mp4", "mkv", "mov", "webm", "avi", "flv", "wmv", "m4v",
+    "3gp", "3gpp", "ts", "m2ts", "mts", "mpg", "mpeg", "vob",
+    "ogv", "mxf", "rmvb", "rm", "asf", "f4v", "divx",
+)
+
+private const val MEDIA_SCAN_BATCH_SIZE = 64
+
+private fun isSkippedAndroidSystemDir(dir: File): Boolean {
+    val parentName = dir.parentFile?.name ?: return false
+    return parentName.equals("Android", ignoreCase = true) &&
+        (dir.name.equals("data", ignoreCase = true) || dir.name.equals("obb", ignoreCase = true))
+}
+
+private fun isScannableVideoFile(file: File): Boolean {
+    if (file.name.startsWith(".")) return false
+    return file.extension.lowercase() in SCANNABLE_VIDEO_EXTENSIONS
+}
+
+private fun collectScannableVideoPaths(root: File): List<String> {
+    if (!root.exists()) return emptyList()
+    if (!root.isDirectory) {
+        return if (isScannableVideoFile(root)) listOf(root.path) else emptyList()
+    }
+    val collected = mutableListOf<String>()
+    val stack = ArrayDeque<File>()
+    stack.addLast(root)
+    while (stack.isNotEmpty()) {
+        val dir = stack.removeLast()
+        if (dir.name.startsWith(".") || isSkippedAndroidSystemDir(dir)) continue
+        val children = dir.listFiles() ?: continue
+        if (children.any { it.name == ".nomedia" }) continue
+        for (child in children) {
+            if (child.name.startsWith(".")) continue
+            if (child.isDirectory) {
+                if (child.canRead() && !isSkippedAndroidSystemDir(child)) {
+                    stack.addLast(child)
+                }
+            } else if (isScannableVideoFile(child)) {
+                collected.add(child.path)
+            }
         }
-    } catch (e: Exception) {
-        continuation.resumeWith(Result.failure(e))
+    }
+    return collected
+}
+
+private suspend fun Context.scanPathBatch(paths: List<String>): Boolean {
+    if (paths.isEmpty()) return true
+    return suspendCancellableCoroutine { continuation ->
+        val remaining = AtomicInteger(paths.size)
+        try {
+            MediaScannerConnection.scanFile(
+                this@scanPathBatch,
+                paths.toTypedArray(),
+                null,
+            ) { _, _ ->
+                if (remaining.decrementAndGet() <= 0 && continuation.isActive) {
+                    continuation.resumeWith(Result.success(true))
+                }
+            }
+        } catch (e: Exception) {
+            Log.w("ScanPath", "scanPaths failed for ${paths.size} paths", e)
+            if (continuation.isActive) {
+                continuation.resumeWith(Result.success(false))
+            }
+        }
     }
 }
 
-suspend fun Context.scanPath(file: File): Boolean {
-    return if (file.isDirectory) {
-        file.listFiles()?.all { scanPath(it) } ?: true
-    } else {
-        scanPaths(listOf(file.path))
+suspend fun Context.scanPaths(paths: List<String>): Boolean = withContext(Dispatchers.IO) {
+    if (paths.isEmpty()) return@withContext true
+    var allSucceeded = true
+    for (batch in paths.chunked(MEDIA_SCAN_BATCH_SIZE)) {
+        if (!scanPathBatch(batch)) {
+            allSucceeded = false
+        }
     }
+    allSucceeded
+}
+
+suspend fun Context.scanPath(file: File): Boolean = withContext(Dispatchers.IO) {
+    val videoPaths = collectScannableVideoPaths(file)
+    if (videoPaths.isEmpty()) return@withContext true
+    scanPaths(videoPaths)
 }
 
 suspend fun Context.scanStorage(
     storagePath: String? = Environment.getExternalStorageDirectory()?.path,
 ): Boolean = withContext(Dispatchers.IO) {
-    if (storagePath != null) {
-        val file = File(storagePath)
-        return@withContext if (file.isDirectory && file.canRead()) {
-            scanPath(file)
-        } else {
-            scanPaths(listOf(storagePath))
-        }
+    if (storagePath.isNullOrBlank()) return@withContext false
+    val file = File(storagePath)
+    if (file.isDirectory && file.canRead()) {
+        scanPath(file)
+    } else if (!file.isDirectory) {
+        scanPaths(listOf(storagePath))
     } else {
         false
     }

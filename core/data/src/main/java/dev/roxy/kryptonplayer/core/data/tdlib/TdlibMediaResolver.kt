@@ -78,35 +78,57 @@ class TdlibMediaResolver @Inject constructor(
 
         // 2. Fallback to chat + message lookup if remote file was unavailable or lacked size metadata
         if (chatId != null && messageId != null) {
-            if (!resolvedUsername.isNullOrEmpty() &&
-                tdlibManager.getResolvedChat(resolvedUsername) == null &&
-                !tdlibManager.isChannelResolved(chatId)
-            ) {
-                tdlibManager.searchPublicChatSuspend(resolvedUsername)
-            }
-            tdlibManager.ensureChatSuspend(chatId)
-
-            val message = getMessageWithFallback(chatId, messageId)
-            if (message != null) {
-                val file: TdApi.File? = when (val content = message.content) {
-                    is TdApi.MessageVideo -> content.video.video
-                    is TdApi.MessageDocument -> content.document.document
-                    is TdApi.MessageAnimation -> content.animation.animation
-                    is TdApi.MessageAudio -> content.audio.audio
-                    is TdApi.MessageVideoNote -> content.videoNote.video
-                    else -> {
-                        Log.w(TAG, "Unsupported message content type: ${content.javaClass.simpleName}")
-                        null
-                    }
-                }
-
-                if (file != null) {
-                    return@withTimeoutOrNull processFileToTdlibFileInfo(file, expectedFileSize)
-                }
+            val fromMsg = resolveFileFromMessage(
+                chatId = chatId,
+                messageId = messageId,
+                channelUsername = resolvedUsername,
+                expectedFileSize = expectedFileSize,
+            )
+            if (fromMsg != null) {
+                return@withTimeoutOrNull fromMsg
             }
         }
 
         remoteFileFallback
+    }
+
+    suspend fun resolveFileFromMessage(
+        chatId: Long,
+        messageId: Long,
+        channelUsername: String? = null,
+        expectedFileSize: Long = 0L,
+    ): TdlibFileInfo? = withTimeoutOrNull(RESOLVE_TIMEOUT_MS) {
+        if (!tdlibManager.awaitReady(READY_WAIT_TIMEOUT_MS)) {
+            return@withTimeoutOrNull null
+        }
+
+        val resolvedUsername = channelUsername
+            ?: tdlibManager.getRegisteredChannelUsername(chatId)
+            ?: telegramCacheManager.getChannelUsername(chatId)
+        if (!resolvedUsername.isNullOrEmpty()) {
+            tdlibManager.registerChannelUsername(chatId, resolvedUsername)
+            if (tdlibManager.getResolvedChat(resolvedUsername) == null &&
+                !tdlibManager.isChannelResolved(chatId)
+            ) {
+                tdlibManager.searchPublicChatSuspend(resolvedUsername)
+            }
+        }
+        tdlibManager.ensureChatSuspend(chatId)
+
+        val message = getMessageWithFallback(chatId, messageId) ?: return@withTimeoutOrNull null
+        val file: TdApi.File? = when (val content = message.content) {
+            is TdApi.MessageVideo -> content.video.video
+            is TdApi.MessageDocument -> content.document.document
+            is TdApi.MessageAnimation -> content.animation.animation
+            is TdApi.MessageAudio -> content.audio.audio
+            is TdApi.MessageVideoNote -> content.videoNote.video
+            else -> {
+                Log.w(TAG, "Unsupported message content type: ${content.javaClass.simpleName}")
+                null
+            }
+        }
+
+        file?.let { processFileToTdlibFileInfo(it, expectedFileSize) }
     }
 
     private suspend fun getRemoteFileWithTimeout(fileId: String): TdApi.File? = withTimeoutOrNull(REMOTE_FILE_TIMEOUT_MS) {
@@ -126,9 +148,12 @@ class TdlibMediaResolver @Inject constructor(
         }
 
         val localPath = file.local.path
+        val localFile = if (localPath.isNotEmpty()) File(localPath) else null
         val isCompleted = file.local.isDownloadingCompleted &&
-            (resolvedSize <= 0 || file.local.downloadedSize >= (resolvedSize * 0.95).toLong()) &&
-            (localPath.isEmpty() || File(localPath).length() >= (resolvedSize * 0.95).toLong())
+            localFile != null &&
+            localFile.exists() &&
+            localFile.length() > 0L &&
+            (resolvedSize <= 0L || (file.local.downloadedSize >= (resolvedSize * 0.95).toLong() && localFile.length() >= (resolvedSize * 0.95).toLong()))
 
         Log.i(TAG, "[TDLIB_RESOLVE] Resolved TDLib file: id=${file.id}, size=$resolvedSize, path=$localPath, completed=$isCompleted")
         tdlibManager.addLog(

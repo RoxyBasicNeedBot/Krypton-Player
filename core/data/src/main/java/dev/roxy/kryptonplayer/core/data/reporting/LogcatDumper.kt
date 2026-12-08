@@ -1,5 +1,7 @@
 package dev.roxy.kryptonplayer.core.data.reporting
 
+import android.os.Build
+import android.os.Process
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
@@ -59,8 +61,19 @@ object LogcatDumper {
     ): List<LogcatEntry> = withContext(Dispatchers.IO) {
         val entries = mutableListOf<LogcatEntry>()
         try {
-            val process = Runtime.getRuntime().exec("logcat -d -v time")
-            val rawLines = BufferedReader(InputStreamReader(process.inputStream)).use { it.readLines() }
+            val command = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                arrayOf("logcat", "-d", "-v", "time", "--pid=${Process.myPid()}")
+            } else {
+                arrayOf("logcat", "-d", "-v", "time")
+            }
+            var rawLines = runCatching {
+                val process = ProcessBuilder(*command).redirectErrorStream(true).start()
+                BufferedReader(InputStreamReader(process.inputStream)).use { it.readLines() }
+            }.getOrDefault(emptyList())
+            if (rawLines.isEmpty() && command.size > 4) {
+                val fallback = ProcessBuilder("logcat", "-d", "-v", "time").redirectErrorStream(true).start()
+                rawLines = BufferedReader(InputStreamReader(fallback.inputStream)).use { it.readLines() }
+            }
 
             val tailLines = rawLines.takeLast(limit.coerceIn(100, 3000))
 

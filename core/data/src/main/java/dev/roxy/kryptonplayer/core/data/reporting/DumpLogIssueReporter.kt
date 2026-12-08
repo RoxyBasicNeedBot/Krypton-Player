@@ -21,6 +21,7 @@ data class DumpLogBundle(
     val sanitizedLogcat: String,
     val markdownReport: String,
     val fullPlainTextDump: String,
+    val logEntries: List<LogcatEntry> = emptyList(),
 )
 
 sealed interface DumpLogSubmitResult {
@@ -91,6 +92,7 @@ object DumpLogIssueReporter {
             sanitizedLogcat = sanitizedLogcat,
             markdownReport = markdownReport,
             fullPlainTextDump = fullPlainTextDump,
+            logEntries = logEntries,
         )
     }
 
@@ -124,6 +126,7 @@ object DumpLogIssueReporter {
             category = cleanCategory,
             description = cleanDescription,
             specs = bundle.specs,
+            logEntries = bundle.logEntries,
         )
 
         val payloadJson = JSONObject().apply {
@@ -215,12 +218,14 @@ object DumpLogIssueReporter {
         errorMessage: String,
     ): String {
         return when {
+            statusCode == 404 ->
+                "Direct issue relay is unavailable (HTTP 404). Opening pre-filled GitHub issue with full dump copied."
             statusCode == 503 || errorCode == "TOKEN_UNCONFIGURED" ->
-                "Server GitHub issue relay token is not configured yet"
+                "Direct issue relay token is unconfigured. Opening pre-filled GitHub issue with full dump copied."
             statusCode == 413 ->
-                "Dump log exceeded server payload limit (HTTP 413)"
+                "Dump log exceeded relay limit (HTTP 413). Opening pre-filled GitHub issue with full dump copied."
             statusCode == 429 ->
-                "Issue relay rate limit reached. Please try again shortly."
+                "Issue relay rate limit reached. Opening pre-filled GitHub issue with full dump copied."
             statusCode == 401 || statusCode == 403 ->
                 errorMessage.ifBlank { "Issue relay rejected request (HTTP $statusCode)" }
             errorMessage.isNotBlank() ->
@@ -235,6 +240,7 @@ object DumpLogIssueReporter {
         category: String,
         description: String,
         specs: DeviceSpecs,
+        logEntries: List<LogcatEntry>,
     ): String {
         val sanitizedDiagnostics = LogSanitizer.sanitizeAll(
             MediaDiagnosticsTracker.formatDiagnosticsMarkdown()
@@ -242,6 +248,17 @@ object DumpLogIssueReporter {
         val sanitizedBreadcrumbs = LogSanitizer.sanitizeAll(
             CrashBreadcrumbs.dump()
         ).trim()
+        val keyLogLines = logEntries
+            .filter { entry ->
+                entry.level.ordinal >= LogLevel.WARN.ordinal ||
+                    entry.tag.contains("Tdlib", ignoreCase = true) ||
+                    entry.tag.contains("Telegram", ignoreCase = true) ||
+                    entry.tag.contains("MPV", ignoreCase = true) ||
+                    entry.tag.contains("Playback", ignoreCase = true)
+            }
+            .takeLast(15)
+            .joinToString("\n") { it.raw }
+            .let { LogSanitizer.sanitizeAll(it).trim() }
 
         val compactBody = buildString {
             appendLine("### Device & App Specs")
@@ -250,22 +267,29 @@ object DumpLogIssueReporter {
             appendLine("### Failure Reason / Issue Summary")
             appendLine("- **Category**: $category")
             if (description.isNotBlank()) {
-                appendLine("- **Description**: ${description.take(1200)}")
+                appendLine("- **Description**: ${description.take(1000)}")
             } else {
                 appendLine("- **Description**: Please describe what happened and steps to reproduce.")
             }
             appendLine()
-            appendLine("### Media Engine Diagnostics")
-            appendLine(sanitizedDiagnostics.take(1200))
+            appendLine("### Media & TDLib Engine Diagnostics")
+            appendLine(sanitizedDiagnostics.take(1500))
+            if (keyLogLines.isNotBlank()) {
+                appendLine()
+                appendLine("### Key Playback / TDLib / Error Logs")
+                appendLine("```text")
+                appendLine(keyLogLines.take(1500))
+                appendLine("```")
+            }
             if (sanitizedBreadcrumbs.isNotBlank() && sanitizedBreadcrumbs != "No recent actions recorded.") {
                 appendLine()
                 appendLine("### Recent User Breadcrumbs")
                 appendLine("```text")
-                appendLine(sanitizedBreadcrumbs.lines().takeLast(20).joinToString("\n").take(1500))
+                appendLine(sanitizedBreadcrumbs.lines().takeLast(15).joinToString("\n").take(1200))
                 appendLine("```")
             }
             appendLine()
-            appendLine("<!-- Full sanitized dump log copied or ready in-app. Paste logs here if needed. -->")
+            appendLine("<!-- Full sanitized dump log copied to clipboard. Paste here if additional lines are needed. -->")
         }.trim()
 
         val encodedTitle = urlEncode(title)

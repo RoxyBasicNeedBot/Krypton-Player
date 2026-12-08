@@ -20,6 +20,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -54,6 +55,7 @@ import dev.roxy.kryptonplayer.core.ui.components.MochyMotion
 import dev.roxy.kryptonplayer.core.ui.components.MochyNetworkStreamSheet
 import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
 import dev.roxy.kryptonplayer.settings.composables.AllSettingsContent
+import dev.roxy.kryptonplayer.settings.composables.DumpLogIssueSheet
 import dev.roxy.kryptonplayer.settings.composables.MochyHubContent
 
 private const val HUB_GITHUB_URL = "https://github.com/RoxyBasicNeedBot/Krypton-Player"
@@ -88,6 +90,7 @@ fun SettingsScreen(
     var awaitingManualCheckFeedback by remember { mutableStateOf(false) }
     var isMoreMenuExpanded by rememberSaveable { mutableStateOf(false) }
     var showNetworkStreamDialog by rememberSaveable { mutableStateOf(false) }
+    var showDumpLogSheet by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(enabled = showAllSettings) {
         showAllSettings = false
@@ -226,6 +229,12 @@ fun SettingsScreen(
         )
     }
 
+    if (showDumpLogSheet) {
+        DumpLogIssueSheet(
+            onDismiss = { showDumpLogSheet = false },
+        )
+    }
+
     val quickMenu: @Composable () -> Unit = {
         SettingsQuickMenu(
             expanded = isMoreMenuExpanded,
@@ -237,6 +246,10 @@ fun SettingsScreen(
             onOpenNetworkStream = {
                 isMoreMenuExpanded = false
                 showNetworkStreamDialog = true
+            },
+            onOpenDumpLog = {
+                isMoreMenuExpanded = false
+                showDumpLogSheet = true
             },
             onCheckForUpdates = {
                 isMoreMenuExpanded = false
@@ -304,6 +317,7 @@ fun SettingsScreen(
                     onNavigateToHome = onNavigateToHome,
                     onNavigateToExplore = onNavigateToExplore,
                     onSearchClick = onSearchClick,
+                    onOpenDumpLog = { showDumpLogSheet = true },
                 )
             } else {
                 AllSettingsContent(
@@ -326,6 +340,7 @@ private fun SettingsQuickMenu(
     onDismissRequest: () -> Unit,
     onOpenLocalVideo: () -> Unit,
     onOpenNetworkStream: () -> Unit,
+    onOpenDumpLog: () -> Unit,
     onCheckForUpdates: () -> Unit,
 ) {
     if (!expanded) return
@@ -354,6 +369,11 @@ private fun SettingsQuickMenu(
             title = stringResource(id = R.string.open_network_stream),
             painter = painterResource(id = NextIcons.NetworkStreamCustom),
             onClick = onOpenNetworkStream,
+        )
+        MochiActionSheetRow(
+            title = "Dump Log & Create Issue",
+            icon = Icons.Rounded.BugReport,
+            onClick = onOpenDumpLog,
         )
         MochiActionSheetRow(
             title = "Check for updates",

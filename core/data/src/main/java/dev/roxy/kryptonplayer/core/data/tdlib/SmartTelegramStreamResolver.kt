@@ -12,6 +12,7 @@ import com.google.gson.reflect.TypeToken
 import dev.roxy.kryptonplayer.core.data.download.TelegramDownloadManager
 import dev.roxy.kryptonplayer.core.data.network.NetworkConfig
 import dev.roxy.kryptonplayer.core.data.network.models.ChannelPostDto
+import dev.roxy.kryptonplayer.core.data.reporting.MediaDiagnosticsTracker
 import dev.roxy.kryptonplayer.core.data.repository.PreferencesRepository
 import dev.roxy.kryptonplayer.core.model.Video
 import kotlinx.coroutines.runBlocking
@@ -294,72 +295,51 @@ class SmartTelegramStreamResolver(
 
         // 2. TDLib progressive MTProto stream
         if (resolvedProbe.tdlibFileId != null && resolvedProbe.tdlibLocalPath != null) {
-            val totalSize = resolvedProbe.totalSize
-            val lengthToRead = if (rangeEndInclusive != null) {
-                (rangeEndInclusive - start + 1L).coerceAtLeast(0L)
-            } else {
-                TdlibRandomAccessStream.LENGTH_UNSET
-            }
-
-            tdlibManager.updateStreamingStats(
-                fileName = meta.fileName.ifEmpty { "Telegram Video (Msg #${meta.messageId ?: meta.fileId})" },
-                chatId = meta.chatId ?: 0L,
-                messageId = meta.messageId ?: 0L,
-                fileId = resolvedProbe.tdlibFileId.toString(),
-                totalBytes = totalSize,
-                downloadedBytes = 0L,
-                isDirectMtproto = true,
-                status = "MTProto Direct Stream",
-            )
-
-            val tdStream = TdlibRandomAccessStream(
-                tdlibManager = tdlibManager,
-                tdlibFileId = resolvedProbe.tdlibFileId,
-                totalFileSize = totalSize,
-                localFilePath = resolvedProbe.tdlibLocalPath,
-            )
             try {
-                val openedLen = tdStream.open(offset = start, length = lengthToRead)
-                val knownTotal = tdStream.getTotalFileSize().takeIf { it > 0L } ?: totalSize
-                val effectiveLen = when {
-                    openedLen > 0L -> openedLen
-                    knownTotal > start -> knownTotal - start
-                    else -> -1L
-                }
-                val end = when {
-                    rangeEndInclusive != null && knownTotal > 0L -> rangeEndInclusive.coerceAtMost(knownTotal - 1L)
-                    rangeEndInclusive != null -> rangeEndInclusive
-                    knownTotal > 0L -> knownTotal - 1L
-                    else -> start
-                }
-                val rawInput = tdStream.asInputStream()
-                val usableHttpFallback = resolvedProbe.httpFallbackUrl?.takeIf {
-                    it.isNotBlank() && !isTelegramBotApiLimitExceeded(it, knownTotal)
-                }
-                val resultStream: InputStream = if (usableHttpFallback != null) {
-                    ResilientFailoverInputStream(
-                        primary = rawInput,
-                        startPosition = start,
-                        expectedTotalSize = knownTotal,
-                        meta = meta,
-                        fallbackOpener = { resumePos -> openHttpFallbackStream(meta, resumePos, rangeEndInclusive, usableHttpFallback) },
-                    )
-                } else {
-                    rawInput
-                }
-                return OpenStreamResult(
-                    inputStream = resultStream,
-                    totalSize = knownTotal,
-                    contentLength = effectiveLen,
-                    mimeType = resolvedProbe.mimeType,
-                    isPartial = start > 0L || (knownTotal > 0L && end < knownTotal - 1L),
-                    rangeStart = start,
-                    rangeEndInclusive = end,
+                return openTdlibStreamAttempt(
+                    meta = meta,
+                    resolvedProbe = resolvedProbe,
+                    tdlibFileId = resolvedProbe.tdlibFileId,
+                    initialTotalSize = resolvedProbe.totalSize,
+                    tdlibLocalPath = resolvedProbe.tdlibLocalPath,
+                    start = start,
+                    rangeEndInclusive = rangeEndInclusive,
                 )
             } catch (e: Throwable) {
-                tdStream.close()
+                if (e is TdlibDownloadException && meta.chatId != null && meta.messageId != null) {
+                    Log.w(TAG, "TDLib download error (${e.errorCode}: ${e.errorMessage}); refreshing file reference from message")
+                    MediaDiagnosticsTracker.recordTdlibEvent("WARN", TAG, "Refreshing stale file ref (${e.errorCode}: ${e.errorMessage})")
+                    tdlibManager.invalidateFileCache(resolvedProbe.tdlibFileId, meta.fileId)
+                    val refreshed = runCatching {
+                        runBlocking {
+                            tdlibMediaResolver.resolveFileFromMessage(
+                                chatId = meta.chatId,
+                                messageId = meta.messageId,
+                                channelUsername = meta.paramUsername,
+                                expectedFileSize = meta.knownContentLength,
+                            )
+                        }
+                    }.getOrNull()
+                    if (refreshed != null) {
+                        val refreshedSize = refreshed.fileSize.takeIf { it > 0L } ?: resolvedProbe.totalSize
+                        try {
+                            return openTdlibStreamAttempt(
+                                meta = meta,
+                                resolvedProbe = resolvedProbe,
+                                tdlibFileId = refreshed.fileId,
+                                initialTotalSize = refreshedSize,
+                                tdlibLocalPath = refreshed.localPath,
+                                start = start,
+                                rangeEndInclusive = rangeEndInclusive,
+                            )
+                        } catch (retryErr: Throwable) {
+                            Log.w(TAG, "TDLib retry after message refresh failed at $start: ${retryErr.message}")
+                        }
+                    }
+                }
                 val fallback = resolvedProbe.httpFallbackUrl
-                if (fallback.isNullOrBlank() || isTelegramBotApiLimitExceeded(fallback, totalSize)) {
+                if (fallback.isNullOrBlank() || isTelegramBotApiLimitExceeded(fallback, resolvedProbe.totalSize)) {
+                    MediaDiagnosticsTracker.recordTdlibEvent("ERROR", TAG, "TDLib stream open failed at $start: ${e.message}")
                     throw if (e is IOException) e else IOException("TDLib MTProto stream failed at $start: ${e.message}", e)
                 }
                 Log.w(TAG, "TDLib stream open failed at $start, trying HTTP fallback: ${e.message}")
@@ -373,6 +353,83 @@ class SmartTelegramStreamResolver(
             throw IOException("TDLib MTProto is connecting or unavailable for ${resolvedProbe.totalSize} byte file (>20 MB Bot API limit)")
         }
         return openHttpFallbackStream(meta, start, rangeEndInclusive, resolvedProbe.httpFallbackUrl)
+    }
+
+    @Throws(IOException::class)
+    private fun openTdlibStreamAttempt(
+        meta: StreamMetadata,
+        resolvedProbe: ProbedSource,
+        tdlibFileId: Int,
+        initialTotalSize: Long,
+        tdlibLocalPath: String,
+        start: Long,
+        rangeEndInclusive: Long?,
+    ): OpenStreamResult {
+        val lengthToRead = if (rangeEndInclusive != null) {
+            (rangeEndInclusive - start + 1L).coerceAtLeast(0L)
+        } else {
+            TdlibRandomAccessStream.LENGTH_UNSET
+        }
+
+        tdlibManager.updateStreamingStats(
+            fileName = meta.fileName.ifEmpty { "Telegram Video (Msg #${meta.messageId ?: meta.fileId})" },
+            chatId = meta.chatId ?: 0L,
+            messageId = meta.messageId ?: 0L,
+            fileId = tdlibFileId.toString(),
+            totalBytes = initialTotalSize,
+            downloadedBytes = 0L,
+            isDirectMtproto = true,
+            status = "MTProto Direct Stream",
+        )
+
+        val tdStream = TdlibRandomAccessStream(
+            tdlibManager = tdlibManager,
+            tdlibFileId = tdlibFileId,
+            totalFileSize = initialTotalSize,
+            localFilePath = tdlibLocalPath,
+        )
+        try {
+            val openedLen = tdStream.open(offset = start, length = lengthToRead)
+            val knownTotal = tdStream.getTotalFileSize().takeIf { it > 0L } ?: initialTotalSize
+            val effectiveLen = when {
+                openedLen > 0L -> openedLen
+                knownTotal > start -> knownTotal - start
+                else -> -1L
+            }
+            val end = when {
+                rangeEndInclusive != null && knownTotal > 0L -> rangeEndInclusive.coerceAtMost(knownTotal - 1L)
+                rangeEndInclusive != null -> rangeEndInclusive
+                knownTotal > 0L -> knownTotal - 1L
+                else -> start
+            }
+            val rawInput = tdStream.asInputStream()
+            val usableHttpFallback = resolvedProbe.httpFallbackUrl?.takeIf {
+                it.isNotBlank() && !isTelegramBotApiLimitExceeded(it, knownTotal)
+            }
+            val resultStream: InputStream = if (usableHttpFallback != null) {
+                ResilientFailoverInputStream(
+                    primary = rawInput,
+                    startPosition = start,
+                    expectedTotalSize = knownTotal,
+                    meta = meta,
+                    fallbackOpener = { resumePos -> openHttpFallbackStream(meta, resumePos, rangeEndInclusive, usableHttpFallback) },
+                )
+            } else {
+                rawInput
+            }
+            return OpenStreamResult(
+                inputStream = resultStream,
+                totalSize = knownTotal,
+                contentLength = effectiveLen,
+                mimeType = resolvedProbe.mimeType,
+                isPartial = start > 0L || (knownTotal > 0L && end < knownTotal - 1L),
+                rangeStart = start,
+                rangeEndInclusive = end,
+            )
+        } catch (t: Throwable) {
+            tdStream.close()
+            throw t
+        }
     }
 
     @Throws(IOException::class)

@@ -31,6 +31,12 @@ data class MediaDiagnosticInfo(
     val lastErrorCause: String = "",
     val httpResponseCode: Int = 0,
     val recentEvents: List<String> = emptyList(),
+    val tdlibAuthState: String = "Idle",
+    val tdlibCredentialsConfigured: Boolean = false,
+    val tdlibNativeLoaded: Boolean = true,
+    val tdlibStreamingStatus: String = "Idle",
+    val tdlibLastError: String = "",
+    val tdlibEvents: List<String> = emptyList(),
 )
 
 /**
@@ -41,6 +47,7 @@ object MediaDiagnosticsTracker {
 
     private const val MAX_EVENTS = 60
     private val eventQueue = ConcurrentLinkedQueue<String>()
+    private val tdlibEventQueue = ConcurrentLinkedQueue<String>()
 
     @Volatile
     private var currentTitle: String = "None"
@@ -104,6 +111,50 @@ object MediaDiagnosticsTracker {
 
     @Volatile
     private var httpResponseCode: Int = 0
+
+    @Volatile
+    private var tdlibAuthState: String = "Idle"
+
+    @Volatile
+    private var tdlibCredentialsConfigured: Boolean = false
+
+    @Volatile
+    private var tdlibNativeLoaded: Boolean = true
+
+    @Volatile
+    private var tdlibStreamingStatus: String = "Idle"
+
+    @Volatile
+    private var tdlibLastError: String = ""
+
+    fun updateTdlibState(
+        authState: String,
+        credentialsConfigured: Boolean,
+        nativeLoaded: Boolean = tdlibNativeLoaded,
+        lastError: String? = null,
+    ) {
+        tdlibAuthState = authState
+        tdlibCredentialsConfigured = credentialsConfigured
+        tdlibNativeLoaded = nativeLoaded
+        if (lastError != null) {
+            tdlibLastError = LogSanitizer.sanitize(lastError)
+        } else if (authState == "Ready") {
+            tdlibLastError = ""
+        }
+    }
+
+    fun updateTdlibStreamStatus(status: String) {
+        tdlibStreamingStatus = LogSanitizer.sanitize(status)
+    }
+
+    fun recordTdlibEvent(level: String, tag: String, message: String) {
+        val time = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date())
+        val entry = "[$time] [$level/$tag] ${LogSanitizer.sanitize(message)}"
+        tdlibEventQueue.offer(entry)
+        while (tdlibEventQueue.size > MAX_EVENTS) {
+            tdlibEventQueue.poll()
+        }
+    }
 
     fun recordEvent(event: String) {
         val time = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date())
@@ -214,6 +265,12 @@ object MediaDiagnosticsTracker {
             lastErrorCause = lastErrorCause,
             httpResponseCode = httpResponseCode,
             recentEvents = eventQueue.toList(),
+            tdlibAuthState = tdlibAuthState,
+            tdlibCredentialsConfigured = tdlibCredentialsConfigured,
+            tdlibNativeLoaded = tdlibNativeLoaded,
+            tdlibStreamingStatus = tdlibStreamingStatus,
+            tdlibLastError = tdlibLastError,
+            tdlibEvents = tdlibEventQueue.toList(),
         )
     }
 
@@ -221,7 +278,7 @@ object MediaDiagnosticsTracker {
         val info = getDiagnostics()
         return buildString {
             appendLine("- **Active Media**: ${info.title}")
-            appendLine("- **Source Type**: ${if (info.isLocalSource) "Local / Offline Media" else "Online Stream (${info.uriScheme})' "}")
+            appendLine("- **Source Type**: ${if (info.isLocalSource) "Local / Offline Media" else "Online Stream (${info.uriScheme})"}")
             if (info.isLocalSource) {
                 appendLine("- **File Size**: ${info.localFileSizeFormatted}")
             }
@@ -238,6 +295,15 @@ object MediaDiagnosticsTracker {
                 if (info.lastErrorCause.isNotBlank() && info.lastErrorCause != "None") {
                     appendLine("- **Root Cause**: ${info.lastErrorCause}")
                 }
+            }
+            appendLine("- **TDLib Auth State**: ${info.tdlibAuthState} (Credentials Configured: ${info.tdlibCredentialsConfigured}, Native Loaded: ${info.tdlibNativeLoaded})")
+            appendLine("- **TDLib Stream Status**: ${info.tdlibStreamingStatus}")
+            if (info.tdlibLastError.isNotBlank()) {
+                appendLine("- **TDLib Last Error**: ${info.tdlibLastError}")
+            }
+            if (info.tdlibEvents.isNotEmpty()) {
+                appendLine("- **Recent TDLib Events**:")
+                info.tdlibEvents.takeLast(8).forEach { appendLine("  - `$it`") }
             }
         }.trimEnd()
     }

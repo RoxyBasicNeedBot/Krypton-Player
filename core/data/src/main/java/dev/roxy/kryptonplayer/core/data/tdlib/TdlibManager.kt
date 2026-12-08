@@ -7,6 +7,7 @@ import android.os.Build
 import android.telephony.TelephonyManager
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.roxy.kryptonplayer.core.data.reporting.MediaDiagnosticsTracker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -85,6 +86,8 @@ class TdlibManager @Inject constructor(
     val streamingStats: StateFlow<TdlibStreamingStats?> = _streamingStats.asStateFlow()
 
     private val fileListeners = ConcurrentHashMap<Int, CopyOnWriteArrayList<(TdApi.File) -> Unit>>()
+    private val fileErrorListeners = ConcurrentHashMap<Int, CopyOnWriteArrayList<(Int, String) -> Unit>>()
+    private val liveLogsLock = Any()
     private val cachedFiles = ConcurrentHashMap<Int, TdApi.File>()
     private val remoteFileIdCache = ConcurrentHashMap<String, Int>()
     private val explicitFullDownloads = ConcurrentHashMap.newKeySet<Int>()
@@ -110,7 +113,17 @@ class TdlibManager @Inject constructor(
         if (state !is AuthState.Error) return false
         if (lastBotToken.isBlank() || lastApiId == 0 || lastApiHash.isBlank()) return true
         val msg = state.message
-        return msg.startsWith("Native TDLib") || msg.startsWith("Bot auth failed")
+        if (msg.startsWith("Native TDLib") || msg.startsWith("Failed to init")) return true
+        if (msg.startsWith("Bot auth failed") || msg.startsWith("TDLib parameters error")) {
+            return msg.contains("UNAUTHORIZED", ignoreCase = true) ||
+                msg.contains("ACCESS_TOKEN", ignoreCase = true) ||
+                msg.contains("BOT_METHOD_INVALID", ignoreCase = true) ||
+                msg.contains("API_ID", ignoreCase = true) ||
+                msg.contains("API_HASH", ignoreCase = true) ||
+                msg.contains("401") ||
+                msg.contains("400")
+        }
+        return false
     }
 
     suspend fun awaitReady(timeoutMs: Long = 15_000L): Boolean {
@@ -142,8 +155,37 @@ class TdlibManager @Inject constructor(
     private var lastApiId: Int = 0
     private var lastApiHash: String = ""
 
+    private fun updateAuthState(newState: AuthState) {
+        _authState.value = newState
+        val credentialsOk = lastBotToken.isNotBlank() && lastApiId != 0 && lastApiHash.isNotBlank()
+        when (newState) {
+            is AuthState.Idle -> MediaDiagnosticsTracker.updateTdlibState("Idle", credentialsOk)
+            is AuthState.Initializing -> MediaDiagnosticsTracker.updateTdlibState("Initializing", credentialsOk)
+            is AuthState.Ready -> MediaDiagnosticsTracker.updateTdlibState("Ready", credentialsOk, nativeLoaded = true, lastError = "")
+            is AuthState.Error -> MediaDiagnosticsTracker.updateTdlibState(
+                authState = "Error",
+                credentialsConfigured = credentialsOk,
+                nativeLoaded = !newState.message.startsWith("Native TDLib"),
+                lastError = newState.message,
+            )
+        }
+    }
+
     fun addLog(level: String, message: String, tag: String = "CORE", details: String? = null) {
-        // TDLib live logs disabled
+        val entry = TdlibLogEntry(
+            timestamp = timeFormat.format(Date()),
+            level = level,
+            tag = tag,
+            message = message,
+            details = details,
+        )
+        synchronized(liveLogsLock) {
+            val updated = (_liveLogs.value + entry).let { list ->
+                if (list.size > MAX_LOGS) list.takeLast(MAX_LOGS) else list
+            }
+            _liveLogs.value = updated
+        }
+        MediaDiagnosticsTracker.recordTdlibEvent(level, tag, message)
     }
 
     fun updateStreamingStats(
@@ -166,19 +208,24 @@ class TdlibManager @Inject constructor(
             isDirectMtproto = isDirectMtproto,
             status = status
         )
+        MediaDiagnosticsTracker.updateTdlibStreamStatus("$status ($fileName, $downloadedBytes/$totalBytes)")
     }
 
     fun updateStreamingProgress(downloadedBytes: Long, totalBytes: Long) {
         val current = _streamingStats.value ?: return
+        val nextTotal = if (totalBytes > 0) totalBytes else current.totalBytes
+        val nextStatus = if (downloadedBytes >= nextTotal && nextTotal > 0) "Completed" else "Streaming Chunks..."
         _streamingStats.value = current.copy(
             downloadedBytes = downloadedBytes,
-            totalBytes = if (totalBytes > 0) totalBytes else current.totalBytes,
-            status = if (downloadedBytes >= totalBytes && totalBytes > 0) "Completed" else "Streaming Chunks..."
+            totalBytes = nextTotal,
+            status = nextStatus
         )
+        MediaDiagnosticsTracker.updateTdlibStreamStatus("$nextStatus (${current.fileName}, $downloadedBytes/$nextTotal)")
     }
 
     fun clearStreamingStats() {
         _streamingStats.value = null
+        MediaDiagnosticsTracker.updateTdlibStreamStatus("Idle")
     }
 
     fun clearLogs() {
@@ -203,6 +250,32 @@ class TdlibManager @Inject constructor(
         }
     }
 
+    fun registerFileErrorListener(fileId: Int, listener: (Int, String) -> Unit) {
+        val list = fileErrorListeners.computeIfAbsent(fileId) { CopyOnWriteArrayList() }
+        list.addIfAbsent(listener)
+    }
+
+    fun unregisterFileErrorListener(fileId: Int, listener: ((Int, String) -> Unit)? = null) {
+        if (listener != null) {
+            fileErrorListeners[fileId]?.remove(listener)
+            if (fileErrorListeners[fileId]?.isEmpty() == true) {
+                fileErrorListeners.remove(fileId)
+            }
+        } else {
+            fileErrorListeners.remove(fileId)
+        }
+    }
+
+    fun invalidateFileCache(tdlibFileId: Int?, remoteFileId: String? = null) {
+        if (tdlibFileId != null) {
+            cachedFiles.remove(tdlibFileId)
+            remoteFileIdCache.entries.removeIf { it.value == tdlibFileId }
+        }
+        if (!remoteFileId.isNullOrBlank()) {
+            remoteFileIdCache.remove(normalizeRemoteFileId(remoteFileId))
+        }
+    }
+
     /**
      * Initializes TDLib and authenticates directly as a Bot via MTProto.
      */
@@ -212,23 +285,34 @@ class TdlibManager @Inject constructor(
         val effectiveApiId = if (apiId != 0) apiId else 0
         val effectiveApiHash = apiHash.ifBlank { "" }
 
-        lastBotToken = effectiveBotToken
-        lastApiId = effectiveApiId
-        lastApiHash = effectiveApiHash
+        val credentialsChanged = effectiveBotToken != lastBotToken ||
+            effectiveApiId != lastApiId ||
+            effectiveApiHash != lastApiHash
 
         if (effectiveBotToken.isBlank() || effectiveApiId == 0 || effectiveApiHash.isBlank()) {
+            lastBotToken = effectiveBotToken
+            lastApiId = effectiveApiId
+            lastApiHash = effectiveApiHash
             Log.w(TAG, "Cannot init TDLib: missing credentials")
             addLog("WARN", "Cannot init TDLib: Telegram API credentials missing")
-            _authState.value = AuthState.Error("Missing Telegram API credentials")
+            updateAuthState(AuthState.Error("Missing Telegram API credentials"))
             return
         }
 
         if (client != null || _authState.value is AuthState.Initializing || _authState.value is AuthState.Ready) {
-            Log.d(TAG, "TDLib already initializing or ready, ignoring duplicate call")
-            return
+            if (!credentialsChanged) {
+                Log.d(TAG, "TDLib already initializing or ready, ignoring duplicate call")
+                return
+            }
+            Log.i(TAG, "Telegram credentials updated; restarting TDLib session")
+            shutdown()
         }
 
-        _authState.value = AuthState.Initializing
+        lastBotToken = effectiveBotToken
+        lastApiId = effectiveApiId
+        lastApiHash = effectiveApiHash
+
+        updateAuthState(AuthState.Initializing)
         addLog("INFO", "Initializing Telegram MTProto 2.0 Engine (API ID: $apiId)...")
         Log.i(TAG, "[TDLIB] Initializing TDLib Direct MTProto client with Bot Token...")
 
@@ -238,7 +322,7 @@ class TdlibManager @Inject constructor(
             } catch (e: Throwable) {
                 Log.w(TAG, "Native TDLib (libtdjni.so) not available on this device: ${e.message}")
                 addLog("WARN", "Native TDLib (libtdjni.so) not loaded. Cloudflare fallback active.")
-                _authState.value = AuthState.Error("Native TDLib not loaded")
+                updateAuthState(AuthState.Error("Native TDLib not loaded"))
                 return
             }
 
@@ -247,7 +331,7 @@ class TdlibManager @Inject constructor(
             }, { e ->
                 Log.e(TAG, "TDLib update exception", e)
                 addLog("ERROR", "TDLib update exception: ${e.message}")
-                _authState.value = AuthState.Error("TDLib error: ${e.message}")
+                updateAuthState(AuthState.Error("TDLib error: ${e.message}"))
             }, { e ->
                 Log.e(TAG, "TDLib default exception", e)
                 addLog("WARN", "TDLib exception: ${e.message}")
@@ -256,7 +340,7 @@ class TdlibManager @Inject constructor(
         } catch (e: Throwable) {
             Log.e(TAG, "Failed to create TDLib client", e)
             addLog("ERROR", "Failed to create native TDLib client: ${e.message}")
-            _authState.value = AuthState.Error("Failed to init TDLib: ${e.message}")
+            updateAuthState(AuthState.Error("Failed to init TDLib: ${e.message}"))
         }
     }
 
@@ -329,7 +413,7 @@ class TdlibManager @Inject constructor(
                     if (result is TdApi.Error) {
                         Log.e(TAG, "SetTdlibParameters error: ${result.code} - ${result.message}")
                         addLog("ERROR", "SetTdlibParameters error: ${result.message}")
-                        _authState.value = AuthState.Error("TDLib parameters error: ${result.message}")
+                        updateAuthState(AuthState.Error("TDLib parameters error (${result.code}): ${result.message}"))
                     } else {
                         addLog("SUCCESS", "SetTdlibParameters accepted by TDLib core")
                     }
@@ -342,8 +426,8 @@ class TdlibManager @Inject constructor(
                 client?.send(TdApi.CheckAuthenticationBotToken(botToken)) { result ->
                     if (result is TdApi.Error) {
                         Log.e(TAG, "Bot auth error: ${result.code} - ${result.message}")
-                        addLog("ERROR", "Bot auth failed: ${result.message}")
-                        _authState.value = AuthState.Error("Bot auth failed: ${result.message}")
+                        addLog("ERROR", "Bot auth failed (${result.code}): ${result.message}")
+                        updateAuthState(AuthState.Error("Bot auth failed (${result.code}): ${result.message}"))
                     } else {
                         addLog("SUCCESS", "Bot token verified by Telegram MTProto")
                     }
@@ -353,7 +437,7 @@ class TdlibManager @Inject constructor(
             is TdApi.AuthorizationStateReady -> {
                 Log.i(TAG, "[TDLIB] Bot authenticated successfully! Direct MTProto streaming READY.")
                 addLog("SUCCESS", "TDLib Ready! Direct MTProto 2.0 streaming & downloads ACTIVE (0 Server Bandwidth)")
-                _authState.value = AuthState.Ready
+                updateAuthState(AuthState.Ready)
 
                 // Unlock maximum high-speed network bandwidth in TDLib MTProto engine (Nagram/CherryGram boost)
                 optimizeNetworkForDownload(force = true)
@@ -379,7 +463,7 @@ class TdlibManager @Inject constructor(
             is TdApi.AuthorizationStateClosed -> {
                 Log.i(TAG, "TDLib session closed")
                 addLog("WARN", "TDLib session closed")
-                _authState.value = AuthState.Idle
+                updateAuthState(AuthState.Idle)
                 client = null
             }
         }
@@ -1015,7 +1099,11 @@ class TdlibManager @Inject constructor(
             if (result is TdApi.Error) {
                 Log.e(TAG, "DownloadFile error ($fileId): ${result.code} - ${result.message}")
                 if (priority > 1) {
-                    addLog("ERROR", "DownloadFile error ($fileId): ${result.message}")
+                    addLog("ERROR", "DownloadFile error ($fileId): ${result.code} - ${result.message}")
+                    MediaDiagnosticsTracker.updateTdlibStreamStatus("DownloadFile Error ${result.code}: ${result.message}")
+                }
+                fileErrorListeners[fileId]?.forEach { listener ->
+                    runCatching { listener(result.code, result.message) }
                 }
             }
         }
@@ -1161,9 +1249,10 @@ class TdlibManager @Inject constructor(
         client = null
         lastNetworkOptimizeMs = 0L
         activeStreamingLeases.clear()
+        fileErrorListeners.clear()
         remoteFileIdCache.clear()
         cachedFiles.clear()
-        _authState.value = AuthState.Idle
+        updateAuthState(AuthState.Idle)
         resolvedPublicChats.clear()
         resolvedChatsById.clear()
         failedPublicChatSearches.clear()

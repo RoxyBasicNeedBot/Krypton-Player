@@ -51,6 +51,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AddAPhoto
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
@@ -166,6 +167,7 @@ fun MochyHubContent(
     onNavigateToHome: () -> Unit,
     onNavigateToExplore: () -> Unit,
     onSearchClick: () -> Unit,
+    onOpenDumpLog: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -418,6 +420,19 @@ fun MochyHubContent(
                                 modifier = Modifier.weight(1f),
                             )
                         }
+                    }
+                }
+
+                // 4b. Diagnostics, Dump Log & Create Issue
+                item(key = "hub_dump_log_header") {
+                    MochyStaggeredReveal(index = 6) {
+                        HubSectionLabel(title = "Diagnostics & Issue Reporting")
+                    }
+                }
+
+                item(key = "hub_dump_log_card") {
+                    MochyStaggeredReveal(index = 6) {
+                        HubDumpLogCard(onClick = onOpenDumpLog)
                     }
                 }
 
@@ -1651,6 +1666,82 @@ private fun ContributorCreditRow(
  * Signature Mochi Featured "App Settings" Card — primary entry into all 14 settings modules,
  * with a bottom-anchored character artwork slot matching Mochi Music's ModuleStoreCard layout.
  */
+@Composable
+private fun HubDumpLogCard(
+    onClick: () -> Unit,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+
+    MochyGlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("hub_dump_log_card"),
+        texture = MochyCardTexture.DIAGONAL_GRAIN,
+        cornerRadius = 24.dp,
+        enable3DTilt = false,
+        onClick = onClick,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = 0.12f))
+                    .border(0.8.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.BugReport,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = "Dump Log & Create Issue",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = colorScheme.onSurface,
+                )
+                Text(
+                    text = "Capture sanitized TDLib, player & device logs or report a GitHub issue",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Surface(
+                shape = CircleShape,
+                color = Color.White.copy(alpha = 0.12f),
+                border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.22f)),
+                modifier = Modifier.size(32.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun AppSettingsHeroCard(
     onClick: () -> Unit,

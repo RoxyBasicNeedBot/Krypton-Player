@@ -78,6 +78,7 @@ import dev.roxy.kryptonplayer.settings.navigation.settingsNavigationRoute
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import java.io.File
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -278,11 +279,13 @@ class MainActivity : ComponentActivity() {
                     ) {
                         val permPrefs = remember { getSharedPreferences("krypton_permission_prefs", Context.MODE_PRIVATE) }
                         var isCurrentSheetRePermission by remember { mutableStateOf(false) }
+                        var hasPerformedInitialRefresh by rememberSaveable { mutableStateOf(false) }
 
                         val storagePermissionLauncher = rememberLauncherForActivityResult(
                             contract = ActivityResultContracts.RequestMultiplePermissions()
                         ) { _ ->
                             if (hasMediaAccessPermission()) {
+                                hasPerformedInitialRefresh = true
                                 synchronizer.startSync()
                                 lifecycleScope.launch(Dispatchers.IO) {
                                     synchronizer.refresh()
@@ -330,8 +333,11 @@ class MainActivity : ComponentActivity() {
                                 activePermissionSheetType = AppPermissionType.STORAGE
                             } else {
                                 synchronizer.startSync()
-                                lifecycleScope.launch(Dispatchers.IO) {
-                                    synchronizer.refresh()
+                                if (!hasPerformedInitialRefresh) {
+                                    hasPerformedInitialRefresh = true
+                                    lifecycleScope.launch(Dispatchers.IO) {
+                                        synchronizer.refresh()
+                                    }
                                 }
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                     val notifGranted = ContextCompat.checkSelfPermission(
@@ -389,8 +395,19 @@ class MainActivity : ComponentActivity() {
                         val mainNavController = rememberNavController()
 
                         DisposableEffect(mainNavController) {
-                            val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
-                                val route = destination.route?.substringAfterLast('.') ?: destination.displayName
+                            val listener = NavController.OnDestinationChangedListener { _, destination, arguments ->
+                                val rawRoute = destination.route?.substringAfterLast('.') ?: destination.displayName
+                                val route = if (rawRoute.startsWith("MediaPickerRoute")) {
+                                    val folderId = arguments?.getString("folderId")?.let { Uri.decode(it) }
+                                    if (folderId.isNullOrBlank()) {
+                                        "MediaPicker (Home)"
+                                    } else {
+                                        val folderName = File(folderId).name.ifBlank { folderId }
+                                        "MediaPicker Folder ($folderName)"
+                                    }
+                                } else {
+                                    rawRoute
+                                }
                                 CrashBreadcrumbs.recordNav(route)
                             }
                             mainNavController.addOnDestinationChangedListener(listener)
@@ -415,6 +432,7 @@ class MainActivity : ComponentActivity() {
                                     onLyricsBlurChanged = viewModel::setLyricsBlurEnabled,
                                     onAutoPipChanged = viewModel::setAutoPipEnabled,
                                     onStorageGranted = {
+                                        hasPerformedInitialRefresh = true
                                         synchronizer.startSync()
                                         lifecycleScope.launch(Dispatchers.IO) {
                                             synchronizer.refresh()

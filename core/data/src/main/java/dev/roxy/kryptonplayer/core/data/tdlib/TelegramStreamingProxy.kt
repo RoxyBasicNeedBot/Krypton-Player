@@ -5,6 +5,7 @@ import android.net.Uri
 import android.util.Base64
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.roxy.kryptonplayer.core.data.reporting.MediaDiagnosticsTracker
 import dev.roxy.kryptonplayer.core.data.repository.PreferencesRepository
 import fi.iki.elonen.NanoHTTPD
 import kotlinx.coroutines.CoroutineScope
@@ -208,10 +209,15 @@ class TelegramStreamingProxy @Inject constructor(
             val rangeHeader = session.headers["range"] ?: session.headers["Range"]
 
             if (method == Method.HEAD) {
-                val len = if (totalSize > 0L) totalSize else -1L
-                return emptyResponse(Response.Status.OK, probed.mimeType, len).apply {
+                if (totalSize > 0L) {
+                    return emptyResponse(Response.Status.OK, probed.mimeType, totalSize).apply {
+                        addHeader("Accept-Ranges", "bytes")
+                        addHeader("Content-Length", totalSize.toString())
+                        addHeader("Connection", "close")
+                    }
+                }
+                return newChunkedResponse(Response.Status.OK, probed.mimeType, ByteArrayInputStream(ByteArray(0))).apply {
                     addHeader("Accept-Ranges", "bytes")
-                    if (totalSize > 0L) addHeader("Content-Length", totalSize.toString())
                     addHeader("Connection", "close")
                 }
             }
@@ -237,6 +243,9 @@ class TelegramStreamingProxy @Inject constructor(
                     val (start, requestedLen) = unbounded
                     val end = requestedLen?.let { start + it - 1L }
                     val opened = resolver.openStream(meta, start, end, probed)
+                    if (opened.totalSize > 0L) {
+                        entry.cachedProbe = probed.copy(totalSize = opened.totalSize)
+                    }
                     val response = if (opened.contentLength > 0L) {
                         newFixedLengthResponse(Response.Status.PARTIAL_CONTENT, opened.mimeType, opened.inputStream, opened.contentLength)
                     } else {
@@ -253,6 +262,9 @@ class TelegramStreamingProxy @Inject constructor(
             }
 
             val opened = resolver.openStream(meta, 0L, null, probed)
+            if (opened.totalSize > 0L && totalSize <= 0L) {
+                entry.cachedProbe = probed.copy(totalSize = opened.totalSize)
+            }
             val response = if (opened.contentLength > 0L) {
                 newFixedLengthResponse(Response.Status.OK, opened.mimeType, opened.inputStream, opened.contentLength)
             } else {
@@ -263,9 +275,10 @@ class TelegramStreamingProxy @Inject constructor(
                 addHeader("Connection", "close")
             }
         } catch (e: Throwable) {
-            if (!tdlibManager.isReady()) {
+            if (!tdlibManager.isReady() || e is TdlibDownloadException) {
                 entry.cachedProbe = null
             }
+            MediaDiagnosticsTracker.recordTdlibEvent("ERROR", TAG, "Proxy serve failed: ${e.message}")
             Log.e(TAG, "Proxy stream serve failed for ${entry.originalUri}: ${e.message}", e)
             emptyResponse(Response.Status.INTERNAL_ERROR, "text/plain", 0L)
         }
