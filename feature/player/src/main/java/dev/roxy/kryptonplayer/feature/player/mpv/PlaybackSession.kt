@@ -8,6 +8,8 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.Surface
+import dev.roxy.kryptonplayer.core.common.CrashBreadcrumbs
+import dev.roxy.kryptonplayer.core.data.reporting.MediaDiagnosticsTracker
 import `is`.xyz.mpv.MPVLib
 import `is`.xyz.mpv.MPVNode
 import `is`.xyz.mpv.Utils
@@ -85,6 +87,24 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
     private var transitionAudioGuardPreviousMute: Boolean? = null
     private var transitionAudioGuardCanRestore = false
 
+    private val mpvLogObserver = object : MPVLib.LogObserver {
+        override fun logMessage(prefix: String, level: Int, text: String) {
+            val cleanText = text.trim()
+            if (cleanText.isEmpty()) return
+            val levelLabel = when {
+                level <= 10 -> "FATAL"
+                level <= 20 -> "ERROR"
+                level <= 30 -> "WARN"
+                level <= 40 -> "INFO"
+                else -> "V"
+            }
+            MediaDiagnosticsTracker.recordMpvLog(levelLabel, prefix, cleanText)
+            if (level <= 20 || (level <= 30 && (prefix.contains("vo", true) || prefix.contains("vd", true) || prefix.contains("mediacodec", true)))) {
+                CrashBreadcrumbs.recordError("MPV/$prefix", cleanText.take(180))
+            }
+        }
+    }
+
     val isInitialized: Boolean
         get() = initialized
 
@@ -151,6 +171,14 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
                 MPVLib.setOptionString("config-dir", configDir)
                 MPVLib.setOptionString("gpu-shader-cache-dir", cacheDir)
                 MPVLib.setOptionString("icc-cache-dir", cacheDir)
+                runCatching {
+                    MPVLib.setOptionString(
+                        "msg-level",
+                        "all=warn,cplayer=info,vo=info,vd=info,ad=info,ffmpeg=warn,demux=info",
+                    )
+                }
+                MPVLib.removeLogObserver(mpvLogObserver)
+                MPVLib.addLogObserver(mpvLogObserver)
                 initOptions()
                 MPVLib.init()
                 nativeCoreReady = true
@@ -167,9 +195,15 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
                 observeProperties()
                 initialized = true
                 activeCoreConfigurationKey = coreConfigurationKey
+                MediaDiagnosticsTracker.updateMpvEngineState(
+                    vo = desiredVideoOutput,
+                    hwdecOption = runCatching { MPVLib.getPropertyString("hwdec") }.getOrNull() ?: "unknown",
+                    surfaceAttached = false,
+                )
                 updateState { it.copy(phase = PlaybackPhase.IDLE, paused = true, error = null) }
                 true
             } catch (error: Throwable) {
+                runCatching { MPVLib.removeLogObserver(mpvLogObserver) }
                 runCatching { MPVLib.removeObserver(this) }
                 runCatching { MPVLib.destroy() }
                 initialized = false
@@ -194,12 +228,18 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
         owner: Any,
     ): Boolean = withCore(default = false) {
         if (!surface.isValid) return@withCore false
+        val wasAlreadyAttached = _state.value.surfaceAttached && attachedSurfaceOwner === owner
         if (_state.value.surfaceAttached && attachedSurfaceOwner !== owner) {
             detachRendererSurfaceLocked()
         }
         MPVLib.attachSurface(surface)
-        if (width != null && width > 0 && height != null && height > 0) {
-            MPVLib.setPropertyString("android-surface-size", "${width}x$height")
+        val sizeStr = if (width != null && width > 0 && height != null && height > 0) {
+            "${width}x$height"
+        } else {
+            null
+        }
+        if (sizeStr != null) {
+            MPVLib.setPropertyString("android-surface-size", sizeStr)
         }
         MPVLib.setPropertyString("force-window", "yes")
         MPVLib.setOptionString("force-window", "yes")
@@ -207,6 +247,30 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
         attachedSurfaceOwner = owner
         updateState { it.copy(surfaceAttached = true) }
         ensureVideoTrackSelectedLocked()
+
+        val activeLoaded = loadedGeneration > 0L && loadedGeneration == _state.value.generation
+        val voConfigured = runCatching { MPVLib.getPropertyBoolean("vo-configured") }.getOrNull()
+        val videoWidth = runCatching { MPVLib.getPropertyInt("video-params/w") }.getOrNull() ?: 0
+        val vidInt = runCatching { MPVLib.getPropertyInt("vid") }.getOrNull()
+        if (activeLoaded && !wasAlreadyAttached && vidInt != null && vidInt > 0 && (voConfigured != true || videoWidth <= 0)) {
+            // Re-kick video track selection when surface attaches after FILE_LOADED under vo=null
+            runCatching {
+                MPVLib.setPropertyString("vid", "no")
+                MPVLib.setPropertyString("vid", "auto")
+            }
+            MediaDiagnosticsTracker.recordEvent(
+                "SURFACE_REBIND_POST_LOAD: vo=$desiredVideoOutput, prevConfigured=$voConfigured, vid=$vidInt, w=$videoWidth",
+            )
+        }
+
+        val postBindConfigured = runCatching { MPVLib.getPropertyBoolean("vo-configured") }.getOrNull() ?: false
+        MediaDiagnosticsTracker.updateMpvEngineState(
+            vo = desiredVideoOutput,
+            voConfigured = postBindConfigured,
+            surfaceAttached = true,
+            surfaceSize = sizeStr ?: "bound",
+        )
+        CrashBreadcrumbs.recordSystem("MPV", "Surface bound (vo=$desiredVideoOutput, size=${sizeStr ?: "?"}, configured=$postBindConfigured)")
         true
     }
 
@@ -218,7 +282,9 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
         if (width <= 0 || height <= 0 || attachedSurfaceOwner !== owner || !_state.value.surfaceAttached) {
             return@withCore false
         }
-        MPVLib.setPropertyString("android-surface-size", "${width}x$height")
+        val sizeStr = "${width}x$height"
+        MPVLib.setPropertyString("android-surface-size", sizeStr)
+        MediaDiagnosticsTracker.updateMpvEngineState(surfaceSize = sizeStr)
         true
     }
 
@@ -488,10 +554,25 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
                         return@withLock true
                     }
                     loadedGeneration = current.generation
-                    MPVLib.setPropertyBoolean("pause", desiredPaused)
                     if (current.surfaceAttached) {
+                        val curVo = runCatching { MPVLib.getPropertyString("vo") }.getOrNull()?.trim()
+                        if (curVo.isNullOrBlank() || curVo == "null") {
+                            runCatching { MPVLib.setPropertyString("force-window", "yes") }
+                            runCatching { MPVLib.setPropertyString("vo", desiredVideoOutput) }
+                        }
                         ensureVideoTrackSelectedLocked()
                     }
+                    MPVLib.setPropertyBoolean("pause", desiredPaused)
+                    MediaDiagnosticsTracker.updateMpvEngineState(
+                        vo = runCatching { MPVLib.getPropertyString("vo") }.getOrNull() ?: desiredVideoOutput,
+                        voConfigured = runCatching { MPVLib.getPropertyBoolean("vo-configured") }.getOrNull() ?: false,
+                        hwdecOption = runCatching { MPVLib.getPropertyString("hwdec") }.getOrNull(),
+                        hwdecCurrent = runCatching { MPVLib.getPropertyString("hwdec-current") }.getOrNull() ?: "none",
+                        surfaceAttached = current.surfaceAttached,
+                        selectedVid = runCatching { MPVLib.getPropertyString("vid") }.getOrNull() ?: "auto",
+                        selectedAid = runCatching { MPVLib.getPropertyString("aid") }.getOrNull() ?: "auto",
+                        selectedSid = runCatching { MPVLib.getPropertyString("sid") }.getOrNull() ?: "auto",
+                    )
                     updateState {
                         it.copy(
                             phase = PlaybackPhase.READY,
@@ -613,6 +694,7 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
         runCatching { MPVLib.setPropertyString("vo", "null") }
         runCatching { MPVLib.detachSurface() }
         attachedSurfaceOwner = null
+        runCatching { MPVLib.removeLogObserver(mpvLogObserver) }
         runCatching { MPVLib.removeObserver(this) }
         runCatching { MPVLib.destroy() }
         initialized = false
@@ -649,6 +731,7 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
         runCatching { MPVLib.setOptionString("force-window", "no") }
         runCatching { MPVLib.detachSurface() }
         attachedSurfaceOwner = null
+        MediaDiagnosticsTracker.updateMpvEngineState(surfaceAttached = false, voConfigured = false)
         updateState { it.copy(surfaceAttached = false) }
     }
 

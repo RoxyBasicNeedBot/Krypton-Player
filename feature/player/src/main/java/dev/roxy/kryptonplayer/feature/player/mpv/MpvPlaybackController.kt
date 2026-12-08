@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.roxy.kryptonplayer.core.common.CrashBreadcrumbs
 import dev.roxy.kryptonplayer.core.common.extensions.convertToUTF8
 import dev.roxy.kryptonplayer.core.common.extensions.getFilenameFromUri
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackController
@@ -27,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -70,8 +72,13 @@ class MpvPlaybackController @Inject constructor(
 
     private var activeProxyUrl: String? = null
     private var loadJob: Job? = null
+    private var audioOnlyWatchdogJob: Job? = null
     @Volatile
     private var currentLoadGeneration: Long = 0L
+    @Volatile
+    private var hasFirstVideoFrameForGen: Long = 0L
+    @Volatile
+    private var attemptedAudioOnlyRecoveryGen: Long = 0L
     @Volatile
     private var pendingUserSeek: Boolean = false
     @Volatile
@@ -264,6 +271,9 @@ class MpvPlaybackController @Inject constructor(
         val duration = _state.value.durationMs
         val clamped = if (duration > 0L) positionMs.coerceIn(0L, duration) else positionMs.coerceAtLeast(0L)
         pendingUserSeek = isUserSeek
+        if (isUserSeek) {
+            CrashBreadcrumbs.recordPlayer(_state.value.currentItem?.title ?: "Media", "Seek ${clamped / 1000}s")
+        }
         PlaybackSession.command("seek", (clamped / 1000.0).toString(), "absolute")
         _state.update { it.copy(currentPositionMs = clamped, isEnded = false) }
     }
@@ -375,6 +385,7 @@ class MpvPlaybackController @Inject constructor(
             PlaybackSession.setPropertyString("aid", track.id.toString())
         }
         updateCurrentItemMetadata { it.copy(audioTrackIndex = index) }
+        CrashBreadcrumbs.recordPlayer(current.currentItem?.title ?: "Media", "Select Audio #$index")
         current.currentItem?.mediaId?.let { mediaId ->
             scope.launch(Dispatchers.IO) { mediaRepository.updateMediumAudioTrack(mediaId, index) }
         }
@@ -390,6 +401,7 @@ class MpvPlaybackController @Inject constructor(
             PlaybackSession.setPropertyString("sid", track.id.toString())
         }
         updateCurrentItemMetadata { it.copy(subtitleTrackIndex = index) }
+        CrashBreadcrumbs.recordPlayer(current.currentItem?.title ?: "Media", "Select Sub #$index")
         current.currentItem?.mediaId?.let { mediaId ->
             scope.launch(Dispatchers.IO) { mediaRepository.updateMediumSubtitleTrack(mediaId, index) }
         }
@@ -772,17 +784,82 @@ class MpvPlaybackController @Inject constructor(
     private fun refreshTracksFromMpv(trackListNode: MPVNode? = null) {
         val node = trackListNode ?: PlaybackSession.getPropertyNode("track-list") ?: return
         val parsed = MpvTrackSelector.parseTrackList(node)
+        val selectedVideo = parsed.videoTracks.firstOrNull { it.isSelected }
         val selectedAudio = parsed.audioTracks.firstOrNull { it.isSelected }
         _state.update {
             it.copy(
                 videoTracks = parsed.videoTracks,
                 audioTracks = parsed.audioTracks,
                 subtitleTracks = parsed.subtitleTracks,
+                videoCodec = selectedVideo?.codec ?: it.videoCodec,
+                audioCodec = selectedAudio?.codec ?: it.audioCodec,
+                videoWidth = selectedVideo?.width?.takeIf { w -> w > 0 } ?: it.videoWidth,
+                videoHeight = selectedVideo?.height?.takeIf { h -> h > 0 } ?: it.videoHeight,
+                containerFps = selectedVideo?.fps?.takeIf { fps -> fps > 0f } ?: it.containerFps,
                 audioChannels = selectedAudio?.channels ?: it.audioChannels,
                 audioSampleRate = selectedAudio?.sampleRate ?: it.audioSampleRate,
             )
         }
+        val trackSummary = buildList {
+            parsed.videoTracks.forEach { t ->
+                add("V#${t.id} ${t.codec ?: "?"} ${t.width}x${t.height} sel=${t.isSelected}")
+            }
+            parsed.audioTracks.forEach { t ->
+                add("A#${t.id} ${t.codec ?: "?"} ${t.channels}ch ${t.language ?: ""} sel=${t.isSelected}".trim())
+            }
+            parsed.subtitleTracks.forEach { t ->
+                add("S#${t.id} ${t.codec ?: "?"} ${t.language ?: ""} sel=${t.isSelected}".trim())
+            }
+        }
+        MediaDiagnosticsTracker.updateMpvTracks(trackSummary)
         _events.tryEmit(PlaybackEvent.TracksChanged)
+    }
+
+    private fun scheduleAudioOnlyWatchdog(generation: Long) {
+        audioOnlyWatchdogJob?.cancel()
+        audioOnlyWatchdogJob = scope.launch {
+            delay(1_400L)
+            if (generation != currentLoadGeneration) return@launch
+            val snap = _state.value
+            val sessionSnap = PlaybackSession.state.value
+            if (!snap.isPlaying || !sessionSnap.surfaceAttached || snap.videoTracks.isEmpty()) {
+                return@launch
+            }
+            val voConfigured = PlaybackSession.getPropertyBoolean("vo-configured")
+            if (hasFirstVideoFrameForGen == generation && snap.videoWidth > 0 && voConfigured != false) {
+                return@launch
+            }
+            if (snap.videoWidth > 0 && voConfigured == true) {
+                return@launch
+            }
+
+            val curVo = PlaybackSession.getPropertyString("vo") ?: "unknown"
+            val curVid = PlaybackSession.getPropertyString("vid") ?: "auto"
+            val curHwdec = PlaybackSession.getPropertyString("hwdec-current") ?: "none"
+            val hwdecOpt = PlaybackSession.getPropertyString("hwdec") ?: "unknown"
+            val reason = "Audio active without video frame (res=${snap.videoWidth}x${snap.videoHeight}, vo=$curVo, voConfigured=$voConfigured, vid=$curVid, hwdec=$curHwdec [opt=$hwdecOpt], videoTracks=${snap.videoTracks.size})"
+            MediaDiagnosticsTracker.recordAudioOnlyAnomaly(reason)
+            CrashBreadcrumbs.recordError("MPV", reason)
+
+            if (attemptedAudioOnlyRecoveryGen == generation) return@launch
+            attemptedAudioOnlyRecoveryGen = generation
+
+            // Step 1: re-select video track cleanly on the active attached surface
+            PlaybackSession.setPropertyString("vid", "no")
+            PlaybackSession.setPropertyString("vid", "auto")
+            delay(700L)
+            if (generation != currentLoadGeneration) return@launch
+
+            val afterVidW = PlaybackSession.getPropertyInt("video-params/w") ?: _state.value.videoWidth
+            val afterConfigured = PlaybackSession.getPropertyBoolean("vo-configured")
+            if ((afterVidW <= 0 || afterConfigured == false) && hwdecOpt.contains("mediacodec") && !hwdecOpt.startsWith("no")) {
+                PlaybackSession.setPropertyString("hwdec", "mediacodec-copy,no")
+                PlaybackSession.setPropertyString("vid", "no")
+                PlaybackSession.setPropertyString("vid", "auto")
+                MediaDiagnosticsTracker.recordEvent("AUDIO_ONLY_AUTO_RECOVER: Switched hwdec=$hwdecOpt -> mediacodec-copy,no")
+                CrashBreadcrumbs.recordSystem("MPV", "Audio-only auto-recover: switched hwdec to mediacodec-copy,no")
+            }
+        }
     }
 
     private fun applyPostLoadPreferences(generation: Long) {
@@ -904,6 +981,7 @@ class MpvPlaybackController @Inject constructor(
             "paused-for-cache" -> {
                 val prevPlaying = _state.value.isPlaying
                 pausedForCache = value
+                MediaDiagnosticsTracker.updateMpvEngineState(pausedForCache = value)
                 val nowPlaying = !pausedByCore && !value && !_state.value.isLoading && !_state.value.isEnded
                 _state.update { it.copy(isBuffering = value, isPlaying = nowPlaying) }
                 if (nowPlaying && !pausedByCore && !pausedForCache) {
@@ -914,6 +992,9 @@ class MpvPlaybackController @Inject constructor(
                 if (prevPlaying != nowPlaying) {
                     _events.tryEmit(PlaybackEvent.IsPlayingChanged(nowPlaying))
                 }
+            }
+            "vo-configured" -> {
+                MediaDiagnosticsTracker.updateMpvEngineState(voConfigured = value)
             }
         }
     }
@@ -930,9 +1011,22 @@ class MpvPlaybackController @Inject constructor(
                 val snap = _state.value
                 MediaDiagnosticsTracker.onAudioFormatChanged(value, snap.audioChannels, snap.audioSampleRate)
             }
-            "hwdec-current" -> _state.update { it.copy(hwdecCurrent = value) }
+            "vo" -> MediaDiagnosticsTracker.updateMpvEngineState(vo = value)
+            "hwdec" -> MediaDiagnosticsTracker.updateMpvEngineState(hwdecOption = value)
+            "hwdec-current" -> {
+                _state.update { it.copy(hwdecCurrent = value) }
+                MediaDiagnosticsTracker.updateMpvEngineState(hwdecCurrent = value)
+            }
             "video-params/gamma" -> _state.update { it.copy(colorTransfer = value) }
-            "aid", "sid" -> refreshTracksFromMpv()
+            "vid" -> MediaDiagnosticsTracker.updateMpvEngineState(selectedVid = value)
+            "aid" -> {
+                MediaDiagnosticsTracker.updateMpvEngineState(selectedAid = value)
+                refreshTracksFromMpv()
+            }
+            "sid" -> {
+                MediaDiagnosticsTracker.updateMpvEngineState(selectedSid = value)
+                refreshTracksFromMpv()
+            }
         }
     }
 
@@ -959,6 +1053,7 @@ class MpvPlaybackController @Inject constructor(
             }
             "demuxer-cache-time" -> {
                 val cacheMs = (value * 1000.0).toLong().coerceAtLeast(0L)
+                MediaDiagnosticsTracker.updateMpvEngineState(demuxerCacheSecs = value)
                 _state.update { it.copy(bufferedPositionMs = it.currentPositionMs + cacheMs) }
             }
             "speed" -> {
@@ -984,6 +1079,7 @@ class MpvPlaybackController @Inject constructor(
                 if (currentLoadGeneration <= 0L || sessionGen != currentLoadGeneration) {
                     return
                 }
+                audioOnlyWatchdogJob?.cancel()
                 pauseWatchTimerOnly()
                 _state.update { it.copy(isLoading = true, isIdle = false, isEnded = false, error = null) }
             }
@@ -1018,7 +1114,10 @@ class MpvPlaybackController @Inject constructor(
                 if (!prevPlaying && nowPlaying) {
                     _events.tryEmit(PlaybackEvent.IsPlayingChanged(true))
                 }
-                scope.launch { applyPostLoadPreferences(gen) }
+                scope.launch {
+                    applyPostLoadPreferences(gen)
+                    scheduleAudioOnlyWatchdog(gen)
+                }
             }
             MPVLib.MpvEvent.MPV_EVENT_VIDEO_RECONFIG -> {
                 val w = PlaybackSession.getPropertyInt("video-params/w") ?: 0
@@ -1032,6 +1131,13 @@ class MpvPlaybackController @Inject constructor(
                     )
                 }
                 if (w > 0 && h > 0) {
+                    hasFirstVideoFrameForGen = currentLoadGeneration
+                    MediaDiagnosticsTracker.recordAudioOnlyAnomaly("")
+                    MediaDiagnosticsTracker.updateMpvEngineState(
+                        firstFrameRendered = true,
+                        voConfigured = true,
+                    )
+                    MediaDiagnosticsTracker.onVideoFormatChanged(_state.value.videoCodec, w, h, _state.value.containerFps)
                     _events.tryEmit(PlaybackEvent.VideoSizeChanged(w, h))
                 }
                 _events.tryEmit(PlaybackEvent.FirstFrameRendered)

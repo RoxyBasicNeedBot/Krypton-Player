@@ -6,7 +6,7 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentLinkedQueue
 
 object CrashBreadcrumbs {
-    private const val MAX_BREADCRUMBS = 120
+    private const val MAX_BREADCRUMBS = 200
     private val breadcrumbs = ConcurrentLinkedQueue<BreadcrumbEntry>()
 
     data class BreadcrumbEntry(
@@ -63,6 +63,14 @@ object CrashBreadcrumbs {
 
     fun recordError(tag: String, error: String) {
         record("ERROR", "[$tag] $error")
+    }
+
+    fun recordActivity(activityName: String, lifecycleState: String) {
+        record("ACTIVITY", "$lifecycleState: $activityName")
+    }
+
+    fun recordSystem(tag: String, message: String) {
+        record("SYS", "[$tag] $message")
     }
 
     fun lastClick(): String? {

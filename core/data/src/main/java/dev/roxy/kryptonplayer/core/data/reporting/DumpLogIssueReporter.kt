@@ -10,9 +10,13 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import java.io.File
 import java.io.IOException
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 data class DumpLogBundle(
@@ -22,6 +26,7 @@ data class DumpLogBundle(
     val markdownReport: String,
     val fullPlainTextDump: String,
     val logEntries: List<LogcatEntry> = emptyList(),
+    val diagnostics: MediaDiagnosticInfo = MediaDiagnosticsTracker.getDiagnostics(),
 )
 
 sealed interface DumpLogSubmitResult {
@@ -40,18 +45,19 @@ sealed interface DumpLogSubmitResult {
 }
 
 /**
- * Collects sanitized diagnostic dump logs and submits GitHub issues via the
- * Krypton Agni Cloudflare Worker relay (with zero client-side GitHub credentials),
- * falling back cleanly to a prefilled GitHub new-issue URL and full dump report.
+ * Collects sanitized diagnostic dump logs across MPV, TDLib, Activity lifecycle,
+ * and system logcat; submits GitHub issues via relay or opens a rich pre-filled
+ * GitHub new-issue URL; and exports complete untruncated `.txt` files for sharing.
  */
 object DumpLogIssueReporter {
 
     private const val DUMP_LOG_RELAY_URL = "https://agni-core.agni-dev-core.workers.dev/issues/dump-log"
     private const val GITHUB_NEW_ISSUE_URL = "https://github.com/RoxyBasicNeedBot/Krypton-Player/issues/new"
     private const val CLIENT_HEADER_VALUE = "krypton-player-android"
-    private const val LOGCAT_PREVIEW_LIMIT = 1200
+    private const val LOGCAT_PREVIEW_LIMIT = 1500
     private const val MAX_TITLE_CHARS = 180
-    private const val MAX_PREFILLED_URL_CHARS = 7600
+    private const val MAX_PREFILLED_URL_CHARS = 7800
+    private const val MAX_CACHED_EXPORT_FILES = 5
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
     private val httpClient: OkHttpClient by lazy {
@@ -68,6 +74,7 @@ object DumpLogIssueReporter {
         description: String = "",
     ): DumpLogBundle = withContext(Dispatchers.IO) {
         val specs = AppLogCollector.collectDeviceSpecs(context)
+        val diag = MediaDiagnosticsTracker.getDiagnostics()
         val logEntries = LogcatDumper.dumpLogcat(limit = LOGCAT_PREVIEW_LIMIT)
         val sanitizedLogcat = LogSanitizer.sanitizeAll(
             logEntries.joinToString("\n") { it.raw }
@@ -93,7 +100,24 @@ object DumpLogIssueReporter {
             markdownReport = markdownReport,
             fullPlainTextDump = fullPlainTextDump,
             logEntries = logEntries,
+            diagnostics = diag,
         )
+    }
+
+    suspend fun exportDumpFile(
+        context: Context,
+        fullPlainTextDump: String,
+    ): File = withContext(Dispatchers.IO) {
+        val dir = File(context.cacheDir, "dump_logs").apply { mkdirs() }
+        dir.listFiles()
+            ?.sortedByDescending { it.lastModified() }
+            ?.drop(MAX_CACHED_EXPORT_FILES - 1)
+            ?.forEach { oldFile -> runCatching { oldFile.delete() } }
+
+        val timestamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val outFile = File(dir, "krypton-dump-$timestamp.txt")
+        outFile.writeText(fullPlainTextDump, Charsets.UTF_8)
+        outFile
     }
 
     suspend fun submitDumpLogIssue(
@@ -127,6 +151,8 @@ object DumpLogIssueReporter {
             description = cleanDescription,
             specs = bundle.specs,
             logEntries = bundle.logEntries,
+            diag = bundle.diagnostics,
+            fullReportChars = bundle.markdownReport.length,
         )
 
         val payloadJson = JSONObject().apply {
@@ -188,14 +214,14 @@ object DumpLogIssueReporter {
             throw e
         } catch (e: IOException) {
             DumpLogSubmitResult.FallbackReady(
-                reason = "Network unreachable (${e.message ?: e.javaClass.simpleName})",
+                reason = "Network unreachable (${e.message ?: e.javaClass.simpleName}). Pre-filled issue ready & full dump copied.",
                 markdownReport = bundle.markdownReport,
                 fullPlainTextDump = bundle.fullPlainTextDump,
                 prefilledIssueUrl = prefilledUrl,
             )
         } catch (e: Exception) {
             DumpLogSubmitResult.FallbackReady(
-                reason = "Unable to reach issue relay (${e.message ?: e.javaClass.simpleName})",
+                reason = "Unable to reach issue relay (${e.message ?: e.javaClass.simpleName}). Pre-filled issue ready & full dump copied.",
                 markdownReport = bundle.markdownReport,
                 fullPlainTextDump = bundle.fullPlainTextDump,
                 prefilledIssueUrl = prefilledUrl,
@@ -219,7 +245,7 @@ object DumpLogIssueReporter {
     ): String {
         return when {
             statusCode == 404 ->
-                "Direct issue relay is unavailable (HTTP 404). Opening pre-filled GitHub issue with full dump copied."
+                "Direct relay unavailable (HTTP 404). Pre-filled GitHub issue opened & full report copied to clipboard (or share .txt)."
             statusCode == 503 || errorCode == "TOKEN_UNCONFIGURED" ->
                 "Direct issue relay token is unconfigured. Opening pre-filled GitHub issue with full dump copied."
             statusCode == 413 ->
@@ -241,13 +267,16 @@ object DumpLogIssueReporter {
         description: String,
         specs: DeviceSpecs,
         logEntries: List<LogcatEntry>,
+        diag: MediaDiagnosticInfo,
+        fullReportChars: Int,
     ): String {
         val sanitizedDiagnostics = LogSanitizer.sanitizeAll(
-            MediaDiagnosticsTracker.formatDiagnosticsMarkdown()
+            MediaDiagnosticsTracker.formatDiagnosticsMarkdown(maxEvents = 12)
         ).trim()
         val sanitizedBreadcrumbs = LogSanitizer.sanitizeAll(
             CrashBreadcrumbs.dump()
         ).trim()
+
         val primaryKeyLogs = logEntries
             .filter { entry ->
                 val raw = entry.raw
@@ -268,36 +297,44 @@ object DumpLogIssueReporter {
             .joinToString("\n") { it.raw }
             .let { LogSanitizer.sanitizeAll(it).trim() }
 
+        val fullKb = (fullReportChars / 1024).coerceAtLeast(1)
         val compactBody = buildString {
-            appendLine("### Device & App Specs")
+            appendLine("> Full ~${fullKb}KB sanitized dump was copied to your clipboard. Paste below or attach the exported `.txt` if more log lines are needed.")
+            appendLine()
+            appendLine("### Device & Network")
             appendLine(AppLogCollector.formatDeviceSpecsMarkdown(specs))
             appendLine()
-            appendLine("### Failure Reason / Issue Summary")
+            appendLine("### Summary")
             appendLine("- **Category**: $category")
             if (description.isNotBlank()) {
-                appendLine("- **Description**: ${description.take(900)}")
+                appendLine("- **Description**: ${description.take(700)}")
             } else {
                 appendLine("- **Description**: Please describe what happened and steps to reproduce.")
             }
             appendLine()
-            appendLine("### Media & TDLib Engine Diagnostics")
-            appendLine(sanitizedDiagnostics.take(1800))
+            appendLine("### MPV & TDLib Engine Health")
+            appendLine(sanitizedDiagnostics.take(2400))
             if (sanitizedBreadcrumbs.isNotBlank() && sanitizedBreadcrumbs != "No recent actions recorded.") {
                 appendLine()
-                appendLine("### Recent User Breadcrumbs")
+                appendLine("### Recent Activity & Breadcrumbs")
                 appendLine("```text")
-                appendLine(sanitizedBreadcrumbs.lines().takeLast(10).joinToString("\n").take(900))
+                appendLine(sanitizedBreadcrumbs.lines().takeLast(12).joinToString("\n").take(950))
                 appendLine("```")
             }
             if (keyLogLines.isNotBlank()) {
                 appendLine()
                 appendLine("### Key Playback / TDLib / Error Logs")
                 appendLine("```text")
-                appendLine(keyLogLines.take(1200))
+                appendLine(keyLogLines.take(1000))
                 appendLine("```")
             }
-            appendLine()
-            appendLine("<!-- Full sanitized dump log copied to clipboard. Paste here if additional lines are needed. -->")
+            if (diag.mpvLogs.isNotEmpty()) {
+                appendLine()
+                appendLine("### Recent MPV Native Logs")
+                appendLine("```text")
+                appendLine(LogSanitizer.sanitizeAll(diag.mpvLogs.takeLast(8).joinToString("\n")).take(750))
+                appendLine("```")
+            }
         }.trim()
 
         val encodedTitle = urlEncode(title)
@@ -311,7 +348,7 @@ object DumpLogIssueReporter {
             return fullCandidate
         }
 
-        val truncationNote = "\n...(truncated)"
+        val truncationNote = "\n```\n...(compact summary truncated — paste full clipboard dump here)"
         var low = 0
         var high = compactBody.length
         var bestBody = ""

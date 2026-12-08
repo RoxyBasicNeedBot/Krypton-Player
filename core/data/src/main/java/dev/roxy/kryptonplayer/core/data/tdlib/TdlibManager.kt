@@ -7,6 +7,7 @@ import android.os.Build
 import android.telephony.TelephonyManager
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.roxy.kryptonplayer.core.common.CrashBreadcrumbs
 import dev.roxy.kryptonplayer.core.data.reporting.MediaDiagnosticsTracker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,7 +24,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
+import org.json.JSONObject
 import java.io.File
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -63,10 +66,20 @@ class TdlibManager @Inject constructor(
     companion object {
         private const val TAG = "TdlibManager"
         private const val MAX_LOGS = 300
+        private const val PREFS_SESSION_CACHE = "tdlib_session_cache"
+        private const val KEY_BOT_TOKEN = "last_bot_token"
+        private const val KEY_API_ID = "last_api_id"
+        private const val KEY_API_HASH = "last_api_hash"
+        private const val KEY_SESSION_ID = "last_session_id"
+        private const val KEY_MIGRATED_LEGACY = "migrated_legacy_tdlib_stream"
+        private const val LOAD_CHATS_CACHE_TTL_MS = 6L * 60L * 60L * 1000L
     }
 
     private var client: Client? = null
     private val scope = CoroutineScope(Dispatchers.IO)
+    private val sessionPrefs by lazy {
+        context.getSharedPreferences(PREFS_SESSION_CACHE, Context.MODE_PRIVATE)
+    }
     private val timeFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
 
     sealed class AuthState {
@@ -95,6 +108,129 @@ class TdlibManager @Inject constructor(
 
     @Volatile
     private var lastNetworkOptimizeMs: Long = 0L
+
+    @Volatile
+    private var currentSessionId: String = "none"
+
+    @Volatile
+    private var sessionModeDescription: String = "Not Initialized"
+
+    @Volatile
+    private var sawWaitPhoneNumber: Boolean = false
+
+    @Volatile
+    private var sessionWasPreviouslyReady: Boolean = false
+
+    private fun computeSessionId(botToken: String, apiId: Int): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest("$apiId:${botToken.trim()}".toByteArray(Charsets.UTF_8))
+        val hex = digest.take(8).joinToString("") { "%02x".format(it) }
+        return "s_$hex"
+    }
+
+    private fun resolveSessionDirectory(sessionId: String): File {
+        val sessionsRoot = File(context.filesDir, "tdlib_sessions").apply { mkdirs() }
+        val sessionDir = File(sessionsRoot, sessionId)
+        val hasDb = sessionDir.exists() && File(sessionDir, "td.binlog").exists()
+        if (!hasDb && !sessionPrefs.getBoolean(KEY_MIGRATED_LEGACY, false)) {
+            val legacyDir = File(context.filesDir, "tdlib_stream")
+            if (legacyDir.exists() && legacyDir.isDirectory && (legacyDir.listFiles()?.isNotEmpty() == true)) {
+                runCatching {
+                    legacyDir.copyRecursively(sessionDir, overwrite = true)
+                    addLog("INFO", "Migrated existing TDLib session DB into persistent cache ($sessionId)")
+                }.onFailure { err ->
+                    Log.w(TAG, "Legacy TDLib session migration skipped: ${err.message}")
+                }
+            }
+            sessionPrefs.edit().putBoolean(KEY_MIGRATED_LEGACY, true).apply()
+        }
+        if (!sessionDir.exists()) {
+            sessionDir.mkdirs()
+        }
+        return sessionDir
+    }
+
+    private fun publishSessionDiagnostics() {
+        MediaDiagnosticsTracker.updateTdlibSessionInfo(
+            sessionId = currentSessionId,
+            sessionMode = sessionModeDescription,
+            cachedFilesCount = cachedFiles.size,
+            resolvedChatsCount = resolvedPublicChats.size + channelUsernames.size,
+            activeLeasesCount = activeStreamingLeases.values.count { it.get() > 0 },
+        )
+    }
+
+    private fun restoreCachedUsernames(sessionId: String) {
+        val rawJson = sessionPrefs.getString("sess_${sessionId}_usernames", null).orEmpty()
+        if (rawJson.isBlank()) return
+        runCatching {
+            val obj = JSONObject(rawJson)
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val idKey = keys.next()
+                val chatId = idKey.toLongOrNull() ?: continue
+                val username = obj.optString(idKey, "").trim()
+                if (username.isNotEmpty()) {
+                    registerChannelUsername(chatId, username, persist = false)
+                }
+            }
+        }
+    }
+
+    private fun persistChannelUsername(sessionId: String, channelId: Long, username: String) {
+        if (sessionId == "none" || sessionId.isBlank()) return
+        val absId = kotlin.math.abs(channelId)
+        val bareId = if (absId > 1000000000000L) absId - 1000000000000L else absId
+        val key = "sess_${sessionId}_usernames"
+        scope.launch {
+            runCatching {
+                val existing = sessionPrefs.getString(key, null)
+                val obj = if (!existing.isNullOrBlank()) JSONObject(existing) else JSONObject()
+                val idStr = bareId.toString()
+                if (obj.optString(idStr) != username) {
+                    if (obj.length() >= 300) {
+                        val firstKey = obj.keys().takeIf { it.hasNext() }?.next()
+                        if (firstKey != null) obj.remove(firstKey)
+                    }
+                    obj.put(idStr, username)
+                    sessionPrefs.edit().putString(key, obj.toString()).apply()
+                }
+            }
+        }
+    }
+
+    fun initializeFromCachedSession(): Boolean {
+        val cachedToken = sessionPrefs.getString(KEY_BOT_TOKEN, "").orEmpty()
+        val cachedApiId = sessionPrefs.getInt(KEY_API_ID, 0)
+        val cachedApiHash = sessionPrefs.getString(KEY_API_HASH, "").orEmpty()
+        if (cachedToken.isBlank() || cachedApiId == 0 || cachedApiHash.isBlank()) {
+            return false
+        }
+        addLog("INFO", "Bootstrapping TDLib immediately from cached session...")
+        initialize(
+            botToken = cachedToken,
+            apiId = cachedApiId,
+            apiHash = cachedApiHash,
+        )
+        return true
+    }
+
+    fun clearCachedSession() {
+        val activeSess = currentSessionId
+        sessionPrefs.edit()
+            .remove(KEY_BOT_TOKEN)
+            .remove(KEY_API_ID)
+            .remove(KEY_API_HASH)
+            .remove(KEY_SESSION_ID)
+            .apply()
+        if (activeSess.isNotBlank() && activeSess != "none") {
+            sessionPrefs.edit()
+                .putBoolean("sess_${activeSess}_ready", false)
+                .apply()
+        }
+        sessionModeDescription = "Session Cleared"
+        publishSessionDiagnostics()
+    }
 
     fun getCachedFile(fileId: Int): TdApi.File? = cachedFiles[fileId]
 
@@ -299,22 +435,54 @@ class TdlibManager @Inject constructor(
             return
         }
 
+        val sessionChanged = lastBotToken != "" && credentialsChanged
+        val nextSessionId = if (effectiveBotToken.isNotBlank() && effectiveApiId != 0) {
+            computeSessionId(effectiveBotToken, effectiveApiId)
+        } else {
+            "none"
+        }
+
         if (client != null || _authState.value is AuthState.Initializing || _authState.value is AuthState.Ready) {
             if (!credentialsChanged) {
-                Log.d(TAG, "TDLib already initializing or ready, ignoring duplicate call")
+                Log.d(TAG, "TDLib already initializing or ready ($nextSessionId), ignoring duplicate call")
                 return
             }
-            Log.i(TAG, "Telegram credentials updated; restarting TDLib session")
+            Log.i(TAG, "Telegram credentials updated ($currentSessionId -> $nextSessionId); switching TDLib session")
             shutdown()
         }
 
         lastBotToken = effectiveBotToken
         lastApiId = effectiveApiId
         lastApiHash = effectiveApiHash
+        currentSessionId = nextSessionId
+        sawWaitPhoneNumber = false
+        sessionWasPreviouslyReady = sessionPrefs.getBoolean("sess_${nextSessionId}_ready", false)
+        sessionModeDescription = if (sessionWasPreviouslyReady) {
+            "Resuming Cached Session"
+        } else {
+            "Creating New Session"
+        }
+        sessionPrefs.edit()
+            .putString(KEY_BOT_TOKEN, effectiveBotToken)
+            .putInt(KEY_API_ID, effectiveApiId)
+            .putString(KEY_API_HASH, effectiveApiHash)
+            .putString(KEY_SESSION_ID, nextSessionId)
+            .apply()
+        restoreCachedUsernames(nextSessionId)
 
         updateAuthState(AuthState.Initializing)
-        addLog("INFO", "Initializing Telegram MTProto 2.0 Engine (API ID: $apiId)...")
-        Log.i(TAG, "[TDLIB] Initializing TDLib Direct MTProto client with Bot Token...")
+        addLog(
+            "INFO",
+            if (sessionWasPreviouslyReady) {
+                "Restoring cached TDLib session ($nextSessionId, API ID: $apiId)..."
+            } else if (sessionChanged) {
+                "Initializing switched TDLib account session ($nextSessionId, API ID: $apiId)..."
+            } else {
+                "Initializing new Telegram MTProto 2.0 session ($nextSessionId, API ID: $apiId)..."
+            },
+        )
+        Log.i(TAG, "[TDLIB] Initializing TDLib Direct MTProto client (session=$nextSessionId)...")
+        publishSessionDiagnostics()
 
         try {
             try {
@@ -389,10 +557,9 @@ class TdlibManager @Inject constructor(
 
         when (state) {
             is TdApi.AuthorizationStateWaitTdlibParameters -> {
-                val tdDirectory = File(context.filesDir, "tdlib_stream")
-                if (!tdDirectory.exists()) {
-                    tdDirectory.mkdirs()
-                }
+                val activeSessionId = currentSessionId.ifBlank { computeSessionId(botToken, apiId) }
+                val tdDirectory = resolveSessionDirectory(activeSessionId)
+                val hasExistingBinlog = File(tdDirectory, "td.binlog").exists()
 
                 val params = TdApi.SetTdlibParameters().apply {
                     databaseDirectory = tdDirectory.absolutePath
@@ -408,19 +575,20 @@ class TdlibManager @Inject constructor(
                     applicationVersion = "1.0"
                 }
 
-                addLog("INFO", "Sending SetTdlibParameters (dir=${tdDirectory.name})...")
+                addLog("INFO", "SetTdlibParameters (session=$activeSessionId, cachedDb=$hasExistingBinlog)...")
                 client?.send(params) { result ->
                     if (result is TdApi.Error) {
                         Log.e(TAG, "SetTdlibParameters error: ${result.code} - ${result.message}")
                         addLog("ERROR", "SetTdlibParameters error: ${result.message}")
                         updateAuthState(AuthState.Error("TDLib parameters error (${result.code}): ${result.message}"))
                     } else {
-                        addLog("SUCCESS", "SetTdlibParameters accepted by TDLib core")
+                        addLog("SUCCESS", "SetTdlibParameters accepted (session=$activeSessionId)")
                     }
                 }
             }
 
             is TdApi.AuthorizationStateWaitPhoneNumber -> {
+                sawWaitPhoneNumber = true
                 Log.i(TAG, "Authenticating TDLib as Bot...")
                 addLog("INFO", "Authenticating Bot token with Telegram MTProto servers...")
                 client?.send(TdApi.CheckAuthenticationBotToken(botToken)) { result ->
@@ -435,9 +603,28 @@ class TdlibManager @Inject constructor(
             }
 
             is TdApi.AuthorizationStateReady -> {
-                Log.i(TAG, "[TDLIB] Bot authenticated successfully! Direct MTProto streaming READY.")
-                addLog("SUCCESS", "TDLib Ready! Direct MTProto 2.0 streaming & downloads ACTIVE (0 Server Bandwidth)")
+                val activeSessionId = currentSessionId
+                val resumedFromCache = !sawWaitPhoneNumber && sessionWasPreviouslyReady
+                sessionModeDescription = if (resumedFromCache) {
+                    "Resumed from Cached Session"
+                } else {
+                    "New Session Created & Cached"
+                }
+                sessionPrefs.edit()
+                    .putBoolean("sess_${activeSessionId}_ready", true)
+                    .apply()
+                Log.i(TAG, "[TDLIB] Ready ($sessionModeDescription, session=$activeSessionId)")
+                addLog(
+                    "SUCCESS",
+                    if (resumedFromCache) {
+                        "TDLib Ready! Resumed cached session without re-auth ($activeSessionId)"
+                    } else {
+                        "TDLib Ready! New session created & cached on disk ($activeSessionId)"
+                    },
+                )
+                CrashBreadcrumbs.recordSystem("TDLib", "$sessionModeDescription ($activeSessionId)")
                 updateAuthState(AuthState.Ready)
+                publishSessionDiagnostics()
 
                 // Unlock maximum high-speed network bandwidth in TDLib MTProto engine (Nagram/CherryGram boost)
                 optimizeNetworkForDownload(force = true)
@@ -447,16 +634,23 @@ class TdlibManager @Inject constructor(
                 client?.send(TdApi.SetOption("reuse_uploaded_photos_by_hash", TdApi.OptionValueBoolean(true)), null)
                 addLog("SUCCESS", "TDLib MTProto high-speed unmetered mode & booster options enabled")
 
-                // Channels will be resolved on-demand when selected or when media is loaded
-
-                try {
-                    client?.send(TdApi.LoadChats(TdApi.ChatListMain(), 100)) { result ->
-                        if (result is TdApi.Ok) {
-                            addLog("INFO", "Preloaded recent Telegram chats into TDLib")
+                val now = System.currentTimeMillis()
+                val lastChatsSync = sessionPrefs.getLong("sess_${activeSessionId}_last_chats_sync", 0L)
+                val shouldSyncFullChats = !resumedFromCache || (now - lastChatsSync) > LOAD_CHATS_CACHE_TTL_MS
+                if (shouldSyncFullChats) {
+                    try {
+                        client?.send(TdApi.LoadChats(TdApi.ChatListMain(), 100)) { result ->
+                            if (result is TdApi.Ok) {
+                                sessionPrefs.edit().putLong("sess_${activeSessionId}_last_chats_sync", System.currentTimeMillis()).apply()
+                                addLog("INFO", "Synced recent Telegram chats into TDLib cache")
+                                publishSessionDiagnostics()
+                            }
                         }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "LoadChats error: ${e.message}")
                     }
-                } catch (e: Exception) {
-                    Log.w(TAG, "LoadChats error: ${e.message}")
+                } else {
+                    addLog("INFO", "Skipped redundant LoadChats (session chat cache is warm)")
                 }
             }
 
@@ -487,7 +681,7 @@ class TdlibManager @Inject constructor(
         resolvedChatsById[-fullId] = chat
     }
 
-    fun registerChannelUsername(channelId: Long, username: String) {
+    fun registerChannelUsername(channelId: Long, username: String, persist: Boolean = true) {
         val clean = username.removePrefix("@").removePrefix("https://t.me/").trim()
         if (clean.isNotEmpty()) {
             val absId = kotlin.math.abs(channelId)
@@ -499,6 +693,10 @@ class TdlibManager @Inject constructor(
             channelUsernames[-fullId] = clean
             channelUsernames[channelId] = clean
             channelUsernames[-channelId] = clean
+            if (persist) {
+                persistChannelUsername(currentSessionId, channelId, clean)
+            }
+            publishSessionDiagnostics()
         }
     }
 
@@ -1176,6 +1374,7 @@ class TdlibManager @Inject constructor(
         if (count == 1) {
             optimizeNetworkForDownload()
         }
+        publishSessionDiagnostics()
         return count
     }
 
@@ -1186,6 +1385,7 @@ class TdlibManager @Inject constructor(
         if (remaining == 0 && !isExplicitFullDownload(fileId)) {
             cancelStreamingDownload(fileId, delayMs)
         }
+        publishSessionDiagnostics()
     }
 
     fun cancelStreamingDownload(fileId: Int, delayMs: Long = 3500L) {
@@ -1271,5 +1471,6 @@ class TdlibManager @Inject constructor(
         synchronized(inFlightPublicChatSearches) {
             inFlightPublicChatSearches.clear()
         }
+        publishSessionDiagnostics()
     }
 }

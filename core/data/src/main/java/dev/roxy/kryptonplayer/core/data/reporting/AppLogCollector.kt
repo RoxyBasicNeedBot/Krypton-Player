@@ -1,12 +1,15 @@
 package dev.roxy.kryptonplayer.core.data.reporting
 
+import android.Manifest
 import android.app.ActivityManager
 import android.content.Context
+import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
-import android.os.Environment
 import android.os.StatFs
+import androidx.core.content.ContextCompat
 import dev.roxy.kryptonplayer.core.common.CrashBreadcrumbs
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -27,18 +30,21 @@ data class DeviceSpecs(
     val totalRamMb: Long,
     val maxHeapMb: Long,
     val freeInternalStorageMb: Long,
+    val networkSummary: String = "Unknown",
+    val mediaPermissionSummary: String = "Unknown",
 )
 
 /**
- * Central aggregator that collects device specifications, media engine diagnostics,
- * user breadcrumbs, and sanitized logcat into unified reports and GitHub issue templates.
+ * Central aggregator that collects device specs, network/permission health,
+ * MPV video/surface/track/log diagnostics, TDLib session/streaming state,
+ * activity breadcrumbs, and sanitized logcat into unified reports and GitHub issues.
  */
 object AppLogCollector {
 
-    private const val MAX_GITHUB_MARKDOWN_CHARS = 55_000
+    private const val MAX_GITHUB_MARKDOWN_CHARS = 58_000
     private const val MAX_DESCRIPTION_CHARS = 8_000
-    private const val MAX_DIAGNOSTICS_CHARS = 10_000
-    private const val MAX_BREADCRUMBS_CHARS = 10_000
+    private const val MAX_DIAGNOSTICS_CHARS = 16_000
+    private const val MAX_BREADCRUMBS_CHARS = 12_000
     private const val LOGCAT_TRUNCATION_BANNER = "... [older log lines truncated to stay within GitHub issue body limit] ..."
 
     fun collectDeviceSpecs(context: Context): DeviceSpecs {
@@ -49,6 +55,7 @@ object AppLogCollector {
             val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 pInfo.longVersionCode
             } else {
+                @Suppress("DEPRECATION")
                 pInfo.versionCode.toLong()
             }
             Pair(pInfo.versionName ?: "1.0.0", code)
@@ -102,7 +109,50 @@ object AppLogCollector {
             totalRamMb = totalRamMb,
             maxHeapMb = maxHeapMb,
             freeInternalStorageMb = freeStorageMb,
+            networkSummary = inspectNetworkSummary(context),
+            mediaPermissionSummary = inspectPermissionSummary(context),
         )
+    }
+
+    private fun inspectNetworkSummary(context: Context): String {
+        return try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return "Unavailable"
+            val network = cm.activeNetwork ?: return "Offline (no active network)"
+            val caps = cm.getNetworkCapabilities(network) ?: return "Connected (unknown transport)"
+            val transport = when {
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "WiFi"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Cellular"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "VPN"
+                else -> "Other"
+            }
+            val validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            val unmetered = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+            "$transport (validated=$validated, unmetered=$unmetered)"
+        } catch (_: Exception) {
+            "Unavailable"
+        }
+    }
+
+    private fun inspectPermissionSummary(context: Context): String {
+        fun granted(perm: String): Boolean =
+            ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED
+
+        return when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> {
+                val video = granted(Manifest.permission.READ_MEDIA_VIDEO)
+                val selected = granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+                "READ_MEDIA_VIDEO=$video, VISUAL_USER_SELECTED=$selected"
+            }
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
+                val video = granted(Manifest.permission.READ_MEDIA_VIDEO)
+                "READ_MEDIA_VIDEO=$video"
+            }
+            else -> {
+                val ext = granted(Manifest.permission.READ_EXTERNAL_STORAGE)
+                "READ_EXTERNAL_STORAGE=$ext"
+            }
+        }
     }
 
     fun formatDeviceSpecsMarkdown(specs: DeviceSpecs): String {
@@ -116,17 +166,11 @@ object AppLogCollector {
             if (specs.freeInternalStorageMb > 0) {
                 appendLine("- **Free Internal Storage**: ${specs.freeInternalStorageMb}MB")
             }
+            appendLine("- **Network**: ${specs.networkSummary}")
+            appendLine("- **Permissions**: ${specs.mediaPermissionSummary}")
         }.trimEnd()
     }
 
-    /**
-     * Generates a fully formatted GitHub Issue Markdown body compliant with project specs.
-     *
-     * @param context Android context
-     * @param issueCategory Classification (Playback Error, Crash, UI/Controls, Network, Audio/Subtitle, Other)
-     * @param userDescription User-provided description or steps to reproduce
-     * @param fullLogcatText Sanitized logcat content to place in the collapsible section
-     */
     fun generateGitHubIssueMarkdown(
         context: Context,
         issueCategory: String,
@@ -134,17 +178,20 @@ object AppLogCollector {
         fullLogcatText: String = "",
     ): String {
         val specs = collectDeviceSpecs(context)
+        val diag = MediaDiagnosticsTracker.getDiagnostics()
         val sanitizedCategory = LogSanitizer.sanitize(issueCategory).trim().ifBlank { "Bug Report" }
         val sanitizedDescription = LogSanitizer.sanitizeAll(userDescription).trim()
             .let { if (it.length > MAX_DESCRIPTION_CHARS) it.take(MAX_DESCRIPTION_CHARS) + "\n...(description truncated)" else it }
-        val sanitizedDiagnostics = LogSanitizer.sanitizeAll(MediaDiagnosticsTracker.formatDiagnosticsMarkdown()).trim()
+        val sanitizedDiagnostics = LogSanitizer.sanitizeAll(MediaDiagnosticsTracker.formatDiagnosticsMarkdown(maxEvents = 40)).trim()
             .let { if (it.length > MAX_DIAGNOSTICS_CHARS) truncateTrailingLines(it, MAX_DIAGNOSTICS_CHARS) else it }
         val sanitizedBreadcrumbs = LogSanitizer.sanitizeAll(CrashBreadcrumbs.dump()).trim()
             .let { if (it.length > MAX_BREADCRUMBS_CHARS) truncateTrailingLines(it, MAX_BREADCRUMBS_CHARS) else it }
+        val sanitizedMpvLogs = LogSanitizer.sanitizeAll(diag.mpvLogs.joinToString("\n")).trim()
+        val sanitizedTdlibLogs = LogSanitizer.sanitizeAll(diag.tdlibEvents.joinToString("\n")).trim()
         val sanitizedLogcat = LogSanitizer.sanitizeAll(fullLogcatText).trim()
 
         val prefix = buildString {
-            appendLine("### Device & App Specs")
+            appendLine("### Device, Network & App Specs")
             appendLine(formatDeviceSpecsMarkdown(specs))
             appendLine()
 
@@ -157,13 +204,35 @@ object AppLogCollector {
             }
             appendLine()
 
-            appendLine("### Media Engine Diagnostics")
+            appendLine("### Media, MPV & TDLib Engine Diagnostics")
             appendLine(sanitizedDiagnostics)
             appendLine()
 
+            if (sanitizedMpvLogs.isNotBlank()) {
+                appendLine("### MPV Player Native Logs (${diag.mpvLogs.size})")
+                appendLine("<details><summary>Click to view MPV Native Logs</summary>")
+                appendLine()
+                appendLine("```text")
+                appendLine(truncateTrailingLines(sanitizedMpvLogs, 8_000))
+                appendLine("```")
+                appendLine("</details>")
+                appendLine()
+            }
+
+            if (sanitizedTdlibLogs.isNotBlank()) {
+                appendLine("### TDLib Session & Streaming Logs (${diag.tdlibEvents.size})")
+                appendLine("<details><summary>Click to view TDLib Event Timeline</summary>")
+                appendLine()
+                appendLine("```text")
+                appendLine(truncateTrailingLines(sanitizedTdlibLogs, 10_000))
+                appendLine("```")
+                appendLine("</details>")
+                appendLine()
+            }
+
             if (sanitizedBreadcrumbs.isNotBlank() && sanitizedBreadcrumbs != "No recent actions recorded.") {
-                appendLine("### Recent User Breadcrumbs")
-                appendLine("<details><summary>Click to view Breadcrumbs</summary>")
+                appendLine("### App Activity & User Breadcrumbs")
+                appendLine("<details><summary>Click to view Activity & UI Trail</summary>")
                 appendLine()
                 appendLine("```text")
                 appendLine(sanitizedBreadcrumbs)
@@ -172,7 +241,7 @@ object AppLogCollector {
                 appendLine()
             }
 
-            appendLine("### System & Playback Logs (Dump)")
+            appendLine("### System & Playback Logs (Logcat Dump)")
             appendLine("<details><summary>Click to view Dump Log</summary>")
             appendLine()
             appendLine("```text")
@@ -227,7 +296,7 @@ object AppLogCollector {
     }
 
     /**
-     * Generates a comprehensive full plain-text dump for export to file or raw sharing.
+     * Generates a complete plain-text diagnostic dump for export (.txt sharing) or clipboard copy.
      */
     fun generateFullPlainTextDump(
         context: Context,
@@ -250,8 +319,20 @@ object AppLogCollector {
                 appendLine("MIME Type: ${mediaDiag.mimeType}")
                 appendLine("Playback State: ${mediaDiag.playbackState} (isPlaying=${mediaDiag.isPlaying})")
                 appendLine("Position / Duration: ${mediaDiag.positionMs / 1000}s / ${mediaDiag.durationMs / 1000}s")
-                appendLine("Video Decoder: ${mediaDiag.videoCodec} (${mediaDiag.videoResolution} @ ${mediaDiag.frameRate}fps)")
+                appendLine("Demuxer Cache: ${"%.2f".format(Locale.US, mediaDiag.mpvDemuxerCacheSecs)}s (pausedForCache=${mediaDiag.mpvPausedForCache})")
+                appendLine("MPV Video Output (vo): ${mediaDiag.mpvVo} (configured=${mediaDiag.mpvVoConfigured})")
+                appendLine("MPV Surface: attached=${mediaDiag.mpvSurfaceAttached}, size=${mediaDiag.mpvSurfaceSize}, firstFrame=${mediaDiag.mpvFirstFrameRendered}")
+                appendLine("MPV Decoder (hwdec): active=${mediaDiag.mpvHwdecCurrent}, option=${mediaDiag.mpvHwdecOption}")
+                appendLine("MPV Selected IDs: vid=${mediaDiag.mpvSelectedVid}, aid=${mediaDiag.mpvSelectedAid}, sid=${mediaDiag.mpvSelectedSid}")
+                appendLine("Video Format: ${mediaDiag.videoCodec} (${mediaDiag.videoResolution} @ ${mediaDiag.frameRate}fps)")
                 appendLine("Audio Output: ${mediaDiag.audioCodec} (${mediaDiag.audioChannels} channels, ${mediaDiag.audioSampleRate}Hz)")
+                if (mediaDiag.mpvAudioOnlyAnomaly.isNotBlank()) {
+                    appendLine("AUDIO-ONLY VIDEO ALERT: ${mediaDiag.mpvAudioOnlyAnomaly}")
+                }
+                if (mediaDiag.mpvTracksSummary.isNotEmpty()) {
+                    appendLine("Track List (${mediaDiag.mpvTracksSummary.size}):")
+                    mediaDiag.mpvTracksSummary.forEach { appendLine("  $it") }
+                }
                 if (mediaDiag.lastErrorCodeName.isNotBlank() || mediaDiag.lastErrorMessage.isNotBlank()) {
                     appendLine("Last Error Code: ${mediaDiag.lastErrorCodeName} (${mediaDiag.lastErrorCode})")
                     appendLine("Last Error Message: ${mediaDiag.lastErrorMessage}")
@@ -259,8 +340,12 @@ object AppLogCollector {
                     appendLine("Root Cause: ${mediaDiag.lastErrorCause}")
                 }
                 if (mediaDiag.recentEvents.isNotEmpty()) {
-                    appendLine("Media Events Timeline:")
+                    appendLine("Media Events Timeline (${mediaDiag.recentEvents.size}):")
                     mediaDiag.recentEvents.forEach { appendLine("  $it") }
+                }
+                if (mediaDiag.mpvLogs.isNotEmpty()) {
+                    appendLine("MPV Native Logs (${mediaDiag.mpvLogs.size}):")
+                    mediaDiag.mpvLogs.forEach { appendLine("  $it") }
                 }
             }.trimEnd()
         )
@@ -268,14 +353,17 @@ object AppLogCollector {
         val sanitizedTdlibSection = LogSanitizer.sanitizeAll(
             buildString {
                 appendLine("Auth State: ${mediaDiag.tdlibAuthState}")
+                appendLine("Session ID: ${mediaDiag.tdlibSessionId}")
+                appendLine("Session Mode: ${mediaDiag.tdlibSessionMode}")
                 appendLine("Credentials Configured: ${mediaDiag.tdlibCredentialsConfigured}")
                 appendLine("Native TDLib Loaded: ${mediaDiag.tdlibNativeLoaded}")
+                appendLine("Cached Files: ${mediaDiag.tdlibCachedFilesCount} | Resolved Chats: ${mediaDiag.tdlibResolvedChatsCount} | Active Leases: ${mediaDiag.tdlibActiveLeasesCount}")
                 appendLine("Streaming Status: ${mediaDiag.tdlibStreamingStatus}")
                 if (mediaDiag.tdlibLastError.isNotBlank()) {
                     appendLine("Last TDLib Error: ${mediaDiag.tdlibLastError}")
                 }
                 if (mediaDiag.tdlibEvents.isNotEmpty()) {
-                    appendLine("Recent TDLib Events:")
+                    appendLine("Recent TDLib Events (${mediaDiag.tdlibEvents.size}):")
                     mediaDiag.tdlibEvents.forEach { appendLine("  $it") }
                 }
             }.trimEnd()
@@ -289,7 +377,7 @@ object AppLogCollector {
 
         return buildString {
             appendLine("=================================================================")
-            appendLine("             KRYPTON PLAYER COMPREHENSIVE DUMP LOG               ")
+            appendLine("             KRYPTON PLAYER ADVANCED DUMP LOG                    ")
             appendLine("=================================================================")
             appendLine("Generated At: $timestamp")
             if (sanitizedSummary.isNotBlank()) {
@@ -297,7 +385,7 @@ object AppLogCollector {
             }
             appendLine()
 
-            appendLine("----------------- DEVICE & APP SPECIFICATIONS -------------------")
+            appendLine("----------------- DEVICE, NETWORK & PERMISSIONS -----------------")
             appendLine("App Name: ${specs.appName}")
             appendLine("Package: ${specs.packageName}")
             appendLine("Version: ${specs.versionName} (${specs.versionCode})")
@@ -306,17 +394,19 @@ object AppLogCollector {
             appendLine("Supported ABIs: ${specs.supportedAbis.joinToString(", ")}")
             appendLine("RAM: ${specs.freeRamMb}MB free / ${specs.totalRamMb}MB total (Max Heap: ${specs.maxHeapMb}MB)")
             appendLine("Free Internal Storage: ${specs.freeInternalStorageMb}MB")
+            appendLine("Network: ${specs.networkSummary}")
+            appendLine("Permissions: ${specs.mediaPermissionSummary}")
             appendLine()
 
-            appendLine("------------------- MEDIA ENGINE DIAGNOSTICS --------------------")
+            appendLine("----------- MPV PLAYER, VIDEO/AUDIO & SURFACE DIAGNOSTICS -------")
             appendLine(sanitizedMediaSection)
             appendLine()
 
-            appendLine("------------------ TDLIB / TELEGRAM DIAGNOSTICS -----------------")
+            appendLine("------------- TDLIB / TELEGRAM SESSION DIAGNOSTICS --------------")
             appendLine(sanitizedTdlibSection)
             appendLine()
 
-            appendLine("------------------- RECENT USER BREADCRUMBS --------------------")
+            appendLine("------------- APP ACTIVITY & USER BREADCRUMBS -------------------")
             appendLine(sanitizedBreadcrumbs)
             appendLine()
 

@@ -3,7 +3,9 @@ package dev.roxy.kryptonplayer.settings.composables
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.widget.Toast
+import androidx.core.content.FileProvider
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -38,6 +40,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.OpenInBrowser
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -255,21 +258,45 @@ private fun DumpLogIssueSheetContent(
                         val bundle = previewBundle
                         if (bundle != null) {
                             val specs = bundle.specs
+                            val diag = bundle.diagnostics
                             Text(
-                                text = "Captured Diagnostics",
+                                text = "Captured Engine & App Diagnostics",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = colorScheme.onSurface,
                             )
                             Text(
-                                text = "${specs.manufacturer} ${specs.model} · Android ${specs.androidVersion} (API ${specs.sdkInt})",
+                                text = "${specs.manufacturer} ${specs.model} · Android ${specs.androidVersion} (API ${specs.sdkInt}) · ${specs.networkSummary}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colorScheme.onSurfaceVariant,
                             )
                             Text(
-                                text = "Version ${specs.versionName} (${specs.versionCode}) · ${specs.supportedAbis.firstOrNull() ?: "universal"} · ${bundle.logLineCount} log lines",
+                                text = "v${specs.versionName} (${specs.versionCode}) · ${specs.mediaPermissionSummary}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "TDLib: ${diag.tdlibAuthState} (${diag.tdlibSessionMode}, files=${diag.tdlibCachedFilesCount}, chats=${diag.tdlibResolvedChatsCount})",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "MPV: ${diag.playbackState} · vo=${diag.mpvVo} (ok=${diag.mpvVoConfigured}) · hwdec=${diag.mpvHwdecCurrent} · surface=${diag.mpvSurfaceAttached}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colorScheme.onSurfaceVariant,
+                            )
+                            if (diag.mpvAudioOnlyAnomaly.isNotBlank()) {
+                                Text(
+                                    text = "Audio-Only Video Alert: ${diag.mpvAudioOnlyAnomaly}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colorScheme.error,
+                                )
+                            }
+                            Text(
+                                text = "Captured: ${bundle.logLineCount} logcat · ${diag.tdlibEvents.size} TDLib · ${diag.mpvLogs.size} MPV · ${diag.mpvTracksSummary.size} tracks",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colorScheme.primary,
                             )
 
                             Surface(
@@ -288,7 +315,7 @@ private fun DumpLogIssueSheetContent(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Text(
-                                        text = if (showLogPreview) "Hide Sanitized Log Preview" else "Preview Sanitized Logcat",
+                                        text = if (showLogPreview) "Hide Full Sanitized Dump Preview" else "Preview Full Sanitized Dump (MPV + TDLib + Logcat)",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = colorScheme.onSurface,
                                     )
@@ -311,7 +338,7 @@ private fun DumpLogIssueSheetContent(
                                     border = BorderStroke(0.7.dp, colorScheme.outlineVariant),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(min = 100.dp, max = 210.dp),
+                                        .heightIn(min = 120.dp, max = 230.dp),
                                 ) {
                                     Box(
                                         modifier = Modifier
@@ -320,8 +347,8 @@ private fun DumpLogIssueSheetContent(
                                             .padding(10.dp),
                                     ) {
                                         Text(
-                                            text = bundle.sanitizedLogcat.ifBlank {
-                                                "No sanitized logcat lines captured."
+                                            text = bundle.fullPlainTextDump.ifBlank {
+                                                bundle.sanitizedLogcat.ifBlank { "No sanitized log lines captured." }
                                             },
                                             style = MaterialTheme.typography.bodySmall.copy(
                                                 fontFamily = FontFamily.Monospace,
@@ -463,25 +490,47 @@ private fun DumpLogIssueSheetContent(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colorScheme.onSurfaceVariant,
                             )
-                            OutlinedButton(
-                                onClick = {
-                                    copyToClipboard(
-                                        context = context,
-                                        label = "Krypton Player Sanitized Report",
-                                        text = result.markdownReport,
-                                        toastMessage = "Sanitized report copied to clipboard",
-                                    )
-                                },
-                                shape = RoundedCornerShape(12.dp),
+                            Row(
                                 modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.ContentCopy,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Copy Sanitized Report")
+                                OutlinedButton(
+                                    onClick = {
+                                        copyToClipboard(
+                                            context = context,
+                                            label = "Krypton Player Sanitized Report",
+                                            text = result.markdownReport,
+                                            toastMessage = "Sanitized report copied to clipboard",
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ContentCopy,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Copy Report", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        scope.launch {
+                                            shareDumpTextFile(context, result.fullPlainTextDump)
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Share,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Share .txt", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
                             }
                             Button(
                                 onClick = { uriHandler.openUriOrToast(result.prefilledIssueUrl, context) },
@@ -571,7 +620,7 @@ private fun DumpLogIssueSheetContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             OutlinedButton(
                 onClick = {
@@ -590,7 +639,7 @@ private fun DumpLogIssueSheetContent(
                                 context = context,
                                 label = "Krypton Player Dump Log",
                                 text = bundle.fullPlainTextDump,
-                                toastMessage = "Sanitized dump log copied to clipboard",
+                                toastMessage = "Full sanitized dump copied",
                             )
                         } else {
                             Toast.makeText(context, "Unable to collect dump log", Toast.LENGTH_SHORT).show()
@@ -599,9 +648,9 @@ private fun DumpLogIssueSheetContent(
                 },
                 enabled = !isCollectingPreview && !isSubmitting,
                 shape = RoundedCornerShape(14.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                 modifier = Modifier
-                    .weight(0.85f)
+                    .weight(0.8f)
                     .height(46.dp)
                     .testTag("dump_log_copy_button"),
             ) {
@@ -610,9 +659,49 @@ private fun DumpLogIssueSheetContent(
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "Copy Dump",
+                    text = "Copy",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            OutlinedButton(
+                onClick = {
+                    scope.launch {
+                        val bundle = runCatching {
+                            DumpLogIssueReporter.collectPreview(
+                                context = context,
+                                category = selectedCategory,
+                                description = notes,
+                            )
+                        }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: previewBundle
+
+                        if (bundle != null) {
+                            previewBundle = bundle
+                            shareDumpTextFile(context, bundle.fullPlainTextDump)
+                        } else {
+                            Toast.makeText(context, "Unable to collect dump log", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                },
+                enabled = !isCollectingPreview && !isSubmitting,
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .weight(0.8f)
+                    .height(46.dp)
+                    .testTag("dump_log_share_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Share,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = ".txt",
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -636,7 +725,7 @@ private fun DumpLogIssueSheetContent(
                                     context = context,
                                     label = "Krypton Player Sanitized Report",
                                     text = result.markdownReport,
-                                    toastMessage = "Dump copied — opening GitHub issue",
+                                    toastMessage = "Full report copied — opening GitHub issue",
                                 )
                                 uriHandler.openUriOrToast(result.prefilledIssueUrl, context)
                             }
@@ -661,7 +750,7 @@ private fun DumpLogIssueSheetContent(
                     contentColor = colorScheme.onPrimary,
                 ),
                 modifier = Modifier
-                    .weight(1.35f)
+                    .weight(1.4f)
                     .height(46.dp)
                     .testTag("dump_log_submit_button"),
             ) {
@@ -671,7 +760,7 @@ private fun DumpLogIssueSheetContent(
                         strokeWidth = 2.dp,
                         color = colorScheme.onPrimary,
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text("Creating…", fontWeight = FontWeight.Bold, maxLines = 1)
                 } else {
                     Icon(
@@ -681,7 +770,7 @@ private fun DumpLogIssueSheetContent(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Create GitHub Issue",
+                        text = "Create Issue",
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -702,5 +791,29 @@ private fun copyToClipboard(
     if (clipboard != null) {
         clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
         Toast.makeText(context, toastMessage, Toast.LENGTH_SHORT).show()
+    }
+}
+
+private suspend fun shareDumpTextFile(
+    context: Context,
+    fullDumpText: String,
+) {
+    runCatching {
+        val file = DumpLogIssueReporter.exportDumpFile(context, fullDumpText)
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, "Krypton Player Advanced Dump Log")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(shareIntent, "Share Dump Log File"))
+    }.onFailure { err ->
+        if (err is CancellationException) throw err
+        Toast.makeText(
+            context,
+            "Unable to share dump file: ${err.message ?: "Unknown error"}",
+            Toast.LENGTH_SHORT,
+        ).show()
     }
 }

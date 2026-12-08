@@ -5,6 +5,7 @@ import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import dagger.hilt.android.HiltAndroidApp
+import dev.roxy.kryptonplayer.core.common.CrashBreadcrumbs
 import dev.roxy.kryptonplayer.core.common.di.ApplicationScope
 import dev.roxy.kryptonplayer.core.data.repository.PreferencesRepository
 
@@ -65,29 +66,37 @@ class KryptonPlayerApplication : Application(), SingletonImageLoader.Factory {
 
 
 
+        // Track Activity lifecycle transitions globally across the entire app for advanced Dump Logs
+        registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) {
+                CrashBreadcrumbs.recordActivity(activity.javaClass.simpleName, "Created")
+            }
+            override fun onActivityStarted(activity: android.app.Activity) {
+                CrashBreadcrumbs.recordActivity(activity.javaClass.simpleName, "Started")
+                if (activity.javaClass.simpleName == "PlayerActivity") {
+                    runCatching { com.google.firebase.inappmessaging.FirebaseInAppMessaging.getInstance().setMessagesSuppressed(true) }
+                }
+            }
+            override fun onActivityResumed(activity: android.app.Activity) {
+                CrashBreadcrumbs.recordActivity(activity.javaClass.simpleName, "Resumed")
+            }
+            override fun onActivityPaused(activity: android.app.Activity) {}
+            override fun onActivityStopped(activity: android.app.Activity) {
+                CrashBreadcrumbs.recordActivity(activity.javaClass.simpleName, "Stopped")
+                if (activity.javaClass.simpleName == "PlayerActivity") {
+                    runCatching { com.google.firebase.inappmessaging.FirebaseInAppMessaging.getInstance().setMessagesSuppressed(false) }
+                }
+            }
+            override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) {}
+            override fun onActivityDestroyed(activity: android.app.Activity) {
+                CrashBreadcrumbs.recordActivity(activity.javaClass.simpleName, "Destroyed")
+            }
+        })
+
         // Initialize Firebase In-App Messaging (FIAM) & Performance Monitoring
         try {
             val fiam = com.google.firebase.inappmessaging.FirebaseInAppMessaging.getInstance()
             fiam.isAutomaticDataCollectionEnabled = true
-
-            // Suppress FIAM in-app dialogs during full-screen video playback in PlayerActivity
-            registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
-                override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) {}
-                override fun onActivityStarted(activity: android.app.Activity) {
-                    if (activity.javaClass.simpleName == "PlayerActivity") {
-                        try { fiam.setMessagesSuppressed(true) } catch (_: Exception) {}
-                    }
-                }
-                override fun onActivityResumed(activity: android.app.Activity) {}
-                override fun onActivityPaused(activity: android.app.Activity) {}
-                override fun onActivityStopped(activity: android.app.Activity) {
-                    if (activity.javaClass.simpleName == "PlayerActivity") {
-                        try { fiam.setMessagesSuppressed(false) } catch (_: Exception) {}
-                    }
-                }
-                override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) {}
-                override fun onActivityDestroyed(activity: android.app.Activity) {}
-            })
         } catch (_: Exception) {}
 
         try {
@@ -122,6 +131,9 @@ class KryptonPlayerApplication : Application(), SingletonImageLoader.Factory {
             }
         } catch (_: Exception) {}
 
+        // Immediately restore any cached TDLib session on cold start without waiting for async DataStore
+        runCatching { tdlibManager.initializeFromCachedSession() }
+
         applicationScope.launch {
             try {
                 val prefs = preferencesRepository.playerPreferences.first()
@@ -129,11 +141,13 @@ class KryptonPlayerApplication : Application(), SingletonImageLoader.Factory {
                 val apiId = if (prefs.telegramApiId != 0) prefs.telegramApiId else 0
                 val apiHash = prefs.telegramApiHash.ifBlank { "" }
 
-                tdlibManager.initialize(
-                    botToken = botToken,
-                    apiId = apiId,
-                    apiHash = apiHash
-                )
+                if (botToken.isNotBlank() && apiId != 0 && apiHash.isNotBlank()) {
+                    tdlibManager.initialize(
+                        botToken = botToken,
+                        apiId = apiId,
+                        apiHash = apiHash
+                    )
+                }
             } catch (e: Exception) {
                 // Ignore cancellation or startup errors
             }

@@ -1149,6 +1149,7 @@ class TelegramViewModel @Inject constructor(
     fun disconnectAccount() {
         viewModelScope.launch {
             val oldToken = preferencesRepository.playerPreferences.value.telegramToken
+            tdlibManager.clearCachedSession()
             tdlibManager.shutdown()
             telegramCacheManager.clearUserData(oldToken)
             telegramCacheManager.clearAll()
