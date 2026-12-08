@@ -2,6 +2,7 @@ package dev.roxy.kryptonplayer.core.data.reporting
 
 import android.content.Context
 import dev.roxy.kryptonplayer.core.common.CrashBreadcrumbs
+import dev.roxy.kryptonplayer.core.data.network.NetworkConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -170,46 +171,84 @@ object DumpLogIssueReporter {
             .replace(Regex("[^\\x20-\\x7E]"), "")
             .ifBlank { "1.0.0" }
 
-        val request = Request.Builder()
-            .url(DUMP_LOG_RELAY_URL)
-            .header("Content-Type", "application/json")
-            .header("X-Agni-Client", CLIENT_HEADER_VALUE)
-            .header("User-Agent", "KryptonPlayer-Android/$safeVersionForHeader")
-            .post(payloadJson.toRequestBody(JSON_MEDIA_TYPE))
-            .build()
+        val configuredWorkerBase = NetworkConfig.BASE_URL
+            .trim()
+            .takeIf { it.startsWith("http://") || it.startsWith("https://") }
+            ?.takeIf { it.trimEnd('/') != NetworkConfig.PRIMARY_GATEWAY_URL.trimEnd('/') }
+
+        val relayUrls = buildList {
+            if (configuredWorkerBase != null) {
+                add(configuredWorkerBase.trimEnd('/') + "/issues/dump-log")
+            }
+            add(DUMP_LOG_RELAY_URL)
+        }
+
+        var preferredFailureReason: String? = null
+        var hadNon404PrimaryFailure = false
 
         try {
-            httpClient.newCall(request).execute().use { response ->
-                val rawBody = response.body?.string().orEmpty()
-                val json = parseJsonOrNull(rawBody)
+            for ((index, targetUrl) in relayUrls.withIndex()) {
+                val requestBuilder = Request.Builder()
+                    .url(targetUrl)
+                    .header("Content-Type", "application/json")
+                    .header("X-Agni-Client", CLIENT_HEADER_VALUE)
+                    .header("User-Agent", "KryptonPlayer-Android/$safeVersionForHeader")
 
-                val okFlag = json?.optBoolean("ok", true) ?: false
-                val issueNumber = json?.optInt("issueNumber", 0) ?: 0
-                val issueUrl = json?.optString("issueUrl", "").orEmpty()
-
-                if (response.isSuccessful && okFlag && issueNumber > 0 && issueUrl.isNotBlank()) {
-                    return@withContext DumpLogSubmitResult.IssueCreated(
-                        issueNumber = issueNumber,
-                        issueUrl = issueUrl,
-                        markdownReport = bundle.markdownReport,
-                    )
+                if (configuredWorkerBase != null && index == 0 && NetworkConfig.CLIENT_KEY.isNotBlank()) {
+                    requestBuilder.header("X-Arch-Client-Key", NetworkConfig.CLIENT_KEY)
                 }
 
-                val errorCode = json?.optString("code", "").orEmpty()
-                val errorMessage = json?.optString("error", "").orEmpty()
-                val reason = mapHttpFailureReason(
-                    statusCode = response.code,
-                    errorCode = errorCode,
-                    errorMessage = errorMessage,
-                )
+                val request = requestBuilder
+                    .post(payloadJson.toRequestBody(JSON_MEDIA_TYPE))
+                    .build()
 
-                DumpLogSubmitResult.FallbackReady(
-                    reason = reason,
-                    markdownReport = bundle.markdownReport,
-                    fullPlainTextDump = bundle.fullPlainTextDump,
-                    prefilledIssueUrl = prefilledUrl,
-                )
+                try {
+                    httpClient.newCall(request).execute().use { response ->
+                        val rawBody = response.body?.string().orEmpty()
+                        val json = parseJsonOrNull(rawBody)
+
+                        val okFlag = json?.optBoolean("ok", true) ?: false
+                        val issueNumber = json?.optInt("issueNumber", 0) ?: 0
+                        val issueUrl = json?.optString("issueUrl", "").orEmpty()
+
+                        if (response.isSuccessful && okFlag && issueNumber > 0 && issueUrl.isNotBlank()) {
+                            return@withContext DumpLogSubmitResult.IssueCreated(
+                                issueNumber = issueNumber,
+                                issueUrl = issueUrl,
+                                markdownReport = bundle.markdownReport,
+                            )
+                        }
+
+                        val errorCode = json?.optString("code", "").orEmpty()
+                        val errorMessage = json?.optString("error", "").orEmpty()
+                        val reason = mapHttpFailureReason(
+                            statusCode = response.code,
+                            errorCode = errorCode,
+                            errorMessage = errorMessage,
+                        )
+                        if (index == 0 && response.code != 404) {
+                            hadNon404PrimaryFailure = true
+                            preferredFailureReason = reason
+                        } else if (!hadNon404PrimaryFailure) {
+                            preferredFailureReason = reason
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (index == relayUrls.lastIndex) throw e
+                    if (!hadNon404PrimaryFailure) {
+                        preferredFailureReason = e.message
+                    }
+                }
             }
+
+            DumpLogSubmitResult.FallbackReady(
+                reason = preferredFailureReason ?: "Unable to submit issue automatically.",
+                markdownReport = bundle.markdownReport,
+                fullPlainTextDump = bundle.fullPlainTextDump,
+                prefilledIssueUrl = prefilledUrl,
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: IOException) {

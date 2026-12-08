@@ -6,8 +6,6 @@ on:
   fork:
   release:
     types: [published, edited]
-  issues:
-    types: [opened, closed, reopened]
   push:
     branches: ['main']
     paths-ignore:

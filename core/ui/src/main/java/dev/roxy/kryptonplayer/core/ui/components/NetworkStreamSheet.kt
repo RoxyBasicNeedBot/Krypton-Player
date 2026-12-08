@@ -7,12 +7,6 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,7 +19,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -77,7 +70,7 @@ private data class NetworkStreamDescriptor(
 
 /**
  * Mochy-styled glass Network Stream button replacing the plain link icon.
- * Displays the broadcast-play icon with a subtle live signal dot.
+ * Displays the broadcast-play icon cleanly without status badge clutter.
  */
 @Composable
 fun MochyNetworkStreamButton(
@@ -88,38 +81,17 @@ fun MochyNetworkStreamButton(
     contentDescription: String = "Open network stream",
     backdrop: PlatformBackdrop? = null,
 ) {
-    val pulseTransition = rememberInfiniteTransition(label = "network_stream_pulse")
-    val pulseAlpha by pulseTransition.animateFloat(
-        initialValue = 0.50f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "pulse_alpha",
-    )
-
-    Box(modifier = modifier) {
-        LiquidGlassIconButton(
-            onClick = onClick,
-            size = size,
-            backdrop = backdrop,
-        ) {
-            Icon(
-                painter = painterResource(id = NextIcons.NetworkStreamCustom),
-                contentDescription = contentDescription,
-                tint = tint,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = (-3).dp, y = 3.dp)
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(STREAM_ACCENT.copy(alpha = pulseAlpha))
-                .border(1.dp, Color.Black.copy(alpha = 0.65f), CircleShape),
+    LiquidGlassIconButton(
+        onClick = onClick,
+        modifier = modifier,
+        size = size,
+        backdrop = backdrop,
+    ) {
+        Icon(
+            painter = painterResource(id = NextIcons.NetworkStreamCustom),
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(20.dp),
         )
     }
 }
