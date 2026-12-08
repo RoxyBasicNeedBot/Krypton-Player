@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `████████████░░░░░░░░` **60%** (15 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 08, 2026 • 07:11 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 08, 2026 • 07:22 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -411,11 +411,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`c716632`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c7166326d00b2cfe218c3b020ecbebe67a961998) | fix(tdlib,reporting): arbitrate concurrent stream cursors & enrich Du... | `@RoxyBasicNeedBot` | Dec 08, 2026 |
+| [`4bc5a1d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/4bc5a1d642f900921e5d2f94de9742f3a802a55e) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 08, 2026 |
 | [`cf93350`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/cf933501028fb94feda6cfb01c5d801489c0a1bc) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 08, 2026 |
 | [`8daa4da`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8daa4da1c08ae34f959ebec3ffb66bc7ffa59af5) | fix(media,tdlib,settings): guard Android 9 sync, fix TDLib streaming... | `@RoxyBasicNeedBot` | Dec 08, 2026 |
 | [`83e79e4`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/83e79e46697293661e4904e3e39883d69b130d68) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 08, 2026 |
-| [`5179efa`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/5179efa2b398cb8e377715bd42fd2698567f68ca) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 08, 2026 |
-| [`f4cc784`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/f4cc784b0209b18528aaa17776fe324bc157e4bc) | fix(videopicker): restore Cloud icon import in MochySettingsView | `@RoxyBasicNeedBot` | Dec 08, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
