@@ -6,6 +6,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.RandomAccessFile
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -30,41 +31,227 @@ class TdlibRandomAccessStream(
 
     companion object {
         private const val TAG = "TdlibRandomAccessStream"
-        private const val READ_WAIT_TIMEOUT_MS = 25_000L
-        private const val POLL_INTERVAL_MS = 15L
-        private const val PREBUFFER_TIMEOUT_MS = 15_000L
-        private const val INITIAL_STREAM_WINDOW = 32 * 1024 * 1024L // 32 MB sliding window
+        private const val READ_WAIT_TIMEOUT_MS = 60_000L
+        private const val POLL_INTERVAL_MS = 10L
+        private const val PREBUFFER_TIMEOUT_MS = 45_000L
+        private const val STREAM_REISSUE_COOLDOWN_MS = 8_000L
+        private const val CURSOR_SWITCH_DEBOUNCE_MS = 350L
+        private const val BOUNDED_PROBE_MIN_WINDOW = 512 * 1024L // 512 KB minimum bounded probe
+        private const val CONTINUOUS_THRESHOLD_BYTES = 8 * 1024 * 1024L // Streams >= 8 MB pipeline continuously
         private const val WINDOW_EXTEND_STEP = 32 * 1024 * 1024L // 32 MB limit expansion step
         private const val PREFETCH_THRESHOLD = 16 * 1024 * 1024L // 16 MB prefetch ahead threshold
+        private const val MAX_CACHED_COORDINATORS = 64
         const val LENGTH_UNSET = -1L
         const val END_OF_INPUT = -1
+
+        private val fileCoordinators = ConcurrentHashMap<Int, FileStreamCoordinator>()
+
+        private fun coordinatorFor(fileId: Int): FileStreamCoordinator {
+            if (fileCoordinators.size > MAX_CACHED_COORDINATORS) {
+                val it = fileCoordinators.keys.iterator()
+                var evicted = 0
+                while (it.hasNext() && evicted < 16) {
+                    val key = it.next()
+                    if (key != fileId) {
+                        it.remove()
+                        evicted++
+                    }
+                }
+            }
+            return fileCoordinators.computeIfAbsent(fileId) { FileStreamCoordinator(fileId) }
+        }
+
+        fun prewarmHead(tdlibManager: TdlibManager, tdlibFileId: Int) {
+            if (!tdlibManager.isReady() || tdlibManager.isExplicitFullDownload(tdlibFileId)) return
+            val coord = coordinatorFor(tdlibFileId)
+            tdlibManager.getCachedFile(tdlibFileId)?.let { cached ->
+                coord.recordFile(cached, null)
+                if (cached.local.isDownloadingCompleted ||
+                    (cached.local.downloadOffset == 0L && cached.local.downloadedPrefixSize >= 256 * 1024L)
+                ) {
+                    return
+                }
+            }
+            tdlibManager.optimizeNetworkForDownload()
+            coord.requestWindow(
+                tdlibManager = tdlibManager,
+                streamPos = 0L,
+                offset = 0L,
+                limit = 0L,
+            )
+        }
+    }
+
+    /**
+     * Coordinates TDLib's single-cursor `DownloadFile(offset, limit)` state across concurrent
+     * HTTP Range streams for the same [tdlibFileId] (e.g., MKV header probe + EOF Cues seek),
+     * and preserves merged contiguous byte ranges already flushed to disk.
+     */
+    private class FileStreamCoordinator(private val tdlibFileId: Int) {
+        private val coordLock = Any()
+        private val verifiedRanges = ArrayList<LongRange>()
+
+        var activePath: String = ""
+        var knownTotalSize: Long = 0L
+        var isCompleted: Boolean = false
+        var currentDownloadOffset: Long = 0L
+        var currentDownloadedPrefixSize: Long = 0L
+        var currentDownloadedSize: Long = 0L
+        var isDownloadingActive: Boolean = false
+        var lastProgressTimeMs: Long = 0L
+
+        private var lastRequestedOffset: Long = -1L
+        private var lastRequestedLimit: Long = -1L
+        private var lastRequestTimeMs: Long = 0L
+
+        fun recordFile(file: TdApi.File, waitLock: Object?): String {
+            val resolvedPath: String
+            synchronized(coordLock) {
+                val path = file.local.path
+                if (path.isNotEmpty() && path != activePath) {
+                    if (activePath.isNotEmpty()) {
+                        verifiedRanges.clear()
+                    }
+                    activePath = path
+                }
+                resolvedPath = activePath
+                currentDownloadOffset = file.local.downloadOffset
+                currentDownloadedPrefixSize = file.local.downloadedPrefixSize
+                currentDownloadedSize = file.local.downloadedSize
+                isDownloadingActive = file.local.isDownloadingActive
+                isCompleted = file.local.isDownloadingCompleted
+                if (file.size > 0L) {
+                    knownTotalSize = file.size
+                }
+                if (file.local.path.isNotEmpty() && file.local.downloadedPrefixSize > 0L) {
+                    val start = file.local.downloadOffset
+                    val endExclusive = start + file.local.downloadedPrefixSize
+                    addVerifiedRangeLocked(start, endExclusive)
+                    lastProgressTimeMs = System.currentTimeMillis()
+                }
+            }
+            if (waitLock != null) {
+                synchronized(waitLock) {
+                    waitLock.notifyAll()
+                }
+            }
+            return resolvedPath
+        }
+
+        private fun addVerifiedRangeLocked(start: Long, endExclusive: Long) {
+            if (endExclusive <= start) return
+            var newStart = start
+            var newEnd = endExclusive
+            val iter = verifiedRanges.iterator()
+            while (iter.hasNext()) {
+                val r = iter.next()
+                val existingEndExclusive = r.last + 1L
+                if (newStart <= existingEndExclusive && r.first <= newEnd) {
+                    newStart = minOf(newStart, r.first)
+                    newEnd = maxOf(newEnd, existingEndExclusive)
+                    iter.remove()
+                }
+            }
+            verifiedRanges.add(newStart until newEnd)
+            if (verifiedRanges.size > 48) {
+                verifiedRanges.sortBy { it.first }
+                while (verifiedRanges.size > 32) {
+                    verifiedRanges.removeAt(0)
+                }
+            }
+        }
+
+        fun getAvailableBytesAt(pos: Long, file: File): Long {
+            val diskLen = if (file.exists()) file.length() else 0L
+            synchronized(coordLock) {
+                if (isCompleted) {
+                    val total = if (knownTotalSize > 0L) knownTotalSize else diskLen
+                    return maxOf(0L, total - pos)
+                }
+                for (i in verifiedRanges.indices) {
+                    val r = verifiedRanges[i]
+                    val rangeEndExclusive = r.last + 1L
+                    if (pos in r.first until rangeEndExclusive) {
+                        val safeEnd = if (diskLen > 0L) minOf(rangeEndExclusive, diskLen) else rangeEndExclusive
+                        if (pos < safeEnd) {
+                            return safeEnd - pos
+                        }
+                    }
+                }
+                val offset = currentDownloadOffset
+                val prefix = currentDownloadedPrefixSize
+                val chunkEnd = offset + prefix
+                if (prefix > 0L && pos in offset until chunkEnd) {
+                    val safeEnd = if (diskLen > 0L) minOf(chunkEnd, diskLen) else chunkEnd
+                    if (pos < safeEnd) {
+                        return safeEnd - pos
+                    }
+                }
+                return 0L
+            }
+        }
+
+        fun requestWindow(
+            tdlibManager: TdlibManager,
+            streamPos: Long,
+            offset: Long,
+            limit: Long,
+        ) {
+            if (limit < 0L) return
+            val now = System.currentTimeMillis()
+            val requestedEnd = if (limit == 0L) Long.MAX_VALUE else offset + limit
+            synchronized(coordLock) {
+                if (isCompleted) return
+                val prevEnd = when {
+                    lastRequestedOffset < 0L || lastRequestedLimit < 0L -> -1L
+                    lastRequestedLimit == 0L -> Long.MAX_VALUE
+                    else -> lastRequestedOffset + lastRequestedLimit
+                }
+                val cursorCoversPos = lastRequestedOffset >= 0L &&
+                    streamPos >= lastRequestedOffset &&
+                    streamPos < prevEnd
+
+                if (cursorCoversPos && offset == lastRequestedOffset) {
+                    if (requestedEnd <= prevEnd) {
+                        val elapsedReq = now - lastRequestTimeMs
+                        val elapsedProg = now - lastProgressTimeMs
+                        val stalled = elapsedReq >= STREAM_REISSUE_COOLDOWN_MS && elapsedProg >= STREAM_REISSUE_COOLDOWN_MS
+                        if (!stalled) return
+                    }
+                } else if (cursorCoversPos && currentDownloadOffset <= streamPos &&
+                    (streamPos < currentDownloadOffset + currentDownloadedPrefixSize + 1024 * 1024L ||
+                        (now - lastRequestTimeMs) < CURSOR_SWITCH_DEBOUNCE_MS)
+                ) {
+                    return
+                } else if (offset == lastRequestedOffset &&
+                    limit == lastRequestedLimit &&
+                    (now - lastRequestTimeMs) < CURSOR_SWITCH_DEBOUNCE_MS
+                ) {
+                    return
+                }
+
+                lastRequestedOffset = offset
+                lastRequestedLimit = limit
+                lastRequestTimeMs = now
+            }
+            tdlibManager.downloadFile(
+                fileId = tdlibFileId,
+                offset = offset,
+                limit = limit,
+                priority = 32,
+            )
+        }
     }
 
     private val closed = AtomicBoolean(false)
+    private val leaseAcquired = AtomicBoolean(false)
     private val lock = Object()
     private val rafLock = Any()
+    private val coordinator = coordinatorFor(tdlibFileId)
 
     private var randomAccessFile: RandomAccessFile? = null
     private var currentPosition = 0L
     private var bytesRemaining = LENGTH_UNSET
-
-    @Volatile
-    private var currentDownloadOffset = 0L
-
-    @Volatile
-    private var currentDownloadedPrefixSize = 0L
-
-    @Volatile
-    private var currentDownloadedSize = 0L
-
-    @Volatile
-    private var isDownloadingActive = true
-
-    @Volatile
-    private var isDownloadingCompleted = false
-
-    @Volatile
-    private var lastProgressTimeMs = 0L
 
     @Volatile
     private var activeFilePath: String = localFilePath
@@ -74,7 +261,6 @@ class TdlibRandomAccessStream(
 
     @Volatile
     private var effectiveTotalSize: Long = when {
-        totalFileSize > 65536L -> totalFileSize
         totalFileSize > 0L -> totalFileSize
         else -> 0L
     }
@@ -85,38 +271,24 @@ class TdlibRandomAccessStream(
     @Volatile
     private var currentRequestedLimit = 0L
 
-    @Volatile
-    private var lastRequestedOffset = -1L
-
-    @Volatile
-    private var lastRequestedLimit = -1L
-
-    @Volatile
-    private var lastRequestTimeMs = 0L
+    private fun applyFileState(file: TdApi.File) {
+        val resolvedPath = coordinator.recordFile(file, lock)
+        if (resolvedPath.isNotEmpty() && (activeFilePath.isEmpty() || activeFilePath != resolvedPath || !targetFile.exists())) {
+            activeFilePath = resolvedPath
+            targetFile = File(resolvedPath)
+            synchronized(rafLock) {
+                runCatching { randomAccessFile?.close() }
+                randomAccessFile = null
+            }
+        }
+        if (file.size > 0L && (effectiveTotalSize <= 0L || effectiveTotalSize == 65536L)) {
+            effectiveTotalSize = file.size
+        }
+    }
 
     private val fileListener: (TdApi.File) -> Unit = { file ->
         if (file.id == tdlibFileId && !closed.get()) {
-            synchronized(lock) {
-                val path = file.local.path
-                if (path.isNotEmpty() && (activeFilePath.isEmpty() || activeFilePath != path || !targetFile.exists())) {
-                    activeFilePath = path
-                    targetFile = File(path)
-                    synchronized(rafLock) {
-                        runCatching { randomAccessFile?.close() }
-                        randomAccessFile = null
-                    }
-                }
-                currentDownloadOffset = file.local.downloadOffset
-                currentDownloadedPrefixSize = file.local.downloadedPrefixSize
-                currentDownloadedSize = file.local.downloadedSize
-                isDownloadingActive = file.local.isDownloadingActive
-                isDownloadingCompleted = file.local.isDownloadingCompleted
-                if (file.size > 0 && (effectiveTotalSize <= 0L || effectiveTotalSize == 65536L)) {
-                    effectiveTotalSize = file.size
-                }
-                lastProgressTimeMs = System.currentTimeMillis()
-                lock.notifyAll()
-            }
+            applyFileState(file)
             tdlibManager.updateStreamingProgress(
                 downloadedBytes = file.local.downloadedSize,
                 totalBytes = if (file.size > 0L) file.size else effectiveTotalSize,
@@ -124,52 +296,28 @@ class TdlibRandomAccessStream(
         }
     }
 
-    /**
-     * Calculates how many contiguous valid bytes starting at [pos] are physically ready on disk.
-     * Returns 0 if [pos] is not currently ready to read.
-     */
-    private fun getAvailableBytesAt(pos: Long): Long {
-        if (isDownloadingCompleted) {
-            val total = if (effectiveTotalSize > 0L) effectiveTotalSize else targetFile.length()
-            return maxOf(0L, total - pos)
+    private fun getAvailableBytesAt(pos: Long): Long = coordinator.getAvailableBytesAt(pos, targetFile)
+
+    private fun computeWindowLimit(offset: Long, requestedLen: Long): Long {
+        if (requestedLen == LENGTH_UNSET || requestedLen > CONTINUOUS_THRESHOLD_BYTES) {
+            // limit = 0 lets TDLib pipeline MTProto chunks continuously until EOF without 32MB stalls
+            return 0L
         }
-        val offset = currentDownloadOffset
-        val prefix = currentDownloadedPrefixSize
-        if (offset == 0L) {
-            if (pos < prefix) {
-                return prefix - pos
-            }
+        val bounded = maxOf(requestedLen, BOUNDED_PROBE_MIN_WINDOW)
+        return if (effectiveTotalSize > 0L) {
+            minOf(bounded, maxOf(1L, effectiveTotalSize - offset))
         } else {
-            val chunkEnd = offset + prefix
-            if (pos in offset until chunkEnd) {
-                return chunkEnd - pos
-            }
+            bounded
         }
-        return 0L
     }
 
     private fun requestStreamWindow(offset: Long, limit: Long) {
-        if (limit <= 0L || isDownloadingCompleted || closed.get()) return
-        val now = System.currentTimeMillis()
-        if (offset == lastRequestedOffset && limit == lastRequestedLimit && (now - lastRequestTimeMs) < 1500L) {
-            return
-        }
-        if (isDownloadingActive &&
-            currentDownloadOffset == offset &&
-            currentDownloadedPrefixSize > 0L &&
-            (now - lastProgressTimeMs) < 2000L &&
-            limit <= lastRequestedLimit
-        ) {
-            return
-        }
-        lastRequestedOffset = offset
-        lastRequestedLimit = limit
-        lastRequestTimeMs = now
-        tdlibManager.downloadFile(
-            fileId = tdlibFileId,
+        if (limit < 0L || coordinator.isCompleted || closed.get()) return
+        coordinator.requestWindow(
+            tdlibManager = tdlibManager,
+            streamPos = currentPosition,
             offset = offset,
             limit = limit,
-            priority = 32,
         )
     }
 
@@ -196,9 +344,20 @@ class TdlibRandomAccessStream(
         Log.d(TAG, "open() position=$currentPosition, length=$bytesRemaining, fileId=$tdlibFileId")
 
         try {
-            tdlibManager.keepStreamingDownload(tdlibFileId)
-            tdlibManager.optimizeNetworkForDownload()
+            if (leaseAcquired.compareAndSet(false, true)) {
+                tdlibManager.acquireStreamingLease(tdlibFileId)
+            }
             tdlibManager.registerFileListener(tdlibFileId, fileListener)
+
+            // Seed immediately from cached TDLib file metadata so already-buffered chunks open in 0ms
+            tdlibManager.getCachedFile(tdlibFileId)?.let { applyFileState(it) }
+            if (activeFilePath.isEmpty()) {
+                tdlibManager.getFile(tdlibFileId) { f ->
+                    if (f != null && !closed.get()) {
+                        applyFileState(f)
+                    }
+                }
+            }
 
             if (activeFilePath.isNotEmpty() && !targetFile.exists()) {
                 try {
@@ -214,14 +373,13 @@ class TdlibRandomAccessStream(
             }
 
             currentStreamOffset = currentPosition
-            currentRequestedLimit = if (effectiveTotalSize > 0L) {
-                minOf(INITIAL_STREAM_WINDOW, maxOf(0L, effectiveTotalSize - currentPosition))
-            } else {
-                INITIAL_STREAM_WINDOW
-            }
+            currentRequestedLimit = computeWindowLimit(currentPosition, length)
 
             val isFullDownload = tdlibManager.isExplicitFullDownload(tdlibFileId)
-            if (!(isFullDownload && currentPosition == 0L)) {
+            val minProbeCheck = if (currentRequestedLimit > 0L) minOf(512L, currentRequestedLimit) else 512L
+            if (getAvailableBytesAt(currentPosition) < minProbeCheck &&
+                !(isFullDownload && currentPosition == 0L)
+            ) {
                 requestStreamWindow(currentStreamOffset, currentRequestedLimit)
             }
 
@@ -231,11 +389,11 @@ class TdlibRandomAccessStream(
             } else {
                 if (bytesRemaining != LENGTH_UNSET) minOf(bytesRemaining, 32768L) else 32768L
             }
-            val minRequired = if (currentPosition == 0L) minOf(targetInitialBytes, 8L) else 1L
+            val minRequired = if (currentPosition == 0L) minOf(targetInitialBytes, 64L) else 1L
             val prebufferDeadline = System.currentTimeMillis() + PREBUFFER_TIMEOUT_MS
             synchronized(lock) {
                 while (!closed.get() &&
-                    !isDownloadingCompleted &&
+                    !coordinator.isCompleted &&
                     getAvailableBytesAt(currentPosition) < minRequired &&
                     System.currentTimeMillis() < prebufferDeadline
                 ) {
@@ -257,7 +415,7 @@ class TdlibRandomAccessStream(
                 "Pre-buffer ready at $currentPosition: available=${getAvailableBytesAt(currentPosition)} bytes (min: $minRequired)",
             )
 
-            if (getAvailableBytesAt(currentPosition) < minRequired && !isDownloadingCompleted) {
+            if (getAvailableBytesAt(currentPosition) < minRequired && !coordinator.isCompleted) {
                 throw IOException(
                     "[TDLib MTProto] Prebuffering timed out at pos $currentPosition (${getAvailableBytesAt(currentPosition)} < $minRequired bytes)",
                 )
@@ -312,7 +470,7 @@ class TdlibRandomAccessStream(
         }
 
         synchronized(lock) {
-            while (!isDownloadingCompleted && getAvailableBytesAt(currentPosition) < minNeeded) {
+            while (!coordinator.isCompleted && getAvailableBytesAt(currentPosition) < minNeeded) {
                 if (closed.get()) {
                     throw IOException("[TDLib MTProto] Stream closed")
                 }
@@ -327,24 +485,22 @@ class TdlibRandomAccessStream(
                     if (knownTotal > 0L && currentPosition >= knownTotal) {
                         return END_OF_INPUT
                     }
-                    if (isDownloadingCompleted) {
+                    if (coordinator.isCompleted) {
                         return END_OF_INPUT
                     }
                     throw IOException(
-                        "[TDLib MTProto] Read timeout at pos $currentPosition (downloadOffset=$currentDownloadOffset, prefix=$currentDownloadedPrefixSize, disk=${targetFile.length()} bytes, total: $knownTotal)",
+                        "[TDLib MTProto] Read timeout at pos $currentPosition (downloadOffset=${coordinator.currentDownloadOffset}, prefix=${coordinator.currentDownloadedPrefixSize}, disk=${targetFile.length()} bytes, total: $knownTotal)",
                     )
                 }
 
-                // If pos is outside the current stream window, seek TDLib to currentPosition
+                // If pos is outside our stream window, or TDLib's cursor was moved by a sibling probe, reclaim cleanly
+                val windowEnd = if (currentRequestedLimit == 0L) Long.MAX_VALUE else currentStreamOffset + currentRequestedLimit
                 if (currentPosition < currentStreamOffset ||
-                    currentPosition >= (currentStreamOffset + currentRequestedLimit)
+                    currentPosition >= windowEnd ||
+                    coordinator.currentDownloadOffset > currentPosition
                 ) {
                     currentStreamOffset = currentPosition
-                    currentRequestedLimit = if (effectiveTotalSize > 0L) {
-                        minOf(INITIAL_STREAM_WINDOW, maxOf(0L, effectiveTotalSize - currentPosition))
-                    } else {
-                        INITIAL_STREAM_WINDOW
-                    }
+                    currentRequestedLimit = computeWindowLimit(currentPosition, bytesRemaining)
                 }
 
                 requestStreamWindow(currentStreamOffset, currentRequestedLimit)
@@ -368,7 +524,7 @@ class TdlibRandomAccessStream(
             if (knownTotal > 0L && currentPosition >= knownTotal) {
                 return END_OF_INPUT
             }
-            if (isDownloadingCompleted) {
+            if (coordinator.isCompleted) {
                 return END_OF_INPUT
             }
             throw IOException(
@@ -376,16 +532,15 @@ class TdlibRandomAccessStream(
             )
         }
 
-        // Seamless progressive window expansion without changing currentStreamOffset
-        val remainingInWindow = (currentStreamOffset + currentRequestedLimit) - currentPosition
-        if (remainingInWindow < PREFETCH_THRESHOLD && !isDownloadingCompleted) {
-            val maxAllowed = if (effectiveTotalSize > 0L) {
-                effectiveTotalSize - currentStreamOffset
-            } else {
-                Long.MAX_VALUE
-            }
-            if (currentRequestedLimit < maxAllowed) {
-                currentRequestedLimit = minOf(currentRequestedLimit + WINDOW_EXTEND_STEP, maxAllowed)
+        // Seamless progressive window expansion for bounded streams; limit=0 already streams continuously
+        if (currentRequestedLimit > 0L && !coordinator.isCompleted) {
+            val remainingInWindow = (currentStreamOffset + currentRequestedLimit) - currentPosition
+            val streamEndLimit = if (bytesRemaining >= 0L) currentPosition + bytesRemaining else Long.MAX_VALUE
+            val fileEndLimit = if (effectiveTotalSize > 0L) effectiveTotalSize else Long.MAX_VALUE
+            val maxAllowedEnd = minOf(streamEndLimit, fileEndLimit)
+            val maxAllowedWindow = maxOf(0L, maxAllowedEnd - currentStreamOffset)
+            if (remainingInWindow < PREFETCH_THRESHOLD && currentRequestedLimit < maxAllowedWindow) {
+                currentRequestedLimit = minOf(currentRequestedLimit + WINDOW_EXTEND_STEP, maxAllowedWindow)
                 requestStreamWindow(currentStreamOffset, currentRequestedLimit)
             }
         }
@@ -395,7 +550,7 @@ class TdlibRandomAccessStream(
             if (knownTotal > 0L && currentPosition >= knownTotal) {
                 return END_OF_INPUT
             }
-            if (isDownloadingCompleted) {
+            if (coordinator.isCompleted) {
                 return END_OF_INPUT
             }
             return 0
@@ -424,7 +579,7 @@ class TdlibRandomAccessStream(
             if (knownTotal > 0L && currentPosition >= knownTotal) {
                 return END_OF_INPUT
             }
-            if (isDownloadingCompleted) {
+            if (coordinator.isCompleted) {
                 return END_OF_INPUT
             }
             throw IOException(
@@ -435,7 +590,7 @@ class TdlibRandomAccessStream(
         if (knownTotal > 0L && currentPosition >= knownTotal) {
             return END_OF_INPUT
         }
-        if (isDownloadingCompleted) {
+        if (coordinator.isCompleted) {
             return END_OF_INPUT
         }
         throw IOException(
@@ -475,10 +630,13 @@ class TdlibRandomAccessStream(
         if (!closed.compareAndSet(false, true)) return
         Log.d(TAG, "close() fileId=$tdlibFileId")
         tdlibManager.unregisterFileListener(tdlibFileId, fileListener)
-        if (tdlibManager.isExplicitFullDownload(tdlibFileId)) {
-            tdlibManager.downloadFile(tdlibFileId, offset = 0, limit = 0, priority = 32)
-        } else {
-            tdlibManager.cancelStreamingDownload(tdlibFileId, 3500L)
+        if (leaseAcquired.compareAndSet(true, false)) {
+            if (tdlibManager.isExplicitFullDownload(tdlibFileId)) {
+                tdlibManager.releaseStreamingLease(tdlibFileId, 0L)
+                tdlibManager.downloadFile(tdlibFileId, offset = 0, limit = 0, priority = 32)
+            } else {
+                tdlibManager.releaseStreamingLease(tdlibFileId, 2000L)
+            }
         }
         synchronized(rafLock) {
             runCatching { randomAccessFile?.close() }

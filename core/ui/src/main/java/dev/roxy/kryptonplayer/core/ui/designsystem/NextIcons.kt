@@ -137,6 +137,7 @@ object NextIcons {
     val TelegramUnread = R.drawable.ic_telegram_unread
     val KryptonPlayer = R.drawable.ic_arch_player
     val ArchPlayer = KryptonPlayer
+    val NetworkStreamCustom = R.drawable.ic_network_stream
     val Cloudflare = R.drawable.ic_cloudflare
     val Reel = R.drawable.ic_reel
     val Download = R.drawable.ic_download

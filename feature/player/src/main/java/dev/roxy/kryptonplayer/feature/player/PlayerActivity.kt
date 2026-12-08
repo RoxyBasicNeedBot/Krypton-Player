@@ -77,6 +77,11 @@ class PlayerActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         playerApi = PlayerApi(this)
+        intent?.data?.let { initialUri ->
+            if (initialUri.path?.contains("/sync/join/") != true && initialUri.host != "sync") {
+                playbackController.prewarmUri(initialUri)
+            }
+        }
         // Eagerly materialize the Hilt ViewModel on the main thread before any background coroutines run.
         val playerViewModel = viewModel
 
@@ -328,7 +333,11 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.data != null) {
+        val newUri = intent.data
+        if (newUri != null) {
+            if (newUri.path?.contains("/sync/join/") != true && newUri.host != "sync") {
+                playbackController.prewarmUri(newUri)
+            }
             setIntent(intent)
             isIntentNew = true
             handledNewIntentInBackground = !isStarted

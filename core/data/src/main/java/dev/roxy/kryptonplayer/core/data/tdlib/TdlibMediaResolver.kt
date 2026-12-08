@@ -4,8 +4,6 @@ import android.graphics.BitmapFactory
 import android.util.Log
 import dev.roxy.kryptonplayer.core.data.cache.TelegramImageDiskCache
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import org.drinkless.tdlib.TdApi
@@ -36,7 +34,9 @@ class TdlibMediaResolver @Inject constructor(
 ) {
     companion object {
         private const val TAG = "TdlibMediaResolver"
-        private const val RESOLVE_TIMEOUT_MS = 15_000L
+        private const val RESOLVE_TIMEOUT_MS = 30_000L
+        private const val READY_WAIT_TIMEOUT_MS = 15_000L
+        private const val REMOTE_FILE_TIMEOUT_MS = 12_000L
         private const val THUMB_TIMEOUT_MS = 10_000L
     }
 
@@ -49,57 +49,45 @@ class TdlibMediaResolver @Inject constructor(
         channelUsername: String? = null,
         expectedFileSize: Long = 0L
     ): TdlibFileInfo? = withTimeoutOrNull(RESOLVE_TIMEOUT_MS) {
-        if (!tdlibManager.isReady()) {
-            Log.d(TAG, "TDLib not ready yet, awaiting MTProto ready state...")
-            withTimeoutOrNull(5000L) {
-                tdlibManager.authState.filter { it is TdlibManager.AuthState.Ready }.first()
-            }
-        }
-        if (!tdlibManager.isReady()) {
+        if (!tdlibManager.awaitReady(READY_WAIT_TIMEOUT_MS)) {
             Log.w(TAG, "TDLib is not ready, cannot resolve media (fileId=$fileId, chatId=$chatId, msgId=$messageId)")
             return@withTimeoutOrNull null
         }
 
-        // Register and await known channel username first to load supergroup access hash
         val resolvedUsername = channelUsername
             ?: (chatId?.let { tdlibManager.getRegisteredChannelUsername(it) })
             ?: (chatId?.let { telegramCacheManager.getChannelUsername(it) })
         if (chatId != null && !resolvedUsername.isNullOrEmpty()) {
             tdlibManager.registerChannelUsername(chatId, resolvedUsername)
         }
-        if (!resolvedUsername.isNullOrEmpty() && tdlibManager.getResolvedChat(resolvedUsername) == null && (chatId == null || !tdlibManager.isChannelResolved(chatId))) {
-            tdlibManager.searchPublicChatSuspend(resolvedUsername)
-        }
 
-        // Ensure supergroup or chat is loaded in TDLib before querying files or messages
-        if (chatId != null) {
-            tdlibManager.ensureChatSuspend(chatId)
-        }
-
-        // 1. Try direct remote file ID resolution (instant MTProto 2.0 mapping)
+        // 1. Try direct remote file ID resolution first (chat-independent MTProto 2.0 mapping)
+        var remoteFileFallback: TdlibFileInfo? = null
         if (!fileId.isNullOrEmpty()) {
             val remoteFile = getRemoteFileWithTimeout(fileId)
             if (remoteFile != null) {
                 val fileInfo = processFileToTdlibFileInfo(remoteFile, expectedFileSize)
-                if (fileInfo != null) {
+                if (fileInfo.fileSize > 0L || chatId == null || messageId == null) {
                     return@withTimeoutOrNull fileInfo
                 }
+                remoteFileFallback = fileInfo
             } else {
                 Log.d(TAG, "Remote file ID $fileId returned null from TDLib, falling back to message lookup")
             }
         }
 
-        // 2. Fallback to message lookup if chatId & messageId are present
+        // 2. Fallback to chat + message lookup if remote file was unavailable or lacked size metadata
         if (chatId != null && messageId != null) {
+            if (!resolvedUsername.isNullOrEmpty() &&
+                tdlibManager.getResolvedChat(resolvedUsername) == null &&
+                !tdlibManager.isChannelResolved(chatId)
+            ) {
+                tdlibManager.searchPublicChatSuspend(resolvedUsername)
+            }
+            tdlibManager.ensureChatSuspend(chatId)
+
             val message = getMessageWithFallback(chatId, messageId)
             if (message != null) {
-                if (message.content is TdApi.MessageVideo) {
-                    val v = (message.content as TdApi.MessageVideo).video
-                    if (moovPrefetcher.requiresMoovPrefetch(v)) {
-                        moovPrefetcher.prefetchAsync(v.video.id, v.video.size)
-                    }
-                }
-
                 val file: TdApi.File? = when (val content = message.content) {
                     is TdApi.MessageVideo -> content.video.video
                     is TdApi.MessageDocument -> content.document.document
@@ -113,18 +101,15 @@ class TdlibMediaResolver @Inject constructor(
                 }
 
                 if (file != null) {
-                    val fileInfo = processFileToTdlibFileInfo(file, expectedFileSize)
-                    if (fileInfo != null) {
-                        return@withTimeoutOrNull fileInfo
-                    }
+                    return@withTimeoutOrNull processFileToTdlibFileInfo(file, expectedFileSize)
                 }
             }
         }
 
-        null
+        remoteFileFallback
     }
 
-    private suspend fun getRemoteFileWithTimeout(fileId: String): TdApi.File? = withTimeoutOrNull(8000L) {
+    private suspend fun getRemoteFileWithTimeout(fileId: String): TdApi.File? = withTimeoutOrNull(REMOTE_FILE_TIMEOUT_MS) {
         suspendCancellableCoroutine { cont ->
             tdlibManager.getRemoteFile(fileId) { file ->
                 if (cont.isActive) cont.resume(file)
@@ -189,12 +174,7 @@ class TdlibMediaResolver @Inject constructor(
             ?: (fileKey?.let { imageDiskCache.getCachedFile(it) })
         if (cached != null) return@withTimeoutOrNull cached.absolutePath
 
-        if (!tdlibManager.isReady()) {
-            withTimeoutOrNull(2000L) {
-                tdlibManager.authState.filter { it is TdlibManager.AuthState.Ready }.first()
-            }
-        }
-        if (!tdlibManager.isReady()) return@withTimeoutOrNull null
+        if (!tdlibManager.awaitReady(2000L)) return@withTimeoutOrNull null
 
         val cacheKeys = listOfNotNull(msgKey, fileKey)
 

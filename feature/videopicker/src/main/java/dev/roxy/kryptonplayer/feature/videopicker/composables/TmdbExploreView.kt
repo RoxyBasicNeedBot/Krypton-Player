@@ -54,13 +54,15 @@ import dev.roxy.kryptonplayer.core.ui.components.shimmer
 import dev.roxy.kryptonplayer.feature.videopicker.screens.mediapicker.ExploreCategory
 import dev.roxy.kryptonplayer.feature.videopicker.screens.mediapicker.ExploreItem
 import dev.roxy.kryptonplayer.feature.videopicker.screens.mediapicker.TmdbExploreUiState
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.platform.LocalConfiguration
 import dev.roxy.kryptonplayer.core.data.network.NetworkConfig
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -336,7 +338,6 @@ fun TmdbExploreView(
                     end = contentPadding.calculateEndPadding(layoutDirection),
                 )
         ) {
-            Spacer(modifier = Modifier.height(contentPadding.calculateTopPadding()))
             val billboardItems = remember(tmdbExploreState.trending, tmdbExploreState.popularMovies) {
                 (tmdbExploreState.trending + tmdbExploreState.popularMovies).distinctBy { it.uniqueKey }.take(8)
             }
@@ -344,9 +345,12 @@ fun TmdbExploreView(
             if (billboardItems.isNotEmpty()) {
                 JioHotstarHeroBillboard(
                     items = billboardItems,
-                    onMediaClick = onTmdbMediaClick
+                    topInsetPadding = contentPadding.calculateTopPadding(),
+                    onMediaClick = onTmdbMediaClick,
                 )
                 Spacer(modifier = Modifier.height(10.dp))
+            } else {
+                Spacer(modifier = Modifier.height(contentPadding.calculateTopPadding()))
             }
 
             // Section 1: Popular Movies
@@ -437,23 +441,29 @@ fun TmdbExploreView(
 
 
 private const val BillboardLoopMultiplier = 400
+private const val ExploreHeroAdvanceMillis = 4500L
+private const val ExploreHeroSlideMillis = 1050
+private val ExploreHeroSlideEasing = CubicBezierEasing(0.32f, 0f, 0.15f, 1f)
 
 /**
- * Cinema Peek Hero Carousel for the Explore Tab:
- * - Forward-looping HorizontalPager with scale/alpha focus interpolation and backdrop parallax
- * - Non-canceling auto-advance loop that resets cleanly on user drag
- * - Clean cinema backdrop, top rank & star rating pills, typography, and Explore pill CTA
+ * Mochy-Style Full-Bleed Hero Carousel for the Explore Tab:
+ * - Full-bleed edge-to-edge backdrop with seamless top/bottom scrims (no card border)
+ * - Automatic 4.5s advance with Mochy parallax media/text drift, matching Home's MochyHeroCarousel
  */
 @Composable
 fun JioHotstarHeroBillboard(
     items: List<ExploreItem>,
     onMediaClick: (Int, Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    topInsetPadding: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     val validItems = remember(items) {
         items.filter { it is ExploreItem.MovieItem || it is ExploreItem.TvShowItem }.take(8)
     }
     if (validItems.isEmpty()) return
+
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    val heroHeightDp = (screenHeight * 0.56f).coerceIn(360.dp, 510.dp) + topInsetPadding
 
     val totalItems = validItems.size
     val isLooping = totalItems > 1
@@ -469,18 +479,16 @@ fun JioHotstarHeroBillboard(
     val isDragged by pagerState.interactionSource.collectIsDraggedAsState()
     val coroutineScope = rememberCoroutineScope()
 
-    // Key only on (pagerState, totalItems, isDragged) — never on currentPage, so animateScrollToPage
-    // is never canceled mid-slide when the page index ticks over halfway through a transition.
     if (isLooping && !isDragged) {
         LaunchedEffect(pagerState, totalItems, isDragged) {
             while (isActive) {
                 snapshotFlow { pagerState.isScrollInProgress }.first { !it }
-                delay(4800L)
+                delay(ExploreHeroAdvanceMillis)
                 if (!isDragged && !pagerState.isScrollInProgress) {
-                    val nextPage = (pagerState.settledPage + 1).coerceAtMost(pageCount - 1)
+                    val nextPage = if (pagerState.settledPage >= pageCount - 1) initialPage else pagerState.settledPage + 1
                     pagerState.animateScrollToPage(
                         page = nextPage,
-                        animationSpec = tween(durationMillis = 720, easing = FastOutSlowInEasing)
+                        animationSpec = tween(durationMillis = ExploreHeroSlideMillis, easing = ExploreHeroSlideEasing)
                     )
                 }
             }
@@ -490,78 +498,66 @@ fun JioHotstarHeroBillboard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
+            .padding(bottom = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        HorizontalPager(
-            state = pagerState,
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            pageSpacing = 12.dp,
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(332.dp)
-        ) { page ->
-            val realPage = page.mod(totalItems)
-            val item = validItems[realPage]
-            val id: Int
-            val title: String
-            val posterPath: String?
-            val backdropPath: String?
-            val rating: Double
-            val releaseDate: String?
-            val overview: String?
-            val isTv: Boolean
+                .height(heroHeightDp)
+                .clip(RoundedCornerShape(0.dp))
+        ) {
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize()
+            ) { page ->
+                val realPage = page.mod(totalItems)
+                val item = validItems[realPage]
+                val id: Int
+                val title: String
+                val posterPath: String?
+                val backdropPath: String?
+                val rating: Double
+                val releaseDate: String?
+                val overview: String?
+                val isTv: Boolean
 
-            when (item) {
-                is ExploreItem.MovieItem -> {
-                    id = item.id
-                    title = item.title
-                    posterPath = item.posterPath
-                    backdropPath = item.backdropPath
-                    rating = item.rating
-                    releaseDate = item.releaseDate
-                    overview = item.overview
-                    isTv = false
-                }
-                is ExploreItem.TvShowItem -> {
-                    id = item.id
-                    title = item.name
-                    posterPath = item.posterPath
-                    backdropPath = item.backdropPath
-                    rating = item.rating
-                    releaseDate = item.firstAirDate
-                    overview = item.overview
-                    isTv = true
-                }
-                else -> return@HorizontalPager
-            }
-
-            val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).coerceIn(-1f, 1f)
-            val focus = 1f - abs(pageOffset)
-
-            val backdropImage = backdropPath ?: posterPath
-            val backdropUrl = backdropImage?.let {
-                NetworkConfig.tmdbImageUrl(if (backdropPath != null) "w1280" else "w780", it)
-            }
-
-            Card(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        val scale = 0.93f + 0.07f * focus
-                        scaleX = scale
-                        scaleY = scale
-                        alpha = 0.58f + 0.42f * focus
+                when (item) {
+                    is ExploreItem.MovieItem -> {
+                        id = item.id
+                        title = item.title
+                        posterPath = item.posterPath
+                        backdropPath = item.backdropPath
+                        rating = item.rating
+                        releaseDate = item.releaseDate
+                        overview = item.overview
+                        isTv = false
                     }
-                    .clickable { onMediaClick(id, isTv) },
-                shape = RoundedCornerShape(24.dp),
-                border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.14f)),
-                colors = CardDefaults.cardColors(
-                    containerColor = Color(0xFF0A0D14)
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 12.dp)
-            ) {
-                Box(modifier = Modifier.fillMaxSize()) {
+                    is ExploreItem.TvShowItem -> {
+                        id = item.id
+                        title = item.name
+                        posterPath = item.posterPath
+                        backdropPath = item.backdropPath
+                        rating = item.rating
+                        releaseDate = item.firstAirDate
+                        overview = item.overview
+                        isTv = true
+                    }
+                    else -> return@HorizontalPager
+                }
+
+                val pageOffset = ((page - pagerState.currentPage) - pagerState.currentPageOffsetFraction).coerceIn(-1f, 1f)
+
+                val backdropImage = backdropPath ?: posterPath
+                val backdropUrl = backdropImage?.let {
+                    NetworkConfig.tmdbImageUrl(if (backdropPath != null) "w1280" else "w780", it)
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable { onMediaClick(id, isTv) }
+                ) {
                     if (backdropUrl != null) {
                         AsyncImage(
                             model = backdropUrl,
@@ -569,9 +565,11 @@ fun JioHotstarHeroBillboard(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
-                                    scaleX = 1.08f
-                                    scaleY = 1.08f
-                                    translationX = pageOffset * 26f
+                                    val d = pageOffset.coerceIn(-1f, 1f)
+                                    val scale = 1f + 0.36f * abs(d)
+                                    scaleX = scale
+                                    scaleY = scale
+                                    translationX = d * size.width * 0.18f
                                 },
                             contentScale = ContentScale.Crop
                         )
@@ -581,188 +579,190 @@ fun JioHotstarHeroBillboard(
                                 .fillMaxSize()
                                 .background(
                                     Brush.linearGradient(
-                                        colors = listOf(Color(0xFF1A1E2E), Color(0xFF0A0D14))
+                                        colors = listOf(Color(0xFF1A1E2E), Color(0xFF07090E))
                                     )
                                 )
                         )
                     }
 
-                    // Top subtle vignette for rank & rating chips
+                    // Mochy-calibrated multi-stop scrim melting seamlessly into top bar and #07090E page surface
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(92.dp)
-                            .align(Alignment.TopCenter)
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.Black.copy(alpha = 0.62f),
-                                        Color.Transparent
-                                    )
+                            .fillMaxSize()
+                            .drawWithCache {
+                                val scrim = Brush.verticalGradient(
+                                    0.0f to Color(0xC007090E),
+                                    0.22f to Color(0x6607090E),
+                                    0.46f to Color(0x3D07090E),
+                                    0.64f to Color(0x6607090E),
+                                    0.86f to Color(0xEB07090E),
+                                    1.0f to Color(0xFF07090E),
+                                    startY = 0f,
+                                    endY = size.height,
                                 )
-                            )
-                    )
-
-                    // Rich cinema bottom gradient for razor-sharp typography contrast
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(235.dp)
-                            .align(Alignment.BottomCenter)
-                            .background(
-                                Brush.verticalGradient(
-                                    0.0f to Color.Transparent,
-                                    0.35f to Color(0x66080A10),
-                                    0.70f to Color(0xE0080A10),
-                                    1.0f to Color(0xFF080A10)
-                                )
-                            )
-                    )
-
-                    // Top Row: Spotlight Rank Pill + TMDB Rating Pill
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                            .align(Alignment.TopCenter),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = Color.Black.copy(alpha = 0.56f),
-                            border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.20f))
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.5.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFFFF4D6D))
-                                )
-                                Text(
-                                    text = "#${realPage + 1} TRENDING",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.9.sp,
-                                    color = Color.White
-                                )
+                                onDrawBehind { drawRect(scrim) }
                             }
-                        }
+                    )
 
-                        if (rating > 0.0) {
+                    // Foreground metadata & Mochy CTA with parallax text drift
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val d = pageOffset
+                                translationX = d * size.width * 0.60f
+                                alpha = (1f - abs(d) * 1.9f).coerceIn(0f, 1f)
+                            }
+                    ) {
+                        // Subtle Trending & Rating chips cleanly below the Explore top header
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = topInsetPadding + 8.dp, start = 18.dp, end = 18.dp)
+                                .align(Alignment.TopCenter),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = Color.Black.copy(alpha = 0.60f),
-                                border = BorderStroke(0.7.dp, Color(0xFFFFC107).copy(alpha = 0.45f))
+                                color = Color.Black.copy(alpha = 0.42f),
+                                border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.18f))
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.5.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Star,
-                                        contentDescription = "Rating",
-                                        tint = Color(0xFFFFC107),
-                                        modifier = Modifier.size(13.dp)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFFFF4D6D))
                                     )
-                                    Spacer(modifier = Modifier.width(3.5.dp))
                                     Text(
-                                        text = String.format(Locale.US, "%.1f", rating),
-                                        fontSize = 11.sp,
+                                        text = "#${realPage + 1} TRENDING",
+                                        fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.9.sp,
                                         color = Color.White
                                     )
                                 }
                             }
-                        }
-                    }
 
-                    // Bottom Content: Clean Eyebrow, Title, Overview & Action Pill
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .align(Alignment.BottomStart)
-                            .padding(horizontal = 18.dp, vertical = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        val year = releaseDate?.take(4)?.takeIf { it.isNotBlank() }
-                        val eyebrow = if (year != null) {
-                            "${if (isTv) "SERIES" else "MOVIE"}  •  $year"
-                        } else {
-                            if (isTv) "SERIES" else "MOVIE"
-                        }
-
-                        Text(
-                            text = eyebrow,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp,
-                            color = Color.White.copy(alpha = 0.78f)
-                        )
-
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                lineHeight = 26.sp,
-                                letterSpacing = (-0.3).sp
-                            ),
-                            color = Color.White,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-
-                        if (!overview.isNullOrBlank()) {
-                            Text(
-                                text = overview,
-                                fontSize = 12.sp,
-                                color = Color.White.copy(alpha = 0.76f),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                lineHeight = 16.5.sp
-                            )
+                            if (rating > 0.0) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = Color.Black.copy(alpha = 0.45f),
+                                    border = BorderStroke(0.6.dp, Color(0xFFFFC107).copy(alpha = 0.40f))
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Star,
+                                            contentDescription = "Rating",
+                                            tint = Color(0xFFFFC107),
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(3.5.dp))
+                                        Text(
+                                            text = String.format(Locale.US, "%.1f", rating),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White
+                                        )
+                                    }
+                                }
+                            }
                         }
 
-                        Spacer(modifier = Modifier.height(2.dp))
-
-                        Button(
-                            onClick = { onMediaClick(id, isTv) },
-                            shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.White,
-                                contentColor = Color.Black
-                            ),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                            modifier = Modifier.height(36.dp)
+                        // Bottom Content: Eyebrow, Title, Overview & Mochy 34dp Pill CTA
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .align(Alignment.BottomStart)
+                                .padding(horizontal = 20.dp, vertical = 18.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = Color.Black
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
+                            val year = releaseDate?.take(4)?.takeIf { it.isNotBlank() }
+                            val eyebrow = if (year != null) {
+                                "${if (isTv) "SERIES" else "MOVIE"} • $year"
+                            } else {
+                                if (isTv) "SERIES" else "MOVIE"
+                            }
+
                             Text(
-                                text = "View Details",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.5.sp,
-                                color = Color.Black
+                                text = eyebrow,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.8.sp,
+                                color = Color.White.copy(alpha = 0.78f)
                             )
+
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.headlineSmall.copy(
+                                    fontSize = 24.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    lineHeight = 28.sp,
+                                    letterSpacing = (-0.3).sp
+                                ),
+                                color = Color.White,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+
+                            if (!overview.isNullOrBlank()) {
+                                Text(
+                                    text = overview,
+                                    fontSize = 12.5.sp,
+                                    color = Color.White.copy(alpha = 0.75f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    lineHeight = 17.sp
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(4.dp))
+
+                            Box(
+                                modifier = Modifier
+                                    .height(34.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.86f))
+                                    .clickable { onMediaClick(id, isTv) }
+                                    .padding(horizontal = 16.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PlayArrow,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                        tint = Color(0xFF1F1F1F)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = "View Details",
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.sp,
+                                        color = Color(0xFF1F1F1F)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Sleek external pill indicator strip
+        // Sleek Mochy indicator strip below full-bleed hero
         if (totalItems > 1) {
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             val realCurrentPage = pagerState.currentPage.mod(totalItems)
             Row(
                 horizontalArrangement = Arrangement.Center,
@@ -775,7 +775,7 @@ fun JioHotstarHeroBillboard(
                         animationSpec = tween(durationMillis = 260),
                         label = "billboardIndicatorWidth"
                     )
-                    val indicatorColor = if (isSelected) Color.White else Color.White.copy(alpha = 0.26f)
+                    val indicatorColor = if (isSelected) Color.White else Color.White.copy(alpha = 0.28f)
 
                     Box(
                         modifier = Modifier
@@ -790,7 +790,7 @@ fun JioHotstarHeroBillboard(
                                 coroutineScope.launch {
                                     pagerState.animateScrollToPage(
                                         page = target,
-                                        animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
+                                        animationSpec = tween(durationMillis = 680, easing = ExploreHeroSlideEasing)
                                     )
                                 }
                             }

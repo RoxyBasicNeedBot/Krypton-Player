@@ -45,6 +45,7 @@ class SmartTelegramStreamResolver(
     companion object {
         private const val TAG = "SmartTelegramResolver"
         private const val OFFLINE_FOLDER = "offline_media"
+        private const val TELEGRAM_BOT_API_MAX_BYTES = 20L * 1024L * 1024L
         private const val MOBILE_UA =
             "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36"
         private const val DESKTOP_UA =
@@ -55,11 +56,17 @@ class SmartTelegramStreamResolver(
 
         private val defaultHttpClient: OkHttpClient by lazy {
             OkHttpClient.Builder()
-                .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(20, TimeUnit.SECONDS)
+                .connectTimeout(25, TimeUnit.SECONDS)
+                .readTimeout(45, TimeUnit.SECONDS)
                 .followRedirects(true)
                 .followSslRedirects(true)
                 .build()
+        }
+
+        private fun isTelegramBotApiLimitExceeded(url: String, fileSize: Long): Boolean {
+            if (fileSize <= TELEGRAM_BOT_API_MAX_BYTES) return false
+            if (url.contains("/proxy/stream")) return false
+            return url.contains("/api/stream/") || url.contains("workers.dev")
         }
 
         private fun sanitizeFileName(name: String): String {
@@ -177,10 +184,10 @@ class SmartTelegramStreamResolver(
             )
         }
 
-        // 2. Direct TDLib MTProto check
+        // 2. Direct TDLib MTProto check (never skip just because TDLib is still warming up)
         val canUseTdlib = (uriString.startsWith("tdlib://stream") || uriString.contains("/api/stream/")) &&
             ((meta.chatId != null && meta.messageId != null) || meta.fileId.isNotEmpty()) &&
-            tdlibManager.isReady()
+            !tdlibManager.hasPermanentAuthFailure()
 
         if (canUseTdlib) {
             try {
@@ -213,12 +220,15 @@ class SmartTelegramStreamResolver(
                             offlineFile = tdLocal,
                         )
                     }
+                    val fallbackUrl = resolveFallbackHttpUrl(meta).takeIf {
+                        it.isNotEmpty() && !isTelegramBotApiLimitExceeded(it, effectiveSize)
+                    }
                     return ProbedSource(
                         totalSize = effectiveSize,
                         mimeType = mime,
                         tdlibFileId = fileInfo.fileId,
                         tdlibLocalPath = fileInfo.localPath,
-                        httpFallbackUrl = resolveFallbackHttpUrl(meta).takeIf { it.isNotEmpty() },
+                        httpFallbackUrl = fallbackUrl,
                     )
                 }
             } catch (t: Throwable) {
@@ -226,11 +236,11 @@ class SmartTelegramStreamResolver(
             }
         }
 
-        // 3. HTTP fallback / standard HTTP
+        // 3. HTTP fallback / standard HTTP (skip Bot API /api/stream/ for >20MB files that always fail)
         val fallbackUrl = resolveFallbackHttpUrl(meta)
         val targetHttp = when {
             uriString.startsWith("http://") || uriString.startsWith("https://") -> uriString
-            fallbackUrl.isNotEmpty() -> fallbackUrl
+            fallbackUrl.isNotEmpty() && !isTelegramBotApiLimitExceeded(fallbackUrl, meta.knownContentLength) -> fallbackUrl
             else -> ""
         }
         if (targetHttp.isNotEmpty()) {
@@ -246,6 +256,10 @@ class SmartTelegramStreamResolver(
             totalSize = meta.knownContentLength,
             mimeType = mime,
         )
+    }
+
+    fun prewarmTdlibHead(tdlibFileId: Int) {
+        TdlibRandomAccessStream.prewarmHead(tdlibManager, tdlibFileId)
     }
 
     @Throws(IOException::class)
@@ -283,8 +297,6 @@ class SmartTelegramStreamResolver(
             val totalSize = resolvedProbe.totalSize
             val lengthToRead = if (rangeEndInclusive != null) {
                 (rangeEndInclusive - start + 1L).coerceAtLeast(0L)
-            } else if (totalSize > 0L) {
-                (totalSize - start).coerceAtLeast(0L)
             } else {
                 TdlibRandomAccessStream.LENGTH_UNSET
             }
@@ -321,15 +333,22 @@ class SmartTelegramStreamResolver(
                     else -> start
                 }
                 val rawInput = tdStream.asInputStream()
-                val guardedStream = ResilientFailoverInputStream(
-                    primary = rawInput,
-                    startPosition = start,
-                    expectedTotalSize = knownTotal,
-                    meta = meta,
-                    fallbackOpener = { resumePos -> openHttpFallbackStream(meta, resumePos, rangeEndInclusive) },
-                )
+                val usableHttpFallback = resolvedProbe.httpFallbackUrl?.takeIf {
+                    it.isNotBlank() && !isTelegramBotApiLimitExceeded(it, knownTotal)
+                }
+                val resultStream: InputStream = if (usableHttpFallback != null) {
+                    ResilientFailoverInputStream(
+                        primary = rawInput,
+                        startPosition = start,
+                        expectedTotalSize = knownTotal,
+                        meta = meta,
+                        fallbackOpener = { resumePos -> openHttpFallbackStream(meta, resumePos, rangeEndInclusive, usableHttpFallback) },
+                    )
+                } else {
+                    rawInput
+                }
                 return OpenStreamResult(
-                    inputStream = guardedStream,
+                    inputStream = resultStream,
                     totalSize = knownTotal,
                     contentLength = effectiveLen,
                     mimeType = resolvedProbe.mimeType,
@@ -339,11 +358,20 @@ class SmartTelegramStreamResolver(
                 )
             } catch (e: Throwable) {
                 tdStream.close()
+                val fallback = resolvedProbe.httpFallbackUrl
+                if (fallback.isNullOrBlank() || isTelegramBotApiLimitExceeded(fallback, totalSize)) {
+                    throw if (e is IOException) e else IOException("TDLib MTProto stream failed at $start: ${e.message}", e)
+                }
                 Log.w(TAG, "TDLib stream open failed at $start, trying HTTP fallback: ${e.message}")
             }
         }
 
         // 3. HTTP fallback / standard HTTP
+        val fallbackCandidate = resolvedProbe.httpFallbackUrl?.takeIf { it.isNotBlank() }
+            ?: resolveFallbackHttpUrl(meta).takeIf { it.isNotBlank() }
+        if (fallbackCandidate != null && isTelegramBotApiLimitExceeded(fallbackCandidate, resolvedProbe.totalSize)) {
+            throw IOException("TDLib MTProto is connecting or unavailable for ${resolvedProbe.totalSize} byte file (>20 MB Bot API limit)")
+        }
         return openHttpFallbackStream(meta, start, rangeEndInclusive, resolvedProbe.httpFallbackUrl)
     }
 

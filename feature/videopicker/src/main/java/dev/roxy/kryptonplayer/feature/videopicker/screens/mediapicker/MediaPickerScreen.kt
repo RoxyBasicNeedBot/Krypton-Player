@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
@@ -152,7 +153,6 @@ import dev.roxy.kryptonplayer.core.model.Video
 import dev.roxy.kryptonplayer.core.ui.R
 import dev.roxy.kryptonplayer.core.ui.base.DataState
 import dev.roxy.kryptonplayer.core.ui.components.CancelButton
-import dev.roxy.kryptonplayer.core.ui.components.DoneButton
 import dev.roxy.kryptonplayer.core.ui.components.NextDialog
 import dev.roxy.kryptonplayer.core.ui.components.NextTopAppBar
 import dev.roxy.kryptonplayer.core.ui.composables.PermissionMissingView
@@ -184,6 +184,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import dev.roxy.kryptonplayer.core.ui.components.MochyScrollBlurHeader
+import dev.roxy.kryptonplayer.core.ui.components.MochyNetworkStreamButton
+import dev.roxy.kryptonplayer.core.ui.components.MochyNetworkStreamSheet
 import dev.roxy.kryptonplayer.core.ui.components.createMochyElementBlurEffect
 import dev.roxy.kryptonplayer.core.ui.components.rememberMochyCollapseProgress
 import kotlin.math.PI
@@ -775,43 +777,28 @@ internal fun MediaPickerScreen(
                             ),
                         )
                     } else if (selectedTab == MediaPickerTab.HOME && uiState.folderName != null && !selectionManager.isInSelectionMode) {
-                        // Mochy-style Material 3 Collapsing & Blending Top Bar
                         val folderTitle = uiState.folderName ?: ""
-                        val folderVideos = (uiState.mediaDataState as? DataState.Success)?.value?.let {
+                        val currentFolder = (uiState.mediaDataState as? DataState.Success)?.value
+                        val folderVideos = currentFolder?.let {
                             if (it.allMediaList.isNotEmpty()) it.allMediaList else it.mediaList
                         } ?: emptyList()
-                        val topBarBgColor = if (folderScrollOffset > 0.05f) {
-                            folderDominant.toImmersiveBackground().copy(alpha = (0.78f + 0.22f * folderScrollOffset).coerceIn(0f, 0.98f))
-                        } else {
-                            Color.Transparent
-                        }
+                        val p = folderScrollOffset.coerceIn(0f, 1f)
+                        val titleAlpha = ((p - 0.16f) / 0.84f).coerceIn(0f, 1f)
 
-                        NextTopAppBar(
-                            title = {
-                                Column(
-                                    modifier = Modifier.graphicsLayer {
-                                        alpha = folderScrollOffset
-                                        translationY = (1f - folderScrollOffset) * 8f
-                                    }
-                                ) {
-                                    Text(
-                                        text = folderTitle,
-                                        style = MaterialTheme.typography.titleMedium.copy(
-                                            fontWeight = FontWeight.Bold,
-                                        ),
-                                        color = Color.White,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "${folderVideos.size} ${if (folderVideos.size == 1) "video" else "videos"}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White.copy(alpha = 0.65f),
-                                        maxLines = 1,
-                                    )
-                                }
-                            },
-                            navigationIcon = {
+                        MochyScrollBlurHeader(
+                            scrollFraction = p,
+                            backdrop = backdrop,
+                            tintColor = folderBackgroundColor,
+                            animateFraction = false,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(60.dp)
+                                    .padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 LiquidGlassIconButton(
                                     onClick = onNavigateUp,
                                     size = 40.dp,
@@ -824,64 +811,114 @@ internal fun MediaPickerScreen(
                                         modifier = Modifier.size(20.dp),
                                     )
                                 }
-                            },
-                            actions = {
-                                LiquidGlassIconButton(
-                                    onClick = {
-                                        isFolderSearching = true
-                                    },
-                                    size = 40.dp,
-                                    backdrop = backdrop,
+
+                                Spacer(modifier = Modifier.width(10.dp))
+
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .graphicsLayer {
+                                            alpha = titleAlpha
+                                            translationY = (1f - titleAlpha) * 8f
+                                        },
                                 ) {
-                                    Icon(
-                                        imageVector = NextIcons.Search,
-                                        contentDescription = "Search videos in folder",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(20.dp),
+                                    Text(
+                                        text = folderTitle,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = "${folderVideos.size} ${if (folderVideos.size == 1) "video" else "videos"}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.70f),
+                                        maxLines = 1,
                                     )
                                 }
-                                Box {
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
                                     LiquidGlassIconButton(
-                                        onClick = { showMoreMenu = true },
+                                        onClick = { isFolderSearching = true },
                                         size = 40.dp,
                                         backdrop = backdrop,
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Rounded.MoreVert,
-                                            contentDescription = "Folder options",
+                                            imageVector = NextIcons.Search,
+                                            contentDescription = "Search videos in folder",
                                             tint = Color.White,
                                             modifier = Modifier.size(20.dp),
                                         )
                                     }
-                                    val currentFolder = (uiState.mediaDataState as? DataState.Success)?.value
-                                    val videoToPlay = currentFolder?.recentlyPlayedVideo ?: currentFolder?.firstVideo
-                                    NavigationMoreMenuContent(
-                                        expanded = showMoreMenu,
-                                        onDismissRequest = { showMoreMenu = false },
-                                        onOpenLocalVideo = {
-                                            showMoreMenu = false
-                                            selectVideoFileLauncher.launch("video/*")
-                                        },
-                                        onOpenNetworkStream = {
-                                            showMoreMenu = false
-                                            showUrlDialog = true
-                                        },
-                                        onPlayRecentlyPlayed = {
-                                            showMoreMenu = false
-                                            if (videoToPlay != null) {
-                                                onPlayVideo(videoToPlay.uriString.toUri())
-                                            }
-                                        },
-                                        recentlyPlayedEnabled = videoToPlay != null,
-                                    )
+                                    Box {
+                                        LiquidGlassIconButton(
+                                            onClick = { showMoreMenu = true },
+                                            size = 40.dp,
+                                            backdrop = backdrop,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.MoreVert,
+                                                contentDescription = "Folder options",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                        if (currentFolder != null) {
+                                            FolderMoreMenuContent(
+                                                expanded = showMoreMenu,
+                                                onDismissRequest = { showMoreMenu = false },
+                                                folder = currentFolder,
+                                                currentLayoutMode = uiState.preferences.mediaLayoutMode,
+                                                onPlayAll = {
+                                                    showMoreMenu = false
+                                                    val videos = if (currentFolder.allMediaList.isNotEmpty()) currentFolder.allMediaList else currentFolder.mediaList
+                                                    if (videos.isNotEmpty()) {
+                                                        onPlayVideos(videos.map { it.uriString.toUri() })
+                                                    }
+                                                },
+                                                onShuffleAll = {
+                                                    showMoreMenu = false
+                                                    val videos = (if (currentFolder.allMediaList.isNotEmpty()) currentFolder.allMediaList else currentFolder.mediaList).shuffled()
+                                                    if (videos.isNotEmpty()) {
+                                                        onPlayVideos(videos.map { it.uriString.toUri() })
+                                                    }
+                                                },
+                                                onSelectVideos = {
+                                                    showMoreMenu = false
+                                                    selectionManager.enterSelectionMode()
+                                                },
+                                                onSortClick = {
+                                                    showMoreMenu = false
+                                                    showQuickSettingsDialog = true
+                                                },
+                                                onToggleLayoutMode = {
+                                                    showMoreMenu = false
+                                                    val newMode = if (uiState.preferences.mediaLayoutMode == MediaLayoutMode.GRID) {
+                                                        MediaLayoutMode.LIST
+                                                    } else {
+                                                        MediaLayoutMode.GRID
+                                                    }
+                                                    onEvent(MediaPickerUiEvent.UpdateMenu(uiState.preferences.copy(mediaLayoutMode = newMode)))
+                                                },
+                                                onRefresh = {
+                                                    showMoreMenu = false
+                                                    onEvent(MediaPickerUiEvent.Refresh)
+                                                },
+                                                onShowFolderInfo = {
+                                                    showMoreMenu = false
+                                                    showFolderInfoDialog = true
+                                                },
+                                            )
+                                        }
+                                    }
                                 }
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = topBarBgColor,
-                                scrolledContainerColor = folderDominant.toImmersiveBackground(),
-                            ),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                            }
+                        }
                     } else if (selectedTab == MediaPickerTab.SETTINGS || isSearchRoot) {
                         // MochySettingsView and EmbeddedSearchTabView render their own full-bleed Mochi glass headers.
                     } else if (isHomeRoot) {
@@ -981,21 +1018,16 @@ internal fun MediaPickerScreen(
                                         transformOrigin = TransformOrigin(1f, 0.5f)
                                     },
                                 ) {
-                                    LiquidGlassIconButton(
+                                    MochyNetworkStreamButton(
                                         onClick = {
                                             CrashBreadcrumbs.recordClick("Link / Network Stream Icon", "Home Top Bar", "Opening Network Stream Dialog")
                                             showUrlDialog = true
                                         },
                                         size = 38.dp,
+                                        contentDescription = stringResource(id = R.string.open_network_stream),
+                                        tint = MaterialTheme.colorScheme.onSurface,
                                         backdrop = backdrop,
-                                    ) {
-                                        Icon(
-                                            imageVector = NextIcons.Link,
-                                            contentDescription = stringResource(id = R.string.open_network_stream),
-                                            modifier = Modifier.size(20.dp),
-                                            tint = MaterialTheme.colorScheme.onSurface,
-                                        )
-                                    }
+                                    )
                                     AnimatedTelegramButton(
                                         onClick = {
                                             CrashBreadcrumbs.recordClick("Telegram Cloud Icon", "Home Top Bar", "Navigating to Telegram Screen")
@@ -1528,53 +1560,7 @@ internal fun MediaPickerScreen(
                                                 }
                                             },
                                             moreMenuContent = {
-                                                if (uiState.folderName != null) {
-                                                    FolderMoreMenuContent(
-                                                        expanded = showMoreMenu,
-                                                        onDismissRequest = { showMoreMenu = false },
-                                                        folder = rawFolder,
-                                                        currentLayoutMode = uiState.preferences.mediaLayoutMode,
-                                                        onPlayAll = {
-                                                            showMoreMenu = false
-                                                            val videos = rawFolder.allMediaList
-                                                            if (videos.isNotEmpty()) {
-                                                                onPlayVideos(videos.map { it.uriString.toUri() })
-                                                            }
-                                                        },
-                                                        onShuffleAll = {
-                                                            showMoreMenu = false
-                                                            val videos = rawFolder.allMediaList.shuffled()
-                                                            if (videos.isNotEmpty()) {
-                                                                onPlayVideos(videos.map { it.uriString.toUri() })
-                                                            }
-                                                        },
-                                                        onSelectVideos = {
-                                                            showMoreMenu = false
-                                                            selectionManager.enterSelectionMode()
-                                                        },
-                                                        onSortClick = {
-                                                            showMoreMenu = false
-                                                            showQuickSettingsDialog = true
-                                                        },
-                                                        onToggleLayoutMode = {
-                                                            showMoreMenu = false
-                                                            val newMode = if (uiState.preferences.mediaLayoutMode == MediaLayoutMode.GRID) {
-                                                                MediaLayoutMode.LIST
-                                                            } else {
-                                                                MediaLayoutMode.GRID
-                                                            }
-                                                            onEvent(MediaPickerUiEvent.UpdateMenu(uiState.preferences.copy(mediaLayoutMode = newMode)))
-                                                        },
-                                                        onRefresh = {
-                                                            showMoreMenu = false
-                                                            onEvent(MediaPickerUiEvent.Refresh)
-                                                        },
-                                                        onShowFolderInfo = {
-                                                            showMoreMenu = false
-                                                            showFolderInfoDialog = true
-                                                        },
-                                                    )
-                                                } else {
+                                                if (uiState.folderName == null) {
                                                     val folder = (uiState.mediaDataState as? DataState.Success)?.value
                                                     val videoToPlay = folder?.recentlyPlayedVideo ?: folder?.firstVideo
                                                     NavigationMoreMenuContent(
@@ -2160,27 +2146,9 @@ private fun NetworkUrlDialog(
     onDismiss: () -> Unit,
     onDone: (String) -> Unit,
 ) {
-    var url by rememberSaveable { mutableStateOf("") }
-    NextDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.network_stream)) },
-        content = {
-            Text(text = stringResource(R.string.enter_a_network_url))
-            Spacer(modifier = Modifier.height(10.dp))
-            OutlinedTextField(
-                value = url,
-                onValueChange = { url = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(text = stringResource(R.string.example_url)) },
-            )
-        },
-        confirmButton = {
-            DoneButton(
-                enabled = url.isNotBlank(),
-                onClick = { onDone(url) },
-            )
-        },
-        dismissButton = { CancelButton(onClick = onDismiss) },
+    MochyNetworkStreamSheet(
+        onDismiss = onDismiss,
+        onPlayStream = onDone,
     )
 }
 
@@ -2549,7 +2517,7 @@ private fun NavigationMoreMenuContent(
         )
         MochiActionSheetRow(
             title = stringResource(id = R.string.open_network_stream),
-            icon = NextIcons.Link,
+            painter = painterResource(id = NextIcons.NetworkStreamCustom),
             onClick = onOpenNetworkStream,
         )
         MochiActionSheetRow(

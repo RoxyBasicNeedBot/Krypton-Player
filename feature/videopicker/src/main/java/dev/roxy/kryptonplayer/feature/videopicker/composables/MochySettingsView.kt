@@ -37,7 +37,6 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.BrightnessMedium
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Description
@@ -64,7 +63,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -83,8 +81,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -97,7 +97,9 @@ import dagger.hilt.components.SingletonComponent
 import dev.roxy.kryptonplayer.core.data.update.AppUpdateInfo
 import dev.roxy.kryptonplayer.core.data.update.AppUpdateManager
 import dev.roxy.kryptonplayer.core.data.update.UpdateState
+import dev.roxy.kryptonplayer.core.ui.components.MochyNetworkStreamSheet
 import dev.roxy.kryptonplayer.core.ui.components.UpdateBottomSheet
+import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -190,7 +192,6 @@ fun MochySettingsView(
     // Dialog States
     var showSpeedDialog by remember { mutableStateOf(false) }
     var showNetworkStreamDialog by remember { mutableStateOf(false) }
-    var networkStreamUrl by remember { mutableStateOf("") }
     var showLicensesDialog by remember { mutableStateOf(false) }
     var showCreditsDialog by remember { mutableStateOf(false) }
 
@@ -593,7 +594,7 @@ fun MochySettingsView(
             SettingsRowItem(
                 title = "Network streaming",
                 subtitle = "Stream video directly from URL (HTTP, HLS, DASH, RTSP)",
-                icon = Icons.Rounded.Cloud,
+                iconPainter = painterResource(id = NextIcons.NetworkStreamCustom),
                 iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
                 iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                 trailing = {
@@ -995,64 +996,24 @@ fun MochySettingsView(
     }
 
     // ==========================================
-    // Network Stream Dialog
+    // Network Stream Sheet
     // ==========================================
     if (showNetworkStreamDialog) {
-        AlertDialog(
-            onDismissRequest = { showNetworkStreamDialog = false },
-            title = {
-                Text(
-                    text = "Network Streaming",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                )
-            },
-            text = {
-                Column {
-                    Text(
-                        text = "Enter a direct video or stream URL to play (HTTP, HTTPS, HLS, DASH, RTSP):",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    OutlinedTextField(
-                        value = networkStreamUrl,
-                        onValueChange = { networkStreamUrl = it },
-                        label = { Text("Stream URL") },
-                        placeholder = { Text("https://example.com/video.m3u8") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showNetworkStreamDialog = false }) {
-                    Text("Cancel")
-                }
-            },
-            confirmButton = {
-                FilledTonalButton(
-                    onClick = {
-                        val trimmed = networkStreamUrl.trim()
-                        if (trimmed.isNotBlank()) {
-                            try {
-                                val intent = Intent(Intent.ACTION_VIEW).apply {
-                                    setDataAndType(Uri.parse(trimmed), "video/*")
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                }
-                                context.startActivity(intent)
-                                showNetworkStreamDialog = false
-                            } catch (_: Exception) {
-                                Toast.makeText(context, "Could not open stream", Toast.LENGTH_SHORT).show()
-                            }
-                        } else {
-                            Toast.makeText(context, "Please enter a valid URL", Toast.LENGTH_SHORT).show()
-                        }
+        MochyNetworkStreamSheet(
+            onDismiss = { showNetworkStreamDialog = false },
+            onPlayStream = { trimmed ->
+                showNetworkStreamDialog = false
+                try {
+                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(Uri.parse(trimmed), "video/*")
+                        setPackage(context.packageName)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
-                ) {
-                    Text("Play Stream")
+                    context.startActivity(intent)
+                } catch (_: Exception) {
+                    Toast.makeText(context, "Could not open stream", Toast.LENGTH_SHORT).show()
                 }
-            }
+            },
         )
     }
 
@@ -1225,7 +1186,8 @@ private fun SettingsGroup(
 private fun SettingsRowItem(
     title: String,
     subtitle: String,
-    icon: ImageVector,
+    icon: ImageVector? = null,
+    iconPainter: Painter? = null,
     modifier: Modifier = Modifier,
     iconContainerColor: Color = MaterialTheme.colorScheme.primaryContainer,
     iconContentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -1250,12 +1212,21 @@ private fun SettingsRowItem(
                 .background(iconContainerColor),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = iconContentColor,
-                modifier = Modifier.size(20.dp)
-            )
+            if (iconPainter != null) {
+                Icon(
+                    painter = iconPainter,
+                    contentDescription = null,
+                    tint = iconContentColor,
+                    modifier = Modifier.size(20.dp)
+                )
+            } else if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconContentColor,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
 
         Spacer(modifier = Modifier.width(14.dp))

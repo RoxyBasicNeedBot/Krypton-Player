@@ -95,6 +95,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -784,7 +785,7 @@ private fun MochyHeroStageCard(
                 )
                 HubActionPill(
                     label = "Network Stream",
-                    iconVector = NextIcons.Link,
+                    iconPainter = painterResource(id = NextIcons.NetworkStreamCustom),
                     onClick = onOpenNetworkStream,
                     modifier = Modifier
                         .weight(1f)
@@ -2132,7 +2133,8 @@ private fun HubMetaPill(text: String) {
 @Composable
 private fun HubActionPill(
     label: String,
-    iconVector: ImageVector,
+    iconVector: ImageVector? = null,
+    iconPainter: Painter? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -2166,12 +2168,21 @@ private fun HubActionPill(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
-            Icon(
-                imageVector = iconVector,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(16.dp),
-            )
+            if (iconPainter != null) {
+                Icon(
+                    painter = iconPainter,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp),
+                )
+            } else if (iconVector != null) {
+                Icon(
+                    imageVector = iconVector,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
             Spacer(modifier = Modifier.width(7.dp))
             Text(
                 text = label,

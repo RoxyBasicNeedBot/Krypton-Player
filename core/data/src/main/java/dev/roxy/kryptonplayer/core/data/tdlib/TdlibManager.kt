@@ -28,6 +28,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -85,7 +86,45 @@ class TdlibManager @Inject constructor(
 
     private val fileListeners = ConcurrentHashMap<Int, CopyOnWriteArrayList<(TdApi.File) -> Unit>>()
     private val cachedFiles = ConcurrentHashMap<Int, TdApi.File>()
+    private val remoteFileIdCache = ConcurrentHashMap<String, Int>()
     private val explicitFullDownloads = ConcurrentHashMap.newKeySet<Int>()
+    private val activeStreamingLeases = ConcurrentHashMap<Int, AtomicInteger>()
+
+    @Volatile
+    private var lastNetworkOptimizeMs: Long = 0L
+
+    fun getCachedFile(fileId: Int): TdApi.File? = cachedFiles[fileId]
+
+    fun getCachedRemoteFile(remoteFileId: String): TdApi.File? {
+        val normalized = normalizeRemoteFileId(remoteFileId)
+        val internalId = remoteFileIdCache[normalized] ?: return null
+        return cachedFiles[internalId]?.takeIf { it.size > 0L || it.local.path.isNotEmpty() }
+    }
+
+    private fun normalizeRemoteFileId(remoteFileId: String): String {
+        return remoteFileId.trim().replace(' ', '-').replace('+', '-').replace('/', '_').trimEnd('=')
+    }
+
+    fun hasPermanentAuthFailure(): Boolean {
+        val state = _authState.value
+        if (state !is AuthState.Error) return false
+        if (lastBotToken.isBlank() || lastApiId == 0 || lastApiHash.isBlank()) return true
+        val msg = state.message
+        return msg.startsWith("Native TDLib") || msg.startsWith("Bot auth failed")
+    }
+
+    suspend fun awaitReady(timeoutMs: Long = 15_000L): Boolean {
+        if (isReady()) return true
+        if (hasPermanentAuthFailure()) return false
+        val state = _authState.value
+        if (state is AuthState.Error && lastBotToken.isNotBlank() && lastApiId != 0 && lastApiHash.isNotBlank()) {
+            reconnect()
+        }
+        withTimeoutOrNull(timeoutMs) {
+            authState.filter { it is AuthState.Ready || hasPermanentAuthFailure() }.first()
+        }
+        return isReady()
+    }
 
     fun markExplicitFullDownload(fileId: Int) {
         explicitFullDownloads.add(fileId)
@@ -273,6 +312,8 @@ class TdlibManager @Inject constructor(
 
                 val params = TdApi.SetTdlibParameters().apply {
                     databaseDirectory = tdDirectory.absolutePath
+                    useFileDatabase = true
+                    useChatInfoDatabase = true
                     useMessageDatabase = true
                     useSecretChats = false
                     this.apiId = apiId
@@ -315,7 +356,7 @@ class TdlibManager @Inject constructor(
                 _authState.value = AuthState.Ready
 
                 // Unlock maximum high-speed network bandwidth in TDLib MTProto engine (Nagram/CherryGram boost)
-                optimizeNetworkForDownload()
+                optimizeNetworkForDownload(force = true)
                 client?.send(TdApi.SetOption("storage_max_files_size", TdApi.OptionValueInteger(50L * 1024 * 1024 * 1024L)), null)
                 client?.send(TdApi.SetOption("storage_max_file_count", TdApi.OptionValueInteger(100000L)), null)
                 client?.send(TdApi.SetOption("storage_immunity_delay", TdApi.OptionValueInteger(86400L)), null)
@@ -707,50 +748,53 @@ class TdlibManager @Inject constructor(
             return
         }
 
-        val trimmed = remoteFileId.trim()
-        val urlSafeClean = trimmed.replace(' ', '-').replace('+', '-').replace('/', '_').trimEnd('=')
+        val urlSafeClean = normalizeRemoteFileId(remoteFileId)
+        if (urlSafeClean.isEmpty()) {
+            callback?.invoke(null)
+            return
+        }
+
+        getCachedRemoteFile(urlSafeClean)?.let { cached ->
+            callback?.invoke(cached)
+            return
+        }
+
         val padded = when (urlSafeClean.length % 4) {
             2 -> urlSafeClean + "=="
             3 -> urlSafeClean + "="
             else -> urlSafeClean
         }
 
-        // 1. Try untyped with clean unpadded URL-safe Base64 (FileType::Temp accepts any file type in TDLib)
-        c.send(TdApi.GetRemoteFile(urlSafeClean, null)) { result ->
-            if (result is TdApi.File) {
-                addLog("SUCCESS", "Resolved remote file: id=${result.id}, size=${result.size}")
-                callback?.invoke(result)
-            } else {
-                // 2. Try untyped with padded URL-safe Base64
-                c.send(TdApi.GetRemoteFile(padded, null)) { padResult ->
-                    if (padResult is TdApi.File) {
-                        addLog("SUCCESS", "Resolved remote file (padded): id=${padResult.id}, size=${padResult.size}")
-                        callback?.invoke(padResult)
-                    } else {
-                        // 3. Try explicitly as FileTypeVideo
-                        c.send(TdApi.GetRemoteFile(urlSafeClean, TdApi.FileTypeVideo())) { vidResult ->
-                            if (vidResult is TdApi.File) {
-                                addLog("SUCCESS", "Resolved remote video file: id=${vidResult.id}, size=${vidResult.size}")
-                                callback?.invoke(vidResult)
-                            } else {
-                                // 4. Try explicitly as FileTypeDocument
-                                c.send(TdApi.GetRemoteFile(urlSafeClean, TdApi.FileTypeDocument())) { docResult ->
-                                    if (docResult is TdApi.File) {
-                                        addLog("SUCCESS", "Resolved remote document file: id=${docResult.id}, size=${docResult.size}")
-                                        callback?.invoke(docResult)
-                                    } else {
-                                        val err = docResult as? TdApi.Error ?: vidResult as? TdApi.Error ?: padResult as? TdApi.Error ?: result as? TdApi.Error
-                                        Log.w(TAG, "GetRemoteFile error ($urlSafeClean): ${err?.code} - ${err?.message}")
-                                        addLog("WARN", "GetRemoteFile error: ${err?.message}")
-                                        callback?.invoke(null)
-                                    }
-                                }
-                            }
-                        }
-                    }
+        val attempts = ArrayList<Pair<String, TdApi.FileType?>>(4).apply {
+            add(urlSafeClean to null)
+            if (padded != urlSafeClean) {
+                add(padded to null)
+            }
+            add(urlSafeClean to TdApi.FileTypeVideo())
+            add(urlSafeClean to TdApi.FileTypeDocument())
+        }
+
+        fun tryAttempt(index: Int, lastError: TdApi.Error?) {
+            if (index >= attempts.size) {
+                Log.w(TAG, "GetRemoteFile error ($urlSafeClean): ${lastError?.code} - ${lastError?.message}")
+                addLog("WARN", "GetRemoteFile error: ${lastError?.message}")
+                callback?.invoke(null)
+                return
+            }
+            val (candidateId, fileType) = attempts[index]
+            c.send(TdApi.GetRemoteFile(candidateId, fileType)) { result ->
+                if (result is TdApi.File) {
+                    cachedFiles[result.id] = result
+                    remoteFileIdCache[urlSafeClean] = result.id
+                    addLog("SUCCESS", "Resolved remote file: id=${result.id}, size=${result.size}")
+                    callback?.invoke(result)
+                } else {
+                    tryAttempt(index + 1, (result as? TdApi.Error) ?: lastError)
                 }
             }
         }
+
+        tryAttempt(0, null)
     }
 
     fun getMessage(chatId: Long, messageId: Long, callback: ((TdApi.Message?) -> Unit)? = null) {
@@ -932,14 +976,18 @@ class TdlibManager @Inject constructor(
         }
     }
 
-    fun optimizeNetworkForDownload() {
+    fun optimizeNetworkForDownload(force: Boolean = false) {
         val c = client ?: return
-        val netType = getAppropriateNetworkType()
-        c.send(TdApi.SetNetworkType(netType), null)
+        val now = System.currentTimeMillis()
+        if (!force && now - lastNetworkOptimizeMs < 15_000L) return
+        lastNetworkOptimizeMs = now
+
+        // Force WiFi network classification so cellular connections do not throttle chunk sizes/queues.
+        c.send(TdApi.SetNetworkType(TdApi.NetworkTypeWiFi()), null)
         c.send(TdApi.SetOption("use_pfs", TdApi.OptionValueBoolean(false)), null)
         c.send(TdApi.SetOption("use_quick_ack", TdApi.OptionValueBoolean(true)), null)
         c.send(TdApi.SetOption("use_storage_optimizer", TdApi.OptionValueBoolean(true)), null)
-        c.send(TdApi.SetOption("ignore_background_updates", TdApi.OptionValueBoolean(false)), null)
+        c.send(TdApi.SetOption("ignore_background_updates", TdApi.OptionValueBoolean(true)), null)
         c.send(TdApi.SetOption("online", TdApi.OptionValueBoolean(true)), null)
         c.send(TdApi.SetOption("is_network_online", TdApi.OptionValueBoolean(true)), null)
         c.send(TdApi.SetOption("disable_persistent_network_statistics", TdApi.OptionValueBoolean(true)), null)
@@ -955,9 +1003,8 @@ class TdlibManager @Inject constructor(
         val c = client ?: return
         c.send(TdApi.SetOption("online", TdApi.OptionValueBoolean(true)), null)
         c.send(TdApi.SetOption("is_network_online", TdApi.OptionValueBoolean(true)), null)
-        c.send(TdApi.SetOption("ignore_background_updates", TdApi.OptionValueBoolean(false)), null)
-        val netType = getAppropriateNetworkType()
-        c.send(TdApi.SetNetworkType(netType), null)
+        c.send(TdApi.SetOption("ignore_background_updates", TdApi.OptionValueBoolean(true)), null)
+        c.send(TdApi.SetNetworkType(TdApi.NetworkTypeWiFi()), null)
     }
 
     fun downloadFile(fileId: Int, offset: Long = 0, limit: Long = 0, priority: Int = 32) {
@@ -1023,11 +1070,33 @@ class TdlibManager @Inject constructor(
 
     private val pendingStreamingCancelJobs = ConcurrentHashMap<Int, Job>()
 
+    fun acquireStreamingLease(fileId: Int): Int {
+        keepStreamingDownload(fileId)
+        val count = activeStreamingLeases.computeIfAbsent(fileId) { AtomicInteger(0) }.incrementAndGet()
+        if (count == 1) {
+            optimizeNetworkForDownload()
+        }
+        return count
+    }
+
+    fun releaseStreamingLease(fileId: Int, delayMs: Long = 3500L) {
+        val remaining = activeStreamingLeases[fileId]?.updateAndGet { cur ->
+            if (cur > 0) cur - 1 else 0
+        } ?: 0
+        if (remaining == 0 && !isExplicitFullDownload(fileId)) {
+            cancelStreamingDownload(fileId, delayMs)
+        }
+    }
+
     fun cancelStreamingDownload(fileId: Int, delayMs: Long = 3500L) {
         if (isExplicitFullDownload(fileId)) return
-        val job = CoroutineScope(Dispatchers.IO).launch {
+        if ((activeStreamingLeases[fileId]?.get() ?: 0) > 0) return
+        val job = scope.launch {
             delay(delayMs)
             pendingStreamingCancelJobs.remove(fileId)
+            if ((activeStreamingLeases[fileId]?.get() ?: 0) > 0 || isExplicitFullDownload(fileId)) {
+                return@launch
+            }
             addLog("INFO", "Cancelled streaming download for fileId=$fileId")
             client?.send(TdApi.CancelDownloadFile(fileId, false), null)
         }
@@ -1054,11 +1123,7 @@ class TdlibManager @Inject constructor(
      * Returns null if TDLib is not ready within the timeout or if the query fails.
      */
     suspend fun <T : TdApi.Object> sendQuery(query: TdApi.Function<T>, timeoutMs: Long = 15_000L): TdApi.Object? = withTimeoutOrNull(timeoutMs) {
-        if (!isReady()) {
-            withTimeoutOrNull(4000L) {
-                authState.filter { it is AuthState.Ready }.first()
-            }
-        }
+        if (!awaitReady(4000L)) return@withTimeoutOrNull null
         val c = client ?: return@withTimeoutOrNull null
         suspendCancellableCoroutine { cont ->
             c.send(query) { result ->
@@ -1094,6 +1159,10 @@ class TdlibManager @Inject constructor(
             Log.e(TAG, "Error shutting down TDLib", e)
         }
         client = null
+        lastNetworkOptimizeMs = 0L
+        activeStreamingLeases.clear()
+        remoteFileIdCache.clear()
+        cachedFiles.clear()
         _authState.value = AuthState.Idle
         resolvedPublicChats.clear()
         resolvedChatsById.clear()

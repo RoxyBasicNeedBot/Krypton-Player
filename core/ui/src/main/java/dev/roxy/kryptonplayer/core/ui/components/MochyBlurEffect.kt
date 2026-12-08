@@ -453,6 +453,7 @@ fun MochyScrollBlurHeader(
     scrollFraction: Float,
     modifier: Modifier = Modifier,
     backdrop: PlatformBackdrop? = null,
+    tintColor: Color = MaterialTheme.colorScheme.background,
     maxBlurRadius: Dp = 22.dp,
     animateFraction: Boolean = true,
     applyStatusBarsPadding: Boolean = true,
@@ -498,9 +499,9 @@ fun MochyScrollBlurHeader(
                 val alphaScale = smoothFraction.coerceIn(0f, 1f)
                 drawRect(
                     brush = Brush.verticalGradient(
-                        0.0f to colorScheme.background.copy(alpha = 0.88f * alphaScale),
-                        0.50f to colorScheme.background.copy(alpha = 0.64f * alphaScale),
-                        0.82f to colorScheme.background.copy(alpha = 0.24f * alphaScale),
+                        0.0f to tintColor.copy(alpha = 0.88f * alphaScale),
+                        0.50f to tintColor.copy(alpha = 0.64f * alphaScale),
+                        0.82f to tintColor.copy(alpha = 0.24f * alphaScale),
                         1.0f to Color.Transparent,
                     ),
                 )
@@ -512,9 +513,9 @@ fun MochyScrollBlurHeader(
                 val alphaScale = smoothFraction.coerceIn(0f, 1f)
                 drawRect(
                     brush = Brush.verticalGradient(
-                        0.0f to colorScheme.background.copy(alpha = 0.94f * alphaScale),
-                        0.50f to colorScheme.background.copy(alpha = 0.72f * alphaScale),
-                        0.82f to colorScheme.background.copy(alpha = 0.28f * alphaScale),
+                        0.0f to tintColor.copy(alpha = 0.94f * alphaScale),
+                        0.50f to tintColor.copy(alpha = 0.72f * alphaScale),
+                        0.82f to tintColor.copy(alpha = 0.28f * alphaScale),
                         1.0f to Color.Transparent,
                     ),
                 )

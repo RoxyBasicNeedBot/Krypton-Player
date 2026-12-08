@@ -17,19 +17,14 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -51,13 +47,11 @@ import dev.roxy.kryptonplayer.core.data.update.AppUpdateInfo
 import dev.roxy.kryptonplayer.core.data.update.UpdateState
 import dev.roxy.kryptonplayer.core.ui.R
 import dev.roxy.kryptonplayer.core.ui.components.AppUpdateSheet
-import dev.roxy.kryptonplayer.core.ui.components.CancelButton
-import dev.roxy.kryptonplayer.core.ui.components.DoneButton
 import dev.roxy.kryptonplayer.core.ui.components.MochiActionBottomSheet
 import dev.roxy.kryptonplayer.core.ui.components.MochiActionSheetHeader
 import dev.roxy.kryptonplayer.core.ui.components.MochiActionSheetRow
 import dev.roxy.kryptonplayer.core.ui.components.MochyMotion
-import dev.roxy.kryptonplayer.core.ui.components.NextDialog
+import dev.roxy.kryptonplayer.core.ui.components.MochyNetworkStreamSheet
 import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
 import dev.roxy.kryptonplayer.settings.composables.AllSettingsContent
 import dev.roxy.kryptonplayer.settings.composables.MochyHubContent
@@ -358,7 +352,7 @@ private fun SettingsQuickMenu(
         )
         MochiActionSheetRow(
             title = stringResource(id = R.string.open_network_stream),
-            icon = NextIcons.Link,
+            painter = painterResource(id = NextIcons.NetworkStreamCustom),
             onClick = onOpenNetworkStream,
         )
         MochiActionSheetRow(
@@ -374,27 +368,9 @@ private fun SettingsNetworkUrlDialog(
     onDismiss: () -> Unit,
     onDone: (String) -> Unit,
 ) {
-    var url by rememberSaveable { mutableStateOf("") }
-    NextDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.network_stream)) },
-        content = {
-            Text(text = stringResource(R.string.enter_a_network_url))
-            Spacer(modifier = Modifier.height(10.dp))
-            OutlinedTextField(
-                value = url,
-                onValueChange = { url = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(text = stringResource(R.string.example_url)) },
-            )
-        },
-        confirmButton = {
-            DoneButton(
-                enabled = url.isNotBlank(),
-                onClick = { onDone(url) },
-            )
-        },
-        dismissButton = { CancelButton(onClick = onDismiss) },
+    MochyNetworkStreamSheet(
+        onDismiss = onDismiss,
+        onPlayStream = onDone,
     )
 }
 

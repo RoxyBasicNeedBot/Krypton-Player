@@ -500,6 +500,10 @@ class MpvPlaybackController @Inject constructor(
         }
     }
 
+    override fun prewarmUri(uri: Uri) {
+        telegramStreamingProxy.warmupUriAsync(uri)
+    }
+
     private suspend fun loadIndex(
         index: Int,
         overrideStartPositionMs: Long,
@@ -533,7 +537,11 @@ class MpvPlaybackController @Inject constructor(
         updateCurrentItemMetadata { resolvedItem }
 
         val proxyUrl = if (telegramStreamingProxy.shouldProxy(resolvedItem.uri)) {
-            telegramStreamingProxy.registerUri(resolvedItem.uri)
+            withContext(Dispatchers.IO) {
+                telegramStreamingProxy.registerUri(resolvedItem.uri)
+            }.also { registered ->
+                telegramStreamingProxy.prepareUrlAsync(registered)
+            }
         } else {
             null
         }

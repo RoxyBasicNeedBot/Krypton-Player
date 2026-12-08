@@ -74,9 +74,6 @@ import dev.roxy.kryptonplayer.core.ui.theme.smoothScrimBrush
 import dev.roxy.kryptonplayer.core.ui.theme.toImmersiveBackground
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
-import dev.roxy.kryptonplayer.core.ui.liquidglass.PlatformBackdrop
-import dev.roxy.kryptonplayer.core.ui.liquidglass.rememberBackdrop
-import dev.roxy.kryptonplayer.core.ui.liquidglass.layerBackdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -218,19 +215,16 @@ fun FolderHeroHeader(
             .padding(bottom = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // 1. Top Cover Backdrop with Ambient Glow & Floating Liquid Glass Controls
-        val artworkBackdrop = rememberBackdrop(Color.Black)
+        // 1. Top Cover Backdrop with Ambient Glow & Smooth Top/Bottom Scrims
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(coverHeight),
         ) {
-            // Backdrop Source: Artwork and ambient glow only (no controls) with smooth entrance fade-in
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { alpha = heroAlpha }
-                    .layerBackdrop(artworkBackdrop),
+                    .graphicsLayer { alpha = heroAlpha },
             ) {
                 // Ambient Radial Glow behind cover
                 Box(
@@ -261,15 +255,15 @@ fun FolderHeroHeader(
                     )
                 }
 
-                // Top Scrim for Status Bar & Navigation Controls readability (SimpMusic smoothstep)
+                // Soft adaptive top scrim for Status Bar & Navigation Controls readability
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(120.dp)
+                        .height(112.dp)
                         .align(Alignment.TopCenter)
                         .background(
                             smoothScrimBrush(
-                                from = Color.Black.copy(alpha = 0.70f),
+                                from = animatedImmersiveBg.copy(alpha = 0.56f),
                                 to = Color.Transparent,
                                 steps = 16,
                             ),

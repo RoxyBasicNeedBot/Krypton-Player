@@ -671,32 +671,41 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
     }
 
     private fun applyStreamingOptionsLocked(playableUri: String) {
-        if (streamingOptionsApplied) return
         val scheme = playableUri.substringBefore("://", missingDelimiterValue = "").lowercase()
         if (scheme !in STREAMING_OPTION_SCHEMES) return
         val context = applicationContext ?: return
+
+        val isLoopback = playableUri.startsWith("http://127.0.0.1") || playableUri.startsWith("http://localhost")
+        val cacert = File(context.filesDir, "cacert.pem")
+        if (!isLoopback && scheme == "https" && cacert.exists()) {
+            setPropertyString("tls-verify", "yes")
+            setPropertyString("tls-ca-file", cacert.absolutePath)
+        } else {
+            setPropertyString("tls-verify", "no")
+        }
+
+        if (streamingOptionsApplied) return
         streamingOptionsApplied = true
 
         setPropertyString("hls-bitrate", "no")
+        setPropertyString("network-timeout", "60")
         setPropertyString("cache", "auto")
+        setPropertyString("cache-on-disk", "no")
         setPropertyString("cache-pause", "yes")
-        setPropertyString("cache-pause-wait", "2")
-        setPropertyString("demuxer-max-bytes", "64MiB")
-        setPropertyString("demuxer-max-back-bytes", "32MiB")
-        val cacert = File(context.filesDir, "cacert.pem")
-        if (cacert.exists()) {
-            setPropertyString("tls-verify", "yes")
-            setPropertyString("tls-ca-file", cacert.absolutePath)
-        }
+        setPropertyString("cache-pause-wait", "0.5")
+        setPropertyString("cache-secs", "30")
+        setPropertyString("demuxer-readahead-secs", "15")
+        setPropertyString("demuxer-max-bytes", "128MiB")
+        setPropertyString("demuxer-max-back-bytes", "48MiB")
         setPropertyString(
             "demuxer-lavf-o",
-            "http_persistent=0,reconnect=1,reconnect_on_network_error=1,reconnect_streamed=1," +
-                "reconnect_delay_max=5,reconnect_max_retries=5,reconnect_delay_total_max=20",
+            "http_persistent=0,rw_timeout=45000000,reconnect=1,reconnect_on_network_error=1,reconnect_streamed=1," +
+                "reconnect_delay_max=5,reconnect_max_retries=8,reconnect_delay_total_max=45",
         )
         setPropertyString(
             "stream-lavf-o",
-            "reconnect=1,reconnect_on_network_error=1,reconnect_on_http_error=5xx,reconnect_streamed=1," +
-                "reconnect_delay_max=5,reconnect_max_retries=5,reconnect_delay_total_max=20",
+            "rw_timeout=45000000,reconnect=1,reconnect_on_network_error=1,reconnect_on_http_error=5xx,reconnect_streamed=1," +
+                "reconnect_delay_max=5,reconnect_max_retries=8,reconnect_delay_total_max=45",
         )
     }
 

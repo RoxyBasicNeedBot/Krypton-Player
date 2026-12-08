@@ -7,6 +7,10 @@ import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.roxy.kryptonplayer.core.data.repository.PreferencesRepository
 import fi.iki.elonen.NanoHTTPD
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.io.ByteArrayInputStream
 import java.net.URLEncoder
 import java.security.SecureRandom
@@ -29,12 +33,14 @@ class TelegramStreamingProxy @Inject constructor(
     companion object {
         private const val TAG = "TelegramStreamingProxy"
         private const val TOKEN_BYTES = 24
+        private const val PROXY_SOCKET_READ_TIMEOUT_MS = 60_000
     }
 
     private data class RegisteredEntry(
         val token: String,
         val originalUri: Uri,
         val headers: Map<String, String>,
+        val probeLock: Any = Any(),
         @Volatile var cachedProbe: SmartTelegramStreamResolver.ProbedSource? = null,
     )
 
@@ -47,6 +53,7 @@ class TelegramStreamingProxy @Inject constructor(
         )
     }
     private val random = SecureRandom()
+    private val warmupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val startLock = Any()
     private val tokenByUriKey = ConcurrentHashMap<String, String>()
     private val entriesByToken = ConcurrentHashMap<String, RegisteredEntry>()
@@ -58,9 +65,9 @@ class TelegramStreamingProxy @Inject constructor(
         if (started && isAlive) return listeningPort
         synchronized(startLock) {
             if (!started || !isAlive) {
-                start(SOCKET_READ_TIMEOUT, false)
+                start(PROXY_SOCKET_READ_TIMEOUT_MS, false)
                 started = true
-                Log.i(TAG, "Started TelegramStreamingProxy on 127.0.0.1:$listeningPort")
+                Log.i(TAG, "Started TelegramStreamingProxy on 127.0.0.1:$listeningPort (readTimeout=${PROXY_SOCKET_READ_TIMEOUT_MS}ms)")
             }
             return listeningPort
         }
@@ -103,6 +110,37 @@ class TelegramStreamingProxy @Inject constructor(
         return "http://127.0.0.1:$port/stream/$token/$fileName"
     }
 
+    fun warmupUriAsync(uri: Uri, headers: Map<String, String> = emptyMap()) {
+        if (!shouldProxy(uri)) return
+        warmupScope.launch {
+            val proxyUrl = runCatching { registerUri(uri, headers) }.getOrNull() ?: return@launch
+            prepareUrl(proxyUrl)
+        }
+    }
+
+    fun prepareUrlAsync(proxyUrl: String) {
+        warmupScope.launch {
+            prepareUrl(proxyUrl)
+        }
+    }
+
+    fun prepareUrl(proxyUrl: String) {
+        val uri = runCatching { Uri.parse(proxyUrl) }.getOrNull() ?: return
+        val segments = uri.pathSegments
+        if (segments.size < 2 || segments[0] != "stream") return
+        val entry = entriesByToken[segments[1]] ?: return
+        runCatching {
+            val meta = resolver.extractMetadata(entry.originalUri, entry.headers)
+            val probed = getOrProbe(entry, meta)
+            val fileId = probed.tdlibFileId
+            if (fileId != null && probed.offlineFile == null) {
+                resolver.prewarmTdlibHead(fileId)
+            }
+        }.onFailure { t ->
+            Log.w(TAG, "Proxy warmup skipped/failed for ${entry.originalUri}: ${t.message}")
+        }
+    }
+
     fun unregisterUrl(proxyUrl: String) {
         val uri = runCatching { Uri.parse(proxyUrl) }.getOrNull() ?: return
         val segments = uri.pathSegments
@@ -111,6 +149,28 @@ class TelegramStreamingProxy @Inject constructor(
             val removed = entriesByToken.remove(token) ?: return
             val uriKey = "${removed.originalUri}|${removed.headers.entries.sortedBy { it.key }.joinToString()}"
             tokenByUriKey.remove(uriKey, token)
+            removed.cachedProbe?.tdlibFileId?.let { fileId ->
+                tdlibManager.cancelStreamingDownload(fileId, 1500L)
+            }
+        }
+    }
+
+    private fun getOrProbe(
+        entry: RegisteredEntry,
+        meta: SmartTelegramStreamResolver.StreamMetadata,
+    ): SmartTelegramStreamResolver.ProbedSource {
+        entry.cachedProbe?.let { return it }
+        synchronized(entry.probeLock) {
+            entry.cachedProbe?.let { return it }
+            val probed = resolver.probeSource(meta)
+            val isTdlibScheme = meta.originalUri.scheme.equals("tdlib", ignoreCase = true)
+            val shouldCache = probed.offlineFile != null ||
+                probed.tdlibFileId != null ||
+                (!isTdlibScheme && probed.totalSize > 0L)
+            if (shouldCache) {
+                entry.cachedProbe = probed
+            }
+            return probed
         }
     }
 
@@ -140,10 +200,9 @@ class TelegramStreamingProxy @Inject constructor(
 
         return try {
             val meta = resolver.extractMetadata(entry.originalUri, entry.headers)
-            val probed = entry.cachedProbe ?: resolver.probeSource(meta).also {
-                if (it.totalSize > 0L) {
-                    entry.cachedProbe = it
-                }
+            val probed = getOrProbe(entry, meta)
+            if (probed.offlineFile == null && probed.tdlibFileId == null && probed.httpFallbackUrl.isNullOrBlank()) {
+                return emptyResponse(Response.Status.INTERNAL_ERROR, "text/plain", 0L)
             }
             val totalSize = probed.totalSize
             val rangeHeader = session.headers["range"] ?: session.headers["Range"]
@@ -204,6 +263,9 @@ class TelegramStreamingProxy @Inject constructor(
                 addHeader("Connection", "close")
             }
         } catch (e: Throwable) {
+            if (!tdlibManager.isReady()) {
+                entry.cachedProbe = null
+            }
             Log.e(TAG, "Proxy stream serve failed for ${entry.originalUri}: ${e.message}", e)
             emptyResponse(Response.Status.INTERNAL_ERROR, "text/plain", 0L)
         }

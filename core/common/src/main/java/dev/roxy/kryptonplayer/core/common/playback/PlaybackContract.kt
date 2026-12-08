@@ -176,6 +176,8 @@ interface PlaybackController {
     fun setAnime4KMode(mode: String)
 
     fun setHdrMode(mode: String)
+
+    fun prewarmUri(uri: Uri) {}
 }
 
 interface FrameThumbnailExtractor {
