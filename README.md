@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `████████████░░░░░░░░` **60%** (15 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 08, 2026 • 07:33 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 08, 2026 • 07:50 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -411,11 +411,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`274b40a`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/274b40a81bfc791d1e74d8c539c50c020454333d) | Fix network stream icon badge, route dump logs via worker, and trim i... | `@RoxyBasicNeedBot` | Dec 08, 2026 |
+| [`8099e15`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8099e1507dfcd575b9a58b547bfede0e1ae2fece) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 08, 2026 |
 | [`0576ed7`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/0576ed73cd526157f06da00212cf792f143e6fbd) | feat(tdlib,mpv,reporting): cache per-user TDLib sessions, fix audio-o... | `@RoxyBasicNeedBot` | Dec 08, 2026 |
 | [`4140dc8`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/4140dc818bcb14b8dcbd24cc9ba403dacb0086ad) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 08, 2026 |
 | [`1103743`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/11037437ebf27e70269a2f69f9aa8cd9a7c00f22) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 08, 2026 |
-| [`c716632`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c7166326d00b2cfe218c3b020ecbebe67a961998) | fix(tdlib,reporting): arbitrate concurrent stream cursors & enrich Du... | `@RoxyBasicNeedBot` | Dec 08, 2026 |
-| [`4bc5a1d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/4bc5a1d642f900921e5d2f94de9742f3a802a55e) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 08, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
