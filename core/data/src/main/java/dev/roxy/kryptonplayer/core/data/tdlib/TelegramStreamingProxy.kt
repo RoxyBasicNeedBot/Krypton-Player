@@ -34,7 +34,7 @@ class TelegramStreamingProxy @Inject constructor(
     companion object {
         private const val TAG = "TelegramStreamingProxy"
         private const val TOKEN_BYTES = 24
-        private const val PROXY_SOCKET_READ_TIMEOUT_MS = 60_000
+        private const val PROXY_SOCKET_READ_TIMEOUT_MS = 65_000
     }
 
     private data class RegisteredEntry(
@@ -278,8 +278,10 @@ class TelegramStreamingProxy @Inject constructor(
             if (!tdlibManager.isReady() || e is TdlibDownloadException) {
                 entry.cachedProbe = null
             }
-            MediaDiagnosticsTracker.recordTdlibEvent("ERROR", TAG, "Proxy serve failed: ${e.message}")
-            Log.e(TAG, "Proxy stream serve failed for ${entry.originalUri}: ${e.message}", e)
+            val errMsg = e.message ?: e.javaClass.simpleName
+            MediaDiagnosticsTracker.recordTdlibEvent("ERROR", TAG, "Proxy serve failed: $errMsg")
+            MediaDiagnosticsTracker.recordTdlibFailure("Proxy Error: $errMsg", errMsg)
+            Log.e(TAG, "Proxy stream serve failed for ${entry.originalUri}: $errMsg", e)
             emptyResponse(Response.Status.INTERNAL_ERROR, "text/plain", 0L)
         }
     }

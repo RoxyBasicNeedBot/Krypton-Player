@@ -8,6 +8,7 @@ import java.io.InputStream
 import java.io.RandomAccessFile
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Pure Kotlin random-access stream that reads video directly from Telegram Data Centers
@@ -37,12 +38,17 @@ class TdlibRandomAccessStream(
 
     companion object {
         private const val TAG = "TdlibRandomAccessStream"
-        private const val READ_WAIT_TIMEOUT_MS = 60_000L
-        private const val POLL_INTERVAL_MS = 10L
-        private const val PREBUFFER_TIMEOUT_MS = 45_000L
+        private const val READ_WAIT_TIMEOUT_MS = 45_000L
+        private const val MAX_YIELD_WALL_CLOCK_MS = 180_000L
+        private const val POLL_INTERVAL_MS = 15L
+        private const val YIELD_POLL_INTERVAL_MS = 50L
+        private const val PREBUFFER_TIMEOUT_MS = 40_000L
         private const val STREAM_REISSUE_COOLDOWN_MS = 8_000L
+        private const val SAME_REQUEST_RETRY_COOLDOWN_MS = 2_500L
         private const val CURSOR_SWITCH_DEBOUNCE_MS = 350L
-        private const val BOUNDED_PROBE_PRIORITY_MS = 1_500L
+        private const val BOUNDED_MAX_WAIT_MS = 25_000L
+        private const val PREFIX_QUERY_INTERVAL_MS = 750L
+        private const val TDLIB_OFFSET_ALIGNMENT_BYTES = 4096L
         private const val BOUNDED_PROBE_MIN_WINDOW = 512 * 1024L // 512 KB minimum bounded probe
         private const val CONTINUOUS_THRESHOLD_BYTES = 8 * 1024 * 1024L // Streams >= 8 MB pipeline continuously
         private const val WINDOW_EXTEND_STEP = 32 * 1024 * 1024L // 32 MB limit expansion step
@@ -51,15 +57,21 @@ class TdlibRandomAccessStream(
         const val LENGTH_UNSET = -1L
         const val END_OF_INPUT = -1
 
+        private val streamSeqGenerator = AtomicLong(0L)
         private val fileCoordinators = ConcurrentHashMap<Int, FileStreamCoordinator>()
+
+        private fun alignOffsetDown(offset: Long): Long {
+            if (offset <= 0L) return 0L
+            return (offset / TDLIB_OFFSET_ALIGNMENT_BYTES) * TDLIB_OFFSET_ALIGNMENT_BYTES
+        }
 
         private fun coordinatorFor(fileId: Int): FileStreamCoordinator {
             if (fileCoordinators.size > MAX_CACHED_COORDINATORS) {
-                val it = fileCoordinators.keys.iterator()
+                val it = fileCoordinators.entries.iterator()
                 var evicted = 0
                 while (it.hasNext() && evicted < 16) {
-                    val key = it.next()
-                    if (key != fileId) {
+                    val entry = it.next()
+                    if (entry.key != fileId && !entry.value.hasActiveStreams()) {
                         it.remove()
                         evicted++
                     }
@@ -71,8 +83,9 @@ class TdlibRandomAccessStream(
         fun prewarmHead(tdlibManager: TdlibManager, tdlibFileId: Int) {
             if (!tdlibManager.isReady() || tdlibManager.isExplicitFullDownload(tdlibFileId)) return
             val coord = coordinatorFor(tdlibFileId)
+            if (coord.hasActiveStreams()) return
             tdlibManager.getCachedFile(tdlibFileId)?.let { cached ->
-                coord.recordFile(cached, null)
+                coord.recordFile(cached)
                 if (cached.local.isDownloadingCompleted ||
                     (cached.local.downloadOffset == 0L && cached.local.downloadedPrefixSize >= 256 * 1024L)
                 ) {
@@ -82,6 +95,7 @@ class TdlibRandomAccessStream(
             tdlibManager.optimizeNetworkForDownload()
             coord.requestWindow(
                 tdlibManager = tdlibManager,
+                streamSeq = 0L,
                 streamPos = 0L,
                 offset = 0L,
                 limit = 0L,
@@ -95,8 +109,17 @@ class TdlibRandomAccessStream(
      * and preserves merged contiguous byte ranges already flushed to disk.
      */
     private class FileStreamCoordinator(private val tdlibFileId: Int) {
+        private data class ActiveStreamState(
+            val streamSeq: Long,
+            var isBounded: Boolean,
+            var isOpening: Boolean,
+            val waitLock: Object,
+            val openedAtMs: Long,
+        )
+
         private val coordLock = Any()
         private val verifiedRanges = ArrayList<LongRange>()
+        private val activeStreams = LinkedHashMap<Long, ActiveStreamState>()
 
         var activePath: String = ""
         var knownTotalSize: Long = 0L
@@ -115,20 +138,103 @@ class TdlibRandomAccessStream(
         private var lastRequestedOffset: Long = -1L
         private var lastRequestedLimit: Long = -1L
         private var lastRequestTimeMs: Long = 0L
-        private var boundedPriorityUntilMs: Long = 0L
-        private var boundedPriorityStart: Long = 0L
-        private var boundedPriorityEnd: Long = 0L
 
-        fun recordDownloadError(code: Int, message: String, waitLock: Object?) {
+        private fun notifyWaitLocks(locks: List<Object>) {
+            for (i in locks.indices) {
+                val wl = locks[i]
+                synchronized(wl) {
+                    wl.notifyAll()
+                }
+            }
+        }
+
+        fun hasActiveStreams(): Boolean = synchronized(coordLock) { activeStreams.isNotEmpty() }
+
+        fun registerStream(streamSeq: Long, isBounded: Boolean, isOpening: Boolean, waitLock: Object) {
+            val locksToNotify: List<Object>
+            synchronized(coordLock) {
+                activeStreams[streamSeq] = ActiveStreamState(
+                    streamSeq = streamSeq,
+                    isBounded = isBounded,
+                    isOpening = isOpening,
+                    waitLock = waitLock,
+                    openedAtMs = System.currentTimeMillis(),
+                )
+                locksToNotify = activeStreams.values.map { it.waitLock }
+            }
+            notifyWaitLocks(locksToNotify)
+        }
+
+        fun updateStreamState(streamSeq: Long, isOpening: Boolean, isBounded: Boolean) {
+            val locksToNotify: List<Object>
+            synchronized(coordLock) {
+                val state = activeStreams[streamSeq] ?: return
+                val changed = state.isOpening != isOpening || state.isBounded != isBounded
+                state.isOpening = isOpening
+                state.isBounded = isBounded
+                locksToNotify = if (changed) activeStreams.values.map { it.waitLock } else emptyList()
+            }
+            if (locksToNotify.isNotEmpty()) {
+                notifyWaitLocks(locksToNotify)
+            }
+        }
+
+        fun unregisterStream(streamSeq: Long) {
+            val locksToNotify: List<Object>
+            synchronized(coordLock) {
+                val removed = activeStreams.remove(streamSeq) ?: return
+                locksToNotify = activeStreams.values.map { it.waitLock } + removed.waitLock
+            }
+            notifyWaitLocks(locksToNotify)
+        }
+
+        private fun selectWinningStreamSeqLocked(now: Long): Long? {
+            if (activeStreams.isEmpty()) return null
+            var bestOpeningBounded: Long? = null
+            var bestOpeningAny: Long? = null
+            var bestBounded: Long? = null
+            var bestContinuous: Long? = null
+
+            for (state in activeStreams.values) {
+                if (state.isOpening) {
+                    if (state.isBounded && (bestOpeningBounded == null || state.streamSeq > bestOpeningBounded)) {
+                        bestOpeningBounded = state.streamSeq
+                    }
+                    if (bestOpeningAny == null || state.streamSeq > bestOpeningAny) {
+                        bestOpeningAny = state.streamSeq
+                    }
+                } else if (state.isBounded && (now - state.openedAtMs) < BOUNDED_MAX_WAIT_MS) {
+                    if (bestBounded == null || state.streamSeq > bestBounded) {
+                        bestBounded = state.streamSeq
+                    }
+                } else {
+                    if (bestContinuous == null || state.streamSeq > bestContinuous) {
+                        bestContinuous = state.streamSeq
+                    }
+                }
+            }
+            return bestOpeningBounded ?: bestOpeningAny ?: bestBounded ?: bestContinuous
+        }
+
+        fun canDriveCursor(streamSeq: Long): Boolean {
+            val now = System.currentTimeMillis()
+            synchronized(coordLock) {
+                if (streamSeq == 0L) return activeStreams.isEmpty()
+                return selectWinningStreamSeqLocked(now) == streamSeq
+            }
+        }
+
+        fun recordDownloadError(code: Int, message: String, extraWaitLock: Object? = null) {
+            val locksToNotify: List<Object>
             synchronized(coordLock) {
                 lastDownloadErrorCode = code
                 lastDownloadErrorMessage = message
-            }
-            if (waitLock != null) {
-                synchronized(waitLock) {
-                    waitLock.notifyAll()
+                locksToNotify = buildList {
+                    activeStreams.values.forEach { add(it.waitLock) }
+                    if (extraWaitLock != null) add(extraWaitLock)
                 }
             }
+            notifyWaitLocks(locksToNotify)
         }
 
         fun clearDownloadError() {
@@ -138,16 +244,22 @@ class TdlibRandomAccessStream(
             }
         }
 
-        fun releaseBoundedPriority(requestedOffset: Long) {
+        fun recordPrefixRange(offset: Long, prefixSize: Long) {
+            if (prefixSize <= 0L) return
+            val locksToNotify: List<Object>
             synchronized(coordLock) {
-                if (requestedOffset == boundedPriorityStart) {
-                    boundedPriorityUntilMs = 0L
-                }
+                addVerifiedRangeLocked(offset, offset + prefixSize)
+                lastProgressTimeMs = System.currentTimeMillis()
+                lastDownloadErrorCode = 0
+                lastDownloadErrorMessage = null
+                locksToNotify = activeStreams.values.map { it.waitLock }
             }
+            notifyWaitLocks(locksToNotify)
         }
 
-        fun recordFile(file: TdApi.File, waitLock: Object?): String {
+        fun recordFile(file: TdApi.File, extraWaitLock: Object? = null): String {
             val resolvedPath: String
+            val locksToNotify: List<Object>
             val diskComplete = file.local.isDownloadingCompleted &&
                 file.local.path.isNotEmpty() &&
                 File(file.local.path).let { it.exists() && it.length() > 0L }
@@ -175,16 +287,13 @@ class TdlibRandomAccessStream(
                     lastProgressTimeMs = System.currentTimeMillis()
                     lastDownloadErrorCode = 0
                     lastDownloadErrorMessage = null
-                    if (endExclusive >= boundedPriorityEnd && boundedPriorityUntilMs > 0L && start == boundedPriorityStart) {
-                        boundedPriorityUntilMs = 0L
-                    }
+                }
+                locksToNotify = buildList {
+                    activeStreams.values.forEach { add(it.waitLock) }
+                    if (extraWaitLock != null) add(extraWaitLock)
                 }
             }
-            if (waitLock != null) {
-                synchronized(waitLock) {
-                    waitLock.notifyAll()
-                }
-            }
+            notifyWaitLocks(locksToNotify)
             return resolvedPath
         }
 
@@ -243,17 +352,35 @@ class TdlibRandomAccessStream(
 
         fun requestWindow(
             tdlibManager: TdlibManager,
+            streamSeq: Long,
             streamPos: Long,
             offset: Long,
             limit: Long,
         ): Boolean {
             if (limit < 0L) return false
             val now = System.currentTimeMillis()
-            val isContinuous = limit == 0L
-            val requestedEnd = if (isContinuous) Long.MAX_VALUE else offset + limit
+            val tdOffset = alignOffsetDown(offset)
+            val tdLimit: Long
             synchronized(coordLock) {
                 if (isCompleted) return true
 
+                if (streamSeq == 0L) {
+                    if (activeStreams.isNotEmpty()) return false
+                } else {
+                    val winnerSeq = selectWinningStreamSeqLocked(now)
+                    if (winnerSeq != null && winnerSeq != streamSeq) {
+                        return false
+                    }
+                }
+
+                val reachesEof = limit > 0L && knownTotalSize > 0L && (offset + limit) >= knownTotalSize
+                tdLimit = when {
+                    limit == 0L || reachesEof -> 0L
+                    else -> limit + (offset - tdOffset)
+                }
+
+                val isContinuous = tdLimit == 0L
+                val requestedEnd = if (isContinuous) Long.MAX_VALUE else tdOffset + tdLimit
                 val prevEnd = when {
                     lastRequestedOffset < 0L || lastRequestedLimit < 0L -> -1L
                     lastRequestedLimit == 0L -> Long.MAX_VALUE
@@ -264,7 +391,7 @@ class TdlibRandomAccessStream(
                 val activeStart = currentDownloadOffset
                 val activeEnd = currentDownloadOffset + currentDownloadedPrefixSize
                 if (isDownloadingActive && streamPos in activeStart..(activeEnd + 512 * 1024L)) {
-                    if (offset == lastRequestedOffset && requestedEnd <= prevEnd) {
+                    if (tdOffset == lastRequestedOffset && requestedEnd <= prevEnd) {
                         val elapsedReq = now - lastRequestTimeMs
                         val elapsedProg = now - lastProgressTimeMs
                         if (elapsedReq < STREAM_REISSUE_COOLDOWN_MS || elapsedProg < STREAM_REISSUE_COOLDOWN_MS) {
@@ -275,45 +402,31 @@ class TdlibRandomAccessStream(
                     }
                 }
 
-                // Let bounded metadata/seek probes (moov/Cues) finish before a continuous reader reclaims the single cursor
-                if (isContinuous && now < boundedPriorityUntilMs &&
-                    (offset < boundedPriorityStart || offset >= boundedPriorityEnd)
-                ) {
-                    return false
-                }
-
-                if (offset == lastRequestedOffset &&
-                    limit == lastRequestedLimit &&
-                    isDownloadingActive &&
-                    (now - lastRequestTimeMs) < CURSOR_SWITCH_DEBOUNCE_MS
+                // Never rapidly cancel/re-send identical request parameters while TDLib is initiating the MTProto transfer
+                if (tdOffset == lastRequestedOffset &&
+                    tdLimit == lastRequestedLimit &&
+                    (now - lastRequestTimeMs) < SAME_REQUEST_RETRY_COOLDOWN_MS
                 ) {
                     return true
                 }
 
-                lastRequestedOffset = offset
-                lastRequestedLimit = limit
+                lastRequestedOffset = tdOffset
+                lastRequestedLimit = tdLimit
                 lastRequestTimeMs = now
                 lastDownloadErrorCode = 0
                 lastDownloadErrorMessage = null
-                if (!isContinuous) {
-                    boundedPriorityUntilMs = now + BOUNDED_PROBE_PRIORITY_MS
-                    boundedPriorityStart = offset
-                    boundedPriorityEnd = requestedEnd
-                } else {
-                    boundedPriorityUntilMs = 0L
-                    boundedPriorityStart = 0L
-                    boundedPriorityEnd = 0L
-                }
             }
             tdlibManager.downloadFile(
                 fileId = tdlibFileId,
-                offset = offset,
-                limit = limit,
+                offset = tdOffset,
+                limit = tdLimit,
                 priority = 32,
             )
             return true
         }
     }
+
+    private val streamSeq = streamSeqGenerator.incrementAndGet()
 
     private val closed = AtomicBoolean(false)
     private val leaseAcquired = AtomicBoolean(false)
@@ -342,6 +455,21 @@ class TdlibRandomAccessStream(
 
     @Volatile
     private var currentRequestedLimit = 0L
+
+    @Volatile
+    private var lastPrefixQueryMs = 0L
+
+    private fun isBoundedRange(length: Long): Boolean = length > 0L && length <= CONTINUOUS_THRESHOLD_BYTES
+
+    private fun queryPrefixIfStale(now: Long, pos: Long) {
+        if (now - lastPrefixQueryMs < PREFIX_QUERY_INTERVAL_MS) return
+        lastPrefixQueryMs = now
+        tdlibManager.getFileDownloadedPrefixSize(tdlibFileId, pos) { prefixSize ->
+            if (!closed.get() && prefixSize > 0L) {
+                coordinator.recordPrefixRange(pos, prefixSize)
+            }
+        }
+    }
 
     private fun applyFileState(file: TdApi.File) {
         val resolvedPath = coordinator.recordFile(file, lock)
@@ -393,6 +521,7 @@ class TdlibRandomAccessStream(
         if (limit < 0L || coordinator.isCompleted || closed.get()) return false
         return coordinator.requestWindow(
             tdlibManager = tdlibManager,
+            streamSeq = streamSeq,
             streamPos = currentPosition,
             offset = offset,
             limit = limit,
@@ -419,13 +548,20 @@ class TdlibRandomAccessStream(
             else -> LENGTH_UNSET
         }
 
-        Log.d(TAG, "open() position=$currentPosition, length=$bytesRemaining, fileId=$tdlibFileId")
+        val initialBounded = isBoundedRange(bytesRemaining)
+        Log.d(TAG, "open() seq=$streamSeq, position=$currentPosition, length=$bytesRemaining, bounded=$initialBounded, fileId=$tdlibFileId")
 
         try {
             if (leaseAcquired.compareAndSet(false, true)) {
                 tdlibManager.acquireStreamingLease(tdlibFileId)
             }
             coordinator.clearDownloadError()
+            coordinator.registerStream(
+                streamSeq = streamSeq,
+                isBounded = initialBounded,
+                isOpening = true,
+                waitLock = lock,
+            )
             tdlibManager.registerFileErrorListener(tdlibFileId, fileErrorListener)
             tdlibManager.registerFileListener(tdlibFileId, fileListener)
 
@@ -449,6 +585,7 @@ class TdlibRandomAccessStream(
             }
 
             if (bytesRemaining == 0L) {
+                coordinator.unregisterStream(streamSeq)
                 return 0L
             }
 
@@ -458,11 +595,12 @@ class TdlibRandomAccessStream(
             val isFullDownload = tdlibManager.isExplicitFullDownload(tdlibFileId)
             val minProbeCheck = if (currentRequestedLimit > 0L) minOf(512L, currentRequestedLimit) else 512L
             var lastReissueTime = 0L
-            if (getAvailableBytesAt(currentPosition) < minProbeCheck &&
-                !(isFullDownload && currentPosition == 0L)
-            ) {
-                if (requestStreamWindow(currentStreamOffset, currentRequestedLimit)) {
-                    lastReissueTime = System.currentTimeMillis()
+            if (getAvailableBytesAt(currentPosition) < minProbeCheck) {
+                queryPrefixIfStale(System.currentTimeMillis(), currentPosition)
+                if (!(isFullDownload && currentPosition == 0L) && coordinator.canDriveCursor(streamSeq)) {
+                    if (requestStreamWindow(currentStreamOffset, currentRequestedLimit)) {
+                        lastReissueTime = System.currentTimeMillis()
+                    }
                 }
             }
 
@@ -474,6 +612,7 @@ class TdlibRandomAccessStream(
             }
             val minRequired = if (currentPosition == 0L) minOf(targetInitialBytes, 64L) else 1L
             val prebufferDeadline = System.currentTimeMillis() + PREBUFFER_TIMEOUT_MS
+            var wasOwner = false
             synchronized(lock) {
                 while (!closed.get() &&
                     !coordinator.isCompleted &&
@@ -486,13 +625,22 @@ class TdlibRandomAccessStream(
                         throw TdlibDownloadException(errCode, errMsg)
                     }
                     val now = System.currentTimeMillis()
-                    if (!(isFullDownload && currentPosition == 0L) && (now - lastReissueTime) >= 400L) {
-                        if (requestStreamWindow(currentStreamOffset, currentRequestedLimit)) {
-                            lastReissueTime = now
+                    queryPrefixIfStale(now, currentPosition)
+                    val isOwner = coordinator.canDriveCursor(streamSeq)
+                    if (isOwner) {
+                        if (!(isFullDownload && currentPosition == 0L) &&
+                            (!wasOwner || (now - lastReissueTime) >= SAME_REQUEST_RETRY_COOLDOWN_MS)
+                        ) {
+                            if (requestStreamWindow(currentStreamOffset, currentRequestedLimit)) {
+                                lastReissueTime = now
+                            }
                         }
+                        wasOwner = true
+                    } else {
+                        wasOwner = false
                     }
                     try {
-                        lock.wait(50L)
+                        lock.wait(YIELD_POLL_INTERVAL_MS)
                     } catch (_: InterruptedException) {
                         Thread.currentThread().interrupt()
                         break
@@ -506,7 +654,7 @@ class TdlibRandomAccessStream(
 
             Log.d(
                 TAG,
-                "Pre-buffer ready at $currentPosition: available=${getAvailableBytesAt(currentPosition)} bytes (min: $minRequired)",
+                "Pre-buffer ready seq=$streamSeq at $currentPosition: available=${getAvailableBytesAt(currentPosition)} bytes (min: $minRequired)",
             )
 
             if (getAvailableBytesAt(currentPosition) < minRequired && !coordinator.isCompleted) {
@@ -518,6 +666,12 @@ class TdlibRandomAccessStream(
             if (length < 0L && effectiveTotalSize > 0L) {
                 bytesRemaining = maxOf(0L, effectiveTotalSize - currentPosition)
             }
+
+            coordinator.updateStreamState(
+                streamSeq = streamSeq,
+                isOpening = false,
+                isBounded = isBoundedRange(bytesRemaining),
+            )
 
             synchronized(rafLock) {
                 if (activeFilePath.isNotEmpty() && targetFile.exists()) {
@@ -545,18 +699,29 @@ class TdlibRandomAccessStream(
         if (closed.get()) {
             throw IOException("[TDLib MTProto] Stream closed")
         }
-        if (bytesRemaining == 0L) return END_OF_INPUT
+        if (bytesRemaining == 0L) {
+            coordinator.unregisterStream(streamSeq)
+            return END_OF_INPUT
+        }
 
         val safeLength = if (bytesRemaining != LENGTH_UNSET) {
-            if (bytesRemaining <= 0L) return END_OF_INPUT
+            if (bytesRemaining <= 0L) {
+                coordinator.unregisterStream(streamSeq)
+                return END_OF_INPUT
+            }
             minOf(length.toLong(), bytesRemaining).toInt()
         } else {
             length
         }
 
-        if (safeLength <= 0) return END_OF_INPUT
+        if (safeLength <= 0) {
+            coordinator.unregisterStream(streamSeq)
+            return END_OF_INPUT
+        }
 
-        val deadline = System.currentTimeMillis() + READ_WAIT_TIMEOUT_MS
+        var stallDeadline = System.currentTimeMillis() + READ_WAIT_TIMEOUT_MS
+        val wallClockDeadline = System.currentTimeMillis() + MAX_YIELD_WALL_CLOCK_MS
+        var wasYielding = false
         val minNeeded = if (currentPosition == 0L) {
             minOf(8L, if (effectiveTotalSize > 0L) effectiveTotalSize else 8L)
         } else {
@@ -575,16 +740,28 @@ class TdlibRandomAccessStream(
                 }
                 val knownTotal = getKnownTotalSize()
                 if (knownTotal > 0L && currentPosition >= knownTotal) {
+                    coordinator.unregisterStream(streamSeq)
                     return END_OF_INPUT
                 }
-                val timeLeft = deadline - System.currentTimeMillis()
-                if (timeLeft <= 0L) {
+                val now = System.currentTimeMillis()
+                val canDrive = coordinator.canDriveCursor(streamSeq)
+                if (canDrive && wasYielding) {
+                    stallDeadline = now + READ_WAIT_TIMEOUT_MS
+                    wasYielding = false
+                } else if (!canDrive) {
+                    wasYielding = true
+                }
+
+                val activeDeadline = if (canDrive) minOf(stallDeadline, wallClockDeadline) else wallClockDeadline
+                if (now >= activeDeadline) {
                     val avail = getAvailableBytesAt(currentPosition)
                     if (avail > 0L) break
                     if (knownTotal > 0L && currentPosition >= knownTotal) {
+                        coordinator.unregisterStream(streamSeq)
                         return END_OF_INPUT
                     }
                     if (coordinator.isCompleted) {
+                        coordinator.unregisterStream(streamSeq)
                         return END_OF_INPUT
                     }
                     throw IOException(
@@ -592,20 +769,23 @@ class TdlibRandomAccessStream(
                     )
                 }
 
-                // If pos is outside our stream window, or TDLib's cursor was moved by a sibling probe, reclaim cleanly
-                val windowEnd = if (currentRequestedLimit == 0L) Long.MAX_VALUE else currentStreamOffset + currentRequestedLimit
-                if (currentPosition < currentStreamOffset ||
-                    currentPosition >= windowEnd ||
-                    coordinator.currentDownloadOffset > currentPosition
-                ) {
-                    currentStreamOffset = currentPosition
-                    currentRequestedLimit = computeWindowLimit(currentPosition, bytesRemaining)
+                queryPrefixIfStale(now, currentPosition)
+
+                if (canDrive) {
+                    // If pos is outside our stream window, or TDLib's cursor was moved by a sibling probe, reclaim cleanly
+                    val windowEnd = if (currentRequestedLimit == 0L) Long.MAX_VALUE else currentStreamOffset + currentRequestedLimit
+                    if (currentPosition < currentStreamOffset ||
+                        currentPosition >= windowEnd ||
+                        coordinator.currentDownloadOffset > currentPosition
+                    ) {
+                        currentStreamOffset = currentPosition
+                        currentRequestedLimit = computeWindowLimit(currentPosition, bytesRemaining)
+                    }
+                    requestStreamWindow(currentStreamOffset, currentRequestedLimit)
                 }
 
-                requestStreamWindow(currentStreamOffset, currentRequestedLimit)
-
                 try {
-                    lock.wait(POLL_INTERVAL_MS)
+                    lock.wait(if (canDrive) POLL_INTERVAL_MS else YIELD_POLL_INTERVAL_MS)
                 } catch (_: InterruptedException) {
                     Thread.currentThread().interrupt()
                     throw IOException("[TDLib MTProto] Read interrupted")
@@ -621,9 +801,11 @@ class TdlibRandomAccessStream(
         val available = getAvailableBytesAt(currentPosition)
         if (available <= 0L) {
             if (knownTotal > 0L && currentPosition >= knownTotal) {
+                coordinator.unregisterStream(streamSeq)
                 return END_OF_INPUT
             }
             if (coordinator.isCompleted) {
+                coordinator.unregisterStream(streamSeq)
                 return END_OF_INPUT
             }
             throw IOException(
@@ -632,7 +814,7 @@ class TdlibRandomAccessStream(
         }
 
         // Seamless progressive window expansion for bounded streams; limit=0 already streams continuously
-        if (currentRequestedLimit > 0L && !coordinator.isCompleted) {
+        if (currentRequestedLimit > 0L && !coordinator.isCompleted && coordinator.canDriveCursor(streamSeq)) {
             val remainingInWindow = (currentStreamOffset + currentRequestedLimit) - currentPosition
             val streamEndLimit = if (bytesRemaining >= 0L) currentPosition + bytesRemaining else Long.MAX_VALUE
             val fileEndLimit = if (effectiveTotalSize > 0L) effectiveTotalSize else Long.MAX_VALUE
@@ -647,9 +829,11 @@ class TdlibRandomAccessStream(
         val bytesToRead = minOf(safeLength.toLong(), available).toInt()
         if (bytesToRead <= 0) {
             if (knownTotal > 0L && currentPosition >= knownTotal) {
+                coordinator.unregisterStream(streamSeq)
                 return END_OF_INPUT
             }
             if (coordinator.isCompleted) {
+                coordinator.unregisterStream(streamSeq)
                 return END_OF_INPUT
             }
             return 0
@@ -672,13 +856,20 @@ class TdlibRandomAccessStream(
             currentPosition += readCount
             if (bytesRemaining != LENGTH_UNSET) {
                 bytesRemaining = maxOf(0L, bytesRemaining - readCount)
+                if (bytesRemaining == 0L) {
+                    coordinator.unregisterStream(streamSeq)
+                }
+            } else if (knownTotal > 0L && currentPosition >= knownTotal) {
+                coordinator.unregisterStream(streamSeq)
             }
             return readCount
         } else if (readCount < 0) {
             if (knownTotal > 0L && currentPosition >= knownTotal) {
+                coordinator.unregisterStream(streamSeq)
                 return END_OF_INPUT
             }
             if (coordinator.isCompleted) {
+                coordinator.unregisterStream(streamSeq)
                 return END_OF_INPUT
             }
             throw IOException(
@@ -687,9 +878,11 @@ class TdlibRandomAccessStream(
         }
 
         if (knownTotal > 0L && currentPosition >= knownTotal) {
+            coordinator.unregisterStream(streamSeq)
             return END_OF_INPUT
         }
         if (coordinator.isCompleted) {
+            coordinator.unregisterStream(streamSeq)
             return END_OF_INPUT
         }
         throw IOException(
@@ -727,10 +920,8 @@ class TdlibRandomAccessStream(
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
-        Log.d(TAG, "close() fileId=$tdlibFileId")
-        if (currentRequestedLimit > 0L) {
-            coordinator.releaseBoundedPriority(currentStreamOffset)
-        }
+        Log.d(TAG, "close() seq=$streamSeq, fileId=$tdlibFileId")
+        coordinator.unregisterStream(streamSeq)
         tdlibManager.unregisterFileListener(tdlibFileId, fileListener)
         tdlibManager.unregisterFileErrorListener(tdlibFileId, fileErrorListener)
         if (leaseAcquired.compareAndSet(true, false)) {

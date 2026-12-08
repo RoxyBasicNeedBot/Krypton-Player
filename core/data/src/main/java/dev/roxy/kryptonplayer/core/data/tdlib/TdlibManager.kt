@@ -1156,6 +1156,18 @@ class TdlibManager @Inject constructor(
         }
     }
 
+    fun getFileDownloadedPrefixSize(fileId: Int, offset: Long, callback: (Long) -> Unit) {
+        val c = client
+        if (c == null || _authState.value != AuthState.Ready || offset < 0L) {
+            callback(0L)
+            return
+        }
+        c.send(TdApi.GetFileDownloadedPrefixSize(fileId, offset)) { result ->
+            val prefixSize = (result as? TdApi.FileDownloadedPrefixSize)?.size ?: 0L
+            callback(prefixSize.coerceAtLeast(0L))
+        }
+    }
+
     private val pendingStreamingCancelJobs = ConcurrentHashMap<Int, Job>()
 
     fun acquireStreamingLease(fileId: Int): Int {

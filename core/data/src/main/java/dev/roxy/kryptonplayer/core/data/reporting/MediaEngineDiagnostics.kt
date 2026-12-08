@@ -147,6 +147,13 @@ object MediaDiagnosticsTracker {
         tdlibStreamingStatus = LogSanitizer.sanitize(status)
     }
 
+    fun recordTdlibFailure(status: String, errorMessage: String) {
+        tdlibStreamingStatus = LogSanitizer.sanitize(status)
+        if (errorMessage.isNotBlank()) {
+            tdlibLastError = LogSanitizer.sanitize(errorMessage)
+        }
+    }
+
     fun recordTdlibEvent(level: String, tag: String, message: String) {
         val time = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date())
         val entry = "[$time] [$level/$tag] ${LogSanitizer.sanitize(message)}"

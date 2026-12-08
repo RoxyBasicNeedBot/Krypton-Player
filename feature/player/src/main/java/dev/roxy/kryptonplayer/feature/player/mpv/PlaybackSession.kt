@@ -74,6 +74,7 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
     private var desiredPaused = true
     private var loadedGeneration = 0L
     private var streamingOptionsApplied = false
+    private var appliedLoopbackStreamMode: Boolean? = null
     private var assetsCopied = false
     private var defaultUserAgent: String? = null
     private var appliedUserAgent: String? = null
@@ -133,6 +134,7 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
             desiredPaused = true
             loadedGeneration = 0L
             streamingOptionsApplied = false
+            appliedLoopbackStreamMode = null
             defaultUserAgent = null
             appliedUserAgent = null
             clearSeekAudioGuardLocked(restoreMute = false)
@@ -684,29 +686,45 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
             setPropertyString("tls-verify", "no")
         }
 
-        if (streamingOptionsApplied) return
-        streamingOptionsApplied = true
+        if (!streamingOptionsApplied) {
+            streamingOptionsApplied = true
+            setPropertyString("hls-bitrate", "no")
+            setPropertyString("network-timeout", "60")
+            setPropertyString("cache", "auto")
+            setPropertyString("cache-on-disk", "no")
+            setPropertyString("cache-pause", "yes")
+            setPropertyString("cache-pause-wait", "0.5")
+            setPropertyString("cache-secs", "30")
+            setPropertyString("demuxer-readahead-secs", "15")
+            setPropertyString("demuxer-max-bytes", "128MiB")
+            setPropertyString("demuxer-max-back-bytes", "48MiB")
+        }
 
-        setPropertyString("hls-bitrate", "no")
-        setPropertyString("network-timeout", "60")
-        setPropertyString("cache", "auto")
-        setPropertyString("cache-on-disk", "no")
-        setPropertyString("cache-pause", "yes")
-        setPropertyString("cache-pause-wait", "0.5")
-        setPropertyString("cache-secs", "30")
-        setPropertyString("demuxer-readahead-secs", "15")
-        setPropertyString("demuxer-max-bytes", "128MiB")
-        setPropertyString("demuxer-max-back-bytes", "48MiB")
-        setPropertyString(
-            "demuxer-lavf-o",
-            "rw_timeout=45000000,reconnect=1,reconnect_on_network_error=1,reconnect_streamed=1," +
-                "reconnect_delay_max=5,reconnect_max_retries=8,reconnect_delay_total_max=45",
-        )
-        setPropertyString(
-            "stream-lavf-o",
-            "http_persistent=0,rw_timeout=45000000,reconnect=1,reconnect_on_network_error=1,reconnect_on_http_error=5xx,reconnect_streamed=1," +
-                "reconnect_delay_max=5,reconnect_max_retries=8,reconnect_delay_total_max=45",
-        )
+        if (appliedLoopbackStreamMode == isLoopback) return
+        appliedLoopbackStreamMode = isLoopback
+        if (isLoopback) {
+            setPropertyString(
+                "demuxer-lavf-o",
+                "rw_timeout=60000000,reconnect=1,reconnect_on_network_error=1,reconnect_streamed=1," +
+                    "reconnect_delay_max=2,reconnect_max_retries=4,reconnect_delay_total_max=20",
+            )
+            setPropertyString(
+                "stream-lavf-o",
+                "http_persistent=0,rw_timeout=60000000,reconnect=1,reconnect_on_network_error=1,reconnect_streamed=1," +
+                    "reconnect_delay_max=2,reconnect_max_retries=4,reconnect_delay_total_max=20",
+            )
+        } else {
+            setPropertyString(
+                "demuxer-lavf-o",
+                "rw_timeout=60000000,reconnect=1,reconnect_on_network_error=1,reconnect_streamed=1," +
+                    "reconnect_delay_max=5,reconnect_max_retries=8,reconnect_delay_total_max=45",
+            )
+            setPropertyString(
+                "stream-lavf-o",
+                "http_persistent=0,rw_timeout=60000000,reconnect=1,reconnect_on_network_error=1,reconnect_on_http_error=5xx,reconnect_streamed=1," +
+                    "reconnect_delay_max=5,reconnect_max_retries=8,reconnect_delay_total_max=45",
+            )
+        }
     }
 
     private fun beginSeekAudioGuardLocked() {

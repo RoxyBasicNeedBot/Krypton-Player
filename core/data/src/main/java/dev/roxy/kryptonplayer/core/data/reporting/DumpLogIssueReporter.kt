@@ -51,7 +51,7 @@ object DumpLogIssueReporter {
     private const val CLIENT_HEADER_VALUE = "krypton-player-android"
     private const val LOGCAT_PREVIEW_LIMIT = 1200
     private const val MAX_TITLE_CHARS = 180
-    private const val MAX_PREFILLED_URL_CHARS = 6000
+    private const val MAX_PREFILLED_URL_CHARS = 7600
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
     private val httpClient: OkHttpClient by lazy {
@@ -248,15 +248,23 @@ object DumpLogIssueReporter {
         val sanitizedBreadcrumbs = LogSanitizer.sanitizeAll(
             CrashBreadcrumbs.dump()
         ).trim()
-        val keyLogLines = logEntries
+        val primaryKeyLogs = logEntries
             .filter { entry ->
-                entry.level.ordinal >= LogLevel.WARN.ordinal ||
-                    entry.tag.contains("Tdlib", ignoreCase = true) ||
+                val raw = entry.raw
+                val isAppTag = entry.tag.contains("Tdlib", ignoreCase = true) ||
                     entry.tag.contains("Telegram", ignoreCase = true) ||
+                    entry.tag.contains("SmartTelegram", ignoreCase = true) ||
                     entry.tag.contains("MPV", ignoreCase = true) ||
-                    entry.tag.contains("Playback", ignoreCase = true)
+                    entry.tag.contains("Playback", ignoreCase = true) ||
+                    entry.tag.contains("LocalMedia", ignoreCase = true) ||
+                    entry.tag.contains("AndroidRuntime", ignoreCase = true)
+                val isFrameworkNoise = raw.contains("WindowOnBackDispatcher") ||
+                    raw.contains("Unable to match the desired swap behavior") ||
+                    raw.contains("Missing inline cache")
+                isAppTag || (entry.level.ordinal >= LogLevel.WARN.ordinal && !isFrameworkNoise)
             }
-            .takeLast(15)
+        val keyLogLines = (if (primaryKeyLogs.isNotEmpty()) primaryKeyLogs else logEntries.filter { it.level.ordinal >= LogLevel.WARN.ordinal })
+            .takeLast(12)
             .joinToString("\n") { it.raw }
             .let { LogSanitizer.sanitizeAll(it).trim() }
 
@@ -267,25 +275,25 @@ object DumpLogIssueReporter {
             appendLine("### Failure Reason / Issue Summary")
             appendLine("- **Category**: $category")
             if (description.isNotBlank()) {
-                appendLine("- **Description**: ${description.take(1000)}")
+                appendLine("- **Description**: ${description.take(900)}")
             } else {
                 appendLine("- **Description**: Please describe what happened and steps to reproduce.")
             }
             appendLine()
             appendLine("### Media & TDLib Engine Diagnostics")
-            appendLine(sanitizedDiagnostics.take(1500))
-            if (keyLogLines.isNotBlank()) {
-                appendLine()
-                appendLine("### Key Playback / TDLib / Error Logs")
-                appendLine("```text")
-                appendLine(keyLogLines.take(1500))
-                appendLine("```")
-            }
+            appendLine(sanitizedDiagnostics.take(1800))
             if (sanitizedBreadcrumbs.isNotBlank() && sanitizedBreadcrumbs != "No recent actions recorded.") {
                 appendLine()
                 appendLine("### Recent User Breadcrumbs")
                 appendLine("```text")
-                appendLine(sanitizedBreadcrumbs.lines().takeLast(15).joinToString("\n").take(1200))
+                appendLine(sanitizedBreadcrumbs.lines().takeLast(10).joinToString("\n").take(900))
+                appendLine("```")
+            }
+            if (keyLogLines.isNotBlank()) {
+                appendLine()
+                appendLine("### Key Playback / TDLib / Error Logs")
+                appendLine("```text")
+                appendLine(keyLogLines.take(1200))
                 appendLine("```")
             }
             appendLine()

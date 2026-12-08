@@ -339,8 +339,10 @@ class SmartTelegramStreamResolver(
                 }
                 val fallback = resolvedProbe.httpFallbackUrl
                 if (fallback.isNullOrBlank() || isTelegramBotApiLimitExceeded(fallback, resolvedProbe.totalSize)) {
-                    MediaDiagnosticsTracker.recordTdlibEvent("ERROR", TAG, "TDLib stream open failed at $start: ${e.message}")
-                    throw if (e is IOException) e else IOException("TDLib MTProto stream failed at $start: ${e.message}", e)
+                    val errMsg = e.message ?: e.javaClass.simpleName
+                    MediaDiagnosticsTracker.recordTdlibEvent("ERROR", TAG, "TDLib stream open failed at $start: $errMsg")
+                    MediaDiagnosticsTracker.recordTdlibFailure("Failed: $errMsg", errMsg)
+                    throw if (e is IOException) e else IOException("TDLib MTProto stream failed at $start: $errMsg", e)
                 }
                 Log.w(TAG, "TDLib stream open failed at $start, trying HTTP fallback: ${e.message}")
             }
