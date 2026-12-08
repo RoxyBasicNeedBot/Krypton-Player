@@ -191,6 +191,14 @@ class SmartTelegramStreamResolver(
             !tdlibManager.hasPermanentAuthFailure()
 
         if (canUseTdlib) {
+            if (!tdlibManager.isReady()) {
+                val prefs = preferencesRepository?.playerPreferences?.value
+                if (prefs != null && prefs.telegramBotToken.isNotBlank() && prefs.telegramApiId != 0 && prefs.telegramApiHash.isNotBlank()) {
+                    tdlibManager.initialize(prefs.telegramBotToken, prefs.telegramApiId, prefs.telegramApiHash)
+                } else {
+                    tdlibManager.initializeFromCachedSession()
+                }
+            }
             try {
                 val fileInfo = runBlocking {
                     tdlibMediaResolver.resolveFile(

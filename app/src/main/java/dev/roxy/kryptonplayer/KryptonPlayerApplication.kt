@@ -11,6 +11,7 @@ import dev.roxy.kryptonplayer.core.data.repository.PreferencesRepository
 
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 import kotlinx.coroutines.flow.filter
@@ -131,10 +132,9 @@ class KryptonPlayerApplication : Application(), SingletonImageLoader.Factory {
             }
         } catch (_: Exception) {}
 
-        // Immediately restore any cached TDLib session on cold start without waiting for async DataStore
-        runCatching { tdlibManager.initializeFromCachedSession() }
-
-        applicationScope.launch {
+        // Immediately restore any cached TDLib session on background IO thread without waiting for DataStore
+        applicationScope.launch(Dispatchers.IO) {
+            runCatching { tdlibManager.initializeFromCachedSession() }
             try {
                 val prefs = preferencesRepository.playerPreferences.first()
                 val botToken = prefs.telegramBotToken.ifBlank { "" }

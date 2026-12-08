@@ -34,7 +34,7 @@ class TelegramStreamingProxy @Inject constructor(
     companion object {
         private const val TAG = "TelegramStreamingProxy"
         private const val TOKEN_BYTES = 24
-        private const val PROXY_SOCKET_READ_TIMEOUT_MS = 65_000
+        private const val PROXY_SOCKET_READ_TIMEOUT_MS = 120_000
     }
 
     private data class RegisteredEntry(
@@ -203,6 +203,11 @@ class TelegramStreamingProxy @Inject constructor(
             val meta = resolver.extractMetadata(entry.originalUri, entry.headers)
             val probed = getOrProbe(entry, meta)
             if (probed.offlineFile == null && probed.tdlibFileId == null && probed.httpFallbackUrl.isNullOrBlank()) {
+                val authStateName = tdlibManager.authState.value::class.java.simpleName
+                val errDetail = "No playable source for ${meta.fileName.ifBlank { entry.originalUri.toString() }} (tdlibAuth=$authStateName, size=${probed.totalSize})"
+                MediaDiagnosticsTracker.recordTdlibEvent("ERROR", TAG, errDetail)
+                MediaDiagnosticsTracker.recordTdlibFailure("Proxy Probe Empty ($authStateName)", errDetail)
+                Log.w(TAG, errDetail)
                 return emptyResponse(Response.Status.INTERNAL_ERROR, "text/plain", 0L)
             }
             val totalSize = probed.totalSize

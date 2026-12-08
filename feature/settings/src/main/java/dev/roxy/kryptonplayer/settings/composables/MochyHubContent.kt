@@ -3,6 +3,7 @@ package dev.roxy.kryptonplayer.settings.composables
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
+import android.widget.ImageView
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -63,7 +64,6 @@ import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -106,6 +106,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp as lerpDp
 import androidx.compose.ui.unit.sp
@@ -113,6 +114,7 @@ import coil3.compose.AsyncImage
 import dev.roxy.kryptonplayer.core.data.update.AppUpdateInfo
 import dev.roxy.kryptonplayer.core.data.update.UpdateState
 import dev.roxy.kryptonplayer.core.ui.R
+import dev.roxy.kryptonplayer.core.ui.components.AnimatedStickerImage
 import dev.roxy.kryptonplayer.core.ui.components.CancelButton
 import dev.roxy.kryptonplayer.core.ui.components.DoneButton
 import dev.roxy.kryptonplayer.core.ui.components.MochyBottomBlurScrim
@@ -1816,17 +1818,8 @@ private fun AppSettingsHeroCard(
 }
 
 /**
- * Designated bottom-cropped anime character slot beside "App Settings" (mirrors Mochi Music's
+ * Designated bottom-cropped animated sticker slot beside "App Settings" (mirrors Mochi Music's
  * ModuleStoreCard cutout sitting flush on the card's bottom edge).
- *
- * Replace this Box with:
- * Image(
- *     painter = painterResource(id = R.drawable.your_anime_character),
- *     contentDescription = null,
- *     contentScale = ContentScale.Fit,
- *     alignment = Alignment.BottomCenter,
- *     modifier = modifier,
- * )
  */
 @Composable
 private fun AppSettingsCharacterSlot(
@@ -1836,26 +1829,24 @@ private fun AppSettingsCharacterSlot(
     Box(
         modifier = modifier
             .clip(slotShape)
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.10f),
-                        Color.White.copy(alpha = 0.03f),
-                    ),
-                ),
-            )
-            .border(
-                width = 0.9.dp,
-                color = Color.White.copy(alpha = 0.18f),
-                shape = slotShape,
-            ),
-        contentAlignment = Alignment.Center,
+            .background(Color(0xFF0E1015)),
+        contentAlignment = Alignment.BottomCenter,
     ) {
-        Icon(
-            imageVector = Icons.Rounded.Tune,
-            contentDescription = "Character slot",
-            tint = Color.White.copy(alpha = 0.42f),
-            modifier = Modifier.size(24.dp),
+        AnimatedStickerImage(
+            resId = R.drawable.app_settings_character,
+            size = Dp.Unspecified,
+            scaleType = ImageView.ScaleType.CENTER_CROP,
+            contentDescription = "App Settings character animation",
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .border(
+                    width = 0.9.dp,
+                    color = Color.White.copy(alpha = 0.22f),
+                    shape = slotShape,
+                ),
         )
     }
 }

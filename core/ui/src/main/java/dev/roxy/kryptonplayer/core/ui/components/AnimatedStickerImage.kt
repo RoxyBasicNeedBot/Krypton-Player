@@ -30,23 +30,28 @@ fun AnimatedStickerImage(
     @DrawableRes resId: Int,
     modifier: Modifier = Modifier,
     size: Dp = 110.dp,
+    scaleType: ImageView.ScaleType = ImageView.ScaleType.FIT_CENTER,
     contentDescription: String? = null
 ) {
+    val sizeModifier = if (size != Dp.Unspecified) Modifier.size(size) else Modifier
     Box(
         modifier = modifier
-            .size(size)
+            .then(sizeModifier)
             .clipToBounds(),
         contentAlignment = Alignment.Center
     ) {
         AndroidView(
             factory = { ctx ->
                 ImageView(ctx).apply {
-                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    this.scaleType = scaleType
                     contentDescription?.let { this.contentDescription = it }
                     loadAndStartAnimation(this, resId)
                 }
             },
             update = { imageView ->
+                if (imageView.scaleType != scaleType) {
+                    imageView.scaleType = scaleType
+                }
                 contentDescription?.let { imageView.contentDescription = it }
                 val currentResId = imageView.tag as? Int
                 if (currentResId != resId || imageView.drawable == null) {

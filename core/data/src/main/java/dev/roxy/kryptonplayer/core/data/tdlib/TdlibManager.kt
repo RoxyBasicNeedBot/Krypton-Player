@@ -32,7 +32,10 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -76,6 +79,9 @@ class TdlibManager @Inject constructor(
     }
 
     private var client: Client? = null
+    private val clientGeneration = AtomicLong(0L)
+    @Volatile
+    private var pendingCloseLatch: CountDownLatch? = null
     private val scope = CoroutineScope(Dispatchers.IO)
     private val sessionPrefs by lazy {
         context.getSharedPreferences(PREFS_SESSION_CACHE, Context.MODE_PRIVATE)
@@ -134,12 +140,33 @@ class TdlibManager @Inject constructor(
         val hasDb = sessionDir.exists() && File(sessionDir, "td.binlog").exists()
         if (!hasDb && !sessionPrefs.getBoolean(KEY_MIGRATED_LEGACY, false)) {
             val legacyDir = File(context.filesDir, "tdlib_stream")
-            if (legacyDir.exists() && legacyDir.isDirectory && (legacyDir.listFiles()?.isNotEmpty() == true)) {
-                runCatching {
-                    legacyDir.copyRecursively(sessionDir, overwrite = true)
-                    addLog("INFO", "Migrated existing TDLib session DB into persistent cache ($sessionId)")
-                }.onFailure { err ->
-                    Log.w(TAG, "Legacy TDLib session migration skipped: ${err.message}")
+            if (legacyDir.exists() && legacyDir.isDirectory && !legacyDir.listFiles().isNullOrEmpty()) {
+                var moved = false
+                if (!sessionDir.exists() || sessionDir.listFiles().isNullOrEmpty()) {
+                    runCatching {
+                        if (sessionDir.exists()) sessionDir.delete()
+                        moved = legacyDir.renameTo(sessionDir)
+                    }
+                }
+                if (moved) {
+                    addLog("INFO", "Moved existing TDLib session DB into cache in O(1) ($sessionId)")
+                } else {
+                    // Fallback: copy ONLY small database/binlog files, never gigabytes of media cache
+                    runCatching {
+                        if (!sessionDir.exists()) sessionDir.mkdirs()
+                        val mediaDirs = setOf(
+                            "videos", "documents", "temp", "thumbnails", "stickers",
+                            "animations", "profile_photos", "photos", "voice", "video_notes", "music",
+                        )
+                        legacyDir.listFiles()?.forEach { child ->
+                            if (child.isFile && child.length() <= 16L * 1024L * 1024L && !mediaDirs.contains(child.name.lowercase())) {
+                                child.copyTo(File(sessionDir, child.name), overwrite = true)
+                            }
+                        }
+                        addLog("INFO", "Migrated TDLib DB files into persistent cache ($sessionId)")
+                    }.onFailure { err ->
+                        Log.w(TAG, "Legacy TDLib session DB migration skipped: ${err.message}")
+                    }
                 }
             }
             sessionPrefs.edit().putBoolean(KEY_MIGRATED_LEGACY, true).apply()
@@ -266,8 +293,13 @@ class TdlibManager @Inject constructor(
         if (isReady()) return true
         if (hasPermanentAuthFailure()) return false
         val state = _authState.value
-        if (state is AuthState.Error && lastBotToken.isNotBlank() && lastApiId != 0 && lastApiHash.isNotBlank()) {
+        val hasCreds = lastBotToken.isNotBlank() && lastApiId != 0 && lastApiHash.isNotBlank()
+        if (hasCreds && state is AuthState.Error) {
             reconnect()
+        } else if (hasCreds && state is AuthState.Idle) {
+            initialize(lastBotToken, lastApiId, lastApiHash)
+        } else if (state is AuthState.Idle) {
+            initializeFromCachedSession()
         }
         withTimeoutOrNull(timeoutMs) {
             authState.filter { it is AuthState.Ready || hasPermanentAuthFailure() }.first()
@@ -494,12 +526,15 @@ class TdlibManager @Inject constructor(
                 return
             }
 
+            val gen = clientGeneration.incrementAndGet()
             client = Client.create({ update ->
-                handleUpdate(update, effectiveBotToken, effectiveApiId, effectiveApiHash)
+                handleUpdate(gen, update, effectiveBotToken, effectiveApiId, effectiveApiHash)
             }, { e ->
-                Log.e(TAG, "TDLib update exception", e)
-                addLog("ERROR", "TDLib update exception: ${e.message}")
-                updateAuthState(AuthState.Error("TDLib error: ${e.message}"))
+                if (gen == clientGeneration.get()) {
+                    Log.e(TAG, "TDLib update exception", e)
+                    addLog("ERROR", "TDLib update exception: ${e.message}")
+                    updateAuthState(AuthState.Error("TDLib error: ${e.message}"))
+                }
             }, { e ->
                 Log.e(TAG, "TDLib default exception", e)
                 addLog("WARN", "TDLib exception: ${e.message}")
@@ -523,10 +558,17 @@ class TdlibManager @Inject constructor(
         }
     }
 
-    private fun handleUpdate(update: TdApi.Object, botToken: String, apiId: Int, apiHash: String) {
+    private fun handleUpdate(gen: Long, update: TdApi.Object, botToken: String, apiId: Int, apiHash: String) {
+        if (gen != clientGeneration.get()) {
+            val authClosed = (update as? TdApi.UpdateAuthorizationState)?.authorizationState is TdApi.AuthorizationStateClosed
+            if (authClosed) {
+                pendingCloseLatch?.countDown()
+            }
+            return
+        }
         when (update) {
             is TdApi.UpdateAuthorizationState -> {
-                handleAuthState(update.authorizationState, botToken, apiId, apiHash)
+                handleAuthState(gen, update.authorizationState, botToken, apiId, apiHash)
             }
             is TdApi.UpdateFile -> {
                 val file = update.file
@@ -546,6 +588,7 @@ class TdlibManager @Inject constructor(
     }
 
     private fun handleAuthState(
+        gen: Long,
         state: TdApi.AuthorizationState,
         botToken: String,
         apiId: Int,
@@ -557,33 +600,40 @@ class TdlibManager @Inject constructor(
 
         when (state) {
             is TdApi.AuthorizationStateWaitTdlibParameters -> {
-                val activeSessionId = currentSessionId.ifBlank { computeSessionId(botToken, apiId) }
-                val tdDirectory = resolveSessionDirectory(activeSessionId)
-                val hasExistingBinlog = File(tdDirectory, "td.binlog").exists()
+                try {
+                    val activeSessionId = currentSessionId.ifBlank { computeSessionId(botToken, apiId) }
+                    val tdDirectory = resolveSessionDirectory(activeSessionId)
+                    val hasExistingBinlog = File(tdDirectory, "td.binlog").exists()
 
-                val params = TdApi.SetTdlibParameters().apply {
-                    databaseDirectory = tdDirectory.absolutePath
-                    useFileDatabase = true
-                    useChatInfoDatabase = true
-                    useMessageDatabase = true
-                    useSecretChats = false
-                    this.apiId = apiId
-                    this.apiHash = apiHash
-                    systemLanguageCode = "en"
-                    deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}"
-                    systemVersion = Build.VERSION.RELEASE
-                    applicationVersion = "1.0"
-                }
-
-                addLog("INFO", "SetTdlibParameters (session=$activeSessionId, cachedDb=$hasExistingBinlog)...")
-                client?.send(params) { result ->
-                    if (result is TdApi.Error) {
-                        Log.e(TAG, "SetTdlibParameters error: ${result.code} - ${result.message}")
-                        addLog("ERROR", "SetTdlibParameters error: ${result.message}")
-                        updateAuthState(AuthState.Error("TDLib parameters error (${result.code}): ${result.message}"))
-                    } else {
-                        addLog("SUCCESS", "SetTdlibParameters accepted (session=$activeSessionId)")
+                    val params = TdApi.SetTdlibParameters().apply {
+                        databaseDirectory = tdDirectory.absolutePath
+                        useFileDatabase = true
+                        useChatInfoDatabase = true
+                        useMessageDatabase = true
+                        useSecretChats = false
+                        this.apiId = apiId
+                        this.apiHash = apiHash
+                        systemLanguageCode = "en"
+                        deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}"
+                        systemVersion = Build.VERSION.RELEASE
+                        applicationVersion = "1.0"
                     }
+
+                    addLog("INFO", "SetTdlibParameters (session=$activeSessionId, cachedDb=$hasExistingBinlog)...")
+                    client?.send(params) { result ->
+                        if (result is TdApi.Error) {
+                            Log.e(TAG, "SetTdlibParameters error: ${result.code} - ${result.message}")
+                            addLog("ERROR", "SetTdlibParameters error: ${result.message}")
+                            updateAuthState(AuthState.Error("TDLib parameters error (${result.code}): ${result.message}"))
+                        } else {
+                            addLog("SUCCESS", "SetTdlibParameters accepted (session=$activeSessionId)")
+                        }
+                    }
+                } catch (t: Throwable) {
+                    val msg = t.message ?: t.javaClass.simpleName
+                    Log.e(TAG, "SetTdlibParameters setup failed: $msg", t)
+                    addLog("ERROR", "SetTdlibParameters setup failed: $msg")
+                    updateAuthState(AuthState.Error("TDLib parameters setup error: $msg"))
                 }
             }
 
@@ -655,10 +705,13 @@ class TdlibManager @Inject constructor(
             }
 
             is TdApi.AuthorizationStateClosed -> {
-                Log.i(TAG, "TDLib session closed")
-                addLog("WARN", "TDLib session closed")
-                updateAuthState(AuthState.Idle)
-                client = null
+                pendingCloseLatch?.countDown()
+                if (gen == clientGeneration.get()) {
+                    Log.i(TAG, "TDLib session closed")
+                    addLog("WARN", "TDLib session closed")
+                    updateAuthState(AuthState.Idle)
+                    client = null
+                }
             }
         }
     }
@@ -1450,15 +1503,23 @@ class TdlibManager @Inject constructor(
 
     @Synchronized
     fun shutdown() {
+        val prevClient = client
+        val latch = if (prevClient != null) CountDownLatch(1) else null
+        pendingCloseLatch = latch
+        clientGeneration.incrementAndGet()
         try {
             pendingStreamingCancelJobs.values.forEach { it.cancel() }
             pendingStreamingCancelJobs.clear()
             addLog("INFO", "Shutting down TDLib client")
-            client?.send(TdApi.Close(), null)
+            prevClient?.send(TdApi.Close(), null)
         } catch (e: Exception) {
             Log.e(TAG, "Error shutting down TDLib", e)
         }
         client = null
+        if (latch != null) {
+            runCatching { latch.await(1500L, TimeUnit.MILLISECONDS) }
+            pendingCloseLatch = null
+        }
         lastNetworkOptimizeMs = 0L
         activeStreamingLeases.clear()
         fileErrorListeners.clear()

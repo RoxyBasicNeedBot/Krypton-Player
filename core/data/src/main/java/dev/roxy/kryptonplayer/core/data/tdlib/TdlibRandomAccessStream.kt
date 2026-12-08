@@ -38,15 +38,15 @@ class TdlibRandomAccessStream(
 
     companion object {
         private const val TAG = "TdlibRandomAccessStream"
-        private const val READ_WAIT_TIMEOUT_MS = 45_000L
+        private const val READ_WAIT_TIMEOUT_MS = 75_000L
         private const val MAX_YIELD_WALL_CLOCK_MS = 180_000L
         private const val POLL_INTERVAL_MS = 15L
         private const val YIELD_POLL_INTERVAL_MS = 50L
-        private const val PREBUFFER_TIMEOUT_MS = 40_000L
-        private const val STREAM_REISSUE_COOLDOWN_MS = 8_000L
+        private const val PREBUFFER_TIMEOUT_MS = 60_000L
+        private const val STREAM_REISSUE_COOLDOWN_MS = 15_000L
         private const val SAME_REQUEST_RETRY_COOLDOWN_MS = 2_500L
         private const val CURSOR_SWITCH_DEBOUNCE_MS = 350L
-        private const val BOUNDED_MAX_WAIT_MS = 25_000L
+        private const val BOUNDED_MAX_WAIT_MS = 35_000L
         private const val PREFIX_QUERY_INTERVAL_MS = 750L
         private const val TDLIB_OFFSET_ALIGNMENT_BYTES = 4096L
         private const val BOUNDED_PROBE_MIN_WINDOW = 512 * 1024L // 512 KB minimum bounded probe
@@ -272,6 +272,7 @@ class TdlibRandomAccessStream(
                     activePath = path
                 }
                 resolvedPath = activePath
+                val prevDownloadedSize = currentDownloadedSize
                 currentDownloadOffset = file.local.downloadOffset
                 currentDownloadedPrefixSize = file.local.downloadedPrefixSize
                 currentDownloadedSize = file.local.downloadedSize
@@ -279,6 +280,9 @@ class TdlibRandomAccessStream(
                 isCompleted = diskComplete
                 if (file.size > 0L) {
                     knownTotalSize = file.size
+                }
+                if (file.local.downloadedSize > prevDownloadedSize) {
+                    lastProgressTimeMs = System.currentTimeMillis()
                 }
                 if (file.local.path.isNotEmpty() && file.local.downloadedPrefixSize > 0L) {
                     val start = file.local.downloadOffset
@@ -719,6 +723,7 @@ class TdlibRandomAccessStream(
             return END_OF_INPUT
         }
 
+        var lastObservedProgressMs = coordinator.lastProgressTimeMs
         var stallDeadline = System.currentTimeMillis() + READ_WAIT_TIMEOUT_MS
         val wallClockDeadline = System.currentTimeMillis() + MAX_YIELD_WALL_CLOCK_MS
         var wasYielding = false
@@ -744,6 +749,11 @@ class TdlibRandomAccessStream(
                     return END_OF_INPUT
                 }
                 val now = System.currentTimeMillis()
+                val latestProgressMs = coordinator.lastProgressTimeMs
+                if (latestProgressMs > lastObservedProgressMs) {
+                    lastObservedProgressMs = latestProgressMs
+                    stallDeadline = now + READ_WAIT_TIMEOUT_MS
+                }
                 val canDrive = coordinator.canDriveCursor(streamSeq)
                 if (canDrive && wasYielding) {
                     stallDeadline = now + READ_WAIT_TIMEOUT_MS
@@ -929,7 +939,7 @@ class TdlibRandomAccessStream(
                 tdlibManager.releaseStreamingLease(tdlibFileId, 0L)
                 tdlibManager.downloadFile(tdlibFileId, offset = 0, limit = 0, priority = 32)
             } else {
-                tdlibManager.releaseStreamingLease(tdlibFileId, 2000L)
+                tdlibManager.releaseStreamingLease(tdlibFileId, 8000L)
             }
         }
         synchronized(rafLock) {

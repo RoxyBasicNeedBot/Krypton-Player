@@ -34,9 +34,9 @@ class TdlibMediaResolver @Inject constructor(
 ) {
     companion object {
         private const val TAG = "TdlibMediaResolver"
-        private const val RESOLVE_TIMEOUT_MS = 30_000L
-        private const val READY_WAIT_TIMEOUT_MS = 15_000L
-        private const val REMOTE_FILE_TIMEOUT_MS = 12_000L
+        private const val RESOLVE_TIMEOUT_MS = 45_000L
+        private const val READY_WAIT_TIMEOUT_MS = 25_000L
+        private const val REMOTE_FILE_TIMEOUT_MS = 18_000L
         private const val THUMB_TIMEOUT_MS = 10_000L
     }
 
