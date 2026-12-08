@@ -96,13 +96,13 @@ License    : GNU Affero General Public License v3.0
 
 | ⭐ Stars | 🍴 Forks | 📥 Total Downloads | 👀 Watchers | 🏷️ Latest Release | 🐛 Open Issues |
 | :---: | :---: | :---: | :---: | :---: | :---: |
-| **15** | **8** | **194** | **5** | **[v0.16.40](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.40)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
+| **15** | **8** | **196** | **5** | **[v0.16.40](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.40)** | **[1](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
 <p>
   <b>🏆 Next Star Milestone:</b> `████████████░░░░░░░░` **60%** (15 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 08, 2026 • 06:44 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 08, 2026 • 07:11 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -124,7 +124,7 @@ License    : GNU Affero General Public License v3.0
 
 | Architecture / Variant | Size | Downloads | Direct Download |
 | :--- | :---: | :---: | :---: |
-| **ARM64-v8a** *(Recommended)* | `59.2 MB` | 14 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.40/app-arm64-v8a-release.apk) |
+| **ARM64-v8a** *(Recommended)* | `59.2 MB` | 16 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.40/app-arm64-v8a-release.apk) |
 | **ARMv7** *(32-bit)* | `55.8 MB` | 6 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.40/app-armeabi-v7a-release.apk) |
 | **Universal** *(All Devices)* | `148.5 MB` | 1 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.40/app-universal-release.apk) |
 <!-- BOT:LATEST_RELEASE:END -->
@@ -411,11 +411,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`cf93350`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/cf933501028fb94feda6cfb01c5d801489c0a1bc) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 08, 2026 |
 | [`8daa4da`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8daa4da1c08ae34f959ebec3ffb66bc7ffa59af5) | fix(media,tdlib,settings): guard Android 9 sync, fix TDLib streaming... | `@RoxyBasicNeedBot` | Dec 08, 2026 |
 | [`83e79e4`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/83e79e46697293661e4904e3e39883d69b130d68) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 08, 2026 |
 | [`5179efa`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/5179efa2b398cb8e377715bd42fd2698567f68ca) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 08, 2026 |
 | [`f4cc784`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/f4cc784b0209b18528aaa17776fe324bc157e4bc) | fix(videopicker): restore Cloud icon import in MochySettingsView | `@RoxyBasicNeedBot` | Dec 08, 2026 |
-| [`7d2385b`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/7d2385be7ec9a49913dfc1ef641fb8ecea9feb5f) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 08, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
