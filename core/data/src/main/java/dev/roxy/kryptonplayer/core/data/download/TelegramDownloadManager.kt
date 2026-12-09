@@ -18,6 +18,7 @@ import android.widget.Toast
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.roxy.kryptonplayer.core.data.network.NetworkConfig
 import dev.roxy.kryptonplayer.core.data.repository.PreferencesRepository
+import dev.roxy.kryptonplayer.core.data.tdlib.TdlibFileInfo
 import dev.roxy.kryptonplayer.core.data.tdlib.TdlibManager
 import dev.roxy.kryptonplayer.core.data.tdlib.TdlibMediaResolver
 import dev.roxy.kryptonplayer.core.model.Video
@@ -1324,7 +1325,7 @@ class TelegramDownloadManager @Inject constructor(
                     throw IOException("Could not resolve file in Telegram MTProto (fileId=$fileId, chatId=$chatId, msgId=$messageId). Ensure the channel/chat is accessible.")
                 }
 
-                var currentFileInfo = resolvedFileInfo
+                var currentFileInfo: TdlibFileInfo = resolvedFileInfo
                 val completedCheckSize = maxOf(currentFileInfo.fileSize, expectedSize)
                 if (currentFileInfo.isCompleted && currentFileInfo.localPath.isNotEmpty() &&
                     File(currentFileInfo.localPath).let {
