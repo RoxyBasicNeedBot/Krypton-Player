@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `█████████████░░░░░░░` **64%** (16 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 09, 2026 • 14:41 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 09, 2026 • 14:47 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -411,11 +411,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`c40174d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c40174d0366446520cee0aba11e925d31788ece2) | Add missing RequiresApi import in AllSettingsContent | `@RoxyBasicNeedBot` | Dec 09, 2026 |
+| [`43171eb`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/43171eb8dd705b84f6458b33dd2e02ef627a1093) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 09, 2026 |
 | [`9a434fd`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/9a434fd5868f269db1824f4a18477fc13a705ad2) | Fix TdlibFileInfo non-null type inference in TelegramDownloadManager | `@RoxyBasicNeedBot` | Dec 09, 2026 |
 | [`739fd13`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/739fd13b0039cef6a6b55c65b3d053effecf99fa) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 09, 2026 |
 | [`805f42e`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/805f42eff4f7c213929f1562b54aa6d31f40f902) | Refactor Settings UI/UX, nav dock & chrome to cold matte Mochi obsidi... | `@RoxyBasicNeedBot` | Dec 09, 2026 |
-| [`53bb56b`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/53bb56bb5b6420c4f36e96ab08c4f25d3254a030) | Fix Telegram Cloud video download stalls and 99% finalization hang (#14) | `@RoxyBasicNeedBot` | Dec 09, 2026 |
-| [`a03c3f6`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a03c3f69f14c26392c66c66443b3c02f626b4c5b) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 09, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
