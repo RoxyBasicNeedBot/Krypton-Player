@@ -76,6 +76,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.roxy.kryptonplayer.core.ui.R
 import dev.roxy.kryptonplayer.core.ui.components.CancelButton
+import dev.roxy.kryptonplayer.core.ui.components.MochiCategoryHeroCard
 import dev.roxy.kryptonplayer.core.ui.components.MochiEffectCard
 import dev.roxy.kryptonplayer.core.ui.components.MochiPreviewFrame
 import dev.roxy.kryptonplayer.core.ui.components.MochiSectionLabel
@@ -189,6 +190,19 @@ private fun LyricsPreferencesContent(
                     .navigationBarsPadding()
                     .padding(bottom = 32.dp),
             ) {
+                val activeModeLabel = modes.getOrNull(selectedModeIndex)?.label ?: "Live Karaoke"
+                MochiCategoryHeroCard(
+                    lottieRes = R.raw.anim_lyrics_yin_yang,
+                    title = "Live Lyrics Studio",
+                    subtitle = "Synced karaoke glow, focus line blur & multi-provider lookup",
+                    badges = buildList {
+                        add(activeModeLabel)
+                        add("${prefs.lyricsTextSize}sp")
+                        if (prefs.lyricsLineBlur) add("Focus Blur")
+                    },
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
+                )
+
                 // --- Section 1: Lyrics Mode Carousel ---
                 Column(
                     modifier = Modifier

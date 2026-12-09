@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
+import androidx.annotation.RawRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
@@ -50,21 +51,13 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AddAPhoto
-import androidx.compose.material.icons.rounded.BugReport
-import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -176,9 +169,8 @@ fun MochyHubContent(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val colorScheme = MaterialTheme.colorScheme
     val listState = rememberLazyListState()
-    val backdrop = rememberBackdrop(colorScheme.background)
+    val backdrop = rememberBackdrop(MochiSettingsColors.Canvas)
 
     val profilePrefs = remember { context.getSharedPreferences("krypton_profile_prefs", Context.MODE_PRIVATE) }
     var profilePicUri by remember { mutableStateOf(profilePrefs.getString("profile_pic_uri", null)) }
@@ -264,7 +256,7 @@ fun MochyHubContent(
         ModalBottomSheet(
             onDismissRequest = { showContributorsSheet = false },
             sheetState = sheetState,
-            containerColor = Color(0xFF0E1016),
+            containerColor = MochiSettingsColors.Canvas,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         ) {
             HubContributorsBottomSheetContent(
@@ -292,14 +284,14 @@ fun MochyHubContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(colorScheme.background),
+            .background(MochiSettingsColors.Canvas),
     ) {
         // Live GPU backdrop source layer for scroll header & floating navigation dock
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .layerBackdrop(backdrop)
-                .background(colorScheme.background),
+                .background(MochiSettingsColors.Canvas),
             contentAlignment = Alignment.TopCenter,
         ) {
             LazyColumn(
@@ -381,7 +373,7 @@ fun MochyHubContent(
                             HubBentoTile(
                                 title = "Appearance",
                                 subtitle = "AMOLED, dock & style",
-                                iconRes = R.drawable.palette,
+                                iconRes = R.drawable.mochy_ic_discover_tune,
                                 texture = MochyCardTexture.DOT_MATRIX,
                                 testTag = "hub_tile_appearance",
                                 onClick = { onSettingClick(Setting.APPEARANCE) },
@@ -390,7 +382,7 @@ fun MochyHubContent(
                             HubBentoTile(
                                 title = "Watch Party",
                                 subtitle = "Telegram Cloud sync",
-                                iconRes = R.drawable.sync,
+                                iconRes = R.drawable.mochy_ic_autoplay,
                                 texture = MochyCardTexture.DIAGONAL_GRAIN,
                                 testTag = "hub_tile_watch_party",
                                 onClick = { onSettingClick(Setting.WATCH_PARTY) },
@@ -409,7 +401,7 @@ fun MochyHubContent(
                             HubBentoTile(
                                 title = "Statistics",
                                 subtitle = "Watch history & stats",
-                                iconRes = R.drawable.stats,
+                                lottieRes = R.raw.anim_telegram_chart,
                                 texture = MochyCardTexture.CONCENTRIC_RADAR,
                                 testTag = "hub_tile_stats",
                                 onClick = { onSettingClick(Setting.STATS) },
@@ -418,7 +410,7 @@ fun MochyHubContent(
                             HubBentoTile(
                                 title = "Storage",
                                 subtitle = "Cache & downloads",
-                                iconRes = R.drawable.storage,
+                                iconRes = R.drawable.mochy_ic_memory,
                                 texture = MochyCardTexture.DOT_MATRIX,
                                 testTag = "hub_tile_storage",
                                 onClick = { onSettingClick(Setting.STORAGE) },
@@ -481,23 +473,44 @@ fun MochyHubContent(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 6.dp, bottom = 4.dp),
+                            .padding(top = 8.dp, bottom = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text(
-                            text = "${appName.uppercase()} • PURE AMOLED",
-                            style = MaterialTheme.typography.labelSmall,
-                            letterSpacing = 1.6.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                        )
-                        Text(
-                            text = "v$appVersion · $primaryAbi · Crafted by $developerName",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 10.sp,
-                            color = colorScheme.onSurfaceVariant.copy(alpha = 0.50f),
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MochiSettingsColors.Stage)
+                                .border(0.75.dp, MochiSettingsColors.Border, RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            LottieStickerImage(
+                                resId = R.raw.mochy_anim_about_emblem,
+                                size = 30.dp,
+                                iterations = LottieConstants.IterateForever,
+                                speed = 0.8f,
+                                contentDescription = null,
+                            )
+                        }
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = "${appName.uppercase()} • PURE AMOLED",
+                                style = MaterialTheme.typography.labelSmall,
+                                letterSpacing = 1.6.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MochiSettingsColors.TextSecondary.copy(alpha = 0.72f),
+                            )
+                            Text(
+                                text = "v$appVersion · $primaryAbi · Crafted by $developerName",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp,
+                                color = MochiSettingsColors.TextMuted,
+                            )
+                        }
                     }
                 }
             }
@@ -507,6 +520,7 @@ fun MochyHubContent(
         MochyScrollBlurHeader(
             scrollFraction = collapseProgress,
             backdrop = backdrop,
+            tintColor = MochiSettingsColors.Canvas,
             animateFraction = false,
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
@@ -535,14 +549,14 @@ fun MochyHubContent(
                     Icon(
                         painter = painterResource(id = R.drawable.ic_launcher_monochrome),
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = MochiSettingsColors.AccentWhite,
                         modifier = Modifier.size(28.dp),
                     )
                     Text(
                         text = appName,
                         fontSize = 28.sp,
                         fontWeight = FontWeight.Bold,
-                        color = colorScheme.onSurface,
+                        color = MochiSettingsColors.TextPrimary,
                         letterSpacing = (-0.5).sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -586,7 +600,6 @@ private fun MochyHeroStageCard(
     onOpenLocalVideo: () -> Unit,
     onOpenNetworkStream: () -> Unit,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
     val infiniteTransition = rememberInfiniteTransition(label = "profile_ring_anim")
     val ringAngle by infiniteTransition.animateFloat(
         initialValue = 0f,
@@ -748,7 +761,7 @@ private fun MochyHeroStageCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 HubHeroStatItem(
-                    icon = Icons.Rounded.Schedule,
+                    iconRes = R.drawable.mochy_ic_watch_time,
                     value = formatWatchTimeShort(userStats.totalWatchTimeMs),
                     label = "Watch Time",
                     modifier = Modifier.weight(1f),
@@ -757,10 +770,10 @@ private fun MochyHeroStageCard(
                     modifier = Modifier
                         .width(1.dp)
                         .height(28.dp)
-                        .background(Color.White.copy(alpha = 0.12f)),
+                        .background(MochiSettingsColors.Divider),
                 )
                 HubHeroStatItem(
-                    icon = Icons.Rounded.Movie,
+                    iconRes = R.drawable.mochy_ic_autoplay,
                     value = userStats.watchedVideosCount.toString(),
                     label = "Watched",
                     modifier = Modifier.weight(1f),
@@ -769,10 +782,10 @@ private fun MochyHeroStageCard(
                     modifier = Modifier
                         .width(1.dp)
                         .height(28.dp)
-                        .background(Color.White.copy(alpha = 0.12f)),
+                        .background(MochiSettingsColors.Divider),
                 )
                 HubHeroStatItem(
-                    icon = Icons.Rounded.VideoLibrary,
+                    iconRes = R.drawable.mochy_mark,
                     value = userStats.totalVideosInLibrary.toString(),
                     label = "Library",
                     modifier = Modifier.weight(1f),
@@ -781,10 +794,10 @@ private fun MochyHeroStageCard(
                     modifier = Modifier
                         .width(1.dp)
                         .height(28.dp)
-                        .background(Color.White.copy(alpha = 0.12f)),
+                        .background(MochiSettingsColors.Divider),
                 )
                 HubHeroStatItem(
-                    icon = Icons.Rounded.Folder,
+                    iconRes = R.drawable.snippet_folder,
                     value = userStats.uniqueFoldersCount.toString(),
                     label = "Folders",
                     modifier = Modifier.weight(1f),
@@ -797,7 +810,7 @@ private fun MochyHeroStageCard(
             ) {
                 HubActionPill(
                     label = "Local Video",
-                    iconVector = NextIcons.FileOpen,
+                    iconPainter = painterResource(id = R.drawable.mochy_mark),
                     onClick = onOpenLocalVideo,
                     modifier = Modifier
                         .weight(1f)
@@ -818,7 +831,7 @@ private fun MochyHeroStageCard(
 
 @Composable
 private fun HubHeroStatItem(
-    icon: ImageVector,
+    @DrawableRes iconRes: Int,
     value: String,
     label: String,
     modifier: Modifier = Modifier,
@@ -833,16 +846,16 @@ private fun HubHeroStatItem(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Icon(
-                imageVector = icon,
+                painter = painterResource(id = iconRes),
                 contentDescription = null,
-                tint = Color.White.copy(alpha = 0.85f),
+                tint = MochiSettingsColors.TextPrimary.copy(alpha = 0.88f),
                 modifier = Modifier.size(13.dp),
             )
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.ExtraBold,
-                color = Color.White,
+                color = MochiSettingsColors.TextPrimary,
                 maxLines = 1,
             )
         }
@@ -850,7 +863,7 @@ private fun HubHeroStatItem(
             text = label,
             fontSize = 10.sp,
             fontWeight = FontWeight.Medium,
-            color = Color.White.copy(alpha = 0.68f),
+            color = MochiSettingsColors.TextSecondary,
             maxLines = 1,
         )
     }
@@ -890,8 +903,8 @@ private fun HubEditProfileDialog(
                     modifier = Modifier
                         .size(76.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF1B1E28))
-                        .border(1.2.dp, Color.White.copy(alpha = 0.30f), CircleShape)
+                        .background(MochiSettingsColors.CardElevated)
+                        .border(0.75.dp, MochiSettingsColors.Border, CircleShape)
                         .clickable(onClick = onPickPhoto),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -931,8 +944,8 @@ private fun HubEditProfileDialog(
                     },
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Color.White,
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
+                        focusedBorderColor = MochiSettingsColors.AccentWhite,
+                        unfocusedBorderColor = MochiSettingsColors.Border,
                     ),
                 )
             }
@@ -983,16 +996,17 @@ private fun HubContributorsBottomSheetContent(
             ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color.White.copy(alpha = 0.12f),
-                    border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.22f)),
+                    color = MochiSettingsColors.Stage,
+                    border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
                     modifier = Modifier.size(42.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Groups,
+                        LottieStickerImage(
+                            resId = R.raw.github,
+                            size = 26.dp,
+                            iterations = LottieConstants.IterateForever,
+                            speed = 0.85f,
                             contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(22.dp),
                         )
                     }
                 }
@@ -1044,8 +1058,8 @@ private fun HubContributorsBottomSheetContent(
             item(key = "sheet_lead_spotlight") {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = Color(0xFF171922),
-                    border = BorderStroke(0.9.dp, Color.White.copy(alpha = 0.18f)),
+                    color = MochiSettingsColors.Card,
+                    border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -1062,7 +1076,7 @@ private fun HubContributorsBottomSheetContent(
                             modifier = Modifier
                                 .size(56.dp)
                                 .clip(CircleShape)
-                                .border(0.9.dp, MochiSettingsColors.Border, CircleShape),
+                                .border(0.75.dp, MochiSettingsColors.Border, CircleShape),
                             contentScale = ContentScale.Crop,
                         )
                         Column(
@@ -1077,14 +1091,21 @@ private fun HubContributorsBottomSheetContent(
                                     text = developerName,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White,
+                                    color = MochiSettingsColors.TextPrimary,
+                                )
+                                LottieStickerImage(
+                                    resId = R.raw.anim_verified_badge,
+                                    size = 16.dp,
+                                    iterations = LottieConstants.IterateForever,
+                                    speed = 0.85f,
+                                    contentDescription = "Verified",
                                 )
                                 HubMetaPill(text = "CREATOR & LEAD")
                             }
                             Text(
                                 text = "@RoxyBasicNeedBot • Core Engine, AMOLED UI, Telegram Cloud & libmpv Architecture",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.76f),
+                                color = MochiSettingsColors.TextSecondary,
                             )
                             if (leadContributor != null) {
                                 val count = leadContributor.contributions
@@ -1122,8 +1143,8 @@ private fun HubContributorsBottomSheetContent(
                 item(key = "sheet_contributors_loading") {
                     Surface(
                         shape = RoundedCornerShape(18.dp),
-                        color = Color(0xFF161619),
-                        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.14f)),
+                        color = MochiSettingsColors.Card,
+                        border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
@@ -1136,12 +1157,12 @@ private fun HubContributorsBottomSheetContent(
                             CircularProgressIndicator(
                                 modifier = Modifier.size(20.dp),
                                 strokeWidth = 2.dp,
-                                color = Color.White,
+                                color = MochiSettingsColors.AccentWhite,
                             )
                             Text(
                                 text = "Loading contributors from GitHub…",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.75f),
+                                color = MochiSettingsColors.TextSecondary,
                             )
                         }
                     }
@@ -1171,8 +1192,8 @@ private fun HubContributorsBottomSheetContent(
             item(key = "sheet_open_source_foundations") {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = Color(0xFF15171F),
-                    border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.14f)),
+                    color = MochiSettingsColors.Card,
+                    border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -1184,16 +1205,16 @@ private fun HubContributorsBottomSheetContent(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Code,
+                                painter = painterResource(id = R.drawable.mochy_ic_license),
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = MochiSettingsColors.TextPrimary,
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
                                 text = "Open-Source Foundations",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
+                                color = MochiSettingsColors.TextPrimary,
                             )
                         }
                         ContributorCreditRow(
@@ -1226,8 +1247,8 @@ private fun HubContributorsBottomSheetContent(
             OutlinedButton(
                 onClick = onOpenAbout,
                 shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MochiSettingsColors.TextPrimary),
                 modifier = Modifier
                     .weight(1f)
                     .height(44.dp),
@@ -1273,10 +1294,10 @@ private fun HubExpandableContributorCard(
     Surface(
         onClick = onToggleExpand,
         shape = RoundedCornerShape(18.dp),
-        color = if (isExpanded) Color(0xFF1C1E26) else Color(0xFF161619),
+        color = if (isExpanded) MochiSettingsColors.CardElevated else MochiSettingsColors.Card,
         border = BorderStroke(
-            width = 0.85.dp,
-            color = Color.White.copy(alpha = if (isExpanded) 0.30f else 0.14f),
+            width = 0.75.dp,
+            color = if (isExpanded) Color(0xFF3E4250) else MochiSettingsColors.Border,
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -1341,7 +1362,7 @@ private fun HubExpandableContributorCard(
                 ) {
                     HorizontalDivider(
                         thickness = 0.6.dp,
-                        color = Color.White.copy(alpha = 0.12f),
+                        color = MochiSettingsColors.Divider,
                     )
                     Text(
                         text = if (contributor.isLeadDev) {
@@ -1350,13 +1371,13 @@ private fun HubExpandableContributorCard(
                             "Open-Source Community Contributor — Ranked #$rank on RoxyBasicNeedBot/Krypton-Player with $commitText."
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.78f),
+                        color = MochiSettingsColors.TextSecondary,
                     )
                     OutlinedButton(
                         onClick = onOpenProfileExplicit,
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(0.9.dp, Color.White.copy(alpha = 0.26f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                        border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MochiSettingsColors.TextPrimary),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(40.dp),
@@ -1385,7 +1406,6 @@ private fun HubOurContributorsCard(
     isLoading: Boolean,
     onOpenContributorsSheet: () -> Unit,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
     val topContributors = remember(contributors) { contributors.take(5) }
 
     MochyGlassCard(
@@ -1400,7 +1420,6 @@ private fun HubOurContributorsCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF161619).copy(alpha = 0.55f))
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -1417,15 +1436,16 @@ private fun HubOurContributorsCard(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(RoundedCornerShape(11.dp))
-                            .background(Color.White.copy(alpha = 0.12f))
-                            .border(0.8.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(11.dp)),
+                            .background(MochiSettingsColors.Stage)
+                            .border(0.75.dp, MochiSettingsColors.Border, RoundedCornerShape(11.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Groups,
+                        LottieStickerImage(
+                            resId = R.raw.github,
+                            size = 24.dp,
+                            iterations = LottieConstants.IterateForever,
+                            speed = 0.85f,
                             contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(19.dp),
                         )
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -1433,13 +1453,13 @@ private fun HubOurContributorsCard(
                             text = "Our Contributors",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = colorScheme.onSurface,
+                            color = MochiSettingsColors.TextPrimary,
                         )
                         Text(
                             text = "RoxyBasicNeedBot/Krypton-Player",
                             style = MaterialTheme.typography.bodySmall,
                             fontSize = 11.sp,
-                            color = colorScheme.onSurfaceVariant,
+                            color = MochiSettingsColors.TextSecondary,
                         )
                     }
                 }
@@ -1462,7 +1482,7 @@ private fun HubOurContributorsCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(Color.White.copy(alpha = 0.05f))
+                                .background(MochiSettingsColors.Row)
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1471,7 +1491,7 @@ private fun HubOurContributorsCard(
                                 modifier = Modifier
                                     .size(36.dp)
                                     .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.10f)),
+                                    .background(MochiSettingsColors.IconBadge),
                             )
                             Column(
                                 modifier = Modifier.weight(1f),
@@ -1482,14 +1502,14 @@ private fun HubOurContributorsCard(
                                         .fillMaxWidth(0.48f)
                                         .height(11.dp)
                                         .clip(RoundedCornerShape(4.dp))
-                                        .background(Color.White.copy(alpha = 0.10f)),
+                                        .background(MochiSettingsColors.IconBadge),
                                 )
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth(0.32f)
                                         .height(9.dp)
                                         .clip(RoundedCornerShape(4.dp))
-                                        .background(Color.White.copy(alpha = 0.07f)),
+                                        .background(MochiSettingsColors.CardElevated),
                                 )
                             }
                         }
@@ -1509,8 +1529,8 @@ private fun HubOurContributorsCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(Color.White.copy(alpha = 0.05f))
-                                .border(0.7.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+                                .background(MochiSettingsColors.Row)
+                                .border(0.75.dp, MochiSettingsColors.BorderSubtle, RoundedCornerShape(14.dp))
                                 .clickable(onClick = onOpenContributorsSheet)
                                 .padding(horizontal = 12.dp, vertical = 9.dp)
                                 .testTag("hub_contributor_row_${contributor.login}"),
@@ -1534,7 +1554,7 @@ private fun HubOurContributorsCard(
                                         text = "@${contributor.login}",
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color.White,
+                                        color = MochiSettingsColors.TextPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f, fill = false),
@@ -1547,10 +1567,10 @@ private fun HubOurContributorsCard(
                             }
 
                             Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                painter = painterResource(id = R.drawable.mochy_chevron_right),
                                 contentDescription = null,
-                                tint = Color.White.copy(alpha = 0.65f),
-                                modifier = Modifier.size(18.dp),
+                                tint = MochiSettingsColors.TextMuted,
+                                modifier = Modifier.size(16.dp),
                             )
                         }
                     }
@@ -1559,14 +1579,14 @@ private fun HubOurContributorsCard(
 
             HorizontalDivider(
                 thickness = 0.6.dp,
-                color = Color.White.copy(alpha = 0.12f),
+                color = MochiSettingsColors.Divider,
             )
 
             Surface(
                 onClick = onOpenContributorsSheet,
                 shape = RoundedCornerShape(14.dp),
-                color = Color.White.copy(alpha = 0.10f),
-                border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.20f)),
+                color = MochiSettingsColors.Row,
+                border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("hub_see_all_contributors_pill"),
@@ -1579,9 +1599,9 @@ private fun HubOurContributorsCard(
                     horizontalArrangement = Arrangement.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Groups,
+                        painter = painterResource(id = R.drawable.mochy_ic_license),
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = MochiSettingsColors.TextPrimary,
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -1589,14 +1609,14 @@ private fun HubOurContributorsCard(
                         text = "See All Contributors & Credits",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
+                        color = MochiSettingsColors.TextPrimary,
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        painter = painterResource(id = R.drawable.mochy_chevron_right),
                         contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.80f),
-                        modifier = Modifier.size(16.dp),
+                        tint = MochiSettingsColors.TextMuted,
+                        modifier = Modifier.size(15.dp),
                     )
                 }
             }
@@ -1614,8 +1634,8 @@ private fun HubContributorAvatar(
         modifier = Modifier
             .size(sizeDp.dp)
             .clip(CircleShape)
-            .background(Color(0xFF222530))
-            .border(0.9.dp, Color.White.copy(alpha = 0.26f), CircleShape),
+            .background(MochiSettingsColors.IconBadge)
+            .border(0.75.dp, MochiSettingsColors.Border, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -1675,8 +1695,6 @@ private fun ContributorCreditRow(
 private fun HubDumpLogCard(
     onClick: () -> Unit,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-
     MochyGlassCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -1697,14 +1715,14 @@ private fun HubDumpLogCard(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color.White.copy(alpha = 0.12f))
-                    .border(0.8.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(12.dp)),
+                    .background(MochiSettingsColors.IconBadge)
+                    .border(0.75.dp, MochiSettingsColors.Border, RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.BugReport,
+                    painter = painterResource(id = R.drawable.mochy_ic_support),
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = MochiSettingsColors.TextPrimary,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -1717,12 +1735,12 @@ private fun HubDumpLogCard(
                     text = "Dump Log & Create Issue",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = colorScheme.onSurface,
+                    color = MochiSettingsColors.TextPrimary,
                 )
                 Text(
                     text = "Capture sanitized TDLib, player & device logs or report a GitHub issue",
                     style = MaterialTheme.typography.bodySmall,
-                    color = colorScheme.onSurfaceVariant,
+                    color = MochiSettingsColors.TextSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1730,16 +1748,16 @@ private fun HubDumpLogCard(
 
             Surface(
                 shape = CircleShape,
-                color = Color.White.copy(alpha = 0.12f),
-                border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.22f)),
+                color = MochiSettingsColors.IconBadge,
+                border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
                 modifier = Modifier.size(32.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        painter = painterResource(id = R.drawable.mochy_chevron_right),
                         contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp),
+                        tint = MochiSettingsColors.TextPrimary,
+                        modifier = Modifier.size(16.dp),
                     )
                 }
             }
@@ -1751,8 +1769,6 @@ private fun HubDumpLogCard(
 private fun AppSettingsHeroCard(
     onClick: () -> Unit,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-
     MochyGlassCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -1794,7 +1810,7 @@ private fun AppSettingsHeroCard(
                         text = "App Settings",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = colorScheme.onSurface,
+                        color = MochiSettingsColors.TextPrimary,
                     )
                     LottieStickerImage(
                         resId = R.raw.mochy_settings_roll,
@@ -1807,7 +1823,7 @@ private fun AppSettingsHeroCard(
                 Text(
                     text = "Player, gestures, audio, subtitles, lyrics, decoder & system",
                     style = MaterialTheme.typography.bodySmall,
-                    color = colorScheme.onSurfaceVariant,
+                    color = MochiSettingsColors.TextSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1877,7 +1893,6 @@ private fun MochyUpdatesHubCard(
     onUpdateClick: () -> Unit,
     onChangelogClick: () -> Unit,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
     val buttonState: MochyPromptButtonState = remember(updateState, pendingUpdateInfo) {
         when (updateState) {
             is UpdateState.Idle -> MochyPromptButtonState.UpdateAvailable(
@@ -1915,7 +1930,7 @@ private fun MochyUpdatesHubCard(
                         text = "Updates & Releases",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = colorScheme.onSurface,
+                        color = MochiSettingsColors.TextPrimary,
                     )
                     Text(
                         text = when (updateState) {
@@ -1925,7 +1940,7 @@ private fun MochyUpdatesHubCard(
                             else -> "Installed build v$appVersion"
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = colorScheme.onSurfaceVariant,
+                        color = MochiSettingsColors.TextSecondary,
                     )
                 }
 
@@ -1938,8 +1953,11 @@ private fun MochyUpdatesHubCard(
                         .mochyItemPress(changelogInteraction, pressedScale = 0.95f)
                         .testTag("hub_changelog_chip"),
                     shape = CircleShape,
-                    color = if (isChangelogPressed) Color.White.copy(alpha = 0.22f) else colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(0.8.dp, Color.White.copy(alpha = if (isChangelogPressed) 0.42f else 0.20f)),
+                    color = if (isChangelogPressed) MochiSettingsColors.Row else MochiSettingsColors.CardElevated,
+                    border = BorderStroke(
+                        width = 0.75.dp,
+                        color = if (isChangelogPressed) Color(0xFF3E4250) else MochiSettingsColors.Border,
+                    ),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -1947,16 +1965,16 @@ private fun MochyUpdatesHubCard(
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         Icon(
-                            painter = painterResource(id = R.drawable.history),
+                            painter = painterResource(id = R.drawable.mochy_ic_replay),
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = MochiSettingsColors.TextPrimary,
                             modifier = Modifier.size(13.dp),
                         )
                         Text(
                             text = "What's New",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
+                            color = MochiSettingsColors.TextPrimary,
                         )
                     }
                 }
@@ -1980,13 +1998,13 @@ private fun MochyUpdatesHubCard(
 private fun HubBentoTile(
     title: String,
     subtitle: String,
-    @DrawableRes iconRes: Int,
+    @DrawableRes iconRes: Int = 0,
+    @RawRes lottieRes: Int = 0,
     texture: MochyCardTexture,
     testTag: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
     MochyGlassCard(
         modifier = modifier
             .heightIn(min = 114.dp)
@@ -2012,22 +2030,31 @@ private fun HubBentoTile(
                     modifier = Modifier
                         .size(38.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White.copy(alpha = 0.12f))
-                        .border(0.8.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(12.dp)),
+                        .background(MochiSettingsColors.IconBadge)
+                        .border(0.75.dp, MochiSettingsColors.Border, RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        painter = painterResource(id = iconRes),
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(19.dp),
-                    )
+                    when {
+                        lottieRes != 0 -> LottieStickerImage(
+                            resId = lottieRes,
+                            size = 24.dp,
+                            iterations = LottieConstants.IterateForever,
+                            speed = 0.85f,
+                            contentDescription = null,
+                        )
+                        iconRes != 0 -> Icon(
+                            painter = painterResource(id = iconRes),
+                            contentDescription = null,
+                            tint = MochiSettingsColors.TextPrimary,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
                 }
                 Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    painter = painterResource(id = R.drawable.mochy_chevron_right),
                     contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.72f),
-                    modifier = Modifier.size(18.dp),
+                    tint = MochiSettingsColors.TextMuted,
+                    modifier = Modifier.size(16.dp),
                 )
             }
 
@@ -2036,7 +2063,7 @@ private fun HubBentoTile(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = colorScheme.onSurface,
+                    color = MochiSettingsColors.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -2044,7 +2071,7 @@ private fun HubBentoTile(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     fontSize = 11.5.sp,
-                    color = colorScheme.onSurfaceVariant,
+                    color = MochiSettingsColors.TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -2060,7 +2087,6 @@ private fun HubLeadDeveloperCard(
     onOpenGitHub: () -> Unit,
     onOpenContributors: () -> Unit,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
     val infiniteTransition = rememberInfiniteTransition(label = "dev_ring_glow")
     val ringRotation by infiniteTransition.animateFloat(
         initialValue = 0f,
@@ -2134,36 +2160,43 @@ private fun HubLeadDeveloperCard(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
                             text = developerName,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = colorScheme.onSurface,
+                            color = MochiSettingsColors.TextPrimary,
+                        )
+                        LottieStickerImage(
+                            resId = R.raw.anim_verified_badge,
+                            size = 16.dp,
+                            iterations = LottieConstants.IterateForever,
+                            speed = 0.85f,
+                            contentDescription = "Verified Creator",
                         )
                         HubMetaPill(text = "LEAD DEV")
                     }
                     Text(
                         text = "Creator • Core Architecture, Mochi UI & Cloud",
                         style = MaterialTheme.typography.bodySmall,
-                        color = colorScheme.onSurfaceVariant,
+                        color = MochiSettingsColors.TextSecondary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
 
                 Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    painter = painterResource(id = R.drawable.mochy_chevron_right),
                     contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.75f),
-                    modifier = Modifier.size(20.dp),
+                    tint = MochiSettingsColors.TextMuted,
+                    modifier = Modifier.size(18.dp),
                 )
             }
 
             HorizontalDivider(
                 thickness = 0.6.dp,
-                color = Color.White.copy(alpha = 0.12f),
+                color = MochiSettingsColors.Divider,
             )
 
             // Single clean row of Community, Repository & In-App Contributors/Credits pills (no Boost, no duplicate Telegram)
@@ -2185,7 +2218,7 @@ private fun HubLeadDeveloperCard(
                 )
                 HubDrawablePill(
                     label = "Credits",
-                    iconRes = R.drawable.info,
+                    iconRes = R.drawable.mochy_ic_license,
                     onClick = onOpenContributors,
                     modifier = Modifier
                         .weight(1f)
@@ -2203,7 +2236,7 @@ private fun HubSectionLabel(title: String) {
         style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.Bold,
         letterSpacing = 1.0.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.88f),
+        color = MochiSettingsColors.TextSecondary,
         modifier = Modifier.padding(start = 6.dp, top = 4.dp),
     )
 }

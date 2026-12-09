@@ -75,6 +75,7 @@ import dev.roxy.kryptonplayer.core.common.extensions.toString
 import dev.roxy.kryptonplayer.core.model.DoubleTapGesture
 import dev.roxy.kryptonplayer.core.model.PlayerPreferences
 import dev.roxy.kryptonplayer.core.ui.R
+import dev.roxy.kryptonplayer.core.ui.components.MochiCategoryHeroCard
 import dev.roxy.kryptonplayer.core.ui.components.MochiEffectCard
 import dev.roxy.kryptonplayer.core.ui.components.MochiPreviewFrame
 import dev.roxy.kryptonplayer.core.ui.components.MochiSectionLabel
@@ -142,6 +143,24 @@ private fun GesturePreferencesContent(
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 32.dp),
             ) {
+                MochiCategoryHeroCard(
+                    lottieRes = R.raw.mochy_anim_general_sliders,
+                    title = "Touch & Swipe Gestures",
+                    subtitle = "Seek scrubbing, edge brightness/volume & tap speed holds",
+                    badges = buildList {
+                        if (prefs.useSeekControls) {
+                            add("Seek ${prefs.seekSensitivity.round(1).toString(decimalPlaces = 1)}x")
+                        }
+                        if (prefs.enableBrightnessSwipeGesture || prefs.enableVolumeSwipeGesture) {
+                            add("Edge Swipes")
+                        }
+                        if (prefs.useLongPressControls) {
+                            add("${prefs.longPressControlsSpeed.round(1)}x Hold")
+                        }
+                    },
+                    modifier = Modifier.padding(top = 14.dp, bottom = 4.dp),
+                )
+
                 // --- Group 1: Horizontal Seek Controls ---
                 Column(
                     modifier = Modifier

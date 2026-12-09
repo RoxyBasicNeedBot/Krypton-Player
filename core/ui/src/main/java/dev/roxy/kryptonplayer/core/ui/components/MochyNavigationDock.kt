@@ -38,10 +38,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.ImageShader
-import androidx.compose.ui.graphics.ShaderBrush
-import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
@@ -91,24 +87,6 @@ private val ChromeShadow = Shadow(
 )
 private const val UnlitIconAlpha = 0.62f
 
-/** Faint procedural grain to break up banding on dark frosted blurs. */
-private const val FrostGrainAlpha = 0.035f
-private const val FrostGrainTileSize = 64
-private val FrostGrainBrush: ShaderBrush by lazy {
-    val random = java.util.Random(0x6A55)
-    val pixels = IntArray(FrostGrainTileSize * FrostGrainTileSize) {
-        val alpha = random.nextInt(256) shl 24
-        if (random.nextBoolean()) alpha or 0xFFFFFF else alpha
-    }
-    val tile = android.graphics.Bitmap.createBitmap(
-        pixels,
-        FrostGrainTileSize,
-        FrostGrainTileSize,
-        android.graphics.Bitmap.Config.ARGB_8888,
-    )
-    ShaderBrush(ImageShader(tile.asImageBitmap(), TileMode.Repeated, TileMode.Repeated))
-}
-
 /**
  * Remembers the last active dock index across screen transitions (e.g. MediaPickerScreen <-> Settings)
  * so the sliding pill glides smoothly even when another destination mounts its own dock instance.
@@ -129,7 +107,7 @@ data class MochyNavTabItem(
 /**
  * Floating Obsidian Frosted Chrome Navigation Bar modeled after Mochy:
  * - 4 balanced icon-only tabs: Home (0), Search (1), Explore (2), Settings (3).
- * - Fixed `#131313` frosted glass surface with subtle grain anti-banding, 2px hairline border, and soft ambient lift.
+ * - Smooth `#101114` matte frosted obsidian surface, faint cool hairline border, and soft ambient lift.
  * - Equal 8.dp inset borderless pill with asymmetric lead/trail springs + elastic tab pressBounce + 3D dock tilt.
  */
 @Composable
@@ -198,17 +176,9 @@ fun MochyNavigationDock(
                     drawRect(ChromeBaseColor.copy(alpha = FrostTintAlpha))
                 },
             )
-            .drawWithContent {
-                drawContent()
-                drawRect(brush = FrostGrainBrush, alpha = FrostGrainAlpha * 0.7f)
-            }
     } else {
         Modifier
             .background(ChromeBaseColor.copy(alpha = FallbackTintAlpha))
-            .drawWithContent {
-                drawContent()
-                drawRect(brush = FrostGrainBrush, alpha = FrostGrainAlpha)
-            }
     }
 
     Box(

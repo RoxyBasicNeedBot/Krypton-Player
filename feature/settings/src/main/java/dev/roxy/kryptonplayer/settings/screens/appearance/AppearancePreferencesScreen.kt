@@ -92,6 +92,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.roxy.kryptonplayer.core.model.ApplicationPreferences
 import dev.roxy.kryptonplayer.core.ui.R
+import dev.roxy.kryptonplayer.core.ui.components.MochiCategoryHeroCard
 import dev.roxy.kryptonplayer.core.ui.components.MochiEffectCard
 import dev.roxy.kryptonplayer.core.ui.components.MochiMiniSegmented
 import dev.roxy.kryptonplayer.core.ui.components.MochiPreviewFrame
@@ -217,6 +218,18 @@ private fun AppearancePreferencesContent(
                         .navigationBarsPadding()
                         .padding(bottom = 28.dp),
                 ) {
+                    MochiCategoryHeroCard(
+                        lottieRes = R.raw.anim_telegram_sparkles,
+                        title = "Appearance & Chrome",
+                        subtitle = "AMOLED obsidian contrast, frosted blur & navigation dock",
+                        badges = listOf(
+                            if (!prefs.disableBlur) "${prefs.blurRadius.toInt()}px Frost" else "Solid Chrome",
+                            if (prefs.pureBlack) "Pure Black" else "Obsidian",
+                            if (prefs.navigationBarStyle == NAV_STYLE_FLOATING_GLASS) "Floating Pill" else "Curved Dock",
+                        ),
+                        modifier = Modifier.padding(top = 14.dp, bottom = 4.dp),
+                    )
+
                     BlurChromeSection(
                         prefs = prefs,
                         onEvent = onEvent,

@@ -18,12 +18,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Backup
-import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -34,7 +34,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,6 +54,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.roxy.kryptonplayer.core.ui.R
+import dev.roxy.kryptonplayer.core.ui.components.MochiCategoryHeroCard
 import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsCard
 import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsColors
 import dev.roxy.kryptonplayer.core.ui.components.MochiSubScreenTopBar
@@ -258,219 +260,195 @@ fun BackupAndRestoreScreen(
         },
         containerColor = MochiSettingsColors.Canvas,
     ) { innerPadding ->
-        Column(
+        val selectedCategoriesCount = listOf(backupDb, backupPrefs, backupHistory).count { it }
+
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = 16.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            // Hero Card
-            MochiSettingsCard(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp),
-                containerColor = MochiSettingsColors.Card,
-                borderColor = MochiSettingsColors.Border,
-                cornerRadius = 22.dp,
+                    .widthIn(max = 620.dp)
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Row(
-                    modifier = Modifier.padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MochiSettingsColors.IconBadge,
-                        border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
-                        modifier = Modifier.size(54.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.Backup,
-                                contentDescription = null,
-                                tint = MochiSettingsColors.AccentWhite,
-                                modifier = Modifier.size(28.dp),
-                            )
-                        }
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "Selective Cloud Backup",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MochiSettingsColors.TextPrimary,
-                        )
-                        Text(
-                            text = "Keep your preferences, media library database, and watch history safe by exporting a backup file.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MochiSettingsColors.TextSecondary,
-                        )
-                    }
-                }
-            }
+                MochiCategoryHeroCard(
+                    lottieRes = R.raw.mochy_anim_backup_sync,
+                    title = "Backup & Restore",
+                    subtitle = "Export settings & watch history into one encrypted archive",
+                    badges = listOf("$selectedCategoriesCount/3 Selected", ".npbackup"),
+                    modifier = Modifier.padding(top = 14.dp),
+                )
 
-            // Options Selection
-            MochiSettingsCard(
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = MochiSettingsColors.Card,
-                borderColor = MochiSettingsColors.Border,
-                cornerRadius = 20.dp,
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "SELECTIVE BACKUP CATEGORIES",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.8.sp,
-                        color = MochiSettingsColors.TextSecondary,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
-                    )
-
-                    BackupCategoryOption(
-                        title = "Library Database",
-                        subtitle = "All scanned videos, folders metadata, and layouts",
-                        checked = backupDb,
-                        onCheckedChange = { backupDb = it },
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        thickness = 0.6.dp,
-                        color = MochiSettingsColors.Divider,
-                    )
-                    BackupCategoryOption(
-                        title = "App Preferences",
-                        subtitle = "Theming settings, custom seeds, and slider configurations",
-                        checked = backupPrefs,
-                        onCheckedChange = { backupPrefs = it },
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        thickness = 0.6.dp,
-                        color = MochiSettingsColors.Divider,
-                    )
-                    BackupCategoryOption(
-                        title = "Watch History & Search",
-                        subtitle = "Video playback states, durations watched, and search keywords",
-                        checked = backupHistory,
-                        onCheckedChange = { backupHistory = it },
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                }
-            }
-
-            // Action Buttons
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Button(
-                    onClick = {
-                        val sdf = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
-                        val fileName = "KryptonPlayer_Backup_${sdf.format(Date())}.npbackup"
-                        createBackupLauncher.launch(fileName)
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MochiSettingsColors.AccentWhite,
-                        contentColor = MochiSettingsColors.Canvas,
-                    ),
-                ) {
-                    Icon(imageVector = Icons.Default.Backup, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Export", fontWeight = FontWeight.SemiBold)
-                }
-
-                Button(
-                    onClick = {
-                        restoreBackupLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MochiSettingsColors.Row,
-                        contentColor = MochiSettingsColors.TextPrimary,
-                    ),
-                ) {
-                    Icon(imageVector = Icons.Default.Restore, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Import", fontWeight = FontWeight.SemiBold)
-                }
-            }
-
-            // Status Loading/Success Dialogs
-            AnimatedVisibility(visible = uiState != BackupRestoreState.Idle) {
+                // Options Selection
                 MochiSettingsCard(
                     modifier = Modifier.fillMaxWidth(),
-                    containerColor = MochiSettingsColors.CardElevated,
+                    containerColor = MochiSettingsColors.Card,
                     borderColor = MochiSettingsColors.Border,
-                    cornerRadius = 18.dp,
+                    cornerRadius = 20.dp,
                 ) {
-                    Column(
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "SELECTIVE BACKUP CATEGORIES",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.8.sp,
+                            color = MochiSettingsColors.TextSecondary,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+                        )
+
+                        BackupCategoryOption(
+                            title = "Library Database",
+                            subtitle = "All scanned videos, folders metadata, and layouts",
+                            checked = backupDb,
+                            onCheckedChange = { backupDb = it },
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = 0.6.dp,
+                            color = MochiSettingsColors.Divider,
+                        )
+                        BackupCategoryOption(
+                            title = "App Preferences",
+                            subtitle = "Theming settings, custom seeds, and slider configurations",
+                            checked = backupPrefs,
+                            onCheckedChange = { backupPrefs = it },
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = 0.6.dp,
+                            color = MochiSettingsColors.Divider,
+                        )
+                        BackupCategoryOption(
+                            title = "Watch History & Search",
+                            subtitle = "Video playback states, durations watched, and search keywords",
+                            checked = backupHistory,
+                            onCheckedChange = { backupHistory = it },
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                    }
+                }
+
+                // Action Buttons
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Button(
+                        onClick = {
+                            val sdf = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
+                            val fileName = "KryptonPlayer_Backup_${sdf.format(Date())}.npbackup"
+                            createBackupLauncher.launch(fileName)
+                        },
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                            .weight(1f)
+                            .height(48.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MochiSettingsColors.AccentWhite,
+                            contentColor = MochiSettingsColors.Canvas,
+                        ),
                     ) {
-                        when (val state = uiState) {
-                            is BackupRestoreState.Loading -> {
-                                LoadingIndicator(
-                                    modifier = Modifier.size(56.dp),
-                                    color = MochiSettingsColors.AccentWhite,
-                                )
-                                Text(
-                                    text = state.message,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MochiSettingsColors.TextPrimary,
-                                )
-                            }
-                            is BackupRestoreState.Success -> {
-                                Text(
-                                    text = "Success",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = Color(0xFF4CAF50),
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                Text(
-                                    text = state.message,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MochiSettingsColors.TextSecondary,
-                                )
-                                TextButton(onClick = { viewModel.resetState() }) {
-                                    Text("Dismiss", color = MochiSettingsColors.AccentWhite)
+                        Icon(imageVector = Icons.Default.Backup, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Export", fontWeight = FontWeight.SemiBold)
+                    }
+
+                    Button(
+                        onClick = {
+                            restoreBackupLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MochiSettingsColors.Row,
+                            contentColor = MochiSettingsColors.TextPrimary,
+                        ),
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.mochy_ic_replay),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Import", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                // Status Loading/Success Dialogs
+                AnimatedVisibility(visible = uiState != BackupRestoreState.Idle) {
+                    MochiSettingsCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = MochiSettingsColors.CardElevated,
+                        borderColor = MochiSettingsColors.Border,
+                        cornerRadius = 18.dp,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            when (val state = uiState) {
+                                is BackupRestoreState.Loading -> {
+                                    LoadingIndicator(
+                                        modifier = Modifier.size(56.dp),
+                                        color = MochiSettingsColors.AccentWhite,
+                                    )
+                                    Text(
+                                        text = state.message,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MochiSettingsColors.TextPrimary,
+                                    )
                                 }
-                            }
-                            is BackupRestoreState.Error -> {
-                                Text(
-                                    text = "Error",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = Color(0xFFEF5350),
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                Text(
-                                    text = state.error,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MochiSettingsColors.TextSecondary,
-                                )
-                                TextButton(onClick = { viewModel.resetState() }) {
-                                    Text("Dismiss", color = MochiSettingsColors.AccentWhite)
+                                is BackupRestoreState.Success -> {
+                                    Text(
+                                        text = "Success",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = Color(0xFF4CAF50),
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text(
+                                        text = state.message,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MochiSettingsColors.TextSecondary,
+                                    )
+                                    TextButton(onClick = { viewModel.resetState() }) {
+                                        Text("Dismiss", color = MochiSettingsColors.AccentWhite)
+                                    }
                                 }
+                                is BackupRestoreState.Error -> {
+                                    Text(
+                                        text = "Error",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = Color(0xFFEF5350),
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text(
+                                        text = state.error,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MochiSettingsColors.TextSecondary,
+                                    )
+                                    TextButton(onClick = { viewModel.resetState() }) {
+                                        Text("Dismiss", color = MochiSettingsColors.AccentWhite)
+                                    }
+                                }
+                                BackupRestoreState.Idle -> {}
                             }
-                            BackupRestoreState.Idle -> {}
                         }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(24.dp))
+            }
         }
     }
 }

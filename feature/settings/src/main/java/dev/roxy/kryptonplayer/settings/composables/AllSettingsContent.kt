@@ -55,7 +55,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -79,7 +78,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asComposeRenderEffect
@@ -104,6 +102,7 @@ import com.airbnb.lottie.compose.LottieConstants
 import dev.roxy.kryptonplayer.core.data.update.UpdateState
 import dev.roxy.kryptonplayer.core.ui.R
 import dev.roxy.kryptonplayer.core.ui.components.LottieStickerImage
+import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsCard
 import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsColors
 import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsHighlight
 import dev.roxy.kryptonplayer.core.ui.components.MochyScrollBlurHeader
@@ -148,7 +147,6 @@ fun AllSettingsContent(
     onMoreMenuClick: () -> Unit,
     moreMenuContent: @Composable () -> Unit,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
     val listState = rememberLazyListState()
     val backdrop = rememberBackdrop(MochiSettingsColors.Canvas)
@@ -221,13 +219,12 @@ fun AllSettingsContent(
         listOf(
             AllSettingsGroup(
                 title = "Customisation & Interface",
-                texture = MochyCardTexture.DOT_MATRIX,
                 items = listOf(
                     AllSettingsRowItem(
                         title = appearanceName,
                         subtitle = "Pure black, blur glass, palettes, dock & slider",
                         keywords = "theme dark amoled pure black dynamic color blur frosted dock slider font mesh",
-                        iconRes = R.drawable.palette,
+                        iconRes = R.drawable.mochy_ic_discover_tune,
                         animation = SettingsIconAnimation.PULSE,
                         testTag = "setting_appearance",
                         onClick = { onItemClick(Setting.APPEARANCE) },
@@ -236,7 +233,7 @@ fun AllSettingsContent(
                         title = mediaLibraryName,
                         subtitle = mediaLibraryDesc,
                         keywords = "folders hidden directories thumbnails first frame hybrid last played scan",
-                        iconRes = R.drawable.history,
+                        iconRes = R.drawable.mochy_mark,
                         animation = SettingsIconAnimation.GROW,
                         testTag = "setting_media_library",
                         onClick = { onItemClick(Setting.MEDIA_LIBRARY) },
@@ -254,13 +251,12 @@ fun AllSettingsContent(
             ),
             AllSettingsGroup(
                 title = "Playback & App Behaviour",
-                texture = MochyCardTexture.DIAGONAL_GRAIN,
                 items = listOf(
                     AllSettingsRowItem(
                         title = playerName,
                         subtitle = playerDesc,
                         keywords = "pip picture in picture autoplay speed background orientation resume seekbar thumbnails",
-                        iconRes = R.drawable.tune,
+                        iconRes = R.drawable.mochy_ic_autoplay,
                         animation = SettingsIconAnimation.BOUNCE,
                         testTag = "setting_player",
                         onClick = { onItemClick(Setting.PLAYER) },
@@ -278,7 +274,7 @@ fun AllSettingsContent(
                         title = audioName,
                         subtitle = audioDesc,
                         keywords = "volume boost equalizer audio focus headset bluetooth track language",
-                        iconRes = R.drawable.mochy_equalizer,
+                        iconRes = R.drawable.mochy_ic_graphic_eq,
                         animation = SettingsIconAnimation.BOUNCE,
                         testTag = "setting_audio",
                         onClick = { onItemClick(Setting.AUDIO) },
@@ -287,7 +283,7 @@ fun AllSettingsContent(
                         title = decoderName,
                         subtitle = decoderDesc,
                         keywords = "hardware software libmpv ffmpeg priority codecs",
-                        iconRes = R.drawable.mochy_sliders,
+                        iconRes = R.drawable.mochy_ic_memory,
                         animation = SettingsIconAnimation.SLIDE_UP,
                         testTag = "setting_decoder",
                         onClick = { onItemClick(Setting.DECODER) },
@@ -296,7 +292,7 @@ fun AllSettingsContent(
                         title = subtitleName,
                         subtitle = subtitleDesc,
                         keywords = "ass ssa font size bold encoding charset caption ai translate cache",
-                        iconRes = R.drawable.language,
+                        iconRes = R.drawable.mochy_ic_translate,
                         animation = SettingsIconAnimation.PULSE,
                         testTag = "setting_subtitle",
                         onClick = { onItemClick(Setting.SUBTITLE) },
@@ -323,13 +319,12 @@ fun AllSettingsContent(
             ),
             AllSettingsGroup(
                 title = "System & Data",
-                texture = MochyCardTexture.DOT_MATRIX,
                 items = listOf(
                     AllSettingsRowItem(
                         title = generalName,
                         subtitle = generalDesc,
                         keywords = "reset preferences clear thumbnail cache onboarding user profile",
-                        iconRes = R.drawable.contrast,
+                        iconRes = R.drawable.mochy_ic_support,
                         animation = SettingsIconAnimation.SPIN,
                         testTag = "setting_general",
                         onClick = { onItemClick(Setting.GENERAL) },
@@ -338,7 +333,7 @@ fun AllSettingsContent(
                         title = "Statistics",
                         subtitle = "Watch history & folder breakdown",
                         keywords = "stats wrapped watch time history total played",
-                        iconRes = R.drawable.stats,
+                        iconRes = R.drawable.mochy_ic_watch_time,
                         animation = SettingsIconAnimation.GROW,
                         testTag = "setting_stats",
                         onClick = { onItemClick(Setting.STATS) },
@@ -347,7 +342,7 @@ fun AllSettingsContent(
                         title = "Backup & Restore",
                         subtitle = "Export, import & migrate preferences",
                         keywords = "zip export import backup restore history database",
-                        iconRes = R.drawable.backup,
+                        iconRes = R.drawable.mochy_ic_replay,
                         animation = SettingsIconAnimation.SLIDE_UP,
                         testTag = "setting_backup_restore",
                         onClick = { onItemClick(Setting.BACKUP_RESTORE) },
@@ -356,13 +351,12 @@ fun AllSettingsContent(
             ),
             AllSettingsGroup(
                 title = "Updates, Credits & About",
-                texture = MochyCardTexture.CONCENTRIC_RADAR,
                 items = listOf(
                     AllSettingsRowItem(
                         title = "Updates",
                         subtitle = updateSubtitle,
                         keywords = "check version release changelog download install",
-                        iconVector = Icons.Rounded.SystemUpdate,
+                        iconRes = R.drawable.mochy_app_update,
                         animation = SettingsIconAnimation.SLIDE_UP,
                         isLoading = isChecking,
                         testTag = "setting_check_updates",
@@ -372,7 +366,7 @@ fun AllSettingsContent(
                         title = aboutName,
                         subtitle = "Lead developer, contributors, support & licenses",
                         keywords = "roxy github telegram credits libraries open source licenses",
-                        iconRes = R.drawable.info,
+                        iconRes = R.drawable.mochy_ic_license,
                         animation = SettingsIconAnimation.FLIP,
                         testTag = "setting_about",
                         onClick = { onItemClick(Setting.ABOUT) },
@@ -464,7 +458,6 @@ fun AllSettingsContent(
                             item(key = "all_settings_search_categories") {
                                 AllSettingsCardGroup(
                                     title = "Categories",
-                                    texture = MochyCardTexture.DOT_MATRIX,
                                     items = matchedCategories,
                                     modifier = Modifier.animateItem(),
                                 )
@@ -474,7 +467,6 @@ fun AllSettingsContent(
                             item(key = "all_settings_search_subitems") {
                                 AllSettingsCardGroup(
                                     title = "Sub-Settings",
-                                    texture = MochyCardTexture.DIAGONAL_GRAIN,
                                     items = matchedSubItems,
                                     modifier = Modifier.animateItem(),
                                 )
@@ -490,7 +482,6 @@ fun AllSettingsContent(
                             ) {
                                 AllSettingsCardGroup(
                                     title = group.title,
-                                    texture = group.texture,
                                     items = group.items,
                                 )
                             }
@@ -552,7 +543,7 @@ fun AllSettingsContent(
                         Icon(
                             painter = painterResource(id = R.drawable.mochy_arrow_back_ios),
                             contentDescription = stringResource(id = R.string.navigate_up),
-                            tint = colorScheme.onSurface,
+                            tint = MochiSettingsColors.TextPrimary,
                             modifier = Modifier.size(16.dp),
                         )
                     }
@@ -576,7 +567,7 @@ fun AllSettingsContent(
                             Icon(
                                 imageVector = Icons.Rounded.MoreVert,
                                 contentDescription = "Quick actions",
-                                tint = colorScheme.onSurface,
+                                tint = MochiSettingsColors.TextPrimary,
                                 modifier = Modifier.size(19.dp),
                             )
                         }
@@ -615,7 +606,7 @@ fun AllSettingsContent(
                         text = "App Settings",
                         style = MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.Bold,
-                        color = colorScheme.onSurface,
+                        color = MochiSettingsColors.TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -695,7 +686,7 @@ fun AllSettingsContent(
                     Icon(
                         imageVector = if (searchOverlayVisible) NextIcons.Close else NextIcons.Search,
                         contentDescription = if (searchOverlayVisible) "Hide search" else "Search settings",
-                        tint = colorScheme.onSurface,
+                        tint = MochiSettingsColors.TextPrimary,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -817,11 +808,11 @@ private fun SettingsSearchEmptyCard(
     modifier: Modifier = Modifier,
 ) {
     val suggestions = remember { listOf("Blur", "Karaoke", "Double Tap", "Decoder", "Pure Black", "Cache") }
-    MochyGlassCard(
-        modifier = modifier.fillMaxWidth(),
-        texture = MochyCardTexture.DOT_MATRIX,
+    MochiSettingsCard(
+        modifier = modifier,
+        containerColor = MochiSettingsColors.Card,
+        borderColor = MochiSettingsColors.Border,
         cornerRadius = 22.dp,
-        enable3DTilt = false,
     ) {
         Column(
             modifier = Modifier
@@ -890,7 +881,6 @@ private fun SettingsSearchEmptyCard(
 
 private data class AllSettingsGroup(
     val title: String,
-    val texture: MochyCardTexture,
     val items: List<AllSettingsRowItem>,
 )
 
@@ -940,7 +930,7 @@ private fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<AllSet
             keywords = "blur glass disable frost quality progressive strength radius",
             setting = Setting.APPEARANCE,
             highlightKey = "appearance_blur",
-            iconRes = R.drawable.palette,
+            iconRes = R.drawable.mochy_ic_discover_tune,
             animation = SettingsIconAnimation.PULSE,
         ),
         sub(
@@ -959,7 +949,7 @@ private fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<AllSet
             keywords = "slider seekbar wavy thick simple standard",
             setting = Setting.APPEARANCE,
             highlightKey = "appearance_slider_style",
-            iconRes = R.drawable.mochy_sliders,
+            iconRes = R.drawable.mochy_ic_linear_scale,
         ),
         sub(
             title = "Pure AMOLED Black & Palette",
@@ -968,7 +958,7 @@ private fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<AllSet
             keywords = "pure black oled amoled theme palette dynamic colors system font mesh",
             setting = Setting.APPEARANCE,
             highlightKey = "appearance_theme_colors",
-            iconRes = R.drawable.palette,
+            iconRes = R.drawable.mochy_ic_discover_tune,
             animation = SettingsIconAnimation.PULSE,
         ),
         // Player
@@ -979,7 +969,7 @@ private fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<AllSet
             keywords = "autoplay next background audio play resume pip picture in picture",
             setting = Setting.PLAYER,
             highlightKey = "player_playback",
-            iconRes = R.drawable.tune,
+            iconRes = R.drawable.mochy_ic_autoplay,
             animation = SettingsIconAnimation.BOUNCE,
         ),
         sub(
@@ -989,7 +979,7 @@ private fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<AllSet
             keywords = "playback speed timeout auto hide seekbar thumbnails orientation",
             setting = Setting.PLAYER,
             highlightKey = "player_interface",
-            iconRes = R.drawable.tune,
+            iconRes = R.drawable.mochy_ic_discover_tune,
         ),
         // Gestures
         sub(
@@ -1017,7 +1007,7 @@ private fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<AllSet
             keywords = "double tap pinch zoom pan long press speed increment",
             setting = Setting.GESTURES,
             highlightKey = "gesture_taps",
-            iconRes = R.drawable.mochy_swipe,
+            iconRes = R.drawable.mochy_ic_touch_hold,
             animation = SettingsIconAnimation.BOUNCE,
         ),
         // Lyrics
@@ -1057,7 +1047,7 @@ private fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<AllSet
             keywords = "volume boost gain equalizer focus system volume headset",
             setting = Setting.AUDIO,
             highlightKey = "audio_controls",
-            iconRes = R.drawable.mochy_equalizer,
+            iconRes = R.drawable.mochy_ic_graphic_eq,
             animation = SettingsIconAnimation.BOUNCE,
         ),
         sub(
@@ -1067,7 +1057,7 @@ private fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<AllSet
             keywords = "decoder hardware software priority libmpv ffmpeg codec",
             setting = Setting.DECODER,
             highlightKey = "decoder_priority",
-            iconRes = R.drawable.mochy_sliders,
+            iconRes = R.drawable.mochy_ic_memory,
         ),
         sub(
             title = "Subtitle Style & AI Translation",
@@ -1076,7 +1066,7 @@ private fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<AllSet
             keywords = "subtitle font size bold encoding charset ass translation",
             setting = Setting.SUBTITLE,
             highlightKey = "subtitle_appearance",
-            iconRes = R.drawable.language,
+            iconRes = R.drawable.mochy_ic_translate,
             animation = SettingsIconAnimation.PULSE,
         ),
         // Media Library & Storage
@@ -1087,7 +1077,7 @@ private fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<AllSet
             keywords = "folders directories hidden thumbnail strategy hybrid first frame",
             setting = Setting.MEDIA_LIBRARY,
             highlightKey = "library_folders",
-            iconRes = R.drawable.history,
+            iconRes = R.drawable.mochy_mark,
             animation = SettingsIconAnimation.GROW,
         ),
         sub(
@@ -1106,7 +1096,7 @@ private fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<AllSet
             keywords = "reset clear thumbnail cache default preferences",
             setting = Setting.GENERAL,
             highlightKey = "general_maintenance",
-            iconRes = R.drawable.contrast,
+            iconRes = R.drawable.mochy_ic_replay,
             animation = SettingsIconAnimation.SPIN,
         ),
     )
@@ -1115,7 +1105,6 @@ private fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<AllSet
 @Composable
 private fun AllSettingsCardGroup(
     title: String,
-    texture: MochyCardTexture,
     items: List<AllSettingsRowItem>,
     modifier: Modifier = Modifier,
 ) {
@@ -1131,12 +1120,10 @@ private fun AllSettingsCardGroup(
             color = MochiSettingsColors.TextSecondary,
             modifier = Modifier.padding(horizontal = 6.dp),
         )
-        MochyGlassCard(
-            modifier = Modifier.fillMaxWidth(),
-            texture = texture,
+        MochiSettingsCard(
+            containerColor = MochiSettingsColors.Card,
+            borderColor = MochiSettingsColors.Border,
             cornerRadius = 22.dp,
-            enable3DTilt = false,
-            shimmerSweep = false,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 items.forEachIndexed { index, item ->
@@ -1144,7 +1131,7 @@ private fun AllSettingsCardGroup(
                     val isPressed by interactionSource.collectIsPressedAsState()
                     var animTrigger by remember { mutableIntStateOf(0) }
                     val rowBg by animateColorAsState(
-                        targetValue = if (isPressed) Color.White.copy(alpha = 0.045f) else Color.Transparent,
+                        targetValue = if (isPressed) MochiSettingsColors.Row.copy(alpha = 0.65f) else MochiSettingsColors.Card,
                         animationSpec = tween(140),
                         label = "row_press_bg",
                     )

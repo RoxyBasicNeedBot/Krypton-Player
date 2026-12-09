@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.widget.Toast
 import androidx.annotation.DrawableRes
+import androidx.annotation.RawRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -44,17 +45,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.OpenInBrowser
@@ -63,8 +58,6 @@ import androidx.compose.material.icons.rounded.SyncProblem
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -83,19 +76,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.platform.testTag
@@ -112,13 +109,17 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.airbnb.lottie.compose.LottieConstants
 import dev.roxy.kryptonplayer.core.data.update.AppUpdateInfo
 import dev.roxy.kryptonplayer.core.data.update.GitHubCommitInfo
 import dev.roxy.kryptonplayer.core.data.update.UpdateState
 import dev.roxy.kryptonplayer.core.ui.R
 import dev.roxy.kryptonplayer.core.ui.components.AppUpdateFormattedChangelog
 import dev.roxy.kryptonplayer.core.ui.components.AppUpdateSheet
-import dev.roxy.kryptonplayer.core.ui.components.LaserAppLogoBadge
+import dev.roxy.kryptonplayer.core.ui.components.LottieStickerImage
+import dev.roxy.kryptonplayer.core.ui.components.MochiSectionLabel
+import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsCard
+import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsColors
 import dev.roxy.kryptonplayer.core.ui.components.MochyMotion
 import dev.roxy.kryptonplayer.core.ui.components.MochyScrollBlurHeader
 import dev.roxy.kryptonplayer.core.ui.components.mochyItemPress
@@ -129,7 +130,6 @@ import dev.roxy.kryptonplayer.core.ui.liquidglass.rememberBackdrop
 import dev.roxy.kryptonplayer.core.ui.preview.DayNightPreview
 import dev.roxy.kryptonplayer.core.ui.theme.KryptonPlayerTheme
 import dev.roxy.kryptonplayer.settings.contributors.ContributorUiModel
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -246,8 +246,8 @@ fun AboutScreen(
             icon = {
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
+                    color = MochiSettingsColors.IconBadge,
+                    border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
                     modifier = Modifier.size(52.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -255,7 +255,7 @@ fun AboutScreen(
                             imageVector = Icons.Rounded.CheckCircle,
                             contentDescription = null,
                             modifier = Modifier.size(26.dp),
-                            tint = MaterialTheme.colorScheme.onSurface,
+                            tint = MochiSettingsColors.TextPrimary,
                         )
                     }
                 }
@@ -265,6 +265,7 @@ fun AboutScreen(
                     text = "You're up to date",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
+                    color = MochiSettingsColors.TextPrimary,
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = TextAlign.Center,
                 )
@@ -277,7 +278,7 @@ fun AboutScreen(
                     Text(
                         text = "Krypton Player is running the latest release.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MochiSettingsColors.TextSecondary,
                         textAlign = TextAlign.Center,
                     )
                     Spacer(modifier = Modifier.height(10.dp))
@@ -294,16 +295,22 @@ fun AboutScreen(
                             showUpToDateDialog = false
                             showUpdateDialog = true
                         }) {
-                            Text("Download APK")
+                            Text("Download APK", color = MochiSettingsColors.TextPrimary)
                         }
                     }
-                    Button(onClick = { showUpToDateDialog = false }) {
+                    Button(
+                        onClick = { showUpToDateDialog = false },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MochiSettingsColors.AccentWhite,
+                            contentColor = MochiSettingsColors.Canvas,
+                        ),
+                    ) {
                         Text("OK", fontWeight = FontWeight.Bold)
                     }
                 }
             },
             shape = RoundedCornerShape(24.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = MochiSettingsColors.Card,
         )
     }
 
@@ -332,6 +339,7 @@ fun AboutScreen(
                     text = "Update Check Failed",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
+                    color = MochiSettingsColors.TextPrimary,
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = TextAlign.Center,
                 )
@@ -340,7 +348,7 @@ fun AboutScreen(
                 Text(
                     text = updateErrorMessage.ifBlank { "Unable to reach update servers. Please check your connection." },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MochiSettingsColors.TextSecondary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -360,16 +368,16 @@ fun AboutScreen(
                         }
                     }
                 }) {
-                    Text("Retry", fontWeight = FontWeight.Bold)
+                    Text("Retry", fontWeight = FontWeight.Bold, color = MochiSettingsColors.AccentWhite)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showUpdateErrorDialog = false }) {
-                    Text("Dismiss")
+                    Text("Dismiss", color = MochiSettingsColors.TextSecondary)
                 }
             },
             shape = RoundedCornerShape(24.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = MochiSettingsColors.Card,
         )
     }
 
@@ -379,7 +387,7 @@ fun AboutScreen(
         ModalBottomSheet(
             onDismissRequest = { showChangelogSheet = false },
             sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = MochiSettingsColors.Canvas,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         ) {
             ChangelogSheetContent(
@@ -410,7 +418,7 @@ fun AboutScreen(
         ModalBottomSheet(
             onDismissRequest = { showContributorsSheet = false },
             sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = MochiSettingsColors.Canvas,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         ) {
             AboutContributorsSheetContent(
@@ -426,9 +434,8 @@ fun AboutScreen(
         }
     }
 
-    val colorScheme = MaterialTheme.colorScheme
     val listState = rememberLazyListState()
-    val backdrop = rememberBackdrop(colorScheme.background)
+    val backdrop = rememberBackdrop(MochiSettingsColors.Canvas)
 
     val scrollFraction by remember {
         derivedStateOf {
@@ -453,13 +460,15 @@ fun AboutScreen(
     val isChecking = updateState is UpdateState.Checking
     val syncRotation = if (isChecking) checkingRotation else 0f
 
+    val updateCardIconRes = if (updateState is UpdateState.Idle) R.drawable.mochy_app_update else 0
     val updateCardIcon = when (updateState) {
         is UpdateState.UpToDate -> Icons.Rounded.CheckCircle
         is UpdateState.Available -> Icons.Rounded.Download
         is UpdateState.Downloading -> Icons.Rounded.Download
         is UpdateState.ReadyToInstall -> Icons.Rounded.CheckCircle
         is UpdateState.Error -> Icons.Rounded.SyncProblem
-        else -> NextIcons.Sync
+        is UpdateState.Checking -> NextIcons.Sync
+        else -> null
     }
 
     val updateSubtitle = when (val state = updateState) {
@@ -475,19 +484,19 @@ fun AboutScreen(
     val isUpdateAvail = updateState is UpdateState.Available
 
     Scaffold(
-        containerColor = colorScheme.background,
+        containerColor = MochiSettingsColors.Canvas,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { _ ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(colorScheme.background),
+                .background(MochiSettingsColors.Canvas),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .layerBackdrop(backdrop)
-                    .background(colorScheme.background),
+                    .background(MochiSettingsColors.Canvas),
                 contentAlignment = Alignment.TopCenter,
             ) {
                 LazyColumn(
@@ -546,7 +555,7 @@ fun AboutScreen(
                                 AboutRowItem(
                                     title = "Community Contributors",
                                     subtitle = "Open-source PRs, localizations & bug fixes on GitHub",
-                                    iconVector = Icons.Rounded.Groups,
+                                    lottieRes = R.raw.github,
                                     badge = if (contributors.isNotEmpty()) "${contributors.size}" else null,
                                     testTag = "about_contributors_github",
                                     onClick = {
@@ -557,7 +566,7 @@ fun AboutScreen(
                                 AboutRowItem(
                                     title = "Open-Source Ecosystem",
                                     subtitle = "Built with libmpv, mpvRx, FFmpeg, Next Player & Mochi UI craft",
-                                    iconVector = Icons.Rounded.Code,
+                                    iconRes = R.drawable.mochy_mark,
                                     testTag = "about_ecosystem_credits",
                                     onClick = onLibrariesClick,
                                 ),
@@ -573,7 +582,7 @@ fun AboutScreen(
                                 AboutRowItem(
                                     title = "Changelog",
                                     subtitle = "Release history & recent GitHub commits",
-                                    iconRes = R.drawable.history,
+                                    iconRes = R.drawable.mochy_ic_replay,
                                     badge = "v$currentVersionName",
                                     testTag = "about_changelog",
                                     onClick = {
@@ -585,6 +594,7 @@ fun AboutScreen(
                                 AboutRowItem(
                                     title = "Check for updates",
                                     subtitle = updateSubtitle,
+                                    iconRes = updateCardIconRes,
                                     iconVector = updateCardIcon,
                                     iconRotation = syncRotation,
                                     badge = if (isUpdateAvail) "NEW" else null,
@@ -635,9 +645,16 @@ fun AboutScreen(
                                 AboutRowItem(
                                     title = "Telegram Community",
                                     subtitle = "Join @KryptonPlayer for support & discussion",
-                                    iconRes = R.drawable.telegram,
+                                    iconRes = R.drawable.mochy_ic_support,
                                     testTag = "about_telegram",
                                     onClick = { uriHandler.openUriOrToast(TELEGRAM_URL, context) },
+                                ),
+                                AboutRowItem(
+                                    title = "Support Krypton Player",
+                                    subtitle = "Star the repository & follow releases on GitHub",
+                                    lottieRes = R.raw.heart,
+                                    testTag = "about_support_github",
+                                    onClick = { uriHandler.openUriOrToast(GITHUB_REPO_URL, context) },
                                 ),
                             ),
                         )
@@ -651,7 +668,7 @@ fun AboutScreen(
                                 AboutRowItem(
                                     title = stringResource(id = R.string.libraries),
                                     subtitle = "Open-source libraries & licenses used in Krypton Player",
-                                    iconVector = NextIcons.Info,
+                                    iconRes = R.drawable.mochy_ic_license,
                                     testTag = "about_libraries",
                                     onClick = onLibrariesClick,
                                 ),
@@ -669,6 +686,7 @@ fun AboutScreen(
             MochyScrollBlurHeader(
                 scrollFraction = scrollFraction,
                 backdrop = backdrop,
+                tintColor = MochiSettingsColors.Canvas,
                 modifier = Modifier.align(Alignment.TopCenter),
             ) {
                 val easedScroll = MochyMotion.EaseOut.transform(scrollFraction)
@@ -684,18 +702,18 @@ fun AboutScreen(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
-                        border = BorderStroke(0.8.dp, colorScheme.outlineVariant),
+                        color = MochiSettingsColors.CardElevated.copy(alpha = 0.92f),
+                        border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
                     ) {
                         IconButton(
                             onClick = onNavigateUp,
                             modifier = Modifier.testTag("about_back_button"),
                         ) {
                             Icon(
-                                imageVector = NextIcons.ArrowBack,
+                                painter = painterResource(id = R.drawable.mochy_arrow_back_ios),
                                 contentDescription = stringResource(id = R.string.navigate_up),
-                                tint = colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp),
+                                tint = MochiSettingsColors.TextPrimary,
+                                modifier = Modifier.size(16.dp),
                             )
                         }
                     }
@@ -704,7 +722,7 @@ fun AboutScreen(
                         text = stringResource(id = R.string.about_name),
                         fontSize = (24f - 4f * easedScroll).sp,
                         fontWeight = FontWeight.Bold,
-                        color = colorScheme.onSurface,
+                        color = MochiSettingsColors.TextPrimary,
                         letterSpacing = (-0.4f + 0.15f * easedScroll).sp,
                     )
                 }
@@ -726,12 +744,23 @@ private fun AboutIdentityCard(
     onOpenChangelog: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = colorScheme.surfaceContainerLow,
-        border = BorderStroke(0.9.dp, colorScheme.outlineVariant),
+    val haptic = LocalHapticFeedback.current
+    var isEmblemPlaying by remember { mutableStateOf(true) }
+    var replayNonce by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(replayNonce) {
+        if (replayNonce > 0) {
+            isEmblemPlaying = false
+            withFrameNanos { }
+            isEmblemPlaying = true
+        }
+    }
+
+    MochiSettingsCard(
+        modifier = modifier,
+        containerColor = MochiSettingsColors.Card,
+        borderColor = MochiSettingsColors.Border,
+        cornerRadius = 24.dp,
     ) {
         Column(
             modifier = Modifier
@@ -740,23 +769,71 @@ private fun AboutIdentityCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            LaserAppLogoBadge(
-                containerSize = 80.dp,
-                logoSize = 56.dp,
-                cornerRadius = 22.dp,
-                borderWidth = 1.dp,
-                animateOnEntry = true,
-                allowTapToReplay = true,
-            )
+            Box(
+                modifier = Modifier.size(86.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(82.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(MochiSettingsColors.Stage)
+                        .border(0.75.dp, MochiSettingsColors.Border, RoundedCornerShape(22.dp))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            replayNonce++
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    LottieStickerImage(
+                        resId = R.raw.mochy_anim_about_emblem,
+                        size = 66.dp,
+                        isPlaying = isEmblemPlaying,
+                        iterations = LottieConstants.IterateForever,
+                        speed = 0.85f,
+                        contentDescription = appName,
+                    )
+                }
 
-            Text(
-                text = appName,
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.3).sp,
-                ),
-                color = colorScheme.onSurface,
-            )
+                Surface(
+                    shape = CircleShape,
+                    color = MochiSettingsColors.CardElevated,
+                    border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(26.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.mochy_mark),
+                            contentDescription = null,
+                            tint = MochiSettingsColors.TextPrimary,
+                            modifier = Modifier.size(13.dp),
+                        )
+                    }
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = appName,
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.3).sp,
+                    ),
+                    color = MochiSettingsColors.TextPrimary,
+                )
+                LottieStickerImage(
+                    resId = R.raw.anim_verified_badge,
+                    size = 20.dp,
+                    iterations = LottieConstants.IterateForever,
+                    speed = 0.85f,
+                    contentDescription = "Verified",
+                )
+            }
 
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
@@ -769,7 +846,7 @@ private fun AboutIdentityCard(
             }
 
             HorizontalDivider(
-                color = colorScheme.outlineVariant.copy(alpha = 0.65f),
+                color = MochiSettingsColors.Divider,
                 thickness = 0.6.dp,
                 modifier = Modifier.padding(vertical = 2.dp),
             )
@@ -780,7 +857,7 @@ private fun AboutIdentityCard(
             ) {
                 MochyAboutChip(label = "GitHub", iconRes = R.drawable.ic_github, onClick = onOpenGitHub)
                 MochyAboutChip(label = "Telegram", iconRes = R.drawable.ic_telegram, onClick = onOpenTelegram)
-                MochyAboutChip(label = "What's New", iconRes = R.drawable.history, onClick = onOpenChangelog)
+                MochyAboutChip(label = "What's New", iconRes = R.drawable.mochy_ic_replay, onClick = onOpenChangelog)
             }
         }
     }
@@ -792,12 +869,10 @@ private fun LeadDeveloperCard(
     onOpenTelegram: () -> Unit,
     onOpenGitHub: () -> Unit,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        color = colorScheme.surfaceContainerLow,
-        border = BorderStroke(0.9.dp, colorScheme.outlineVariant),
+    MochiSettingsCard(
+        containerColor = MochiSettingsColors.Card,
+        borderColor = MochiSettingsColors.Border,
+        cornerRadius = 22.dp,
     ) {
         Column(
             modifier = Modifier
@@ -819,8 +894,8 @@ private fun LeadDeveloperCard(
                         .size(64.dp)
                         .clip(CircleShape)
                         .border(
-                            width = 1.5.dp,
-                            color = colorScheme.outline,
+                            width = 0.75.dp,
+                            color = MochiSettingsColors.Border,
                             shape = CircleShape,
                         ),
                     contentScale = ContentScale.Crop,
@@ -830,18 +905,31 @@ private fun LeadDeveloperCard(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    Text(
-                        text = developerName,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = developerName,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MochiSettingsColors.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        LottieStickerImage(
+                            resId = R.raw.anim_verified_badge,
+                            size = 18.dp,
+                            iterations = LottieConstants.IterateForever,
+                            speed = 0.85f,
+                            contentDescription = "Verified Creator",
+                        )
+                    }
                     Text(
                         text = "Lead Developer & Maintainer",
                         style = MaterialTheme.typography.bodySmall,
-                        color = colorScheme.onSurfaceVariant,
+                        color = MochiSettingsColors.TextSecondary,
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     AboutMetadataBadge(text = "Core Architecture & UI")
@@ -850,7 +938,7 @@ private fun LeadDeveloperCard(
 
             HorizontalDivider(
                 thickness = 0.6.dp,
-                color = colorScheme.outlineVariant.copy(alpha = 0.65f),
+                color = MochiSettingsColors.Divider,
             )
 
             Row(
@@ -881,7 +969,6 @@ private fun MochyAboutChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
@@ -890,8 +977,8 @@ private fun MochyAboutChip(
             .heightIn(min = 38.dp)
             .mochyItemPress(interactionSource, pressedScale = 0.96f),
         shape = RoundedCornerShape(12.dp),
-        color = colorScheme.surfaceContainerHigh,
-        border = BorderStroke(0.75.dp, colorScheme.outlineVariant),
+        color = MochiSettingsColors.Row,
+        border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -901,7 +988,7 @@ private fun MochyAboutChip(
             Icon(
                 painter = painterResource(id = iconRes),
                 contentDescription = null,
-                tint = colorScheme.onSurface,
+                tint = MochiSettingsColors.TextPrimary,
                 modifier = Modifier.size(15.dp),
             )
             Spacer(modifier = Modifier.width(6.dp))
@@ -909,7 +996,7 @@ private fun MochyAboutChip(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Medium,
-                color = colorScheme.onSurface,
+                color = MochiSettingsColors.TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -922,18 +1009,17 @@ private fun AboutMetadataBadge(
     text: String,
     modifier: Modifier = Modifier,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
     Surface(
         modifier = modifier.heightIn(min = 24.dp),
         shape = RoundedCornerShape(8.dp),
-        color = colorScheme.surfaceContainerHigh,
-        border = BorderStroke(0.6.dp, colorScheme.outlineVariant),
+        color = MochiSettingsColors.Row,
+        border = BorderStroke(0.6.dp, MochiSettingsColors.BorderSubtle),
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Medium,
-            color = colorScheme.onSurfaceVariant,
+            color = MochiSettingsColors.TextSecondary,
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
         )
@@ -945,15 +1031,9 @@ private fun AboutSectionHeader(
     title: String,
     modifier: Modifier = Modifier,
 ) {
-    Text(
-        text = title.uppercase(),
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.8.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 6.dp),
+    MochiSectionLabel(
+        text = title,
+        modifier = modifier.fillMaxWidth(),
     )
 }
 
@@ -961,6 +1041,7 @@ private data class AboutRowItem(
     val title: String,
     val subtitle: String,
     @DrawableRes val iconRes: Int = 0,
+    @RawRes val lottieRes: Int = 0,
     val iconVector: ImageVector? = null,
     val iconRotation: Float = 0f,
     val badge: String? = null,
@@ -974,14 +1055,12 @@ private fun AboutCardGroup(
     title: String,
     items: List<AboutRowItem>,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         AboutSectionHeader(title = title)
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            color = colorScheme.surfaceContainerLow,
-            border = BorderStroke(0.9.dp, colorScheme.outlineVariant),
+        MochiSettingsCard(
+            containerColor = MochiSettingsColors.Card,
+            borderColor = MochiSettingsColors.Border,
+            cornerRadius = 22.dp,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 items.forEachIndexed { index, item ->
@@ -1001,18 +1080,33 @@ private fun AboutCardGroup(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
+                        val isLottieIcon = item.lottieRes != 0
                         Box(
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(RoundedCornerShape(11.dp))
-                                .background(colorScheme.surfaceContainerHigh),
+                                .background(
+                                    if (isLottieIcon) MochiSettingsColors.Stage else MochiSettingsColors.IconBadge,
+                                )
+                                .border(
+                                    width = 0.65.dp,
+                                    color = MochiSettingsColors.BorderSubtle,
+                                    shape = RoundedCornerShape(11.dp),
+                                ),
                             contentAlignment = Alignment.Center,
                         ) {
                             when {
+                                item.lottieRes != 0 -> LottieStickerImage(
+                                    resId = item.lottieRes,
+                                    size = 26.dp,
+                                    iterations = LottieConstants.IterateForever,
+                                    speed = 0.85f,
+                                    contentDescription = null,
+                                )
                                 item.iconRes != 0 -> Icon(
                                     painter = painterResource(id = item.iconRes),
                                     contentDescription = null,
-                                    tint = colorScheme.onSurface,
+                                    tint = MochiSettingsColors.TextPrimary,
                                     modifier = Modifier
                                         .size(19.dp)
                                         .graphicsLayer { rotationZ = item.iconRotation },
@@ -1020,7 +1114,7 @@ private fun AboutCardGroup(
                                 item.iconVector != null -> Icon(
                                     imageVector = item.iconVector,
                                     contentDescription = null,
-                                    tint = colorScheme.onSurface,
+                                    tint = MochiSettingsColors.TextPrimary,
                                     modifier = Modifier
                                         .size(19.dp)
                                         .graphicsLayer { rotationZ = item.iconRotation },
@@ -1036,7 +1130,7 @@ private fun AboutCardGroup(
                                 text = item.title,
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Medium,
-                                color = colorScheme.onSurface,
+                                color = MochiSettingsColors.TextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -1044,7 +1138,7 @@ private fun AboutCardGroup(
                                 Text(
                                     text = item.subtitle,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = colorScheme.onSurfaceVariant,
+                                    color = MochiSettingsColors.TextSecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -1054,23 +1148,24 @@ private fun AboutCardGroup(
                         if (item.badge != null) {
                             Surface(
                                 shape = CircleShape,
-                                color = if (item.highlightBadge) colorScheme.primary else colorScheme.surfaceContainerHigh,
+                                color = if (item.highlightBadge) MochiSettingsColors.AccentWhite else MochiSettingsColors.Row,
+                                border = if (item.highlightBadge) null else BorderStroke(0.6.dp, MochiSettingsColors.BorderSubtle),
                             ) {
                                 Text(
                                     text = item.badge,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (item.highlightBadge) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
+                                    color = if (item.highlightBadge) MochiSettingsColors.Canvas else MochiSettingsColors.TextSecondary,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                 )
                             }
                         }
 
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            painter = painterResource(id = R.drawable.mochy_chevron_right),
                             contentDescription = null,
-                            tint = colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                            modifier = Modifier.size(20.dp),
+                            tint = MochiSettingsColors.TextMuted,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
 
@@ -1078,7 +1173,7 @@ private fun AboutCardGroup(
                         HorizontalDivider(
                             modifier = Modifier.padding(start = 68.dp, end = 16.dp),
                             thickness = 0.6.dp,
-                            color = colorScheme.outlineVariant.copy(alpha = 0.65f),
+                            color = MochiSettingsColors.Divider,
                         )
                     }
                 }
@@ -1098,15 +1193,14 @@ fun AboutSegmentedCard(
     iconDrawableRes: Int? = null,
     iconUrl: Any? = null,
     iconRotation: Float = 0f,
-    accentColor: Color = MaterialTheme.colorScheme.primary,
+    @Suppress("UNUSED_PARAMETER") accentColor: Color = MochiSettingsColors.AccentWhite,
     badge: String? = null,
     showUpdateIndicator: Boolean = false,
-    index: Int = 0,
-    count: Int = 1,
+    @Suppress("UNUSED_PARAMETER") index: Int = 0,
+    @Suppress("UNUSED_PARAMETER") count: Int = 1,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
@@ -1115,8 +1209,8 @@ fun AboutSegmentedCard(
             .fillMaxWidth()
             .mochyItemPress(interactionSource, pressedScale = 0.985f),
         shape = RoundedCornerShape(20.dp),
-        color = colorScheme.surfaceContainerLow,
-        border = BorderStroke(0.9.dp, colorScheme.outlineVariant),
+        color = MochiSettingsColors.Card,
+        border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
     ) {
         Row(
             modifier = Modifier
@@ -1130,7 +1224,8 @@ fun AboutSegmentedCard(
                 modifier = Modifier
                     .size(38.dp)
                     .clip(RoundedCornerShape(11.dp))
-                    .background(colorScheme.surfaceContainerHigh),
+                    .background(MochiSettingsColors.IconBadge)
+                    .border(0.65.dp, MochiSettingsColors.BorderSubtle, RoundedCornerShape(11.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 when {
@@ -1145,7 +1240,7 @@ fun AboutSegmentedCard(
                     icon != null -> Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = colorScheme.onSurface,
+                        tint = MochiSettingsColors.TextPrimary,
                         modifier = Modifier
                             .size(19.dp)
                             .graphicsLayer { rotationZ = iconRotation },
@@ -1153,7 +1248,7 @@ fun AboutSegmentedCard(
                     iconDrawableRes != null -> Icon(
                         painter = painterResource(id = iconDrawableRes),
                         contentDescription = null,
-                        tint = colorScheme.onSurface,
+                        tint = MochiSettingsColors.TextPrimary,
                         modifier = Modifier
                             .size(19.dp)
                             .graphicsLayer { rotationZ = iconRotation },
@@ -1169,7 +1264,7 @@ fun AboutSegmentedCard(
                     text = title,
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium,
-                    color = colorScheme.onSurface,
+                    color = MochiSettingsColors.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1177,7 +1272,7 @@ fun AboutSegmentedCard(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = colorScheme.onSurfaceVariant,
+                        color = MochiSettingsColors.TextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1187,23 +1282,24 @@ fun AboutSegmentedCard(
             if (badge != null) {
                 Surface(
                     shape = CircleShape,
-                    color = if (showUpdateIndicator) colorScheme.primary else colorScheme.surfaceContainerHigh,
+                    color = if (showUpdateIndicator) MochiSettingsColors.AccentWhite else MochiSettingsColors.Row,
+                    border = if (showUpdateIndicator) null else BorderStroke(0.6.dp, MochiSettingsColors.BorderSubtle),
                 ) {
                     Text(
                         text = badge,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (showUpdateIndicator) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
+                        color = if (showUpdateIndicator) MochiSettingsColors.Canvas else MochiSettingsColors.TextSecondary,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                     )
                 }
             }
 
             Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                painter = painterResource(id = R.drawable.mochy_chevron_right),
                 contentDescription = null,
-                tint = colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.size(20.dp),
+                tint = MochiSettingsColors.TextMuted,
+                modifier = Modifier.size(18.dp),
             )
         }
     }
@@ -1245,7 +1341,7 @@ private fun ChangelogSheetContent(
                     text = "Release Notes",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = MochiSettingsColors.TextPrimary,
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 AboutMetadataBadge(text = "v$currentVersionName")
@@ -1255,7 +1351,7 @@ private fun ChangelogSheetContent(
                 Icon(
                     painter = painterResource(id = R.drawable.ic_close),
                     contentDescription = "Close",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MochiSettingsColors.TextSecondary,
                 )
             }
         }
@@ -1265,8 +1361,8 @@ private fun ChangelogSheetContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                .border(0.8.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+                .background(MochiSettingsColors.Card)
+                .border(0.75.dp, MochiSettingsColors.Border, RoundedCornerShape(16.dp))
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -1274,7 +1370,7 @@ private fun ChangelogSheetContent(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (selectedTab == 0) MaterialTheme.colorScheme.primary else Color.Transparent)
+                    .background(if (selectedTab == 0) MochiSettingsColors.AccentWhite else Color.Transparent)
                     .clickable { selectedTab = 0 }
                     .padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center,
@@ -1284,18 +1380,18 @@ private fun ChangelogSheetContent(
                         text = "Releases",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Medium,
-                        color = if (selectedTab == 0) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (selectedTab == 0) MochiSettingsColors.Canvas else MochiSettingsColors.TextSecondary,
                     )
                     if (releases.isNotEmpty()) {
                         Spacer(modifier = Modifier.width(6.dp))
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = if (selectedTab == 0) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            color = if (selectedTab == 0) MochiSettingsColors.Canvas.copy(alpha = 0.14f) else MochiSettingsColors.Row,
                         ) {
                             Text(
                                 text = "${releases.size}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (selectedTab == 0) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (selectedTab == 0) MochiSettingsColors.Canvas else MochiSettingsColors.TextSecondary,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             )
                         }
@@ -1307,7 +1403,7 @@ private fun ChangelogSheetContent(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (selectedTab == 1) MaterialTheme.colorScheme.primary else Color.Transparent)
+                    .background(if (selectedTab == 1) MochiSettingsColors.AccentWhite else Color.Transparent)
                     .clickable { selectedTab = 1 }
                     .padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center,
@@ -1317,18 +1413,18 @@ private fun ChangelogSheetContent(
                         text = "Recent Commits",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Medium,
-                        color = if (selectedTab == 1) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (selectedTab == 1) MochiSettingsColors.Canvas else MochiSettingsColors.TextSecondary,
                     )
                     if (commits.isNotEmpty()) {
                         Spacer(modifier = Modifier.width(6.dp))
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = if (selectedTab == 1) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            color = if (selectedTab == 1) MochiSettingsColors.Canvas.copy(alpha = 0.14f) else MochiSettingsColors.Row,
                         ) {
                             Text(
                                 text = "${commits.size}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (selectedTab == 1) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (selectedTab == 1) MochiSettingsColors.Canvas else MochiSettingsColors.TextSecondary,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             )
                         }
@@ -1347,7 +1443,7 @@ private fun ChangelogSheetContent(
                         .weight(1f),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CircularProgressIndicator()
+                    CircularProgressIndicator(color = MochiSettingsColors.AccentWhite)
                 }
             } else if (releases.isEmpty()) {
                 Column(
@@ -1361,14 +1457,18 @@ private fun ChangelogSheetContent(
                     Text(
                         text = "No changelog entries found.",
                         style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MochiSettingsColors.TextSecondary,
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Button(
                         onClick = onRefresh,
                         shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MochiSettingsColors.AccentWhite,
+                            contentColor = MochiSettingsColors.Canvas,
+                        ),
                     ) {
-                        Text("Retry")
+                        Text("Retry", fontWeight = FontWeight.Bold)
                     }
                 }
             } else {
@@ -1393,13 +1493,10 @@ private fun ChangelogSheetContent(
                             }
                         }
 
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            ),
+                        MochiSettingsCard(
+                            containerColor = MochiSettingsColors.Card,
+                            borderColor = MochiSettingsColors.Border,
+                            cornerRadius = 20.dp,
                         ) {
                             Column(
                                 modifier = Modifier
@@ -1416,7 +1513,7 @@ private fun ChangelogSheetContent(
                                             text = "v${release.versionName}",
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary,
+                                            color = MochiSettingsColors.TextPrimary,
                                         )
                                         if (release.versionName == currentVersionName) {
                                             Spacer(modifier = Modifier.width(6.dp))
@@ -1428,7 +1525,7 @@ private fun ChangelogSheetContent(
                                         Text(
                                             text = formattedDate,
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = MochiSettingsColors.TextSecondary,
                                         )
                                     }
                                 }
@@ -1462,6 +1559,10 @@ private fun ChangelogSheetContent(
                                         onClick = { onUpdateClick(release) },
                                         modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = MochiSettingsColors.AccentWhite,
+                                            contentColor = MochiSettingsColors.Canvas,
+                                        ),
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Download,
@@ -1469,7 +1570,7 @@ private fun ChangelogSheetContent(
                                             modifier = Modifier.size(16.dp),
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Update to v${release.versionName}")
+                                        Text("Update to v${release.versionName}", fontWeight = FontWeight.Bold)
                                     }
                                 } else {
                                     Spacer(modifier = Modifier.height(8.dp))
@@ -1477,6 +1578,10 @@ private fun ChangelogSheetContent(
                                         onClick = { onUpdateClick(release) },
                                         modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            contentColor = MochiSettingsColors.TextPrimary,
+                                        ),
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Download,
@@ -1500,7 +1605,7 @@ private fun ChangelogSheetContent(
                         .weight(1f),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CircularProgressIndicator()
+                    CircularProgressIndicator(color = MochiSettingsColors.AccentWhite)
                 }
             } else if (commits.isEmpty()) {
                 Column(
@@ -1514,14 +1619,18 @@ private fun ChangelogSheetContent(
                     Text(
                         text = "No recent commits found.",
                         style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MochiSettingsColors.TextSecondary,
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Button(
                         onClick = onRefreshCommits,
                         shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MochiSettingsColors.AccentWhite,
+                            contentColor = MochiSettingsColors.Canvas,
+                        ),
                     ) {
-                        Text("Retry")
+                        Text("Retry", fontWeight = FontWeight.Bold)
                     }
                 }
             } else {
@@ -1546,13 +1655,10 @@ private fun ChangelogSheetContent(
                             }
                         }
 
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            ),
+                        MochiSettingsCard(
+                            containerColor = MochiSettingsColors.Card,
+                            borderColor = MochiSettingsColors.Border,
+                            cornerRadius = 16.dp,
                         ) {
                             Column(
                                 modifier = Modifier
@@ -1570,14 +1676,15 @@ private fun ChangelogSheetContent(
                                     ) {
                                         Surface(
                                             shape = RoundedCornerShape(6.dp),
-                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            color = MochiSettingsColors.Row,
+                                            border = BorderStroke(0.6.dp, MochiSettingsColors.BorderSubtle),
                                         ) {
                                             Text(
                                                 text = commit.shortSha,
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontFamily = FontFamily.Monospace,
                                                 fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurface,
+                                                color = MochiSettingsColors.TextPrimary,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                             )
                                         }
@@ -1586,7 +1693,7 @@ private fun ChangelogSheetContent(
                                             text = commit.authorName,
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface,
+                                            color = MochiSettingsColors.TextPrimary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -1597,7 +1704,7 @@ private fun ChangelogSheetContent(
                                         Text(
                                             text = formattedDate,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = MochiSettingsColors.TextSecondary,
                                         )
                                     }
                                 }
@@ -1607,7 +1714,7 @@ private fun ChangelogSheetContent(
                                 Text(
                                     text = commit.message,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = MochiSettingsColors.TextPrimary,
                                 )
 
                                 Spacer(modifier = Modifier.height(8.dp))
@@ -1626,10 +1733,11 @@ private fun ChangelogSheetContent(
                                         Icon(
                                             imageVector = Icons.Rounded.OpenInBrowser,
                                             contentDescription = null,
+                                            tint = MochiSettingsColors.TextPrimary,
                                             modifier = Modifier.size(16.dp),
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("View on GitHub")
+                                        Text("View on GitHub", color = MochiSettingsColors.TextPrimary)
                                     }
                                 }
                             }
@@ -1650,7 +1758,6 @@ private fun AboutContributorsSheetContent(
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
-    val colorScheme = MaterialTheme.colorScheme
     var selectedLogin by rememberSaveable { mutableStateOf<String?>(null) }
 
     Column(
@@ -1674,16 +1781,17 @@ private fun AboutContributorsSheetContent(
             ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(0.8.dp, colorScheme.outlineVariant),
+                    color = MochiSettingsColors.Stage,
+                    border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
                     modifier = Modifier.size(40.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Groups,
+                        LottieStickerImage(
+                            resId = R.raw.github,
+                            size = 26.dp,
+                            iterations = LottieConstants.IterateForever,
+                            speed = 0.85f,
                             contentDescription = null,
-                            tint = colorScheme.onSurface,
-                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
@@ -1696,7 +1804,7 @@ private fun AboutContributorsSheetContent(
                             text = "Community Contributors",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
-                            color = colorScheme.onSurface,
+                            color = MochiSettingsColors.TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
@@ -1708,7 +1816,7 @@ private fun AboutContributorsSheetContent(
                     Text(
                         text = "RoxyBasicNeedBot/Krypton-Player",
                         style = MaterialTheme.typography.bodySmall,
-                        color = colorScheme.onSurfaceVariant,
+                        color = MochiSettingsColors.TextSecondary,
                     )
                 }
             }
@@ -1723,12 +1831,13 @@ private fun AboutContributorsSheetContent(
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
                             strokeWidth = 2.dp,
+                            color = MochiSettingsColors.AccentWhite,
                         )
                     } else {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
                             contentDescription = "Refresh contributors",
-                            tint = colorScheme.onSurfaceVariant,
+                            tint = MochiSettingsColors.TextSecondary,
                         )
                     }
                 }
@@ -1736,7 +1845,7 @@ private fun AboutContributorsSheetContent(
                     Icon(
                         painter = painterResource(id = R.drawable.ic_close),
                         contentDescription = "Close",
-                        tint = colorScheme.onSurfaceVariant,
+                        tint = MochiSettingsColors.TextSecondary,
                     )
                 }
             }
@@ -1744,7 +1853,7 @@ private fun AboutContributorsSheetContent(
 
         HorizontalDivider(
             thickness = 0.6.dp,
-            color = colorScheme.outlineVariant.copy(alpha = 0.65f),
+            color = MochiSettingsColors.Divider,
         )
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -1757,12 +1866,12 @@ private fun AboutContributorsSheetContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                CircularProgressIndicator()
+                CircularProgressIndicator(color = MochiSettingsColors.AccentWhite)
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = "Fetching contributors from GitHub…",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = colorScheme.onSurfaceVariant,
+                    color = MochiSettingsColors.TextSecondary,
                 )
             }
         } else {
@@ -1790,10 +1899,10 @@ private fun AboutContributorsSheetContent(
                             selectedLogin = if (isSelected) null else contributor.login
                         },
                         shape = RoundedCornerShape(18.dp),
-                        color = if (isSelected) colorScheme.surfaceContainerHigh else colorScheme.surfaceContainerLow,
+                        color = if (isSelected) MochiSettingsColors.CardElevated else MochiSettingsColors.Card,
                         border = BorderStroke(
-                            width = 0.9.dp,
-                            color = if (isSelected) colorScheme.primary.copy(alpha = 0.55f) else colorScheme.outlineVariant,
+                            width = 0.75.dp,
+                            color = if (isSelected) Color(0xFF3E4250) else MochiSettingsColors.Border,
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1824,7 +1933,7 @@ private fun AboutContributorsSheetContent(
                                             text = "@${contributor.login}",
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Bold,
-                                            color = colorScheme.onSurface,
+                                            color = MochiSettingsColors.TextPrimary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f, fill = false),
@@ -1843,7 +1952,7 @@ private fun AboutContributorsSheetContent(
                                         Icons.Rounded.KeyboardArrowDown
                                     },
                                     contentDescription = if (isSelected) "Collapse details" else "Expand details",
-                                    tint = colorScheme.onSurfaceVariant,
+                                    tint = MochiSettingsColors.TextSecondary,
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
@@ -1859,7 +1968,7 @@ private fun AboutContributorsSheetContent(
                                 ) {
                                     HorizontalDivider(
                                         thickness = 0.6.dp,
-                                        color = colorScheme.outlineVariant.copy(alpha = 0.65f),
+                                        color = MochiSettingsColors.Divider,
                                     )
                                     Text(
                                         text = if (contributor.isLeadDev) {
@@ -1868,13 +1977,17 @@ private fun AboutContributorsSheetContent(
                                             "Community Contributor — Ranked #$rank on RoxyBasicNeedBot/Krypton-Player with $commitLabel."
                                         },
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = colorScheme.onSurfaceVariant,
+                                        color = MochiSettingsColors.TextSecondary,
                                     )
                                     OutlinedButton(
                                         onClick = {
                                             uriHandler.openUriOrToast(contributor.profileUrl, context)
                                         },
                                         shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            contentColor = MochiSettingsColors.TextPrimary,
+                                        ),
                                         modifier = Modifier.fillMaxWidth(),
                                     ) {
                                         Icon(
@@ -1897,21 +2010,20 @@ private fun AboutContributorsSheetContent(
 
 @Composable
 private fun AboutContributorAvatar(contributor: ContributorUiModel) {
-    val colorScheme = MaterialTheme.colorScheme
     val initial = contributor.login.firstOrNull()?.uppercaseChar()?.toString() ?: "?"
     Box(
         modifier = Modifier
             .size(44.dp)
             .clip(CircleShape)
-            .background(colorScheme.surfaceContainerHigh)
-            .border(1.dp, colorScheme.outlineVariant, CircleShape),
+            .background(MochiSettingsColors.IconBadge)
+            .border(0.75.dp, MochiSettingsColors.Border, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = initial,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
-            color = colorScheme.onSurfaceVariant,
+            color = MochiSettingsColors.TextSecondary,
         )
         AsyncImage(
             model = contributor.avatarUrl,

@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -70,6 +71,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.roxy.kryptonplayer.core.data.cache.TelegramCacheManager
 import dev.roxy.kryptonplayer.core.data.repository.PreferencesRepository
 import dev.roxy.kryptonplayer.core.model.PlayerPreferences
+import dev.roxy.kryptonplayer.core.ui.R
+import dev.roxy.kryptonplayer.core.ui.components.MochiCategoryHeroCard
 import dev.roxy.kryptonplayer.core.ui.components.MochiSectionLabel
 import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsCard
 import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsColors
@@ -233,7 +236,20 @@ fun StorageSettingsScreen(
                     .widthIn(max = 620.dp)
                     .padding(horizontal = 16.dp),
             ) {
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
+
+                val cacheStatusBadge = if (totalCacheSize > 0L) formatBytes(totalCacheSize) else "Clean"
+                val keepLabel = keepMediaLabels.getOrElse(preferences.keepMediaIndex) { "Forever" }
+                val quotaLabel = maxCacheLabels.getOrElse(preferences.maxCacheSizeIndex) { "No limit" }
+
+                MochiCategoryHeroCard(
+                    lottieRes = R.raw.mochy_anim_storage_pulse,
+                    title = "Storage & Cache",
+                    subtitle = "Telegram media quota, offline files & auto-clean",
+                    badges = listOf(cacheStatusBadge, keepLabel, quotaLabel),
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
 
                 // ==================== 1. STORAGE DIAGRAM CARD ====================
                 MochiSettingsCard(cornerRadius = 24.dp) {
@@ -244,12 +260,54 @@ fun StorageSettingsScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        Text(
-                            text = "Storage Usage",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MochiSettingsColors.TextPrimary,
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MochiSettingsColors.IconBadge,
+                                    border = BorderStroke(0.6.dp, MochiSettingsColors.BorderSubtle),
+                                    modifier = Modifier.size(32.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.mochy_ic_sdcard),
+                                            contentDescription = null,
+                                            tint = MochiSettingsColors.TextPrimary,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "Storage Usage",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MochiSettingsColors.TextPrimary,
+                                )
+                            }
+
+                            if (deviceFreeSpace > 0L) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MochiSettingsColors.Row,
+                                    border = BorderStroke(0.6.dp, MochiSettingsColors.BorderSubtle),
+                                ) {
+                                    Text(
+                                        text = "${formatBytes(deviceFreeSpace)} free",
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MochiSettingsColors.TextSecondary,
+                                    )
+                                }
+                            }
+                        }
 
                         StorageDonutDiagram(
                             videosBytes = videosCacheSize,

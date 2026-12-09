@@ -1,6 +1,7 @@
 package dev.roxy.kryptonplayer.settings.screens.stats
 
 import android.net.Uri
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -30,7 +31,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,6 +69,8 @@ import dev.roxy.kryptonplayer.core.database.dao.MediumDao
 import dev.roxy.kryptonplayer.core.database.dao.MediumStateDao
 import dev.roxy.kryptonplayer.core.database.entities.MediumEntity
 import dev.roxy.kryptonplayer.core.database.entities.MediumStateEntity
+import dev.roxy.kryptonplayer.core.ui.R
+import dev.roxy.kryptonplayer.core.ui.components.MochiCategoryHeroCard
 import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsCard
 import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsColors
 import dev.roxy.kryptonplayer.core.ui.components.MochiSubScreenTopBar
@@ -307,6 +310,18 @@ fun StatsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
+                MochiCategoryHeroCard(
+                    lottieRes = R.raw.anim_telegram_chart,
+                    title = "Playback Statistics",
+                    subtitle = "Watch time insights, hourly rhythm & library breakdown",
+                    badges = listOf(
+                        "${uiState.summary.totalVideosInLibrary} Videos",
+                        "${uiState.summary.watchedVideosCount} Watched",
+                    ),
+                )
+            }
+
+            item {
                 FilterRow(
                     selectedFilter = filter,
                     onFilterSelected = viewModel::setFilter,
@@ -407,6 +422,43 @@ private fun StatsIconBadge(
     iconSize: Dp,
     shape: Shape,
 ) {
+    StatsBadgeSurface(size = size, shape = shape) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(iconSize),
+        )
+    }
+}
+
+/**
+ * Obsidian drawable icon badge using bundled Mochi vector assets.
+ */
+@Composable
+private fun StatsDrawableBadge(
+    @DrawableRes iconRes: Int,
+    tint: Color,
+    size: Dp,
+    iconSize: Dp,
+    shape: Shape,
+) {
+    StatsBadgeSurface(size = size, shape = shape) {
+        Icon(
+            painter = painterResource(id = iconRes),
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(iconSize),
+        )
+    }
+}
+
+@Composable
+private fun StatsBadgeSurface(
+    size: Dp,
+    shape: Shape,
+    content: @Composable () -> Unit,
+) {
     Surface(
         shape = shape,
         color = MochiSettingsColors.IconBadge,
@@ -414,12 +466,7 @@ private fun StatsIconBadge(
         modifier = Modifier.size(size),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(iconSize),
-            )
+            content()
         }
     }
 }
@@ -611,11 +658,11 @@ private fun StatsSummarySection(summary: StatsSummary) {
                     )
                 }
 
-                StatsIconBadge(
-                    icon = Icons.Default.PlayArrow,
+                StatsDrawableBadge(
+                    iconRes = R.drawable.mochy_ic_watch_time,
                     tint = StatsChartAccent,
                     size = 48.dp,
-                    iconSize = 26.dp,
+                    iconSize = 24.dp,
                     shape = RoundedCornerShape(16.dp),
                 )
             }
