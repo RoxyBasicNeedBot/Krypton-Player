@@ -76,20 +76,20 @@ private val NavRowPadding = NavHighlightInset - NavHighlightGap / 2
 private val NavHighlightLead = spring<Float>(dampingRatio = 0.82f, stiffness = 700f)
 private val NavHighlightTrail = spring<Float>(dampingRatio = 0.82f, stiffness = 320f)
 
-/** Mochy Chrome Surface Tokens (#131313 dark frosted glass, 2px hairline, soft pill highlight) */
-private val ChromeBaseColor = Color(0xFF131313)
-private const val FrostTintAlpha = 0.78f
-private const val FallbackTintAlpha = 0.90f
-private const val ChromeOutlineWidthPx = 2f
-private val ChromeOutlineColor = Color.White.copy(alpha = 0.05f)
+/** Cold obsidian chrome surface tokens (#101114 matte frosted obsidian, faint cool outline, quiet pill) */
+private val ChromeBaseColor = Color(0xFF101114)
+private const val FrostTintAlpha = 0.84f
+private const val FallbackTintAlpha = 0.94f
+private const val ChromeOutlineWidthPx = 1.5f
+private val ChromeOutlineColor = Color(0xFF2C2F3A).copy(alpha = 0.55f)
 private val ChromeOutlineStroke = Stroke(ChromeOutlineWidthPx)
-private val ChromeHighlightColor = Color.White.copy(alpha = 0.10f)
+private val ChromeHighlightColor = Color.White.copy(alpha = 0.11f)
 private val ChromeShadow = Shadow(
-    radius = 6.3.dp,
-    color = Color.Black.copy(alpha = 0.12f),
-    spread = 2.dp,
+    radius = 8.dp,
+    color = Color.Black.copy(alpha = 0.24f),
+    spread = 1.dp,
 )
-private const val UnlitIconAlpha = 0.70f
+private const val UnlitIconAlpha = 0.62f
 
 /** Faint procedural grain to break up banding on dark frosted blurs. */
 private const val FrostGrainAlpha = 0.035f
@@ -180,15 +180,18 @@ fun MochyNavigationDock(
             .drawBackdrop(
                 backdrop = backdrop,
                 shape = { MochyNavBarShape },
+                highlight = null,
+                shadow = null,
+                innerShadow = null,
                 effects = {
                     runCatching {
                         vibrancy()
                         colorControls(
                             brightness = -0.02f,
-                            contrast = 1.04f,
-                            saturation = 1.15f,
+                            contrast = 1.02f,
+                            saturation = 1.0f,
                         )
-                        blur(24.dp.toPx())
+                        blur(22.dp.toPx())
                     }
                 },
                 onDrawSurface = {
@@ -197,7 +200,7 @@ fun MochyNavigationDock(
             )
             .drawWithContent {
                 drawContent()
-                drawRect(brush = FrostGrainBrush, alpha = FrostGrainAlpha)
+                drawRect(brush = FrostGrainBrush, alpha = FrostGrainAlpha * 0.7f)
             }
     } else {
         Modifier

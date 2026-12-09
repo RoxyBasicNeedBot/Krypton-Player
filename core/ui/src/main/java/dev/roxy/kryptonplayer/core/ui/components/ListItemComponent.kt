@@ -61,21 +61,21 @@ fun NextSegmentedListItem(
 
     val colorScheme = MaterialTheme.colorScheme
     val resolvedColors = colors ?: ListItemDefaults.segmentedColors(
-        containerColor = colorScheme.surfaceContainerLow,
-        disabledContainerColor = colorScheme.surfaceContainerLowest,
+        containerColor = if (isDark) Color(0xFF141519) else colorScheme.surfaceContainerLow,
+        disabledContainerColor = if (isDark) Color(0xFF0E0F12) else colorScheme.surfaceContainerLowest,
         contentColor = colorScheme.onSurface,
         supportingContentColor = colorScheme.onSurfaceVariant,
         disabledContentColor = colorScheme.onSurface.copy(alpha = 0.40f),
         disabledSupportingContentColor = colorScheme.onSurfaceVariant.copy(alpha = 0.40f),
     )
 
-    val borderColor = colorScheme.outlineVariant
+    val borderColor = if (isDark) Color(0xFF252730).copy(alpha = 0.72f) else colorScheme.outlineVariant
 
     SegmentedListItem(
         modifier = modifier
             .bouncyPress()
             .border(
-                width = 1.dp,
+                width = if (isDark) 0.75.dp else 1.dp,
                 color = borderColor,
                 shape = itemShape
             ),
@@ -106,13 +106,13 @@ fun ListSectionTitle(
         top = 20.dp,
         bottom = 10.dp,
     ),
-    color: Color = MaterialTheme.colorScheme.primary,
+    color: Color = if (LocalIsDarkTheme.current) Color(0xFF9EA4B3) else MaterialTheme.colorScheme.primary,
 ) {
     Text(
         text = text,
         modifier = modifier.padding(contentPadding),
         color = color,
         style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
     )
 }

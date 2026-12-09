@@ -56,6 +56,7 @@ dependencies {
 
     implementation(libs.aboutlibraries.core)
     implementation(libs.coil.compose)
+    implementation(libs.lottie.compose)
     implementation(libs.liquid.glass)
     implementation(libs.liquid.glass.shape)
 

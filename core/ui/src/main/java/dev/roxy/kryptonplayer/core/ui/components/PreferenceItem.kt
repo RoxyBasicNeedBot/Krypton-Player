@@ -52,14 +52,14 @@ fun PreferenceItem(
         leadingContent = icon?.let {
             {
                 val iconBg = if (enabled) {
-                    Color.White.copy(alpha = 0.08f)
+                    Color.White.copy(alpha = 0.06f)
                 } else {
-                    Color.White.copy(alpha = 0.04f)
+                    Color.White.copy(alpha = 0.03f)
                 }
                 val iconTint = if (enabled) {
                     Color.White
                 } else {
-                    Color(0xFF828A9E).copy(alpha = 0.40f)
+                    Color(0xFF7B808D).copy(alpha = 0.42f)
                 }
                 Box(
                     modifier = Modifier

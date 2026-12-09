@@ -208,12 +208,12 @@ fun MochyPromptButton(
         shape = shape,
         color = Color.Transparent,
         border = BorderStroke(
-            width = 1.dp,
+            width = 0.8.dp,
             brush = Brush.horizontalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = if (state is MochyPromptButtonState.ReadyToInstall) 0.45f else 0.20f),
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.15f),
-                    Color.White.copy(alpha = if (state is MochyPromptButtonState.ReadyToInstall) 0.45f else 0.20f),
+                    Color(0xFFD6DCE8).copy(alpha = if (state is MochyPromptButtonState.ReadyToInstall) 0.24f else 0.11f),
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.08f),
+                    Color(0xFFD6DCE8).copy(alpha = if (state is MochyPromptButtonState.ReadyToInstall) 0.24f else 0.11f),
                 ),
             ),
         ),
@@ -281,9 +281,9 @@ fun MochyPromptButton(
                 val shimmerBrush = Brush.horizontalGradient(
                     colors = listOf(
                         Color.Transparent,
-                        Color.White.copy(alpha = 0.12f),
-                        Color.White.copy(alpha = 0.25f),
-                        Color.White.copy(alpha = 0.12f),
+                        Color(0xFFE4E8F0).copy(alpha = 0.05f),
+                        Color(0xFFE4E8F0).copy(alpha = 0.10f),
+                        Color(0xFFE4E8F0).copy(alpha = 0.05f),
                         Color.Transparent,
                     ),
                     startX = shimmerTranslate * 600f,

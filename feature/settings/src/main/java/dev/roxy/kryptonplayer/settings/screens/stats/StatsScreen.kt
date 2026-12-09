@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -32,8 +31,6 @@ import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -52,10 +49,11 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,11 +68,11 @@ import dev.roxy.kryptonplayer.core.database.dao.MediumDao
 import dev.roxy.kryptonplayer.core.database.dao.MediumStateDao
 import dev.roxy.kryptonplayer.core.database.entities.MediumEntity
 import dev.roxy.kryptonplayer.core.database.entities.MediumStateEntity
-import dev.roxy.kryptonplayer.core.ui.components.NextTopAppBar
-import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
+import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsCard
+import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsColors
+import dev.roxy.kryptonplayer.core.ui.components.MochiSubScreenTopBar
 import dev.roxy.kryptonplayer.core.ui.preview.DayNightPreview
 import dev.roxy.kryptonplayer.core.ui.theme.KryptonPlayerTheme
-import dev.roxy.kryptonplayer.core.ui.theme.PremiumMeshBackground
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
@@ -89,6 +87,8 @@ import kotlin.math.roundToInt
 private const val CLOUD_STREAMS_FOLDER_PATH = "__cloud_streams__"
 private const val CLOUD_STREAMS_FOLDER_NAME = "Cloud & Network Streams"
 private const val OTHER_FOLDERS_PATH = "__other_folders__"
+private val StatsChartAccent = Color(0xFF4CC9F0)
+private val StatsChartAccentSecondary = Color(0xFF9B87F5)
 
 enum class StatsFilter {
     ALL_TIME,
@@ -276,7 +276,6 @@ data class StatsUiState(
     val favoriteVideo: VideoWatchStat? = null,
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatsScreen(
     onNavigateUp: () -> Unit,
@@ -289,118 +288,140 @@ fun StatsScreen(
         uiState.topVideos.isNotEmpty() ||
         uiState.folderStats.isNotEmpty()
 
-    PremiumMeshBackground {
-        Scaffold(
-            containerColor = Color.Transparent,
-            topBar = {
-                NextTopAppBar(
-                    title = "Library Statistics",
-                    navigationIcon = {
-                        FilledTonalIconButton(onClick = onNavigateUp) {
-                            Icon(
-                                imageVector = NextIcons.ArrowBack,
-                                contentDescription = "Back",
-                            )
-                        }
-                    },
+    Scaffold(
+        containerColor = MochiSettingsColors.Canvas,
+        topBar = {
+            MochiSubScreenTopBar(
+                title = "Library Statistics",
+                onNavigateUp = onNavigateUp,
+            )
+        },
+    ) { innerPadding ->
+        LazyColumn(
+            state = lazyListState,
+            contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item {
+                FilterRow(
+                    selectedFilter = filter,
+                    onFilterSelected = viewModel::setFilter,
                 )
-            },
-        ) { innerPadding ->
-            LazyColumn(
-                state = lazyListState,
-                contentPadding = PaddingValues(bottom = 32.dp),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
+            }
+
+            item {
+                StatsSummarySection(summary = uiState.summary)
+            }
+
+            if (!hasWatchActivity) {
                 item {
-                    FilterRow(
-                        selectedFilter = filter,
-                        onFilterSelected = viewModel::setFilter,
+                    EmptyStatsStateCard(filter = filter)
+                }
+            }
+
+            if (uiState.favoriteFolder != null || uiState.favoriteVideo != null) {
+                item {
+                    HighlightsSection(
+                        favoriteFolder = uiState.favoriteFolder,
+                        favoriteVideo = uiState.favoriteVideo,
+                    )
+                }
+            }
+
+            if (uiState.folderStats.isNotEmpty()) {
+                item {
+                    FolderDistributionChart(folderStats = uiState.folderStats)
+                }
+            }
+
+            if (uiState.dailyTrend.any { it.second > 0 }) {
+                item {
+                    DailyWatchChart(dailyTrend = uiState.dailyTrend)
+                }
+            }
+
+            if (uiState.hourlyTrend.any { it.second > 0 }) {
+                item {
+                    HourlyWatchChart(hourlyTrend = uiState.hourlyTrend)
+                }
+            }
+
+            if (uiState.topVideos.isNotEmpty()) {
+                item {
+                    Text(
+                        text = "TOP PLAYED VIDEOS",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.9.sp,
+                        color = MochiSettingsColors.TextSecondary,
+                        modifier = Modifier.padding(top = 6.dp, start = 4.dp),
                     )
                 }
 
-                item {
-                    StatsSummarySection(summary = uiState.summary)
-                }
-
-                if (!hasWatchActivity) {
-                    item {
-                        EmptyStatsStateCard(filter = filter)
-                    }
-                }
-
-                if (uiState.favoriteFolder != null || uiState.favoriteVideo != null) {
-                    item {
-                        HighlightsSection(
-                            favoriteFolder = uiState.favoriteFolder,
-                            favoriteVideo = uiState.favoriteVideo,
-                        )
-                    }
-                }
-
-                if (uiState.folderStats.isNotEmpty()) {
-                    item {
-                        FolderDistributionChart(folderStats = uiState.folderStats)
-                    }
-                }
-
-                if (uiState.dailyTrend.any { it.second > 0 }) {
-                    item {
-                        DailyWatchChart(dailyTrend = uiState.dailyTrend)
-                    }
-                }
-
-                if (uiState.hourlyTrend.any { it.second > 0 }) {
-                    item {
-                        HourlyWatchChart(hourlyTrend = uiState.hourlyTrend)
-                    }
-                }
-
-                if (uiState.topVideos.isNotEmpty()) {
-                    item {
-                        Text(
-                            text = "TOP PLAYED VIDEOS",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.9.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 6.dp, start = 4.dp),
-                        )
-                    }
-
-                    val maxWatchTime = (uiState.topVideos.firstOrNull()?.watchTimeMs ?: 0L).coerceAtLeast(1L)
-                    itemsIndexed(uiState.topVideos.take(10)) { index, stat ->
-                        val playFraction = (stat.watchTimeMs.toFloat() / maxWatchTime).coerceIn(0f, 1f)
-                        TopPlayedVideoRow(
-                            rank = index + 1,
-                            stat = stat,
-                            playFraction = playFraction,
-                        )
-                    }
+                val maxWatchTime = (uiState.topVideos.firstOrNull()?.watchTimeMs ?: 0L).coerceAtLeast(1L)
+                itemsIndexed(uiState.topVideos.take(10)) { index, stat ->
+                    val playFraction = (stat.watchTimeMs.toFloat() / maxWatchTime).coerceIn(0f, 1f)
+                    TopPlayedVideoRow(
+                        rank = index + 1,
+                        stat = stat,
+                        playFraction = playFraction,
+                    )
                 }
             }
         }
     }
 }
 
+/**
+ * Cold matte obsidian card wrapper used across Library Statistics sections.
+ */
 @Composable
 private fun StatsMochiCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 22.dp,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
-    borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
+    cornerRadius: Dp = 20.dp,
+    containerColor: Color = MochiSettingsColors.Card,
+    borderColor: Color = MochiSettingsColors.Border,
     content: @Composable () -> Unit,
 ) {
-    Surface(
+    MochiSettingsCard(
         modifier = modifier,
-        shape = RoundedCornerShape(cornerRadius),
-        color = containerColor,
-        border = BorderStroke(0.9.dp, borderColor),
+        containerColor = containerColor,
+        borderColor = borderColor,
+        cornerRadius = cornerRadius,
         content = content,
     )
+}
+
+/**
+ * Obsidian icon badge matching Mochi settings surfaces.
+ */
+@Composable
+private fun StatsIconBadge(
+    icon: ImageVector,
+    tint: Color,
+    size: Dp,
+    iconSize: Dp,
+    shape: Shape,
+) {
+    Surface(
+        shape = shape,
+        color = MochiSettingsColors.IconBadge,
+        border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
+        modifier = Modifier.size(size),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(iconSize),
+            )
+        }
+    }
 }
 
 @Composable
@@ -409,8 +430,7 @@ private fun TopPlayedVideoRow(
     stat: VideoWatchStat,
     playFraction: Float,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    val progressColor = colorScheme.primary.copy(alpha = 0.10f)
+    val progressColor = StatsChartAccent.copy(alpha = 0.09f)
     val folderName = folderDisplayName(stat.video.parentPath)
 
     StatsMochiCard(
@@ -424,7 +444,7 @@ private fun TopPlayedVideoRow(
                     text = "$rank. ${stat.video.name}",
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium,
-                    color = colorScheme.onSurface,
+                    color = MochiSettingsColors.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -433,27 +453,19 @@ private fun TopPlayedVideoRow(
                 Text(
                     text = "Watched ${formatMillisToTime(stat.watchTimeMs)} • $folderName",
                     style = MaterialTheme.typography.bodySmall,
-                    color = colorScheme.onSurfaceVariant,
+                    color = MochiSettingsColors.TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             },
             leadingContent = {
-                Surface(
+                StatsIconBadge(
+                    icon = Icons.Default.Movie,
+                    tint = StatsChartAccent,
+                    size = 40.dp,
+                    iconSize = 20.dp,
                     shape = RoundedCornerShape(12.dp),
-                    color = colorScheme.surfaceContainer,
-                    border = BorderStroke(0.8.dp, colorScheme.outlineVariant),
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.Movie,
-                            contentDescription = null,
-                            tint = colorScheme.primary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
+                )
             },
             modifier = Modifier
                 .fillMaxWidth()
@@ -469,7 +481,6 @@ private fun TopPlayedVideoRow(
 
 @Composable
 private fun EmptyStatsStateCard(filter: StatsFilter) {
-    val colorScheme = MaterialTheme.colorScheme
     val title = if (filter == StatsFilter.ALL_TIME) {
         "No Watch History Yet"
     } else {
@@ -492,32 +503,24 @@ private fun EmptyStatsStateCard(filter: StatsFilter) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Surface(
+            StatsIconBadge(
+                icon = Icons.Default.BarChart,
+                tint = StatsChartAccent,
+                size = 56.dp,
+                iconSize = 26.dp,
                 shape = CircleShape,
-                color = colorScheme.surfaceContainer,
-                border = BorderStroke(0.9.dp, colorScheme.outlineVariant),
-                modifier = Modifier.size(56.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.BarChart,
-                        contentDescription = null,
-                        tint = colorScheme.primary,
-                        modifier = Modifier.size(26.dp),
-                    )
-                }
-            }
+            )
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = colorScheme.onSurface,
+                color = MochiSettingsColors.TextPrimary,
                 textAlign = TextAlign.Center,
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = colorScheme.onSurfaceVariant,
+                color = MochiSettingsColors.TextSecondary,
                 textAlign = TextAlign.Center,
             )
         }
@@ -529,7 +532,6 @@ private fun FilterRow(
     selectedFilter: StatsFilter,
     onFilterSelected: (StatsFilter) -> Unit,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -541,22 +543,22 @@ private fun FilterRow(
             val label = filterLabel(f)
             val isSelected = f == selectedFilter
             val container by animateColorAsState(
-                targetValue = if (isSelected) colorScheme.primary else colorScheme.surfaceContainerLow,
+                targetValue = if (isSelected) MochiSettingsColors.AccentWhite else MochiSettingsColors.Card,
                 animationSpec = tween(180),
                 label = "filter_bg_$f",
             )
             val content by animateColorAsState(
-                targetValue = if (isSelected) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
+                targetValue = if (isSelected) MochiSettingsColors.Canvas else MochiSettingsColors.TextSecondary,
                 animationSpec = tween(180),
                 label = "filter_fg_$f",
             )
-            val borderColor = if (isSelected) Color.Transparent else colorScheme.outlineVariant
+            val borderColor = if (isSelected) Color.Transparent else MochiSettingsColors.Border
 
             Surface(
                 shape = RoundedCornerShape(999.dp),
                 color = container,
                 contentColor = content,
-                border = BorderStroke(0.9.dp, borderColor),
+                border = BorderStroke(0.75.dp, borderColor),
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
                     .clickable { onFilterSelected(f) },
@@ -574,7 +576,6 @@ private fun FilterRow(
 
 @Composable
 private fun StatsSummarySection(summary: StatsSummary) {
-    val colorScheme = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         StatsMochiCard(
             modifier = Modifier.fillMaxWidth(),
@@ -583,14 +584,6 @@ private fun StatsSummarySection(summary: StatsSummary) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.04f),
-                                Color.Transparent,
-                            ),
-                        ),
-                    )
                     .padding(20.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -603,36 +596,28 @@ private fun StatsSummarySection(summary: StatsSummary) {
                         text = "TOTAL WATCH TIME",
                         style = MaterialTheme.typography.labelSmall,
                         letterSpacing = 0.9.sp,
-                        color = colorScheme.onSurfaceVariant,
+                        color = MochiSettingsColors.TextSecondary,
                     )
                     Text(
                         text = formatMillisToTime(summary.totalWatchTimeMs),
                         style = MaterialTheme.typography.displaySmall,
                         fontWeight = FontWeight.Bold,
-                        color = colorScheme.primary,
+                        color = MochiSettingsColors.AccentWhite,
                     )
                     Text(
                         text = "${summary.watchedVideosCount} watched • ${summary.totalVideosInLibrary} in library",
                         style = MaterialTheme.typography.bodySmall,
-                        color = colorScheme.onSurfaceVariant,
+                        color = MochiSettingsColors.TextSecondary,
                     )
                 }
 
-                Surface(
+                StatsIconBadge(
+                    icon = Icons.Default.PlayArrow,
+                    tint = StatsChartAccent,
+                    size = 48.dp,
+                    iconSize = 26.dp,
                     shape = RoundedCornerShape(16.dp),
-                    color = colorScheme.surfaceContainer,
-                    border = BorderStroke(0.9.dp, colorScheme.outlineVariant),
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.PlayArrow,
-                            contentDescription = null,
-                            tint = colorScheme.primary,
-                            modifier = Modifier.size(26.dp),
-                        )
-                    }
-                }
+                )
             }
         }
 
@@ -665,7 +650,6 @@ private fun StatCard(
     value: String,
     modifier: Modifier = Modifier,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
     StatsMochiCard(
         modifier = modifier,
         cornerRadius = 22.dp,
@@ -678,14 +662,14 @@ private fun StatCard(
                 text = value,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                color = colorScheme.primary,
+                color = MochiSettingsColors.TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = colorScheme.onSurfaceVariant,
+                color = MochiSettingsColors.TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -699,7 +683,6 @@ private fun HighlightsSection(
     favoriteVideo: VideoWatchStat?,
 ) {
     if (favoriteFolder == null && favoriteVideo == null) return
-    val colorScheme = MaterialTheme.colorScheme
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (favoriteFolder != null) {
@@ -713,40 +696,32 @@ private fun HighlightsSection(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Surface(
+                    StatsIconBadge(
+                        icon = Icons.Default.Folder,
+                        tint = StatsChartAccent,
+                        size = 50.dp,
+                        iconSize = 25.dp,
                         shape = RoundedCornerShape(14.dp),
-                        color = colorScheme.surfaceContainer,
-                        border = BorderStroke(0.9.dp, colorScheme.outlineVariant),
-                        modifier = Modifier.size(50.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.Folder,
-                                contentDescription = null,
-                                tint = colorScheme.primary,
-                                modifier = Modifier.size(25.dp),
-                            )
-                        }
-                    }
+                    )
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = "FAVORITE WATCHING FOLDER",
                             style = MaterialTheme.typography.labelSmall,
                             letterSpacing = 0.7.sp,
-                            color = colorScheme.onSurfaceVariant,
+                            color = MochiSettingsColors.TextSecondary,
                         )
                         Text(
                             text = favoriteFolder.folderName,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = colorScheme.onSurface,
+                            color = MochiSettingsColors.TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = "Watched ${formatMillisToTime(favoriteFolder.watchTimeMs)} across ${favoriteFolder.videoCount} $videoWord",
                             style = MaterialTheme.typography.bodySmall,
-                            color = colorScheme.onSurfaceVariant,
+                            color = MochiSettingsColors.TextSecondary,
                         )
                     }
                 }
@@ -768,40 +743,32 @@ private fun HighlightsSection(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Surface(
+                    StatsIconBadge(
+                        icon = Icons.Default.Movie,
+                        tint = StatsChartAccentSecondary,
+                        size = 50.dp,
+                        iconSize = 25.dp,
                         shape = RoundedCornerShape(14.dp),
-                        color = colorScheme.surfaceContainer,
-                        border = BorderStroke(0.9.dp, colorScheme.outlineVariant),
-                        modifier = Modifier.size(50.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.Movie,
-                                contentDescription = null,
-                                tint = colorScheme.tertiary,
-                                modifier = Modifier.size(25.dp),
-                            )
-                        }
-                    }
+                    )
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = "MOST WATCHED VIDEO",
                             style = MaterialTheme.typography.labelSmall,
                             letterSpacing = 0.7.sp,
-                            color = colorScheme.tertiary,
+                            color = StatsChartAccentSecondary,
                         )
                         Text(
                             text = favoriteVideo.video.name,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = colorScheme.onSurface,
+                            color = MochiSettingsColors.TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = "Watched ${formatMillisToTime(favoriteVideo.watchTimeMs)}$completionSuffix",
                             style = MaterialTheme.typography.bodySmall,
-                            color = colorScheme.onSurfaceVariant,
+                            color = MochiSettingsColors.TextSecondary,
                         )
                     }
                 }
@@ -830,10 +797,9 @@ private fun FolderDistributionChart(folderStats: List<FolderWatchStat>) {
     val totalWatchTime = remember(displayFolders) { displayFolders.sumOf { it.watchTimeMs } }
     if (totalWatchTime <= 0L) return
 
-    val colorScheme = MaterialTheme.colorScheme
     val segmentColors = listOf(
-        Color(0xFF9B87F5),
-        Color(0xFF4CC9F0),
+        StatsChartAccentSecondary,
+        StatsChartAccent,
         Color(0xFF4ADE80),
         Color(0xFFFFB703),
         Color(0xFFF472B6),
@@ -864,7 +830,7 @@ private fun FolderDistributionChart(folderStats: List<FolderWatchStat>) {
                 text = "Folder Distributions",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = colorScheme.onSurface,
+                color = MochiSettingsColors.TextPrimary,
                 modifier = Modifier.padding(bottom = 14.dp),
             )
 
@@ -912,13 +878,13 @@ private fun FolderDistributionChart(folderStats: List<FolderWatchStat>) {
                             text = formatMillisToTime(totalWatchTime),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
-                            color = colorScheme.onSurface,
+                            color = MochiSettingsColors.TextPrimary,
                             maxLines = 1,
                         )
                         Text(
                             text = "${folderStats.size} folders",
                             style = MaterialTheme.typography.labelSmall,
-                            color = colorScheme.onSurfaceVariant,
+                            color = MochiSettingsColors.TextSecondary,
                             maxLines = 1,
                         )
                     }
@@ -944,7 +910,7 @@ private fun FolderDistributionChart(folderStats: List<FolderWatchStat>) {
                             Text(
                                 text = segment.stat.folderName,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = colorScheme.onSurface,
+                                color = MochiSettingsColors.TextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
@@ -952,7 +918,7 @@ private fun FolderDistributionChart(folderStats: List<FolderWatchStat>) {
                             Text(
                                 text = "${formatMillisToTime(segment.stat.watchTimeMs)} • $pctText",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = colorScheme.onSurfaceVariant,
+                                color = MochiSettingsColors.TextSecondary,
                                 maxLines = 1,
                             )
                         }
@@ -965,12 +931,11 @@ private fun FolderDistributionChart(folderStats: List<FolderWatchStat>) {
 
 @Composable
 private fun DailyWatchChart(dailyTrend: List<Pair<Int, Int>>) {
-    val colorScheme = MaterialTheme.colorScheme
     val days = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
     val maxCount = remember(dailyTrend) { (dailyTrend.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1) }
-    val primaryColor = colorScheme.primary
-    val activeBarColor = colorScheme.primary.copy(alpha = 0.45f)
-    val emptyBarColor = colorScheme.surfaceContainerHighest.copy(alpha = 0.6f)
+    val primaryColor = StatsChartAccent
+    val activeBarColor = StatsChartAccent.copy(alpha = 0.48f)
+    val emptyBarColor = MochiSettingsColors.Row
 
     StatsMochiCard(
         modifier = Modifier.fillMaxWidth(),
@@ -981,7 +946,7 @@ private fun DailyWatchChart(dailyTrend: List<Pair<Int, Int>>) {
                 text = "Watching Days Trend",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = colorScheme.onSurface,
+                color = MochiSettingsColors.TextPrimary,
                 modifier = Modifier.padding(bottom = 14.dp),
             )
 
@@ -1019,7 +984,7 @@ private fun DailyWatchChart(dailyTrend: List<Pair<Int, Int>>) {
                                     .width(22.dp)
                                     .fillMaxSize()
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(colorScheme.surfaceContainer),
+                                    .background(MochiSettingsColors.Stage),
                             )
                             Box(
                                 modifier = Modifier
@@ -1032,7 +997,7 @@ private fun DailyWatchChart(dailyTrend: List<Pair<Int, Int>>) {
                         Text(
                             text = days.getOrElse(day) { "" },
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (count == maxCount && count > 0) primaryColor else colorScheme.onSurfaceVariant,
+                            color = if (count == maxCount && count > 0) primaryColor else MochiSettingsColors.TextSecondary,
                         )
                     }
                 }
@@ -1043,11 +1008,10 @@ private fun DailyWatchChart(dailyTrend: List<Pair<Int, Int>>) {
 
 @Composable
 private fun HourlyWatchChart(hourlyTrend: List<Pair<Int, Int>>) {
-    val colorScheme = MaterialTheme.colorScheme
     val maxCount = remember(hourlyTrend) { (hourlyTrend.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1) }
-    val primaryColor = colorScheme.primary
-    val activeBarColor = colorScheme.primary.copy(alpha = 0.42f)
-    val emptyBarColor = colorScheme.surfaceContainerHighest.copy(alpha = 0.45f)
+    val primaryColor = StatsChartAccent
+    val activeBarColor = StatsChartAccent.copy(alpha = 0.45f)
+    val emptyBarColor = MochiSettingsColors.Row
 
     StatsMochiCard(
         modifier = Modifier.fillMaxWidth(),
@@ -1058,7 +1022,7 @@ private fun HourlyWatchChart(hourlyTrend: List<Pair<Int, Int>>) {
                 text = "Hourly Watch Patterns",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = colorScheme.onSurface,
+                color = MochiSettingsColors.TextPrimary,
                 modifier = Modifier.padding(bottom = 14.dp),
             )
 
@@ -1103,11 +1067,11 @@ private fun HourlyWatchChart(hourlyTrend: List<Pair<Int, Int>>) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(text = "12 AM", style = MaterialTheme.typography.labelSmall, color = colorScheme.onSurfaceVariant)
-                Text(text = "6 AM", style = MaterialTheme.typography.labelSmall, color = colorScheme.onSurfaceVariant)
-                Text(text = "12 PM", style = MaterialTheme.typography.labelSmall, color = colorScheme.onSurfaceVariant)
-                Text(text = "6 PM", style = MaterialTheme.typography.labelSmall, color = colorScheme.onSurfaceVariant)
-                Text(text = "11 PM", style = MaterialTheme.typography.labelSmall, color = colorScheme.onSurfaceVariant)
+                Text(text = "12 AM", style = MaterialTheme.typography.labelSmall, color = MochiSettingsColors.TextSecondary)
+                Text(text = "6 AM", style = MaterialTheme.typography.labelSmall, color = MochiSettingsColors.TextSecondary)
+                Text(text = "12 PM", style = MaterialTheme.typography.labelSmall, color = MochiSettingsColors.TextSecondary)
+                Text(text = "6 PM", style = MaterialTheme.typography.labelSmall, color = MochiSettingsColors.TextSecondary)
+                Text(text = "11 PM", style = MaterialTheme.typography.labelSmall, color = MochiSettingsColors.TextSecondary)
             }
         }
     }

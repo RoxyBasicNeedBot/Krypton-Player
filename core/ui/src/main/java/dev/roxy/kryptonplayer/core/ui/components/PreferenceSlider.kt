@@ -15,11 +15,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import dev.roxy.kryptonplayer.core.ui.theme.KryptonPlayerTheme
+import dev.roxy.kryptonplayer.core.ui.theme.LocalIsDarkTheme
 import dev.roxy.kryptonplayer.core.ui.theme.PlayerSliderColors
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -38,6 +40,8 @@ fun PreferenceSlider(
     onValueChangeFinished: () -> Unit = {},
     trailingContent: @Composable () -> Unit = {},
 ) {
+    val isDark = LocalIsDarkTheme.current
+    val accentColor = if (isDark) Color.White else MaterialTheme.colorScheme.primary
     NextSegmentedListItem(
         modifier = modifier,
         onClick = {},
@@ -51,14 +55,14 @@ fun PreferenceSlider(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                        .background(if (isDark) Color.White.copy(alpha = 0.06f) else accentColor.copy(alpha = 0.12f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
                         modifier = Modifier.size(22.dp),
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = accentColor,
                     )
                 }
             }
@@ -79,7 +83,7 @@ fun PreferenceSlider(
                     valueRange = valueRange,
                     onValueChange = onValueChange,
                     onValueChangeFinished = onValueChangeFinished,
-                    colors = PlayerSliderColors.standardSliderColors(MaterialTheme.colorScheme.primary),
+                    colors = PlayerSliderColors.standardSliderColors(accentColor),
                 )
             }
         },

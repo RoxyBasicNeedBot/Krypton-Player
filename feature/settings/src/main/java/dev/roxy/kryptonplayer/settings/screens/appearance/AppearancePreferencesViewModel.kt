@@ -44,6 +44,9 @@ class AppearancePreferencesViewModel @Inject constructor(
             AppearancePreferencesEvent.TogglePureBlack -> togglePureBlack()
             AppearancePreferencesEvent.ToggleEnableMeshBackground -> toggleEnableMeshBackground()
             is AppearancePreferencesEvent.UpdateNavigationBarStyle -> updateNavigationBarStyle(event.style)
+            AppearancePreferencesEvent.ToggleDisableBlur -> toggleDisableBlur()
+            is AppearancePreferencesEvent.UpdateBlurRadius -> updateBlurRadius(event.radius)
+            AppearancePreferencesEvent.ToggleUseSystemFont -> toggleUseSystemFont()
         }
     }
 
@@ -53,70 +56,57 @@ class AppearancePreferencesViewModel @Inject constructor(
         }
     }
 
+    private fun updatePreferences(transform: (ApplicationPreferences) -> ApplicationPreferences) {
+        viewModelScope.launch {
+            preferencesRepository.updateApplicationPreferences(transform)
+        }
+    }
+
     private fun toggleDarkTheme() {
         // Krypton Player is locked permanently to Dark Mode
-        viewModelScope.launch {
-            preferencesRepository.updateApplicationPreferences {
-                it.copy(themeConfig = ThemeConfig.ON)
-            }
-        }
+        updatePreferences { it.copy(themeConfig = ThemeConfig.ON) }
     }
 
     private fun updateThemeConfig(themeConfig: ThemeConfig) {
         // Krypton Player is locked permanently to Dark Mode
-        viewModelScope.launch {
-            preferencesRepository.updateApplicationPreferences {
-                it.copy(themeConfig = ThemeConfig.ON)
-            }
-        }
+        updatePreferences { it.copy(themeConfig = ThemeConfig.ON) }
     }
 
     private fun toggleUseDynamicColors() {
-        viewModelScope.launch {
-            preferencesRepository.updateApplicationPreferences {
-                it.copy(useDynamicColors = !it.useDynamicColors)
-            }
-        }
+        updatePreferences { it.copy(useDynamicColors = !it.useDynamicColors) }
     }
 
     private fun toggleUseHighContrastDarkTheme() {
-        viewModelScope.launch {
-            preferencesRepository.updateApplicationPreferences {
-                it.copy(useHighContrastDarkTheme = !it.useHighContrastDarkTheme)
-            }
-        }
+        updatePreferences { it.copy(useHighContrastDarkTheme = !it.useHighContrastDarkTheme) }
     }
 
     private fun togglePureBlack() {
-        viewModelScope.launch {
-            preferencesRepository.updateApplicationPreferences {
-                it.copy(pureBlack = !it.pureBlack)
-            }
-        }
+        updatePreferences { it.copy(pureBlack = !it.pureBlack) }
     }
 
     private fun toggleEnableMeshBackground() {
-        viewModelScope.launch {
-            preferencesRepository.updateApplicationPreferences {
-                it.copy(enableMeshBackground = !it.enableMeshBackground)
-            }
-        }
+        updatePreferences { it.copy(enableMeshBackground = !it.enableMeshBackground) }
     }
 
     private fun updatePlayerSliderStyle(style: String) {
-        viewModelScope.launch {
-            preferencesRepository.updateApplicationPreferences {
-                it.copy(playerSliderStyle = style)
-            }
-        }
+        updatePreferences { it.copy(playerSliderStyle = style) }
     }
 
     private fun updateNavigationBarStyle(style: String) {
-        viewModelScope.launch {
-            preferencesRepository.updateApplicationPreferences {
-                it.copy(navigationBarStyle = style)
-            }
-        }
+        updatePreferences { it.copy(navigationBarStyle = style) }
+    }
+
+    private fun toggleDisableBlur() {
+        updatePreferences { it.copy(disableBlur = !it.disableBlur) }
+    }
+
+    private fun updateBlurRadius(radius: Float) {
+        val clampedRadius = radius.coerceIn(0f, 64f)
+        updatePreferences { it.copy(blurRadius = clampedRadius) }
+    }
+
+    private fun toggleUseSystemFont() {
+        updatePreferences { it.copy(useSystemFont = !it.useSystemFont) }
     }
 }
 
@@ -136,6 +126,9 @@ sealed interface AppearancePreferencesEvent {
     data object TogglePureBlack : AppearancePreferencesEvent
     data object ToggleEnableMeshBackground : AppearancePreferencesEvent
     data class UpdateNavigationBarStyle(val style: String) : AppearancePreferencesEvent
+    data object ToggleDisableBlur : AppearancePreferencesEvent
+    data class UpdateBlurRadius(val radius: Float) : AppearancePreferencesEvent
+    data object ToggleUseSystemFont : AppearancePreferencesEvent
 }
 
 sealed interface AppearancePreferenceDialog {

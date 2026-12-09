@@ -139,25 +139,26 @@ fun MochyGlassCard(
     }
 
     val borderBoost by animateFloatAsState(
-        targetValue = if (isPressed) 1.85f else 1f,
+        targetValue = if (isPressed) 1.5f else 1f,
         animationSpec = MochyMotion.SpringSnappy,
         label = "mochy_card_border_boost",
     )
 
+    // Cold matte obsidian surfaces matching Mochi Music (#141519 / #181A20) without glossy bevels
     val topSurface = when {
-        isPressed && onClick != null -> Color(0xFF232530)
-        elevated -> Color(0xFF191B22)
-        else -> Color(0xFF13151B)
+        isPressed && onClick != null -> Color(0xFF1D1F27)
+        elevated -> Color(0xFF17191F)
+        else -> Color(0xFF141519)
     }
     val midSurface = when {
-        isPressed && onClick != null -> Color(0xFF1A1C24)
-        elevated -> Color(0xFF111318)
-        else -> Color(0xFF0D0E13)
+        isPressed && onClick != null -> Color(0xFF181A21)
+        elevated -> Color(0xFF13151B)
+        else -> Color(0xFF101116)
     }
-    val bottomSurface = if (isPressed && onClick != null) Color(0xFF121319) else Color(0xFF08090C)
+    val bottomSurface = if (isPressed && onClick != null) Color(0xFF13151B) else Color(0xFF0C0D11)
 
-    val topBorderAlpha = (0.24f * borderBoost).coerceAtMost(0.52f)
-    val bottomBorderAlpha = (0.08f * borderBoost).coerceAtMost(0.24f)
+    val topBorderAlpha = (0.09f * borderBoost).coerceAtMost(0.16f)
+    val bottomBorderAlpha = (0.04f * borderBoost).coerceAtMost(0.08f)
 
     Box(
         modifier = modifier
@@ -210,11 +211,11 @@ fun MochyGlassCard(
                             )
                             offset += step
                         }
-                        // Soft top-right corner glow
+                        // Soft muted top-right corner bloom
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    Color.White.copy(alpha = 0.07f),
+                                    Color(0xFFCFD6E6).copy(alpha = 0.032f),
                                     Color.Transparent,
                                 ),
                                 center = Offset(size.width * 0.92f, size.height * 0.12f),
@@ -231,16 +232,16 @@ fun MochyGlassCard(
                         for (ring in 1..4) {
                             val r = baseR * ring * 0.65f
                             drawCircle(
-                                color = Color.White.copy(alpha = (0.075f - ring * 0.014f).coerceAtLeast(0.015f)),
+                                color = Color(0xFFD0D6E4).copy(alpha = (0.042f - ring * 0.008f).coerceAtLeast(0.01f)),
                                 radius = r,
                                 center = center,
-                                style = Stroke(width = 0.85.dp.toPx()),
+                                style = Stroke(width = 0.75.dp.toPx()),
                             )
                         }
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    Color.White.copy(alpha = 0.09f),
+                                    Color(0xFFCFD6E6).copy(alpha = 0.035f),
                                     Color.Transparent,
                                 ),
                                 center = center,
@@ -252,12 +253,12 @@ fun MochyGlassCard(
                     }
 
                     MochyCardTexture.AURORA_MESH -> {
-                        // Layered monochrome obsidian nebula bloom + micro-dots
+                        // Subtle cold slate atmospheric haze without bright white glare
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    Color.White.copy(alpha = 0.11f),
-                                    Color.White.copy(alpha = 0.03f),
+                                    Color(0xFFD4DAE8).copy(alpha = 0.045f),
+                                    Color(0xFFD4DAE8).copy(alpha = 0.015f),
                                     Color.Transparent,
                                 ),
                                 center = Offset(size.width * 0.50f, size.height * 0.12f),
@@ -269,7 +270,7 @@ fun MochyGlassCard(
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    colorScheme.primary.copy(alpha = 0.08f),
+                                    colorScheme.primary.copy(alpha = 0.045f),
                                     Color.Transparent,
                                 ),
                                 center = Offset(size.width * 0.14f, size.height * 0.86f),
@@ -296,19 +297,19 @@ fun MochyGlassCard(
                     }
                 }
 
-                // 2. Top inner glass highlight strip
+                // Subtle muted top hairline sheen only (no bright white gloss strip)
                 drawRect(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.075f),
+                            Color(0xFFD6DCE8).copy(alpha = 0.022f),
                             Color.Transparent,
                         ),
                         startY = 0f,
-                        endY = 28.dp.toPx(),
+                        endY = 18.dp.toPx(),
                     ),
                 )
 
-                // 3. Optional slow ambient specular light sweep
+                // Optional restrained ambient sheen sweep
                 if (shimmerSweep && sheenPhase >= -0.5f) {
                     val bandWidth = size.width * 0.45f
                     val sweepStart = size.width * sheenPhase - bandWidth
@@ -316,7 +317,7 @@ fun MochyGlassCard(
                         brush = Brush.linearGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                Color.White.copy(alpha = 0.055f),
+                                Color(0xFFD6DCE8).copy(alpha = 0.025f),
                                 Color.Transparent,
                             ),
                             start = Offset(sweepStart, 0f),
@@ -326,12 +327,12 @@ fun MochyGlassCard(
                 }
             }
             .border(
-                width = 0.9.dp,
+                width = 0.75.dp,
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = topBorderAlpha),
-                        Color.White.copy(alpha = 0.08f),
-                        Color.White.copy(alpha = bottomBorderAlpha),
+                        Color(0xFFD0D6E4).copy(alpha = topBorderAlpha),
+                        Color(0xFF282B34).copy(alpha = 0.35f),
+                        Color(0xFFD0D6E4).copy(alpha = bottomBorderAlpha),
                     ),
                 ),
                 shape = shape,

@@ -547,7 +547,10 @@ class MainActivity : ComponentActivity() {
                                     (!currentRoute.contains("Preferences", ignoreCase = true) &&
                                         !currentRoute.contains("Stats", ignoreCase = true) &&
                                         !currentRoute.contains("Backup", ignoreCase = true) &&
-                                        !currentRoute.contains("Storage", ignoreCase = true))
+                                        !currentRoute.contains("Storage", ignoreCase = true) &&
+                                        !currentRoute.contains("libraries", ignoreCase = true) &&
+                                        !currentRoute.contains("theme_creator", ignoreCase = true) &&
+                                        !currentRoute.contains("palette_picker", ignoreCase = true))
 
                                 MiniPlayer(
                                     playbackController = playbackController,

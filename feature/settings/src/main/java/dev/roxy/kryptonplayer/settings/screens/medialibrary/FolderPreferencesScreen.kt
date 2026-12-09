@@ -5,18 +5,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,10 +27,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.roxy.kryptonplayer.core.ui.R
 import dev.roxy.kryptonplayer.core.ui.base.DataState
-import dev.roxy.kryptonplayer.core.ui.components.NextTopAppBar
+import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsColors
+import dev.roxy.kryptonplayer.core.ui.components.MochiSubScreenTopBar
 import dev.roxy.kryptonplayer.core.ui.components.SelectablePreference
-import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
-import dev.roxy.kryptonplayer.core.ui.extensions.plus
 import dev.roxy.kryptonplayer.core.ui.theme.KryptonPlayerTheme
 
 @Composable
@@ -59,19 +55,12 @@ private fun FolderPreferencesContent(
 ) {
     Scaffold(
         topBar = {
-            NextTopAppBar(
+            MochiSubScreenTopBar(
                 title = stringResource(id = R.string.manage_folders),
-                navigationIcon = {
-                    FilledTonalIconButton(onClick = onNavigateUp) {
-                        Icon(
-                            imageVector = NextIcons.ArrowBack,
-                            contentDescription = stringResource(id = R.string.navigate_up),
-                        )
-                    }
-                },
+                onNavigateUp = onNavigateUp,
             )
         },
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        containerColor = MochiSettingsColors.Canvas,
     ) { innerPadding ->
         when (uiState.foldersDataState) {
             is DataState.Loading -> {
@@ -80,7 +69,12 @@ private fun FolderPreferencesContent(
                         .fillMaxSize()
                         .padding(innerPadding),
                 ) {
-                    LoadingIndicator(modifier = Modifier.align(Alignment.Center).size(56.dp), color = MaterialTheme.colorScheme.secondary)
+                    LoadingIndicator(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .size(56.dp),
+                        color = MochiSettingsColors.AccentWhite,
+                    )
                 }
             }
 
@@ -89,13 +83,13 @@ private fun FolderPreferencesContent(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding),
-                    contentAlignment = Alignment.TopCenter
+                    contentAlignment = Alignment.TopCenter,
                 ) {
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
                             .widthIn(max = 620.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
                     ) {
                         itemsIndexed(uiState.foldersDataState.value) { index, folder ->

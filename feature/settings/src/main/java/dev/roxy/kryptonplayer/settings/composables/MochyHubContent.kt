@@ -111,12 +111,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp as lerpDp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.airbnb.lottie.compose.LottieConstants
 import dev.roxy.kryptonplayer.core.data.update.AppUpdateInfo
 import dev.roxy.kryptonplayer.core.data.update.UpdateState
 import dev.roxy.kryptonplayer.core.ui.R
 import dev.roxy.kryptonplayer.core.ui.components.AnimatedStickerImage
 import dev.roxy.kryptonplayer.core.ui.components.CancelButton
 import dev.roxy.kryptonplayer.core.ui.components.DoneButton
+import dev.roxy.kryptonplayer.core.ui.components.LottieStickerImage
+import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsColors
 import dev.roxy.kryptonplayer.core.ui.components.MochyBottomBlurScrim
 import dev.roxy.kryptonplayer.core.ui.components.MochyNavigationDock
 import dev.roxy.kryptonplayer.core.ui.components.MochyPromptButton
@@ -602,7 +605,7 @@ private fun MochyHeroStageCard(
         texture = MochyCardTexture.AURORA_MESH,
         cornerRadius = 28.dp,
         enable3DTilt = false,
-        shimmerSweep = true,
+        shimmerSweep = false,
         elevated = true,
     ) {
         Column(
@@ -612,7 +615,7 @@ private fun MochyHeroStageCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // Large Circular User Profile Avatar with camera badge & rotating specular ring
+            // Circular User Profile Avatar with quiet cold hairline ring
             Box(
                 modifier = Modifier
                     .size(96.dp)
@@ -625,14 +628,14 @@ private fun MochyHeroStageCard(
                         .fillMaxSize()
                         .graphicsLayer { rotationZ = ringAngle }
                         .border(
-                            width = 1.8.dp,
+                            width = 1.dp,
                             brush = Brush.sweepGradient(
                                 colors = listOf(
-                                    Color.White.copy(alpha = 0.88f),
-                                    Color.White.copy(alpha = 0.14f),
-                                    Color.White.copy(alpha = 0.55f),
-                                    Color.White.copy(alpha = 0.14f),
-                                    Color.White.copy(alpha = 0.88f),
+                                    Color(0xFF4B5060).copy(alpha = 0.72f),
+                                    Color(0xFF1F2129).copy(alpha = 0.20f),
+                                    Color(0xFF3E424F).copy(alpha = 0.55f),
+                                    Color(0xFF1F2129).copy(alpha = 0.20f),
+                                    Color(0xFF4B5060).copy(alpha = 0.72f),
                                 ),
                             ),
                             shape = CircleShape,
@@ -645,10 +648,10 @@ private fun MochyHeroStageCard(
                         .clip(CircleShape)
                         .background(
                             Brush.verticalGradient(
-                                colors = listOf(Color(0xFF232632), Color(0xFF12141B)),
+                                colors = listOf(Color(0xFF1B1D24), Color(0xFF101116)),
                             ),
                         )
-                        .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+                        .border(0.75.dp, MochiSettingsColors.Border, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (!profilePicUri.isNullOrBlank()) {
@@ -737,8 +740,8 @@ private fun MochyHeroStageCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
-                    .background(Color.White.copy(alpha = 0.06f))
-                    .border(0.8.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
+                    .background(Color(0xFF181A21))
+                    .border(0.75.dp, MochiSettingsColors.Border, RoundedCornerShape(18.dp))
                     .clickable(onClick = onStatsClick)
                     .padding(horizontal = 10.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -1059,7 +1062,7 @@ private fun HubContributorsBottomSheetContent(
                             modifier = Modifier
                                 .size(56.dp)
                                 .clip(CircleShape)
-                                .border(1.2.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+                                .border(0.9.dp, MochiSettingsColors.Border, CircleShape),
                             contentScale = ContentScale.Crop,
                         )
                         Column(
@@ -1759,7 +1762,7 @@ private fun AppSettingsHeroCard(
         cornerRadius = 26.dp,
         enable3DTilt = true,
         maxTilt = 4.5f,
-        shimmerSweep = true,
+        shimmerSweep = false,
         elevated = true,
         onClick = onClick,
     ) {
@@ -1783,12 +1786,24 @@ private fun AppSettingsHeroCard(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(
-                    text = "App Settings",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = colorScheme.onSurface,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "App Settings",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = colorScheme.onSurface,
+                    )
+                    LottieStickerImage(
+                        resId = R.raw.mochy_settings_roll,
+                        size = 20.dp,
+                        iterations = LottieConstants.IterateForever,
+                        speed = 0.65f,
+                        contentDescription = null,
+                    )
+                }
                 Text(
                     text = "Player, gestures, audio, subtitles, lyrics, decoder & system",
                     style = MaterialTheme.typography.bodySmall,
@@ -1800,16 +1815,16 @@ private fun AppSettingsHeroCard(
 
             Surface(
                 shape = CircleShape,
-                color = Color.White.copy(alpha = 0.14f),
-                border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.24f)),
+                color = MochiSettingsColors.IconBadge,
+                border = BorderStroke(0.7.dp, MochiSettingsColors.Border),
                 modifier = Modifier.size(34.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        painter = painterResource(id = R.drawable.mochy_chevron_right),
                         contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp),
+                        tint = MochiSettingsColors.TextPrimary,
+                        modifier = Modifier.size(16.dp),
                     )
                 }
             }
@@ -1843,8 +1858,8 @@ private fun AppSettingsCharacterSlot(
             modifier = Modifier
                 .matchParentSize()
                 .border(
-                    width = 0.9.dp,
-                    color = Color.White.copy(alpha = 0.22f),
+                    width = 0.75.dp,
+                    color = MochiSettingsColors.Border,
                     shape = slotShape,
                 ),
         )
@@ -2088,14 +2103,14 @@ private fun HubLeadDeveloperCard(
                             .fillMaxSize()
                             .graphicsLayer { rotationZ = ringRotation }
                             .border(
-                                width = 1.6.dp,
+                                width = 1.dp,
                                 brush = Brush.sweepGradient(
                                     colors = listOf(
-                                        Color.White.copy(alpha = 0.85f),
-                                        Color.White.copy(alpha = 0.10f),
-                                        Color.White.copy(alpha = 0.45f),
-                                        Color.White.copy(alpha = 0.10f),
-                                        Color.White.copy(alpha = 0.85f),
+                                        Color(0xFF474C5C).copy(alpha = 0.65f),
+                                        Color(0xFF1F2128).copy(alpha = 0.18f),
+                                        Color(0xFF393E4B).copy(alpha = 0.50f),
+                                        Color(0xFF1F2128).copy(alpha = 0.18f),
+                                        Color(0xFF474C5C).copy(alpha = 0.65f),
                                     ),
                                 ),
                                 shape = CircleShape,
@@ -2197,15 +2212,15 @@ private fun HubSectionLabel(title: String) {
 private fun HubMetaPill(text: String) {
     Surface(
         shape = RoundedCornerShape(8.dp),
-        color = Color.White.copy(alpha = 0.12f),
-        border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.22f)),
+        color = MochiSettingsColors.Row,
+        border = BorderStroke(0.6.dp, MochiSettingsColors.Border),
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,
             fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,
-            color = Color.White.copy(alpha = 0.92f),
+            color = MochiSettingsColors.TextPrimary.copy(alpha = 0.88f),
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp),
         )
@@ -2223,12 +2238,12 @@ private fun HubActionPill(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val containerColor by animateColorAsState(
-        targetValue = if (isPressed) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.11f),
+        targetValue = if (isPressed) Color(0xFF262933) else Color(0xFF1A1C23),
         animationSpec = tween(150),
         label = "action_pill_bg",
     )
     val borderColor by animateColorAsState(
-        targetValue = if (isPressed) Color.White.copy(alpha = 0.48f) else Color.White.copy(alpha = 0.22f),
+        targetValue = if (isPressed) Color(0xFF3E4250) else MochiSettingsColors.Border,
         animationSpec = tween(150),
         label = "action_pill_border",
     )
@@ -2241,7 +2256,7 @@ private fun HubActionPill(
             .mochyItemPress(interactionSource, pressedScale = 0.96f),
         shape = RoundedCornerShape(14.dp),
         color = containerColor,
-        border = BorderStroke(0.85.dp, borderColor),
+        border = BorderStroke(0.75.dp, borderColor),
     ) {
         Row(
             modifier = Modifier
@@ -2288,12 +2303,12 @@ private fun HubDrawablePill(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val containerColor by animateColorAsState(
-        targetValue = if (isPressed) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f),
+        targetValue = if (isPressed) Color(0xFF262933) else Color(0xFF191B22),
         animationSpec = tween(150),
         label = "drawable_pill_bg",
     )
     val borderColor by animateColorAsState(
-        targetValue = if (isPressed) Color.White.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.20f),
+        targetValue = if (isPressed) Color(0xFF3E4250) else MochiSettingsColors.Border,
         animationSpec = tween(150),
         label = "drawable_pill_border",
     )
@@ -2306,7 +2321,7 @@ private fun HubDrawablePill(
             .mochyItemPress(interactionSource, pressedScale = 0.96f),
         shape = RoundedCornerShape(13.dp),
         color = containerColor,
-        border = BorderStroke(0.8.dp, borderColor),
+        border = BorderStroke(0.75.dp, borderColor),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),

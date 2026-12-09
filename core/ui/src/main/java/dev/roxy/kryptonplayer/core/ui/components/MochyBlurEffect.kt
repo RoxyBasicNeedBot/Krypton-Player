@@ -385,8 +385,8 @@ fun Modifier.mochyScrollFadeEdge(
 fun MochyFrostedGlass(
     modifier: Modifier = Modifier,
     blurRadius: Dp = 22.dp,
-    tintColor: Color = Color(0xAA0C0D12),
-    borderColor: Color = Color(0x20FFFFFF),
+    tintColor: Color = Color(0xBD101116),
+    borderColor: Color = Color(0x16D8DEE9),
     cornerRadius: Dp = 22.dp,
     progressive: Boolean = true,
     backdrop: PlatformBackdrop? = null,
@@ -399,13 +399,16 @@ fun MochyFrostedGlass(
             .drawBackdrop(
                 backdrop = backdrop,
                 shape = { shape },
+                highlight = null,
+                shadow = null,
+                innerShadow = null,
                 effects = {
                     runCatching {
                         vibrancy()
                         colorControls(
-                            brightness = 0.02f,
-                            contrast = 1.03f,
-                            saturation = 1.2f,
+                            brightness = 0.0f,
+                            contrast = 1.02f,
+                            saturation = 1.0f,
                         )
                         val radiusPx = blurRadius.toPx()
                         if (radiusPx > 0f) {
@@ -417,7 +420,7 @@ fun MochyFrostedGlass(
                     drawRect(tintColor)
                 },
             )
-            .border(0.8.dp, borderColor, shape)
+            .border(0.75.dp, borderColor, shape)
     } else {
         Modifier
             .clip(shape)
@@ -484,9 +487,9 @@ fun MochyScrollBlurHeader(
                 runCatching {
                     vibrancy()
                     colorControls(
-                        brightness = if (isDark) 0.01f else 0.03f,
-                        contrast = 1.02f,
-                        saturation = 1.15f,
+                        brightness = if (isDark) 0.0f else 0.02f,
+                        contrast = 1.01f,
+                        saturation = 1.0f,
                     )
                     val radiusPx = (maxBlurRadius * smoothFraction).toPx()
                     if (radiusPx > 0.5f) {
