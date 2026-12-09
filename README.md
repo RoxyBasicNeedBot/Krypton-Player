@@ -96,13 +96,13 @@ License    : GNU Affero General Public License v3.0
 
 | ⭐ Stars | 🍴 Forks | 📥 Total Downloads | 👀 Watchers | 🏷️ Latest Release | 🐛 Open Issues |
 | :---: | :---: | :---: | :---: | :---: | :---: |
-| **16** | **9** | **206** | **5** | **[v0.16.40](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.40)** | **[2](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
+| **16** | **9** | **206** | **5** | **[v0.16.40](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.40)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
 <p>
   <b>🏆 Next Star Milestone:</b> `█████████████░░░░░░░` **64%** (16 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 09, 2026 • 14:32 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 09, 2026 • 14:41 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -411,11 +411,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`9a434fd`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/9a434fd5868f269db1824f4a18477fc13a705ad2) | Fix TdlibFileInfo non-null type inference in TelegramDownloadManager | `@RoxyBasicNeedBot` | Dec 09, 2026 |
+| [`739fd13`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/739fd13b0039cef6a6b55c65b3d053effecf99fa) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 09, 2026 |
 | [`805f42e`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/805f42eff4f7c213929f1562b54aa6d31f40f902) | Refactor Settings UI/UX, nav dock & chrome to cold matte Mochi obsidi... | `@RoxyBasicNeedBot` | Dec 09, 2026 |
 | [`53bb56b`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/53bb56bb5b6420c4f36e96ab08c4f25d3254a030) | Fix Telegram Cloud video download stalls and 99% finalization hang (#14) | `@RoxyBasicNeedBot` | Dec 09, 2026 |
 | [`a03c3f6`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a03c3f69f14c26392c66c66443b3c02f626b4c5b) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 09, 2026 |
-| [`fb5befa`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/fb5befa0bb01c65ecb216baa471568b01a8296ce) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 09, 2026 |
-| [`0903d9e`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/0903d9e6faa93803a829d3bb2bc32044eaa7a003) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 09, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
