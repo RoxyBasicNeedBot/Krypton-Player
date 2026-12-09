@@ -281,6 +281,8 @@ fun BackupAndRestoreScreen(
                     title = "Backup & Restore",
                     subtitle = "Export settings & watch history into one encrypted archive",
                     badges = listOf("$selectedCategoriesCount/3 Selected", ".npbackup"),
+                    lottieSize = 44.dp,
+                    lottieSpeed = 0.7f,
                     modifier = Modifier.padding(top = 14.dp),
                 )
 

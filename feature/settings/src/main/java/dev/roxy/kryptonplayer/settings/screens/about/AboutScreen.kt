@@ -9,6 +9,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -82,7 +83,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -565,8 +565,8 @@ fun AboutScreen(
                                 ),
                                 AboutRowItem(
                                     title = "Open-Source Ecosystem",
-                                    subtitle = "Built with libmpv, mpvRx, FFmpeg, Next Player & Mochi UI craft",
-                                    iconRes = R.drawable.mochy_mark,
+                                    subtitle = "Built with libmpv, mpvRx, FFmpeg & Material 3",
+                                    iconRes = R.drawable.ic_launcher_monochrome,
                                     testTag = "about_ecosystem_credits",
                                     onClick = onLibrariesClick,
                                 ),
@@ -745,16 +745,22 @@ private fun AboutIdentityCard(
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticFeedback.current
-    var isEmblemPlaying by remember { mutableStateOf(true) }
     var replayNonce by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(replayNonce) {
-        if (replayNonce > 0) {
-            isEmblemPlaying = false
-            withFrameNanos { }
-            isEmblemPlaying = true
-        }
-    }
+    val emblemTransition = rememberInfiniteTransition(label = "kryptonEmblemPulse")
+    val breatheScale by emblemTransition.animateFloat(
+        initialValue = 0.96f,
+        targetValue = 1.04f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2200),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "emblemBreathe",
+    )
+    val spinDegrees by animateFloatAsState(
+        targetValue = replayNonce * 360f,
+        animationSpec = tween(durationMillis = 520),
+        label = "emblemSpin",
+    )
 
     MochiSettingsCard(
         modifier = modifier,
@@ -770,48 +776,29 @@ private fun AboutIdentityCard(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(
-                modifier = Modifier.size(86.dp),
+                modifier = Modifier
+                    .size(84.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(MochiSettingsColors.Stage)
+                    .border(0.75.dp, MochiSettingsColors.Border, RoundedCornerShape(22.dp))
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        replayNonce++
+                    },
                 contentAlignment = Alignment.Center,
             ) {
-                Box(
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_launcher_monochrome),
+                    contentDescription = appName,
+                    tint = MochiSettingsColors.TextPrimary,
                     modifier = Modifier
-                        .size(82.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(MochiSettingsColors.Stage)
-                        .border(0.75.dp, MochiSettingsColors.Border, RoundedCornerShape(22.dp))
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            replayNonce++
+                        .size(56.dp)
+                        .graphicsLayer {
+                            scaleX = breatheScale
+                            scaleY = breatheScale
+                            rotationZ = spinDegrees
                         },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    LottieStickerImage(
-                        resId = R.raw.mochy_anim_about_emblem,
-                        size = 66.dp,
-                        isPlaying = isEmblemPlaying,
-                        iterations = LottieConstants.IterateForever,
-                        speed = 0.85f,
-                        contentDescription = appName,
-                    )
-                }
-
-                Surface(
-                    shape = CircleShape,
-                    color = MochiSettingsColors.CardElevated,
-                    border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(26.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.mochy_mark),
-                            contentDescription = null,
-                            tint = MochiSettingsColors.TextPrimary,
-                            modifier = Modifier.size(13.dp),
-                        )
-                    }
-                }
+                )
             }
 
             Row(

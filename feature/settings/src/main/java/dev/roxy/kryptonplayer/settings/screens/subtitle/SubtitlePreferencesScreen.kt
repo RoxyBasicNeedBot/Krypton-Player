@@ -183,6 +183,8 @@ private fun SubtitlePreferencesContent(
                     title = "Subtitles & AI Translate",
                     subtitle = "Live typography, styling & multi-engine translation",
                     badges = heroBadges,
+                    lottieSize = 44.dp,
+                    lottieSpeed = 0.7f,
                 )
 
                 MochiSectionLabel(text = stringResource(id = R.string.playback))

@@ -142,6 +142,8 @@ private fun MediaLibraryPreferencesContent(
                     title = "Media Library",
                     subtitle = "Folder scanning, resume badges & card metadata",
                     badges = listOf(resumeBadge, layoutBadge, viewBadge),
+                    lottieSize = 44.dp,
+                    lottieSpeed = 0.7f,
                 )
 
                 MochiSectionLabel(text = "Card Field Preview")

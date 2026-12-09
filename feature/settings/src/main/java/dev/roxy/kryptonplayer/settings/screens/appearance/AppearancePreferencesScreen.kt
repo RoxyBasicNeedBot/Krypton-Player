@@ -728,12 +728,12 @@ private fun NavigationBarPreviewStage(
     )
     val dockHorizontalPadding by animateDpAsState(
         targetValue = if (isFloatingGlass) 28.dp else 10.dp,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
         label = "nav_dock_h_pad",
     )
     val dockBottomPadding by animateDpAsState(
         targetValue = if (isFloatingGlass) 12.dp else 0.dp,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
         label = "nav_dock_b_pad",
     )
     val dockBottomCorner by animateDpAsState(
@@ -842,17 +842,18 @@ private fun NavigationBarPreviewStage(
             }
 
             // Animated miniature dock
+            val safeBottomCorner = dockBottomCorner.coerceAtLeast(0.dp)
             val dockShape = RoundedCornerShape(
                 topStart = 20.dp,
                 topEnd = 20.dp,
-                bottomStart = dockBottomCorner,
-                bottomEnd = dockBottomCorner,
+                bottomStart = safeBottomCorner,
+                bottomEnd = safeBottomCorner,
             )
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(horizontal = dockHorizontalPadding)
-                    .padding(bottom = dockBottomPadding)
+                    .padding(horizontal = dockHorizontalPadding.coerceAtLeast(0.dp))
+                    .padding(bottom = dockBottomPadding.coerceAtLeast(0.dp))
                     .fillMaxWidth()
                     .height(40.dp)
                     .clip(dockShape)

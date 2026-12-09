@@ -144,9 +144,12 @@ private fun GesturePreferencesContent(
                     .padding(bottom = 32.dp),
             ) {
                 MochiCategoryHeroCard(
-                    lottieRes = R.raw.mochy_anim_general_sliders,
+                    lottieRes = R.raw.mochy_anim_gestures,
                     title = "Touch & Swipe Gestures",
                     subtitle = "Seek scrubbing, edge brightness/volume & tap speed holds",
+                    lottieSize = 44.dp,
+                    lottieSpeed = 0.65f,
+                    lottieReverseOnRepeat = true,
                     badges = buildList {
                         if (prefs.useSeekControls) {
                             add("Seek ${prefs.seekSensitivity.round(1).toString(decimalPlaces = 1)}x")

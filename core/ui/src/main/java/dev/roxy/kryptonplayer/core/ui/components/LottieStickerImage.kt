@@ -34,6 +34,7 @@ fun LottieStickerImage(
     isPlaying: Boolean = true,
     iterations: Int = LottieConstants.IterateForever,
     speed: Float = 1f,
+    reverseOnRepeat: Boolean = false,
     contentDescription: String? = null
 ) {
     val composition by rememberLottieComposition(LottieCompositionSpec.RawRes(resId))
@@ -42,6 +43,7 @@ fun LottieStickerImage(
         isPlaying = isPlaying,
         iterations = iterations,
         speed = speed,
+        reverseOnRepeat = reverseOnRepeat,
         restartOnPlay = true
     )
 

@@ -485,12 +485,11 @@ fun MochyHubContent(
                                 .border(0.75.dp, MochiSettingsColors.Border, RoundedCornerShape(12.dp)),
                             contentAlignment = Alignment.Center,
                         ) {
-                            LottieStickerImage(
-                                resId = R.raw.mochy_anim_about_emblem,
-                                size = 30.dp,
-                                iterations = LottieConstants.IterateForever,
-                                speed = 0.8f,
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_launcher_monochrome),
                                 contentDescription = null,
+                                tint = MochiSettingsColors.TextPrimary,
+                                modifier = Modifier.size(28.dp),
                             )
                         }
                         Column(
@@ -785,7 +784,7 @@ private fun MochyHeroStageCard(
                         .background(MochiSettingsColors.Divider),
                 )
                 HubHeroStatItem(
-                    iconRes = R.drawable.mochy_mark,
+                    iconRes = R.drawable.grid_view,
                     value = userStats.totalVideosInLibrary.toString(),
                     label = "Library",
                     modifier = Modifier.weight(1f),
@@ -810,7 +809,7 @@ private fun MochyHeroStageCard(
             ) {
                 HubActionPill(
                     label = "Local Video",
-                    iconPainter = painterResource(id = R.drawable.mochy_mark),
+                    iconVector = Icons.Rounded.VideoLibrary,
                     onClick = onOpenLocalVideo,
                     modifier = Modifier
                         .weight(1f)
@@ -2178,7 +2177,7 @@ private fun HubLeadDeveloperCard(
                         HubMetaPill(text = "LEAD DEV")
                     }
                     Text(
-                        text = "Creator • Core Architecture, Mochi UI & Cloud",
+                        text = "Creator • Core Architecture, Player Engine & Cloud",
                         style = MaterialTheme.typography.bodySmall,
                         color = MochiSettingsColors.TextSecondary,
                         maxLines = 2,

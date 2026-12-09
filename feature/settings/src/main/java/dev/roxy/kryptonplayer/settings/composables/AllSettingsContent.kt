@@ -233,7 +233,7 @@ fun AllSettingsContent(
                         title = mediaLibraryName,
                         subtitle = mediaLibraryDesc,
                         keywords = "folders hidden directories thumbnails first frame hybrid last played scan",
-                        iconRes = R.drawable.mochy_mark,
+                        iconRes = R.drawable.folder_thumb,
                         animation = SettingsIconAnimation.GROW,
                         testTag = "setting_media_library",
                         onClick = { onItemClick(Setting.MEDIA_LIBRARY) },
@@ -1077,7 +1077,7 @@ private fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<AllSet
             keywords = "folders directories hidden thumbnail strategy hybrid first frame",
             setting = Setting.MEDIA_LIBRARY,
             highlightKey = "library_folders",
-            iconRes = R.drawable.mochy_mark,
+            iconRes = R.drawable.folder_thumb,
             animation = SettingsIconAnimation.GROW,
         ),
         sub(

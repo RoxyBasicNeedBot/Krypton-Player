@@ -149,6 +149,8 @@ private fun AudioPreferencesContent(
                     title = "Acoustic Engine",
                     subtitle = "Focus handling, headset safety & gain boost",
                     badges = heroBadges,
+                    lottieSize = 44.dp,
+                    lottieSpeed = 0.7f,
                 )
 
                 MochiSectionLabel(text = stringResource(id = R.string.playback))

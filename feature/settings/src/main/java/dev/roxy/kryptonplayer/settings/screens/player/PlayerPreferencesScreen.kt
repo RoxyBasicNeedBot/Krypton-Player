@@ -159,6 +159,8 @@ private fun PlayerPreferencesContent(
                     title = "Playback Cinema",
                     subtitle = "Controls timing, PiP, resume & speed",
                     badges = heroBadges,
+                    lottieSize = 44.dp,
+                    lottieSpeed = 0.7f,
                 )
 
                 MochiSectionLabel(text = stringResource(id = R.string.interface_name))

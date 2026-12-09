@@ -247,6 +247,8 @@ fun StorageSettingsScreen(
                     title = "Storage & Cache",
                     subtitle = "Telegram media quota, offline files & auto-clean",
                     badges = listOf(cacheStatusBadge, keepLabel, quotaLabel),
+                    lottieSize = 44.dp,
+                    lottieSpeed = 0.7f,
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))

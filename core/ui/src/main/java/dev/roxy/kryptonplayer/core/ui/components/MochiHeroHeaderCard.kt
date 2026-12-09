@@ -53,6 +53,7 @@ fun MochiCategoryHeroCard(
     badges: List<String> = emptyList(),
     lottieSize: Dp = 58.dp,
     lottieSpeed: Float = 0.85f,
+    lottieReverseOnRepeat: Boolean = false,
     onClick: (() -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
 ) {
@@ -112,6 +113,7 @@ fun MochiCategoryHeroCard(
                     size = lottieSize,
                     isPlaying = isPlaying,
                     speed = lottieSpeed,
+                    reverseOnRepeat = lottieReverseOnRepeat,
                     contentDescription = title,
                 )
             }

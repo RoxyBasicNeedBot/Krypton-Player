@@ -142,10 +142,12 @@ private fun ThumbnailPreferencesContent(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 MochiCategoryHeroCard(
-                    lottieRes = R.raw.anim_stills_camera,
+                    lottieRes = R.raw.mochy_anim_thumbnail,
                     title = "Thumbnail Extraction",
                     subtitle = "Key frame sampling & position target",
                     badges = listOf("${frameSliderValue.toInt()}%"),
+                    lottieSize = 44.dp,
+                    lottieSpeed = 0.7f,
                 )
 
                 MochiSectionLabel(text = "Target Preview")

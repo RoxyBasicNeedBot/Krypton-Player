@@ -584,7 +584,7 @@ private fun ProfilePage(
         title = "Let's create your profile!",
         footer = {
             Text(
-                text = "Mochy will never store your data online!",
+                text = "Krypton Player will never store your data online!",
                 color = Onb.Faint,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
@@ -729,7 +729,7 @@ private fun HelloCardStep(
                 },
         ) {
             Text("Hello!", color = Color.White, fontSize = 64.sp, lineHeight = 66.sp, fontWeight = FontWeight.Bold, letterSpacing = (-2).sp)
-            Text("welcome to mochy!", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text("welcome to krypton!", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -1171,7 +1171,7 @@ internal fun ProfileIdCard(
 
                     Column {
                         Text(
-                            text = "MEMBER OF MOCHY",
+                            text = "KRYPTON MEMBER",
                             color = mutedText,
                             fontSize = (unit.value * 9.5f).sp,
                             fontWeight = FontWeight.Bold,
@@ -1202,7 +1202,7 @@ internal fun ProfileIdCard(
                     verticalAlignment = Alignment.Bottom
                 ) {
                     Text(
-                        text = "SECURITY PASS · VERIFIED AUDIO",
+                        text = "CINEMA PASS · VERIFIED PLAYBACK",
                         color = mutedText.copy(alpha = 0.7f),
                         fontFamily = FontFamily.Monospace,
                         fontSize = (unit.value * 8.5f).sp
@@ -1239,7 +1239,7 @@ internal fun ProfileIdCard(
                     .background(Color.White.copy(alpha = if (silver) 0.18f else 0.08f))
             ) {
                 VerticalCardMarquee(
-                    text = "MOCHY AUDIO • PASS • 2026 • HIGH FIDELITY • ",
+                    text = "KRYPTON PLAYER • PASS • 2026 • PURE CINEMA • ",
                     textColor = mutedText,
                     fontSize = (unit.value * 9.5f).sp
                 )

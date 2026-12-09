@@ -136,6 +136,9 @@ private fun GeneralPreferencesContent(
                     title = "System & Maintenance",
                     subtitle = "Thumbnail cache housekeeping & defaults",
                     badges = listOf("Clean Cache", "Reset Prefs"),
+                    lottieSize = 44.dp,
+                    lottieSpeed = 0.45f,
+                    lottieReverseOnRepeat = true,
                 )
 
                 MochiSectionLabel(text = "Quick Hygiene")

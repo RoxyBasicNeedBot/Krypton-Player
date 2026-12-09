@@ -1038,7 +1038,7 @@ private fun LyricsCarouselPageIndicator(
             Box(
                 modifier = Modifier
                     .height(5.dp)
-                    .width(width)
+                    .width(width.coerceAtLeast(2.dp))
                     .clip(CircleShape)
                     .background(
                         if (isCurrent) Color.White else MochiSettingsColors.TextMuted.copy(alpha = 0.45f),

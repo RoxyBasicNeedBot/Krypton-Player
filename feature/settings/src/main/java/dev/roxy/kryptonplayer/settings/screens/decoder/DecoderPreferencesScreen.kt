@@ -158,6 +158,8 @@ private fun DecoderPreferencesContent(
                     title = "Hardware Acceleration",
                     subtitle = "Video pipeline & codec fallback order",
                     badges = listOf(activePriorityLabel),
+                    lottieSize = 44.dp,
+                    lottieSpeed = 0.7f,
                 )
 
                 MochiSectionLabel(text = stringResource(id = R.string.playback))
