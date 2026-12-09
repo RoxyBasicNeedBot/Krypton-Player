@@ -411,11 +411,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`fb5befa`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/fb5befa0bb01c65ecb216baa471568b01a8296ce) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 09, 2026 |
 | [`0903d9e`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/0903d9e6faa93803a829d3bb2bc32044eaa7a003) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 09, 2026 |
 | [`daf90f6`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/daf90f620e7828a0d13807a2cd7beecd3decd76e) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 08, 2026 |
 | [`b2c3b01`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/b2c3b01f2c9dfdcda7f5564176f26146969353ae) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 08, 2026 |
 | [`d1a158d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/d1a158d3a4866303f003a00b288fa0ebc8d7712c) | Fix TDLib session lock, disable MPV ytdl_hook, tune slow streams & ad... | `@RoxyBasicNeedBot` | Dec 08, 2026 |
-| [`8ef9c3e`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8ef9c3eae7546dd4a4fda19456cd9a8e5ad23ec5) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 08, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
