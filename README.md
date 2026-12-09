@@ -96,13 +96,13 @@ License    : GNU Affero General Public License v3.0
 
 | ⭐ Stars | 🍴 Forks | 📥 Total Downloads | 👀 Watchers | 🏷️ Latest Release | 🐛 Open Issues |
 | :---: | :---: | :---: | :---: | :---: | :---: |
-| **16** | **9** | **209** | **5** | **[v0.16.40](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.40)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
+| **16** | **9** | **209** | **5** | **[v0.16.56](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.56)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
 <p>
   <b>🏆 Next Star Milestone:</b> `█████████████░░░░░░░` **64%** (16 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 09, 2026 • 16:48 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 09, 2026 • 17:02 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -120,13 +120,13 @@ License    : GNU Affero General Public License v3.0
 ## 📥 Download & Installation
 
 <!-- BOT:LATEST_RELEASE:START -->
-### 🚀 Latest Release: [KryptonPlayer v0.16.40 (Draft Build)](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.40) — `Dec 07, 2026`
+### 🚀 Latest Release: [KryptonPlayer v0.16.56 ](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.56) — `Dec 09, 2026`
 
 | Architecture / Variant | Size | Downloads | Direct Download |
 | :--- | :---: | :---: | :---: |
-| **ARM64-v8a** *(Recommended)* | `59.2 MB` | 25 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.40/app-arm64-v8a-release.apk) |
-| **ARMv7** *(32-bit)* | `55.8 MB` | 7 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.40/app-armeabi-v7a-release.apk) |
-| **Universal** *(All Devices)* | `148.5 MB` | 3 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.40/app-universal-release.apk) |
+| **ARM64-v8a** *(Recommended)* | `59.9 MB` | 0 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.56/app-arm64-v8a-release.apk) |
+| **ARMv7** *(32-bit)* | `56.5 MB` | 0 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.56/app-armeabi-v7a-release.apk) |
+| **Universal** *(All Devices)* | `149.2 MB` | 0 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.56/app-universal-release.apk) |
 <!-- BOT:LATEST_RELEASE:END -->
 
 ### Quick Install Steps
@@ -411,11 +411,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`f8bbad6`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/f8bbad6190a7194544ffda5175eaa6d0e673df02) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 09, 2026 |
 | [`b58b11e`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/b58b11e6338376daea19d0f7bd5f28922b23a8ee) | Fix missing VideoLibrary icon import in MochyHubContent | `@RoxyBasicNeedBot` | Dec 09, 2026 |
 | [`9cf67db`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/9cf67db6547184265bbcc7382ea297325421a367) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 09, 2026 |
 | [`fdf5d3a`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/fdf5d3af023a4b3e9e6c36e32894c86420bf7b80) | Upgrade Settings Lotties, restore Krypton branding, and fix nav dock... | `@RoxyBasicNeedBot` | Dec 09, 2026 |
 | [`0f98e4f`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/0f98e4f3a287c74b49bc4cc69b6769ada3c06a66) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 09, 2026 |
-| [`b4b5959`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/b4b5959821e62defcd56b3efcbfa0169f6373dd2) | Replace noise textures with clean matte Mochi surfaces, custom Lottie... | `@RoxyBasicNeedBot` | Dec 09, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
