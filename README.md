@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `█████████████░░░░░░░` **64%** (16 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 09, 2026 • 16:41 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 09, 2026 • 16:48 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -411,11 +411,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`b58b11e`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/b58b11e6338376daea19d0f7bd5f28922b23a8ee) | Fix missing VideoLibrary icon import in MochyHubContent | `@RoxyBasicNeedBot` | Dec 09, 2026 |
+| [`9cf67db`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/9cf67db6547184265bbcc7382ea297325421a367) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 09, 2026 |
 | [`fdf5d3a`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/fdf5d3af023a4b3e9e6c36e32894c86420bf7b80) | Upgrade Settings Lotties, restore Krypton branding, and fix nav dock... | `@RoxyBasicNeedBot` | Dec 09, 2026 |
 | [`0f98e4f`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/0f98e4f3a287c74b49bc4cc69b6769ada3c06a66) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 09, 2026 |
 | [`b4b5959`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/b4b5959821e62defcd56b3efcbfa0169f6373dd2) | Replace noise textures with clean matte Mochi surfaces, custom Lottie... | `@RoxyBasicNeedBot` | Dec 09, 2026 |
-| [`73d8c35`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/73d8c35ef779dd7b4b41fae3f13d8afb629489a6) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 09, 2026 |
-| [`c40174d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c40174d0366446520cee0aba11e925d31788ece2) | Add missing RequiresApi import in AllSettingsContent | `@RoxyBasicNeedBot` | Dec 09, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
@@ -440,7 +440,7 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>46 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>48 commits</sub></td>
   </tr>
 </table>
 </div>
