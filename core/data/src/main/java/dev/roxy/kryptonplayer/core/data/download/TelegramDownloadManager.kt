@@ -870,7 +870,9 @@ class TelegramDownloadManager @Inject constructor(
     private fun startDownloadJob(video: Video, videoKey: String) {
         dev.roxy.kryptonplayer.core.common.CrashBreadcrumbs.recordDownload(video.nameWithExtension, "Started")
         val uri = Uri.parse(video.uriString)
-        if (uri.scheme == "tdlib") {
+        val hasTdlibIdentity = uri.scheme == "tdlib" ||
+            (video.uriString.contains("/api/stream/") && (!video.externalId.isNullOrBlank() || uri.getQueryParameter("fileId") != null))
+        if (hasTdlibIdentity && !tdlibManager.hasPermanentAuthFailure()) {
             downloadViaTdlib(video, videoKey, uri)
         } else {
             val fallback = if (video.path.startsWith("http")) video.path else uri.getQueryParameter("fallback") ?: video.path
@@ -1118,6 +1120,7 @@ class TelegramDownloadManager @Inject constructor(
                     targetFile.outputStream().buffered(512 * 1024).use { output ->
                         var n: Int
                         while (input.read(buf).also { n = it } != -1) {
+                            currentCoroutineContext().ensureActive()
                             output.write(buf, 0, n)
                             copied += n
                             val now = System.currentTimeMillis()
@@ -1148,19 +1151,34 @@ class TelegramDownloadManager @Inject constructor(
                 } else {
                     throw IOException("Target file incomplete after copy: target=${targetFile.length()} vs src=$totalSize")
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                runCatching { targetFile.delete() }
+                throw e
             } catch (e: Exception) {
+                runCatching { targetFile.delete() }
                 Log.e(TAG, "Error copying offline file to primary target, trying internal storage fallback", e)
                 try {
                     val internalOffline = File(context.filesDir, OFFLINE_FOLDER).apply { mkdirs() }
                     val internalTarget = File(internalOffline, safeName)
-                    if (srcFile.absolutePath != internalTarget.absolutePath) {
-                        srcFile.copyTo(internalTarget, overwrite = true)
+                    if (srcFile.absolutePath == internalTarget.absolutePath) {
+                        success = srcFile.exists() && srcFile.length() >= (totalSize * 0.95).toLong()
+                    } else {
+                        if (internalTarget.exists()) internalTarget.delete()
+                        if (!srcFile.renameTo(internalTarget)) {
+                            srcFile.copyTo(internalTarget, overwrite = true)
+                            if (internalTarget.exists() && internalTarget.length() >= (totalSize * 0.95).toLong()) {
+                                runCatching { srcFile.delete() }
+                            }
+                        }
+                        success = internalTarget.exists() && internalTarget.length() >= (totalSize * 0.95).toLong()
                     }
-                    success = true
                 } catch (e2: Exception) {
                     Log.e(TAG, "Error copying offline file to internal storage fallback", e2)
                 }
             }
+        }
+        if (!success) {
+            throw IOException("Failed to save completed download ($safeName) to offline storage")
         }
 
         try { partFile?.delete() } catch (_: Exception) {}
@@ -1202,7 +1220,8 @@ class TelegramDownloadManager @Inject constructor(
     private fun downloadViaTdlib(video: Video, videoKey: String, uri: Uri) {
         val chatId = uri.getQueryParameter("chatId")?.toLongOrNull()
         val messageId = uri.getQueryParameter("messageId")?.toLongOrNull()
-        val fileId = uri.getQueryParameter("fileId") ?: ""
+        val fileId = uri.getQueryParameter("fileId")?.takeIf { it.isNotBlank() } ?: video.externalId.orEmpty()
+        val expectedSize = if (video.size > 0L) video.size else (uri.getQueryParameter("size")?.toLongOrNull() ?: 0L)
 
         if ((chatId == null || messageId == null) && fileId.isEmpty()) {
             val fallbackUrl = uri.getQueryParameter("fallback") ?: video.path
@@ -1220,7 +1239,7 @@ class TelegramDownloadManager @Inject constructor(
             key = videoKey,
             title = safeName,
             progress = 0.01f,
-            totalBytes = if (video.size > 0) video.size else (uri.getQueryParameter("size")?.toLongOrNull() ?: 0L),
+            totalBytes = expectedSize,
             status = downloadStatus(video, "Connecting MTProto..."),
             video = video,
             source = "TDLib MTProto"
@@ -1234,37 +1253,43 @@ class TelegramDownloadManager @Inject constructor(
             var activeTdlibId: Int? = null
             var watchdogJob: Job? = null
             var listenerRef: ((TdApi.File) -> Unit)? = null
+            var errorListenerRef: ((Int, String) -> Unit)? = null
             var shouldFallbackToHttp: String? = null
 
+            fun resolveHttpFallbackCandidate(): String? {
+                val rawFallback = uri.getQueryParameter("fallback")
+                    ?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }
+                    ?: getFallbackUrl(videoKey)
+                    ?: getFallbackUrl(safeName)
+                    ?: getFallbackUrl(rawName)
+                    ?: (if (video.path.startsWith("http")) video.path else null)
+                val clean = rawFallback?.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: return null
+                val exceedsBotLimit = expectedSize > 20 * 1024 * 1024L &&
+                    !clean.contains("/proxy/stream") &&
+                    (clean.contains("api.telegram.org") || clean.contains("/api/stream/") || clean.contains("workers.dev"))
+                return if (exceedsBotLimit) null else clean
+            }
+
             try {
-                // Ensure TDLib is ready, awaiting up to 5s if still initializing
+                // Ensure TDLib is ready, awaiting up to 25s (and recovering Idle/transient Error automatically)
                 if (!tdlibManager.isReady()) {
-                    withTimeoutOrNull(5000L) {
-                        tdlibManager.authState.filter { it is TdlibManager.AuthState.Ready }.first()
+                    val prefs = preferencesRepository.playerPreferences.value
+                    if (tdlibManager.authState.value is TdlibManager.AuthState.Idle &&
+                        prefs.telegramBotToken.isNotBlank() && prefs.telegramApiId != 0 && prefs.telegramApiHash.isNotBlank()
+                    ) {
+                        tdlibManager.initialize(prefs.telegramBotToken, prefs.telegramApiId, prefs.telegramApiHash)
                     }
+                    tdlibManager.awaitReady(25_000L)
                 }
                 if (!tdlibManager.isReady()) {
                     Log.w(TAG, "TDLib not ready, checking for HTTP fallback URL...")
-                    val fallbackUrl = uri.getQueryParameter("fallback")
-                        ?: getFallbackUrl(videoKey)
-                        ?: getFallbackUrl(safeName)
-                        ?: (if (video.path.startsWith("http")) video.path else null)
-
-                    val isTelegramBotApi = fallbackUrl?.contains("api.telegram.org") == true
-                    val canFallbackToHttp = !fallbackUrl.isNullOrBlank() &&
-                        fallbackUrl.startsWith("http") &&
-                        (!isTelegramBotApi || (video.size in 1..(20 * 1024 * 1024L)))
-
-                    if (canFallbackToHttp) {
-                        Log.i(TAG, "TDLib not ready - seamlessly falling back to HTTP download for $safeName: $fallbackUrl")
+                    val fallbackUrl = resolveHttpFallbackCandidate()
+                    if (fallbackUrl != null) {
+                        Log.i(TAG, "TDLib not ready - falling back to HTTP download for $safeName: $fallbackUrl")
                         downloadViaHttp(video, videoKey, fallbackUrl)
                         return@launch
                     }
-                    if (!fallbackUrl.isNullOrBlank() && fallbackUrl.startsWith("http")) {
-                        downloadViaHttp(video, videoKey, fallbackUrl)
-                        return@launch
-                    }
-                    throw IOException("TDLib is not ready and no HTTP streaming fallback available. Please check Telegram connection.")
+                    throw IOException("TDLib is not ready (${tdlibManager.authState.value::class.java.simpleName}) and file exceeds 20MB Bot API limit. Please wait for Telegram connection.")
                 }
 
                 // Apply peak MTProto download booster settings (Nagram/CherryGram optimization)
@@ -1272,55 +1297,44 @@ class TelegramDownloadManager @Inject constructor(
                 tdlibManager.keepAliveForBackgroundDownload()
                 updateLocksAndService()
 
+                val channelUsername = uri.getQueryParameter("user")
+                    ?: uri.getQueryParameter("username")
+                    ?: chatId?.let { tdlibManager.getRegisteredChannelUsername(it) }
+
                 // Ensure chat is cached first if chatId is available
                 if (chatId != null) {
                     tdlibManager.ensureChatSuspend(chatId)
                 }
 
-                val channelUsername = uri.getQueryParameter("user") ?: uri.getQueryParameter("username")
-                val fileInfo = tdlibMediaResolver.resolveFile(
+                val resolvedFileInfo = tdlibMediaResolver.resolveFile(
                     chatId = chatId,
                     messageId = messageId,
                     fileId = fileId,
                     channelUsername = channelUsername,
-                    expectedFileSize = video.size
+                    expectedFileSize = expectedSize
                 )
-                if (fileInfo == null) {
+                if (resolvedFileInfo == null) {
                     Log.w(TAG, "TDLib resolveFile returned null for $safeName")
-                    val fallbackUrl = uri.getQueryParameter("fallback")
-                        ?: getFallbackUrl(videoKey)
-                        ?: getFallbackUrl(safeName)
-                        ?: (if (video.path.startsWith("http")) video.path else null)
-
-                    val isTelegramBotApi = fallbackUrl?.contains("api.telegram.org") == true
-                    val canFallbackToHttp = !fallbackUrl.isNullOrBlank() &&
-                        fallbackUrl.startsWith("http") &&
-                        (!isTelegramBotApi || (video.size in 1..(20 * 1024 * 1024L)))
-
-                    if (canFallbackToHttp) {
-                        Log.i(TAG, "Falling back to HTTP download for $safeName: $fallbackUrl")
+                    val fallbackUrl = resolveHttpFallbackCandidate()
+                    if (fallbackUrl != null) {
+                        Log.i(TAG, "Falling back to HTTP download for small file $safeName: $fallbackUrl")
                         downloadViaHttp(video, videoKey, fallbackUrl)
                         return@launch
                     }
-
-                    if (isTelegramBotApi && video.size > 20 * 1024 * 1024L) {
-                        throw IOException("Telegram Bot API direct download limit is 20MB. Could not resolve file in Telegram.")
-                    }
-                    if (!fallbackUrl.isNullOrBlank() && fallbackUrl.startsWith("http")) {
-                        downloadViaHttp(video, videoKey, fallbackUrl)
-                        return@launch
-                    }
-                    val defaultFallback = uri.getQueryParameter("fallback") ?: video.path
-                    if (defaultFallback.startsWith("http")) {
-                        downloadViaHttp(video, videoKey, defaultFallback)
-                        return@launch
-                    }
-                    throw IOException("Could not resolve file in Telegram and no HTTP streaming fallback available.")
+                    throw IOException("Could not resolve file in Telegram MTProto (fileId=$fileId, chatId=$chatId, msgId=$messageId). Ensure the channel/chat is accessible.")
                 }
 
-                if (fileInfo.isCompleted && fileInfo.localPath.isNotEmpty() && File(fileInfo.localPath).exists() && File(fileInfo.localPath).length() > 0) {
+                var currentFileInfo = resolvedFileInfo
+                val completedCheckSize = maxOf(currentFileInfo.fileSize, expectedSize)
+                if (currentFileInfo.isCompleted && currentFileInfo.localPath.isNotEmpty() &&
+                    File(currentFileInfo.localPath).let {
+                        it.exists() &&
+                            it.length() >= MIN_VALID_VIDEO_SIZE &&
+                            (completedCheckSize <= 0L || it.length() >= (completedCheckSize * 0.95).toLong())
+                    }
+                ) {
                     handleSuccessfulDownload(
-                        srcFile = File(fileInfo.localPath),
+                        srcFile = File(currentFileInfo.localPath),
                         targetFile = targetFile,
                         partFile = partFile,
                         safeName = safeName,
@@ -1339,56 +1353,62 @@ class TelegramDownloadManager @Inject constructor(
                 }
 
                 // If TDLib already has partial bytes downloaded, initialize progress immediately so UI doesn't reset to 0%
-                if (fileInfo.downloadedSize > 0L) {
-                    val total = if (fileInfo.fileSize > 0) fileInfo.fileSize else video.size
-                    val resumeProgress = if (total > 0) (fileInfo.downloadedSize.toFloat() / total.toFloat()).coerceIn(0.01f, 0.99f) else 0.01f
+                if (currentFileInfo.downloadedSize > 0L) {
+                    val total = if (currentFileInfo.fileSize > 0) currentFileInfo.fileSize else video.size
+                    val resumeProgress = if (total > 0) (currentFileInfo.downloadedSize.toFloat() / total.toFloat()).coerceIn(0.01f, 0.99f) else 0.01f
                     val resumeTask = task.copy(
-                        downloadedBytes = fileInfo.downloadedSize,
+                        downloadedBytes = currentFileInfo.downloadedSize,
                         totalBytes = total,
                         progress = resumeProgress,
                         status = downloadStatus(video, "Resuming MTProto (${(resumeProgress * 100).toInt()}%)...")
                     )
                     registerActiveProgress(videoKey, aliases, resumeProgress, resumeTask)
-                    lastDownloadedBytes = fileInfo.downloadedSize
+                    lastDownloadedBytes = currentFileInfo.downloadedSize
                 }
 
-                activeTdlibId = fileInfo.fileId
-                activeTdlibFileIds[videoKey] = fileInfo.fileId
+                activeTdlibId = currentFileInfo.fileId
+                activeTdlibFileIds[videoKey] = currentFileInfo.fileId
+                tdlibManager.addLog("INFO", "Starting full TDLib download: $safeName (fileId=${currentFileInfo.fileId}, total=${currentFileInfo.fileSize})")
 
                 var lastProgressTimestamp = System.currentTimeMillis()
-                var lastProgressBytes = fileInfo.downloadedSize
+                var lastProgressBytes = currentFileInfo.downloadedSize
                 var lastPingTimestamp = 0L
-                var lastAutoResumeTime = 0L
+                var lastAutoResumeTime = System.currentTimeMillis()
+                var lastReissueDownloadTime = System.currentTimeMillis()
                 var pingCount = 0
+                var refreshAttempts = 0
+                var fatalTdlibError: Pair<Int, String>? = null
                 var hasCompleted = false
                 var completedPath: String? = null
                 var smoothSpeed = 0L
                 var isFileDownloadingActive = true
 
-                // Keep coroutine active until download completes or is cancelled
+                // Keep coroutine active until download completes, refreshes, or is cancelled
                 suspendCancellableCoroutine<Unit> { cont ->
-                    val listener: (TdApi.File) -> Unit = { f ->
-                        if (f.id == fileInfo.fileId && !hasCompleted) {
+                    lateinit var listener: (TdApi.File) -> Unit
+                    lateinit var errListener: (Int, String) -> Unit
+
+                    listener = { f ->
+                        if (f.id == currentFileInfo.fileId && !hasCompleted) {
                             isFileDownloadingActive = f.local.isDownloadingActive
-                            // Auto-resume if inactive and can be downloaded (debounced)
+                            // Auto-resume ONLY if TDLib stopped downloading unexpectedly while still incomplete
                             if (!f.local.isDownloadingCompleted && !f.local.isDownloadingActive && f.local.canBeDownloaded) {
                                 val nowMs = System.currentTimeMillis()
-                                if (nowMs - lastAutoResumeTime >= 2000L) {
+                                if (nowMs - lastAutoResumeTime >= 4000L) {
                                     lastAutoResumeTime = nowMs
-                                    Log.w(TAG, "TDLib file ${f.id} download inactive, immediately re-requesting downloadFile")
-                                    tdlibManager.downloadFile(fileInfo.fileId, offset = 0, limit = 0, priority = 32)
-                                    tdlibManager.addFileToDownloads(fileInfo.fileId, chatId ?: 0L, messageId ?: 0L, priority = 32)
+                                    lastReissueDownloadTime = nowMs
+                                    Log.w(TAG, "TDLib file ${f.id} download inactive, resuming downloadFile")
+                                    tdlibManager.downloadFile(currentFileInfo.fileId, offset = 0, limit = 0, priority = 32)
                                 }
                             }
 
-                            val diskBytes = if (f.local.path.isNotEmpty()) {
-                                try { File(f.local.path).length() } catch (_: Exception) { 0L }
-                            } else 0L
-                            val downloaded = maxOf(f.local.downloadedSize, f.local.downloadedPrefixSize, diskBytes)
+                            // NEVER use sparse File.length() for TDLib progress: seeking creates full-size sparse holes!
+                            val prefixAtZero = if (f.local.downloadOffset == 0L) f.local.downloadedPrefixSize else 0L
+                            val downloaded = maxOf(f.local.downloadedSize, prefixAtZero)
                             val total = when {
                                 f.size > 0 -> f.size
                                 video.size > 0 -> video.size
-                                fileInfo.fileSize > 65536L -> fileInfo.fileSize
+                                currentFileInfo.fileSize > 65536L -> currentFileInfo.fileSize
                                 f.expectedSize > 65536L -> f.expectedSize
                                 else -> 0L
                             }
@@ -1399,7 +1419,13 @@ class TelegramDownloadManager @Inject constructor(
                                 pingCount = 0
                             }
 
-                            val isDone = f.local.isDownloadingCompleted && f.local.path.isNotEmpty() && File(f.local.path).exists() && File(f.local.path).length() > 0
+                            val localDiskFile = if (f.local.path.isNotEmpty()) File(f.local.path) else null
+                            val isDone = f.local.isDownloadingCompleted &&
+                                localDiskFile != null &&
+                                localDiskFile.exists() &&
+                                localDiskFile.length() >= MIN_VALID_VIDEO_SIZE &&
+                                (total <= 0L || (f.local.downloadedSize >= (total * 0.95).toLong() && localDiskFile.length() >= (total * 0.95).toLong()))
+
                             val progress = if (isDone) 1.0f else if (total > 0) (downloaded.toFloat() / total.toFloat()).coerceIn(0.01f, 0.99f) else 0.05f
 
                             val now = System.currentTimeMillis()
@@ -1412,8 +1438,7 @@ class TelegramDownloadManager @Inject constructor(
                                 lastUpdateTime = now
                                 lastDownloadedBytes = downloaded
 
-                                val isNearCompletion = isDone || (total > 0 && downloaded >= total)
-                                val status = if (isDone || isNearCompletion) "Finalizing..." else "Downloading (MTProto Turbo)"
+                                val status = if (isDone) "Finalizing..." else "Downloading (MTProto Turbo)"
                                 registerActiveProgress(
                                     videoKey = videoKey,
                                     aliases = aliases,
@@ -1436,98 +1461,129 @@ class TelegramDownloadManager @Inject constructor(
                                 hasCompleted = true
                                 completedPath = f.local.path
                                 watchdogJob?.cancel()
-                                listenerRef?.let { tdlibManager.unregisterFileListener(fileInfo.fileId, it) }
-                                tdlibManager.unmarkExplicitFullDownload(fileInfo.fileId)
+                                tdlibManager.unregisterFileListener(currentFileInfo.fileId, listener)
+                                tdlibManager.unregisterFileErrorListener(currentFileInfo.fileId, errListener)
+                                tdlibManager.unmarkExplicitFullDownload(currentFileInfo.fileId)
                                 if (cont.isActive) cont.resume(Unit)
                             }
                         }
                     }
+
+                    errListener = { code, message ->
+                        if (!hasCompleted) {
+                            Log.w(TAG, "TDLib DownloadFile error for fileId=${currentFileInfo.fileId}: $code - $message")
+                            fatalTdlibError = code to message
+                        }
+                    }
+
                     listenerRef = listener
+                    errorListenerRef = errListener
 
-                    tdlibManager.markExplicitFullDownload(fileInfo.fileId)
-                    tdlibManager.registerFileListener(fileInfo.fileId, listener)
-                    tdlibManager.addFileToDownloads(fileInfo.fileId, chatId ?: 0L, messageId ?: 0L, priority = 32)
-                    tdlibManager.downloadFile(fileInfo.fileId, offset = 0, limit = 0, priority = 32)
+                    tdlibManager.markExplicitFullDownload(currentFileInfo.fileId)
+                    tdlibManager.registerFileErrorListener(currentFileInfo.fileId, errListener)
+                    tdlibManager.registerFileListener(currentFileInfo.fileId, listener)
+                    tdlibManager.downloadFile(currentFileInfo.fileId, offset = 0, limit = 0, priority = 32)
 
-                    // Launch watchdog coroutine to detect stalls and keep MTProto transfer active across screen lock
+                    // Launch watchdog coroutine to detect errors/stalls without interrupting active chunk transfers
                     watchdogJob = launch {
                         while (isActive && !hasCompleted) {
                             delay(1000L)
                             if (hasCompleted) break
 
+                            // Handle TDLib DownloadFile error (e.g., stale FILE_REFERENCE_EXPIRED) by refreshing from message
+                            val pendingErr = fatalTdlibError
+                            if (pendingErr != null) {
+                                fatalTdlibError = null
+                                val (errCode, errMsg) = pendingErr
+                                if (refreshAttempts < 2 && chatId != null && messageId != null) {
+                                    refreshAttempts++
+                                    tdlibManager.addLog("WARN", "Download error ($errCode: $errMsg); refreshing TDLib file reference...")
+                                    tdlibManager.invalidateFileCache(currentFileInfo.fileId, fileId)
+                                    val refreshed = tdlibMediaResolver.resolveFileFromMessage(
+                                        chatId = chatId,
+                                        messageId = messageId,
+                                        channelUsername = channelUsername,
+                                        expectedFileSize = video.size,
+                                    )
+                                    if (refreshed != null && !hasCompleted) {
+                                        tdlibManager.unregisterFileListener(currentFileInfo.fileId, listener)
+                                        tdlibManager.unregisterFileErrorListener(currentFileInfo.fileId, errListener)
+                                        tdlibManager.unmarkExplicitFullDownload(currentFileInfo.fileId)
+
+                                        currentFileInfo = refreshed
+                                        activeTdlibId = refreshed.fileId
+                                        activeTdlibFileIds[videoKey] = refreshed.fileId
+                                        lastProgressTimestamp = System.currentTimeMillis()
+                                        lastAutoResumeTime = System.currentTimeMillis()
+                                        lastReissueDownloadTime = System.currentTimeMillis()
+
+                                        tdlibManager.markExplicitFullDownload(refreshed.fileId)
+                                        tdlibManager.registerFileErrorListener(refreshed.fileId, errListener)
+                                        tdlibManager.registerFileListener(refreshed.fileId, listener)
+                                        tdlibManager.downloadFile(refreshed.fileId, offset = 0, limit = 0, priority = 32)
+                                        continue
+                                    }
+                                }
+                                if (cont.isActive) {
+                                    cont.resumeWithException(IOException("TDLib DownloadFile failed ($errCode): $errMsg"))
+                                }
+                                break
+                            }
+
                             val now = System.currentTimeMillis()
                             val timeSinceProgress = now - lastProgressTimestamp
 
-                            // Responsive ping: if no progress for 8s, ping TDLib and check active status
-                            if (timeSinceProgress >= 8000L && (now - lastPingTimestamp >= 6000L)) {
+                            // Gently check status after 12s silence, without spamming DownloadFile when TDLib is active
+                            if (timeSinceProgress >= 12_000L && (now - lastPingTimestamp >= 10_000L)) {
                                 lastPingTimestamp = now
                                 pingCount++
-                                Log.w(TAG, "Download silent for ${timeSinceProgress / 1000}s on $safeName (fileId=${fileInfo.fileId}, pingCount=$pingCount). Re-energizing MTProto transfer...")
+                                Log.w(TAG, "Download silent for ${timeSinceProgress / 1000}s on $safeName (fileId=${currentFileInfo.fileId}, active=$isFileDownloadingActive, pingCount=$pingCount)")
 
                                 tdlibManager.optimizeNetworkForDownload()
                                 tdlibManager.keepAliveForBackgroundDownload()
-                                tdlibManager.addFileToDownloads(fileInfo.fileId, chatId ?: 0L, messageId ?: 0L, priority = 32)
-                                tdlibManager.downloadFile(fileInfo.fileId, offset = 0, limit = 0, priority = 32)
-                                tdlibManager.getFile(fileInfo.fileId) { file ->
-                                    if (file != null) {
+                                tdlibManager.getFile(currentFileInfo.fileId) { file ->
+                                    if (file != null && !hasCompleted) {
                                         isFileDownloadingActive = file.local.isDownloadingActive
                                         if (file.local.isDownloadingCompleted && file.local.path.isNotEmpty() && File(file.local.path).exists()) {
                                             listener(file)
                                         } else if (!file.local.isDownloadingCompleted && !file.local.isDownloadingActive && file.local.canBeDownloaded) {
-                                            Log.w(TAG, "Watchdog: File inactive for ${file.id}, re-triggering downloadFile and addFileToDownloads")
+                                            Log.w(TAG, "Watchdog: File inactive for ${file.id}, re-triggering downloadFile")
                                             tdlibManager.downloadFile(file.id, offset = 0, limit = 0, priority = 32)
-                                            tdlibManager.addFileToDownloads(file.id, chatId ?: 0L, messageId ?: 0L, priority = 32)
                                         }
                                     }
                                 }
 
-                                val statusText = if (isFileDownloadingActive) {
-                                    "Optimizing MTProto transfer..."
-                                } else {
-                                    "Reconnecting MTProto..."
-                                }
-                                val stalledTask = _activeDownloadTasks.value[videoKey]?.copy(
-                                    speedBytesPerSec = 0L,
-                                    status = statusText
-                                )
-                                if (stalledTask != null) {
-                                    val currentProgress = _activeDownloads.value[videoKey] ?: 0f
-                                    registerActiveProgress(videoKey, aliases, currentProgress, stalledTask)
+                                // Only re-kick DownloadFile if completely silent for >=30s or TDLib reports inactive
+                                if (!isFileDownloadingActive || (timeSinceProgress >= 30_000L && now - lastReissueDownloadTime >= 30_000L)) {
+                                    lastReissueDownloadTime = now
+                                    tdlibManager.downloadFile(currentFileInfo.fileId, offset = 0, limit = 0, priority = 32)
+                                    val stalledTask = _activeDownloadTasks.value[videoKey]?.copy(
+                                        speedBytesPerSec = 0L,
+                                        status = if (isFileDownloadingActive) "Reconnecting MTProto..." else "Resuming MTProto..."
+                                    )
+                                    if (stalledTask != null) {
+                                        val currentProgress = _activeDownloads.value[videoKey] ?: 0f
+                                        registerActiveProgress(videoKey, aliases, currentProgress, stalledTask)
+                                    }
                                 }
                             }
 
-                            // Strictly protect large videos / channel videos: NEVER fall back to HTTP for files >= 20MB!
-                            // Telegram Bot API limit is 20MB, and Cloudflare Worker cannot handle multi-gigabyte video streams.
-                            val isChannelOrLargeVideo = (video.size <= 0L || video.size >= 20 * 1024 * 1024L) || uri.scheme == "tdlib"
-                            if (!isChannelOrLargeVideo && timeSinceProgress >= 90000L && !isFileDownloadingActive) {
-                                val uriFallback = uri.getQueryParameter("fallback")?.let {
-                                    try { java.net.URLDecoder.decode(it, "UTF-8") } catch (_: Exception) { it }
-                                } ?: uri.getQueryParameter("fallback")
-
-                                val extId = video.externalId?.takeIf { it.isNotBlank() } ?: fileId.takeIf { it.isNotBlank() }
-                                val rawFallback = uriFallback
-                                    ?: getFallbackUrl(videoKey)
-                                    ?: getFallbackUrl(safeName)
-                                    ?: getFallbackUrl(rawName)
-                                    ?: (if (!extId.isNullOrEmpty()) NetworkConfig.streamUrl(extId) else null)
-                                    ?: (if (video.path.startsWith("http")) video.path else null)
-
-                                val canFallbackToHttp = !rawFallback.isNullOrBlank() &&
-                                    rawFallback.startsWith("http") &&
-                                    !rawFallback.contains("api.telegram.org") &&
-                                    video.size in 1..(20 * 1024 * 1024L)
-
-                                if (canFallbackToHttp && cont.isActive) {
-                                    Log.w(TAG, "Seamlessly falling back to HTTP download for small file $safeName: $rawFallback")
-                                    shouldFallbackToHttp = rawFallback
+                            // Allow HTTP fallback ONLY for small (<20MB) non-Bot-API files if MTProto stalls
+                            val fallbackUrl = resolveHttpFallbackCandidate()
+                            if (fallbackUrl != null && timeSinceProgress >= 60_000L && !isFileDownloadingActive) {
+                                if (cont.isActive) {
+                                    Log.w(TAG, "MTProto stalled for small file $safeName; switching to HTTP: $fallbackUrl")
+                                    shouldFallbackToHttp = fallbackUrl
                                     cont.resume(Unit)
                                     break
                                 }
                             }
 
-                            if (timeSinceProgress >= 90000L) {
-                                Log.e(TAG, "TDLib MTProto download completely stalled after 90s: $safeName")
-                                cont.resumeWithException(DownloadStalledException("Download stalled: MTProto connection stopped receiving data. Please tap retry."))
+                            val stallLimitMs = if (isFileDownloadingActive) 150_000L else 110_000L
+                            if (timeSinceProgress >= stallLimitMs) {
+                                Log.e(TAG, "TDLib MTProto download stalled after ${timeSinceProgress / 1000}s: $safeName")
+                                tdlibManager.addLog("ERROR", "TDLib download stalled after ${timeSinceProgress / 1000}s: $safeName (downloaded=$lastProgressBytes)")
+                                cont.resumeWithException(DownloadStalledException("Download stalled: MTProto connection stopped receiving data. Tap Retry to resume."))
                                 break
                             }
                         }
@@ -1535,8 +1591,9 @@ class TelegramDownloadManager @Inject constructor(
 
                     cont.invokeOnCancellation {
                         watchdogJob?.cancel()
-                        tdlibManager.unmarkExplicitFullDownload(fileInfo.fileId)
-                        tdlibManager.unregisterFileListener(fileInfo.fileId, listener)
+                        tdlibManager.unmarkExplicitFullDownload(currentFileInfo.fileId)
+                        tdlibManager.unregisterFileListener(currentFileInfo.fileId, listener)
+                        tdlibManager.unregisterFileErrorListener(currentFileInfo.fileId, errListener)
                         if (!isDownloadPaused(videoKey)) {
                             removeActiveProgress(videoKey)
                         }
@@ -1566,8 +1623,9 @@ class TelegramDownloadManager @Inject constructor(
 
                 if (shouldFallbackToHttp != null) {
                     watchdogJob?.cancel()
-                    listenerRef?.let { tdlibManager.unregisterFileListener(fileInfo.fileId, it) }
-                    tdlibManager.unmarkExplicitFullDownload(fileInfo.fileId)
+                    listenerRef?.let { tdlibManager.unregisterFileListener(currentFileInfo.fileId, it) }
+                    errorListenerRef?.let { tdlibManager.unregisterFileErrorListener(currentFileInfo.fileId, it) }
+                    tdlibManager.unmarkExplicitFullDownload(currentFileInfo.fileId)
                     activeTdlibFileIds.remove(videoKey)
                     activeJobs.remove(videoKey)
                     removeActiveProgress(videoKey)
@@ -1590,8 +1648,9 @@ class TelegramDownloadManager @Inject constructor(
                     return@launch
                 }
                 Log.e(TAG, "TDLib download error", e)
+                tdlibManager.addLog("ERROR", "TDLib download failed for $safeName: ${e.message}")
                 val advice = if (e is DownloadStalledException) {
-                    "Download Stalled: MTProto connection stopped receiving data for over 60s. Krypton Player cached downloaded parts in TDLib; tap Retry to resume downloading."
+                    "Download Stalled: MTProto connection stopped receiving data. Krypton Player cached downloaded parts in TDLib; tap Retry to resume downloading."
                 } else {
                     "TDLib MTProto Error: Unable to download file via Telegram MTProto (${e.message}). Check internet connectivity or network restrictions."
                 }
@@ -1621,7 +1680,10 @@ class TelegramDownloadManager @Inject constructor(
                 updateLocksAndService()
             } finally {
                 watchdogJob?.cancel()
-                listenerRef?.let { activeTdlibId?.let { id -> tdlibManager.unregisterFileListener(id, it) } }
+                activeTdlibId?.let { id ->
+                    listenerRef?.let { tdlibManager.unregisterFileListener(id, it) }
+                    errorListenerRef?.let { tdlibManager.unregisterFileErrorListener(id, it) }
+                }
                 updateLocksAndService()
             }
         }
@@ -2380,6 +2442,7 @@ class TelegramDownloadManager @Inject constructor(
         }
 
         val key = video.externalId ?: video.id.toString()
+        tdlibManager.invalidateFileCache(activeTdlibFileIds.remove(key), video.externalId)
         keyToFileMap.remove(key)
         keyToFileMap.remove(video.id.toString())
         video.externalId?.let { keyToFileMap.remove(it) }

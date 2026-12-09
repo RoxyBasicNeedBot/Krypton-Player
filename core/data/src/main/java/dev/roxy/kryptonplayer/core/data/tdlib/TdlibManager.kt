@@ -309,6 +309,7 @@ class TdlibManager @Inject constructor(
 
     fun markExplicitFullDownload(fileId: Int) {
         explicitFullDownloads.add(fileId)
+        keepStreamingDownload(fileId)
     }
 
     fun unmarkExplicitFullDownload(fileId: Int) {
@@ -1382,6 +1383,9 @@ class TdlibManager @Inject constructor(
     }
 
     fun toggleDownloadIsPaused(fileId: Int, isPaused: Boolean) {
+        if (isPaused) {
+            client?.send(TdApi.CancelDownloadFile(fileId, false), null)
+        }
         client?.send(TdApi.ToggleDownloadIsPaused(fileId, isPaused)) { result ->
             if (result is TdApi.Error) {
                 Log.w(TAG, "ToggleDownloadIsPaused error ($fileId, isPaused=$isPaused): ${result.message}")
