@@ -96,13 +96,13 @@ License    : GNU Affero General Public License v3.0
 
 | ⭐ Stars | 🍴 Forks | 📥 Total Downloads | 👀 Watchers | 🏷️ Latest Release | 🐛 Open Issues |
 | :---: | :---: | :---: | :---: | :---: | :---: |
-| **15** | **8** | **202** | **5** | **[v0.16.40](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.40)** | **[1](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
+| **15** | **8** | **204** | **5** | **[v0.16.40](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.40)** | **[1](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
 <p>
   <b>🏆 Next Star Milestone:</b> `████████████░░░░░░░░` **60%** (15 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 08, 2026 • 17:27 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 09, 2026 • 03:04 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -124,7 +124,7 @@ License    : GNU Affero General Public License v3.0
 
 | Architecture / Variant | Size | Downloads | Direct Download |
 | :--- | :---: | :---: | :---: |
-| **ARM64-v8a** *(Recommended)* | `59.2 MB` | 21 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.40/app-arm64-v8a-release.apk) |
+| **ARM64-v8a** *(Recommended)* | `59.2 MB` | 23 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.40/app-arm64-v8a-release.apk) |
 | **ARMv7** *(32-bit)* | `55.8 MB` | 6 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.40/app-armeabi-v7a-release.apk) |
 | **Universal** *(All Devices)* | `148.5 MB` | 2 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.40/app-universal-release.apk) |
 <!-- BOT:LATEST_RELEASE:END -->
@@ -411,11 +411,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`daf90f6`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/daf90f620e7828a0d13807a2cd7beecd3decd76e) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 08, 2026 |
 | [`b2c3b01`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/b2c3b01f2c9dfdcda7f5564176f26146969353ae) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 08, 2026 |
 | [`d1a158d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/d1a158d3a4866303f003a00b288fa0ebc8d7712c) | Fix TDLib session lock, disable MPV ytdl_hook, tune slow streams & ad... | `@RoxyBasicNeedBot` | Dec 08, 2026 |
 | [`8ef9c3e`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8ef9c3eae7546dd4a4fda19456cd9a8e5ad23ec5) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 08, 2026 |
 | [`274b40a`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/274b40a81bfc791d1e74d8c539c50c020454333d) | Fix network stream icon badge, route dump logs via worker, and trim i... | `@RoxyBasicNeedBot` | Dec 08, 2026 |
-| [`8099e15`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8099e1507dfcd575b9a58b547bfede0e1ae2fece) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 08, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
