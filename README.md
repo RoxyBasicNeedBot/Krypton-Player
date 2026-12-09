@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `█████████████░░░░░░░` **64%** (16 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 09, 2026 • 17:02 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 09, 2026 • 17:03 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -411,11 +411,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`fb7d586`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/fb7d58643023e301de6c8277b4e87712b79fd7a6) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 09, 2026 |
 | [`f8bbad6`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/f8bbad6190a7194544ffda5175eaa6d0e673df02) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 09, 2026 |
 | [`b58b11e`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/b58b11e6338376daea19d0f7bd5f28922b23a8ee) | Fix missing VideoLibrary icon import in MochyHubContent | `@RoxyBasicNeedBot` | Dec 09, 2026 |
 | [`9cf67db`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/9cf67db6547184265bbcc7382ea297325421a367) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 09, 2026 |
 | [`fdf5d3a`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/fdf5d3af023a4b3e9e6c36e32894c86420bf7b80) | Upgrade Settings Lotties, restore Krypton branding, and fix nav dock... | `@RoxyBasicNeedBot` | Dec 09, 2026 |
-| [`0f98e4f`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/0f98e4f3a287c74b49bc4cc69b6769ada3c06a66) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 09, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
