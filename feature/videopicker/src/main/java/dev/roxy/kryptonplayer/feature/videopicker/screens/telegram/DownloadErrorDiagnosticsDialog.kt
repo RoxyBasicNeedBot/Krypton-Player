@@ -75,11 +75,11 @@ fun DownloadErrorDiagnosticsDialog(
             "DownloadErrorDiagnosticsDialog",
             true,
             "TelegramDownloads",
-            errorInfo.title,
+            errorInfo.fileName,
         )
         dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordError(
             "DownloadDialog",
-            "Shown for ${errorInfo.title}: ${errorInfo.reason}",
+            "Shown for ${errorInfo.fileName}: ${errorInfo.errorCode} - ${errorInfo.errorMessage} (${errorInfo.rootCause})",
             category = "DOWNLOAD",
         )
         onDispose {
