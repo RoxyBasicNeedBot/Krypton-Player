@@ -24,6 +24,11 @@
 -keepclassmembers class is.xyz.mpv.** { *; }
 -dontwarn is.xyz.mpv.**
 
+## libtorrent4j JNI & SWIG Bindings Protection
+-keep class org.libtorrent4j.** { *; }
+-keepclassmembers class org.libtorrent4j.** { *; }
+-dontwarn org.libtorrent4j.**
+
 ## Guava Protection Rules
 -keep class com.google.common.** { *; }
 -keep class com.google.common.util.concurrent.** { *; }
@@ -68,9 +73,15 @@
 -keep class dev.roxy.kryptonplayer.core.data.network.models.** { *; }
 -keepclassmembers class dev.roxy.kryptonplayer.core.data.network.models.** { *; }
 
-# Preserve all TDLib data layer classes
+# Preserve all TDLib & Torrent/Archive data layer classes
 -keep class dev.roxy.kryptonplayer.core.data.tdlib.** { *; }
 -keepclassmembers class dev.roxy.kryptonplayer.core.data.tdlib.** { *; }
+-keep class dev.roxy.kryptonplayer.core.torrent.** { *; }
+-keepclassmembers class dev.roxy.kryptonplayer.core.torrent.** { *; }
+-keep class dev.roxy.kryptonplayer.core.data.telegram.** { *; }
+-keepclassmembers class dev.roxy.kryptonplayer.core.data.telegram.** { *; }
+-keep class dev.roxy.kryptonplayer.core.data.archive.** { *; }
+-keepclassmembers class dev.roxy.kryptonplayer.core.data.archive.** { *; }
 
 # Preserve all API, Media, Lyrics, Shazam and Database Models used in serialization and reflection
 -keep class dev.roxy.kryptonplayer.core.data.lyrics.** { *; }

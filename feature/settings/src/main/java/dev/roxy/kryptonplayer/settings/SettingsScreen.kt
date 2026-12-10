@@ -218,7 +218,7 @@ fun SettingsScreen(
                 showNetworkStreamDialog = false
                 runCatching {
                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                        setPackage(context.packageName)
+                        setClassName(context.packageName, "dev.roxy.kryptonplayer.feature.player.PlayerActivity")
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
                     context.startActivity(intent)

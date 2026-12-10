@@ -4,98 +4,131 @@ import dev.roxy.kryptonplayer.core.data.network.NetworkConfig
 import dev.roxy.kryptonplayer.core.data.network.TelegramApi
 import dev.roxy.kryptonplayer.core.data.network.TelegramAuthResponse
 import dev.roxy.kryptonplayer.core.data.network.TelegramUserProfileResponse
+import dev.roxy.kryptonplayer.core.data.network.models.TelegramVideoDto
+import dev.roxy.kryptonplayer.core.data.telegram.TelegramBotPayloadRouter
+import dev.roxy.kryptonplayer.core.database.dao.ExtractedMediaDao
 import dev.roxy.kryptonplayer.core.model.Video
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class TelegramRepository @Inject constructor(
     private val telegramApi: TelegramApi,
-    private val telegramCacheManager: dev.roxy.kryptonplayer.core.data.cache.TelegramCacheManager
+    private val telegramCacheManager: dev.roxy.kryptonplayer.core.data.cache.TelegramCacheManager,
+    private val telegramBotPayloadRouter: TelegramBotPayloadRouter,
+    private val extractedMediaDao: ExtractedMediaDao,
 ) {
-    fun getTelegramVideosFlow(token: String): Flow<List<Video>> = flow {
-        // 1. Emit cached videos immediately so user sees videos even if offline / server OFF
-        val cachedVideos = telegramCacheManager.getCloudVideos(token)
-        if (cachedVideos.isNotEmpty()) {
-            emit(cachedVideos)
-        }
+    fun getTelegramVideosFlow(token: String): Flow<List<Video>> = channelFlow {
+        val directState = MutableStateFlow(telegramCacheManager.getCloudVideos(token))
 
-        // 2. Fetch fresh videos from server
-        try {
-            val response = telegramApi.getVideos(token)
-            val videos = response.videos.mapNotNull { dto ->
-                if (dto.fileId == null) return@mapNotNull null
-                
-                // Ensure channel-originating videos do not leak into personal cloud
-                val isChannelVideo = (dto.channelId != null && dto.channelId != 0L) ||
-                    (dto.chatId != null && dto.chatId < 0 && dto.chatId != dto.userId)
-                if (isChannelVideo) return@mapNotNull null
-                
-                val fallbackUrl = NetworkConfig.streamUrl(dto.fileId, token)
-                val mimeType = dto.mimeType ?: ""
-                val fileName = dto.fileName ?: "Unknown"
-                val fileSize = dto.fileSize ?: 0L
+        val remoteJob = launch(Dispatchers.IO) {
+            try {
+                val response = telegramApi.getVideos(token)
+                val edgeItems = runCatching { telegramApi.getEdgeItems(token).items }
+                    .getOrDefault(emptyList())
 
-                val isImage = mimeType.startsWith("image/", ignoreCase = true) ||
-                    listOf(".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".tiff", ".svg", ".heic", ".heif")
-                        .any { fileName.endsWith(it, ignoreCase = true) }
-
-                val chatId = dto.chatId ?: dto.channelId ?: dto.userId
-                val messageId = dto.messageId
-                val encodedFallback = java.net.URLEncoder.encode(fallbackUrl, "UTF-8")
-                val safeName = try { java.net.URLEncoder.encode(fileName, "UTF-8") } catch (_: Exception) { "video.mp4" }
-                val effectiveThumbId = dto.thumbFileId?.takeIf { it.isNotBlank() } ?: dto.thumbUrl?.takeIf { it.isNotBlank() }
-                val thumbParam = if (!effectiveThumbId.isNullOrEmpty() && !effectiveThumbId.startsWith("http") && !effectiveThumbId.startsWith("data:image")) {
-                    "&thumbFileId=${java.net.URLEncoder.encode(effectiveThumbId, "UTF-8")}"
-                } else ""
-                val channelUser = if (chatId != null) telegramCacheManager.getChannelUsername(chatId, token) else null
-                val userParam = if (!channelUser.isNullOrEmpty()) "&username=${java.net.URLEncoder.encode(channelUser, "UTF-8")}" else ""
-                val streamUrl = if (chatId != null && messageId != null) {
-                    "tdlib://stream?chatId=$chatId&messageId=$messageId&fileId=${dto.fileId}&size=$fileSize&name=$safeName$thumbParam$userParam&fallback=$encodedFallback"
-                } else {
-                    "tdlib://stream?fileId=${dto.fileId}&size=$fileSize&name=$safeName$thumbParam$userParam&fallback=$encodedFallback"
+                val personalCloudDtos = response.videos.filter { dto ->
+                    val isChannelVideo = (dto.channelId != null && dto.channelId != 0L) ||
+                        (dto.chatId != null && dto.chatId < 0 && dto.chatId != dto.userId)
+                    !isChannelVideo
                 }
-                
-                val durationMs = if (isImage) 0L else ((dto.duration ?: 0.0).toLong()) * 1000L
-                val formattedDuration = if (isImage) "" else formatDuration(durationMs)
-
-                val resolvedArtworkUri = when {
-                    effectiveThumbId != null && (effectiveThumbId.startsWith("data:image") || effectiveThumbId.startsWith("http")) -> effectiveThumbId
-                    !effectiveThumbId.isNullOrEmpty() -> NetworkConfig.thumbnailUrl(effectiveThumbId)
-                    isImage -> fallbackUrl
-                    else -> null
+                val combinedDtos = buildList {
+                    addAll(personalCloudDtos)
+                    edgeItems.forEach { add(it.toTelegramVideoDto()) }
                 }
 
-                // Map to domain Video model
-                Video(
-                    id = dto.fileId.hashCode().toLong(),
-                    path = fallbackUrl,
-                    parentPath = "Telegram Cloud",
-                    duration = durationMs,
-                    uriString = streamUrl,
-                    nameWithExtension = fileName,
-                    width = 0,
-                    height = 0,
-                    size = fileSize,
-                    formattedDuration = formattedDuration,
-                    formattedFileSize = formatFileSize(fileSize),
-                    artworkUri = resolvedArtworkUri,
-                    externalId = dto.fileId ?: dto.id,
-                    isImage = isImage
-                )
-            }
-            if (videos.isNotEmpty()) {
-                telegramCacheManager.saveCloudVideos(videos, token)
-            }
-            emit(videos)
-        } catch (e: Exception) {
-            e.printStackTrace()
-            if (cachedVideos.isEmpty()) {
-                emit(emptyList())
+                val directDtos = telegramBotPayloadRouter.routePayloadsAsync(combinedDtos, token)
+                val videos = mapDirectDtosToVideos(directDtos, token)
+                if (videos.isNotEmpty() || directDtos.isNotEmpty()) {
+                    telegramCacheManager.saveCloudVideos(videos, token)
+                }
+                directState.value = videos
+            } catch (e: Exception) {
+                e.printStackTrace()
             }
         }
+
+        combine(
+            directState,
+            extractedMediaDao.observeAllPacks(),
+            extractedMediaDao.observeReadyMedia(),
+        ) { directVideos, packs, extractedMedia ->
+            val extractedVideos = telegramBotPayloadRouter.mapExtractedEntitiesToVideos(packs, extractedMedia)
+            (extractedVideos + directVideos).distinctBy { "${it.id}_${it.uriString}" }
+        }.collect { merged ->
+            send(merged)
+        }
+        remoteJob.join()
+    }
+
+    private fun mapDirectDtosToVideos(
+        dtos: List<TelegramVideoDto>,
+        token: String,
+    ): List<Video> = dtos.mapNotNull { dto ->
+        if (dto.fileId == null) return@mapNotNull null
+
+        // Ensure channel-originating videos do not leak into personal cloud
+        val isChannelVideo = (dto.channelId != null && dto.channelId != 0L) ||
+            (dto.chatId != null && dto.chatId < 0 && dto.chatId != dto.userId)
+        if (isChannelVideo) return@mapNotNull null
+
+        val fallbackUrl = NetworkConfig.streamUrl(dto.fileId, token)
+        val mimeType = dto.mimeType ?: ""
+        val fileName = dto.fileName ?: "Unknown"
+        val fileSize = dto.fileSize ?: 0L
+
+        val isImage = mimeType.startsWith("image/", ignoreCase = true) ||
+            listOf(".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".tiff", ".svg", ".heic", ".heif")
+                .any { fileName.endsWith(it, ignoreCase = true) }
+
+        val chatId = dto.chatId ?: dto.channelId ?: dto.userId
+        val messageId = dto.messageId
+        val encodedFallback = java.net.URLEncoder.encode(fallbackUrl, "UTF-8")
+        val safeName = try { java.net.URLEncoder.encode(fileName, "UTF-8") } catch (_: Exception) { "video.mp4" }
+        val effectiveThumbId = dto.thumbFileId?.takeIf { it.isNotBlank() } ?: dto.thumbUrl?.takeIf { it.isNotBlank() }
+        val thumbParam = if (!effectiveThumbId.isNullOrEmpty() && !effectiveThumbId.startsWith("http") && !effectiveThumbId.startsWith("data:image")) {
+            "&thumbFileId=${java.net.URLEncoder.encode(effectiveThumbId, "UTF-8")}"
+        } else ""
+        val channelUser = if (chatId != null) telegramCacheManager.getChannelUsername(chatId, token) else null
+        val userParam = if (!channelUser.isNullOrEmpty()) "&username=${java.net.URLEncoder.encode(channelUser, "UTF-8")}" else ""
+        val streamUrl = if (chatId != null && messageId != null) {
+            "tdlib://stream?chatId=$chatId&messageId=$messageId&fileId=${dto.fileId}&size=$fileSize&name=$safeName$thumbParam$userParam&fallback=$encodedFallback"
+        } else {
+            "tdlib://stream?fileId=${dto.fileId}&size=$fileSize&name=$safeName$thumbParam$userParam&fallback=$encodedFallback"
+        }
+
+        val durationMs = if (isImage) 0L else ((dto.duration ?: 0.0).toLong()) * 1000L
+        val formattedDuration = if (isImage) "" else formatDuration(durationMs)
+
+        val resolvedArtworkUri = when {
+            effectiveThumbId != null && (effectiveThumbId.startsWith("data:image") || effectiveThumbId.startsWith("http")) -> effectiveThumbId
+            !effectiveThumbId.isNullOrEmpty() -> NetworkConfig.thumbnailUrl(effectiveThumbId)
+            isImage -> fallbackUrl
+            else -> null
+        }
+
+        Video(
+            id = dto.fileId.hashCode().toLong(),
+            path = fallbackUrl,
+            parentPath = "Telegram Cloud",
+            duration = durationMs,
+            uriString = streamUrl,
+            nameWithExtension = fileName,
+            width = 0,
+            height = 0,
+            size = fileSize,
+            formattedDuration = formattedDuration,
+            formattedFileSize = formatFileSize(fileSize),
+            artworkUri = resolvedArtworkUri,
+            externalId = dto.fileId ?: dto.id,
+            isImage = isImage
+        )
     }
 
     suspend fun deleteVideo(dbId: String, token: String): Boolean {

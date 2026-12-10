@@ -165,6 +165,7 @@ fun TelegramRoute(
     val isChannelLoading by viewModel.isChannelLoading.collectAsState()
     val continueWatchingCloudVideo by viewModel.continueWatchingCloudVideo.collectAsState()
     val continueWatchingChannelVideo by viewModel.continueWatchingChannelVideo.collectAsState()
+    val extractedPacks by viewModel.extractedPacks.collectAsState()
 
     var showShareDialog by remember { mutableStateOf<Video?>(null) }
     var showStorageSettings by remember { mutableStateOf(false) }
@@ -212,6 +213,7 @@ fun TelegramRoute(
             isChannelLoading = isChannelLoading,
             continueWatchingCloudVideo = continueWatchingCloudVideo,
             continueWatchingChannelVideo = continueWatchingChannelVideo,
+            extractedPacks = extractedPacks,
             onLoadMoreChannelVideos = viewModel::loadMoreChannelVideos,
             onSearchQueryChange = viewModel::setSearchQuery,
             onSortOrderChange = viewModel::setSortOrder,
@@ -644,6 +646,7 @@ internal fun TelegramScreen(
     isChannelLoading: Boolean,
     continueWatchingCloudVideo: Video?,
     continueWatchingChannelVideo: Video?,
+    extractedPacks: List<dev.roxy.kryptonplayer.core.data.telegram.TelegramPackStatus> = emptyList(),
     onSearchQueryChange: (String) -> Unit,
     onSortOrderChange: (TelegramSortOrder) -> Unit,
     onShowDownloadedOnlyChange: (Boolean) -> Unit,
@@ -2194,14 +2197,19 @@ internal fun TelegramScreen(
                                     )
                                 }
                                 is TelegramUiState.Success -> {
-                                    val distinctVideos = remember(uiState.videos) { uiState.videos.distinctBy { it.id } }
-                                    val filteredVideos = remember(distinctVideos, showDownloadedOnly, downloadedKeys) {
-                                        if (showDownloadedOnly) {
-                                            distinctVideos.filter { video ->
-                                                viewModel.isVideoDownloaded(video, downloadedKeys)
+                                    var cloudCategoryFilter by rememberSaveable { mutableStateOf("ALL") }
+                                    val distinctVideos = remember(uiState.videos) { uiState.videos.distinctBy { "${it.id}_${it.uriString}" } }
+                                    val videoOnlyCount = remember(distinctVideos) { distinctVideos.count { !it.isImage } }
+                                    val imageOnlyCount = remember(distinctVideos) { distinctVideos.count { it.isImage } }
+                                    val filteredVideos = remember(distinctVideos, showDownloadedOnly, downloadedKeys, cloudCategoryFilter) {
+                                        distinctVideos.filter { video ->
+                                            val matchesDownload = !showDownloadedOnly || viewModel.isVideoDownloaded(video, downloadedKeys)
+                                            val matchesCategory = when (cloudCategoryFilter) {
+                                                "VIDEOS" -> !video.isImage
+                                                "IMAGES" -> video.isImage
+                                                else -> true
                                             }
-                                        } else {
-                                            distinctVideos
+                                            matchesDownload && matchesCategory
                                         }
                                     }
                                     val totalFiles = distinctVideos.size
@@ -2593,8 +2601,11 @@ internal fun TelegramScreen(
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     FilterChip(
-                                                        selected = !showDownloadedOnly,
-                                                        onClick = { if (showDownloadedOnly) onShowDownloadedOnlyChange(false) },
+                                                        selected = !showDownloadedOnly && cloudCategoryFilter == "ALL",
+                                                        onClick = {
+                                                            if (showDownloadedOnly) onShowDownloadedOnlyChange(false)
+                                                            cloudCategoryFilter = "ALL"
+                                                        },
                                                         label = { Text("All ($totalFiles)") },
                                                         shape = RoundedCornerShape(16.dp),
                                                         colors = FilterChipDefaults.filterChipColors(
@@ -2605,6 +2616,56 @@ internal fun TelegramScreen(
                                                         ),
                                                         border = null
                                                     )
+
+                                                    if (videoOnlyCount > 0 || imageOnlyCount > 0) {
+                                                        FilterChip(
+                                                            selected = cloudCategoryFilter == "VIDEOS",
+                                                            onClick = {
+                                                                cloudCategoryFilter = if (cloudCategoryFilter == "VIDEOS") "ALL" else "VIDEOS"
+                                                            },
+                                                            leadingIcon = {
+                                                                Icon(
+                                                                    imageVector = Icons.Rounded.Movie,
+                                                                    contentDescription = null,
+                                                                    modifier = Modifier.size(15.dp),
+                                                                    tint = if (cloudCategoryFilter == "VIDEOS") MochiTokens.SheetBackground else Color.White.copy(alpha = 0.85f)
+                                                                )
+                                                            },
+                                                            label = { Text("Videos ($videoOnlyCount)") },
+                                                            shape = RoundedCornerShape(16.dp),
+                                                            colors = FilterChipDefaults.filterChipColors(
+                                                                selectedContainerColor = Color.White,
+                                                                selectedLabelColor = MochiTokens.SheetBackground,
+                                                                containerColor = MochiTokens.CardSurface,
+                                                                labelColor = Color.White
+                                                            ),
+                                                            border = null
+                                                        )
+
+                                                        FilterChip(
+                                                            selected = cloudCategoryFilter == "IMAGES",
+                                                            onClick = {
+                                                                cloudCategoryFilter = if (cloudCategoryFilter == "IMAGES") "ALL" else "IMAGES"
+                                                            },
+                                                            leadingIcon = {
+                                                                Icon(
+                                                                    imageVector = Icons.Rounded.PhotoLibrary,
+                                                                    contentDescription = null,
+                                                                    modifier = Modifier.size(15.dp),
+                                                                    tint = if (cloudCategoryFilter == "IMAGES") MochiTokens.SheetBackground else Color.White.copy(alpha = 0.85f)
+                                                                )
+                                                            },
+                                                            label = { Text("Images ($imageOnlyCount)") },
+                                                            shape = RoundedCornerShape(16.dp),
+                                                            colors = FilterChipDefaults.filterChipColors(
+                                                                selectedContainerColor = Color.White,
+                                                                selectedLabelColor = MochiTokens.SheetBackground,
+                                                                containerColor = MochiTokens.CardSurface,
+                                                                labelColor = Color.White
+                                                            ),
+                                                            border = null
+                                                        )
+                                                    }
 
                                                     FilterChip(
                                                         selected = showDownloadedOnly,
@@ -2730,6 +2791,100 @@ internal fun TelegramScreen(
                                             }
                                         }
 
+                                        val pendingOrFailedPacks = remember(extractedPacks) {
+                                            extractedPacks.filter { it.status != "READY" }
+                                        }
+                                        if (pendingOrFailedPacks.isNotEmpty()) {
+                                            items(pendingOrFailedPacks, key = { "pack_status_${it.packId}" }) { pack ->
+                                                Surface(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                                                    shape = RoundedCornerShape(16.dp),
+                                                    color = MochiTokens.CardSurface,
+                                                    border = BorderStroke(0.6.dp, MochiTokens.HairlineBorder)
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = if (pack.status == "ERROR") Icons.Rounded.ErrorOutline else Icons.Rounded.Downloading,
+                                                                contentDescription = null,
+                                                                tint = if (pack.status == "ERROR") MaterialTheme.colorScheme.error else Color.White,
+                                                                modifier = Modifier.size(18.dp)
+                                                            )
+                                                            Column(modifier = Modifier.weight(1f)) {
+                                                                Text(
+                                                                    text = pack.title,
+                                                                    style = MaterialTheme.typography.labelLarge,
+                                                                    color = Color.White,
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis
+                                                                )
+                                                                Text(
+                                                                    text = if (pack.status == "ERROR") {
+                                                                        pack.errorMessage ?: "Extraction failed"
+                                                                    } else {
+                                                                        val label = when (pack.sourceType) {
+                                                                            "ZIP" -> "Extracting archive on-device"
+                                                                            "MAGNET", "TORRENT" -> "Fetching P2P torrent metadata"
+                                                                            else -> "Processing"
+                                                                        }
+                                                                        val pct = (pack.progress * 100).toInt().coerceIn(0, 100)
+                                                                        if (pct > 0) "$label • $pct%" else label
+                                                                    },
+                                                                    style = MaterialTheme.typography.bodySmall,
+                                                                    color = MochiTokens.SubtleText,
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis
+                                                                )
+                                                            }
+                                                            if (pack.status == "ERROR") {
+                                                                IconButton(
+                                                                    onClick = { viewModel.retryExtractedPack() },
+                                                                    modifier = Modifier.size(28.dp)
+                                                                ) {
+                                                                    Icon(
+                                                                        imageVector = Icons.Rounded.Refresh,
+                                                                        contentDescription = "Retry",
+                                                                        tint = Color.White,
+                                                                        modifier = Modifier.size(16.dp)
+                                                                    )
+                                                                }
+                                                            }
+                                                            IconButton(
+                                                                onClick = { viewModel.deleteExtractedPack(pack.packId) },
+                                                                modifier = Modifier.size(28.dp)
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Default.Close,
+                                                                    contentDescription = "Remove",
+                                                                    tint = MochiTokens.SubtleText,
+                                                                    modifier = Modifier.size(15.dp)
+                                                                )
+                                                            }
+                                                        }
+                                                        if (pack.status != "ERROR") {
+                                                            LinearProgressIndicator(
+                                                                progress = { pack.progress.coerceIn(0.04f, 1f) },
+                                                                modifier = Modifier
+                                                                    .fillMaxWidth()
+                                                                    .height(3.dp)
+                                                                    .clip(RoundedCornerShape(2.dp)),
+                                                                color = Color.White,
+                                                                trackColor = Color.White.copy(alpha = 0.14f)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
                                         if (filteredVideos.isEmpty()) {
                                             item {
                                                 val isBoostCloud = cloudTypedQuery.trim().equals("/boost", ignoreCase = true) || cloudTypedQuery.contains("boost", ignoreCase = true)
@@ -2787,8 +2942,13 @@ internal fun TelegramScreen(
                                                                 onSearchQueryChange("")
                                                             } else {
                                                                 if (video.isImage) {
-                                                                    val images = uiState.videos.filter { it.isImage }
-                                                                    val index = images.indexOf(video)
+                                                                    val rawImages = filteredVideos.filter { it.isImage }.ifEmpty {
+                                                                        uiState.videos.filter { it.isImage }
+                                                                    }
+                                                                    val images = rawImages.map { viewModel.resolveGalleryVideo(it) }
+                                                                    val index = rawImages.indexOfFirst {
+                                                                        it.uriString == video.uriString && it.id == video.id
+                                                                    }.coerceAtLeast(0)
                                                                     onImageClick(images, index)
                                                                 } else {
                                                                     onPlayVideo(viewModel.getPlayableUri(video), video.nameWithExtension)
@@ -4363,11 +4523,14 @@ fun TelegramVideoItem(
                 ?: (video.artworkUri?.substringAfterLast("/api/thumbnail/")?.takeIf { it.isNotEmpty() && !it.startsWith("http") })
                 ?: if (video.isImage) fileIdFromUri else null
 
+            val resolvedFallbackArtwork = remember(video.artworkUri) {
+                viewModel?.resolveArtworkUrl(video.artworkUri) ?: video.artworkUri
+            }
             TelegramAsyncImage(
                 thumbFileId = thumbFileIdFromUri,
                 chatId = chatId,
                 messageId = messageId,
-                fallbackUrl = video.artworkUri,
+                fallbackUrl = resolvedFallbackArtwork,
                 contentDescription = "Thumbnail",
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
@@ -4457,8 +4620,16 @@ fun TelegramVideoItem(
             val ext = remember(video.nameWithExtension) {
                 video.nameWithExtension.substringAfterLast('.', "").uppercase()
             }
-            val metaLine = remember(ext, video.formattedFileSize, video.formattedDuration) {
+            val packTag = remember(video.uriString, video.path) {
+                when {
+                    video.uriString.startsWith("torrent://", ignoreCase = true) -> "TORRENT P2P"
+                    video.path.contains("telegram_packs", ignoreCase = true) -> "EXTRACTED"
+                    else -> null
+                }
+            }
+            val metaLine = remember(packTag, ext, video.formattedFileSize, video.formattedDuration) {
                 listOfNotNull(
+                    packTag,
                     ext.takeIf { it.isNotEmpty() },
                     video.formattedFileSize.takeIf { it.isNotEmpty() },
                     video.formattedDuration.takeIf { it.isNotEmpty() },

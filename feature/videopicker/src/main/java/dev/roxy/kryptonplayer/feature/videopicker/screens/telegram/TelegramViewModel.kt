@@ -71,7 +71,9 @@ class TelegramViewModel @Inject constructor(
     val storageManager: dev.roxy.kryptonplayer.core.data.tdlib.TelegramStorageManager,
     val albumGrouper: dev.roxy.kryptonplayer.core.data.tdlib.TelegramAlbumGrouper,
     val moovPrefetcher: dev.roxy.kryptonplayer.core.data.tdlib.SmartMoovPrefetcher,
-    val thumbnailHelper: dev.roxy.kryptonplayer.core.data.tdlib.TelegramThumbnailHelper
+    val thumbnailHelper: dev.roxy.kryptonplayer.core.data.tdlib.TelegramThumbnailHelper,
+    val telegramBotPayloadRouter: dev.roxy.kryptonplayer.core.data.telegram.TelegramBotPayloadRouter,
+    val telegramStreamingProxy: dev.roxy.kryptonplayer.core.data.tdlib.TelegramStreamingProxy
 ) : ViewModel() {
 
     companion object {
@@ -148,6 +150,16 @@ class TelegramViewModel @Inject constructor(
 
 
     private var channelVideosJob: kotlinx.coroutines.Job? = null
+    private var fetchVideosJob: kotlinx.coroutines.Job? = null
+    private val _torrentDownloadProgress = MutableStateFlow<Map<String, Float>>(emptyMap())
+
+    val extractedPacks: StateFlow<List<dev.roxy.kryptonplayer.core.data.telegram.TelegramPackStatus>> =
+        telegramBotPayloadRouter.observePackStatuses()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000),
+                initialValue = emptyList(),
+            )
 
     private val _isLoading = MutableStateFlow(true)
     private val _rawVideos = MutableStateFlow<List<Video>>(emptyList())
@@ -548,7 +560,8 @@ class TelegramViewModel @Inject constructor(
             return
         }
 
-        viewModelScope.launch {
+        fetchVideosJob?.cancel()
+        fetchVideosJob = viewModelScope.launch {
             if (_rawVideos.value.isEmpty()) {
                 val cached = telegramCacheManager.getCloudVideos(token)
                 if (cached.isNotEmpty()) {
@@ -1202,6 +1215,13 @@ class TelegramViewModel @Inject constructor(
     }
 
     fun deleteVideo(dbId: String) {
+        if (dbId.startsWith("magnet_") || dbId.startsWith("torrent_") || dbId.startsWith("zip_")) {
+            val packId = dbId.substringBefore(":")
+            viewModelScope.launch {
+                telegramBotPayloadRouter.deleteExtractedPack(packId)
+            }
+            return
+        }
         val token = preferencesRepository.playerPreferences.value.telegramToken
         if (token.isEmpty()) return
         viewModelScope.launch {
@@ -1260,7 +1280,16 @@ class TelegramViewModel @Inject constructor(
     }
 
 
-    val downloadProgress: StateFlow<Map<String, Float>> = telegramDownloadManager.activeDownloads
+    val downloadProgress: StateFlow<Map<String, Float>> = combine(
+        telegramDownloadManager.activeDownloads,
+        _torrentDownloadProgress,
+    ) { tdDownloads, torrentDownloads ->
+        tdDownloads + torrentDownloads
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyMap(),
+    )
     val activeDownloadTasks: StateFlow<Map<String, dev.roxy.kryptonplayer.core.data.download.DownloadTask>> = telegramDownloadManager.activeDownloadTasks
     val downloadedKeys: StateFlow<Set<String>> = telegramDownloadManager.downloadedKeys
 
@@ -1370,7 +1399,47 @@ class TelegramViewModel @Inject constructor(
     }
 
     fun downloadToWatch(video: Video) {
+        if (video.uriString.startsWith("torrent://", ignoreCase = true)) {
+            val key = video.externalId ?: video.id.toString()
+            if (_torrentDownloadProgress.value.containsKey(key)) return
+            viewModelScope.launch {
+                _torrentDownloadProgress.value = _torrentDownloadProgress.value + (key to 0.01f)
+                runCatching {
+                    telegramBotPayloadRouter.downloadTorrentMediaToPackCache(video.uriString) { p ->
+                        _torrentDownloadProgress.value = _torrentDownloadProgress.value + (key to p.coerceIn(0.01f, 0.99f))
+                    }
+                }
+                _torrentDownloadProgress.value = _torrentDownloadProgress.value - key
+            }
+            return
+        }
         telegramDownloadManager.downloadToWatch(video)
+    }
+
+    fun deleteExtractedPack(packId: String) {
+        viewModelScope.launch {
+            telegramBotPayloadRouter.deleteExtractedPack(packId)
+        }
+    }
+
+    fun retryExtractedPack() {
+        fetchVideos()
+    }
+
+    fun resolveArtworkUrl(rawUrl: String?): String? {
+        val raw = rawUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        if (!raw.startsWith("torrent://", ignoreCase = true)) return raw
+        val parsed = runCatching { android.net.Uri.parse(raw) }.getOrNull() ?: return raw
+        return runCatching { telegramStreamingProxy.registerUri(parsed) }.getOrDefault(raw)
+    }
+
+    fun resolveGalleryVideo(video: Video): Video {
+        if (!video.uriString.startsWith("torrent://", ignoreCase = true)) return video
+        val resolved = resolveArtworkUrl(video.uriString) ?: video.uriString
+        return video.copy(
+            uriString = resolved,
+            artworkUri = resolveArtworkUrl(video.artworkUri) ?: resolved,
+        )
     }
 
     fun saveToGallery(video: Video) {
@@ -1386,6 +1455,11 @@ class TelegramViewModel @Inject constructor(
     }
 
     fun isVideoDownloaded(video: Video, keys: Set<String> = downloadedKeys.value): Boolean {
+        if (video.uriString.startsWith("file://", ignoreCase = true)) {
+            val localPath = runCatching { android.net.Uri.parse(video.uriString).path }.getOrNull()
+                ?: video.uriString.removePrefix("file://")
+            if (localPath.isNotBlank() && java.io.File(localPath).exists()) return true
+        }
         if (keys.contains(video.nameWithExtension)) return true
         if (video.externalId != null && keys.contains(video.externalId)) return true
         if (keys.contains(video.id.toString())) return true
@@ -1405,6 +1479,15 @@ class TelegramViewModel @Inject constructor(
         if (offlineFile != null && offlineFile.exists() && !offlineFile.name.endsWith(".part") && offlineFile.length() >= dev.roxy.kryptonplayer.core.data.download.TelegramDownloadManager.MIN_VALID_VIDEO_SIZE) {
             return android.net.Uri.fromFile(offlineFile)
         }
+        if (video.uriString.startsWith("file://", ignoreCase = true)) {
+            val localPath = runCatching { android.net.Uri.parse(video.uriString).path }.getOrNull()
+                ?: video.uriString.removePrefix("file://")
+            val extractedFile = localPath.takeIf { it.isNotBlank() }?.let { java.io.File(it) }
+                ?.takeIf { it.exists() && it.length() > 0L && !it.name.endsWith(".part") }
+            if (extractedFile != null) {
+                return android.net.Uri.fromFile(extractedFile)
+            }
+        }
         if (video.path.startsWith("file://") || video.path.startsWith("/")) {
             val rawPath = if (video.path.startsWith("file://")) android.net.Uri.parse(video.path).path else video.path
             val decodedPath = try {
@@ -1419,6 +1502,7 @@ class TelegramViewModel @Inject constructor(
         val activeToken = preferencesRepository.playerPreferences.value.telegramToken
         val extId = video.externalId
         val baseRemoteStream = when {
+            video.uriString.startsWith("torrent://", ignoreCase = true) -> video.uriString
             video.uriString.startsWith("tdlib://") -> video.uriString
             video.path.startsWith("http") -> video.path
             video.uriString.startsWith("http") -> video.uriString

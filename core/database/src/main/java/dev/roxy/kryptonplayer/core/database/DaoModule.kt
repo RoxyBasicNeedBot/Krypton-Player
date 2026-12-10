@@ -5,6 +5,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dev.roxy.kryptonplayer.core.database.dao.DirectoryDao
+import dev.roxy.kryptonplayer.core.database.dao.ExtractedMediaDao
 import dev.roxy.kryptonplayer.core.database.dao.MediumDao
 
 @Module
@@ -25,4 +26,7 @@ object DaoModule {
 
     @Provides
     fun provideBookmarkDao(db: MediaDatabase): dev.roxy.kryptonplayer.core.database.dao.BookmarkDao = db.bookmarkDao()
+
+    @Provides
+    fun provideExtractedMediaDao(db: MediaDatabase): ExtractedMediaDao = db.extractedMediaDao()
 }

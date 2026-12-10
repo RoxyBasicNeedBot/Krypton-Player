@@ -16,7 +16,10 @@ import dev.roxy.kryptonplayer.core.database.entities.SubtitleStreamInfoEntity
 import dev.roxy.kryptonplayer.core.database.entities.VideoStreamInfoEntity
 import dev.roxy.kryptonplayer.core.database.entities.DownloadEntity
 import dev.roxy.kryptonplayer.core.database.entities.WatchLaterEntity
+import dev.roxy.kryptonplayer.core.database.dao.ExtractedMediaDao
 import dev.roxy.kryptonplayer.core.database.dao.WatchLaterDao
+import dev.roxy.kryptonplayer.core.database.entities.ExtractedMediaEntity
+import dev.roxy.kryptonplayer.core.database.entities.ExtractedPackEntity
 
 @Database(
     entities = [
@@ -29,8 +32,10 @@ import dev.roxy.kryptonplayer.core.database.dao.WatchLaterDao
         DownloadEntity::class,
         WatchLaterEntity::class,
         dev.roxy.kryptonplayer.core.database.entities.BookmarkEntity::class,
+        ExtractedPackEntity::class,
+        ExtractedMediaEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 abstract class MediaDatabase : RoomDatabase() {
@@ -46,6 +51,8 @@ abstract class MediaDatabase : RoomDatabase() {
     abstract fun watchLaterDao(): WatchLaterDao
 
     abstract fun bookmarkDao(): dev.roxy.kryptonplayer.core.database.dao.BookmarkDao
+
+    abstract fun extractedMediaDao(): ExtractedMediaDao
 
     companion object {
         const val DATABASE_NAME = "media_db"
@@ -267,6 +274,53 @@ abstract class MediaDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `media_state` ADD COLUMN `watch_duration_ms` INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("UPDATE `media_state` SET `watch_duration_ms` = `playback_position` WHERE `playback_position` > 0")
+            }
+        }
+
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `extracted_packs` (
+                        `packId` TEXT NOT NULL,
+                        `sourceType` TEXT NOT NULL,
+                        `sourceUri` TEXT NOT NULL,
+                        `infoHash` TEXT,
+                        `title` TEXT NOT NULL,
+                        `totalSize` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `progress` REAL NOT NULL,
+                        `errorMessage` TEXT,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`packId`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `extracted_media` (
+                        `mediaKey` TEXT NOT NULL,
+                        `packId` TEXT NOT NULL,
+                        `fileIndex` INTEGER NOT NULL,
+                        `fileName` TEXT NOT NULL,
+                        `relativePath` TEXT NOT NULL,
+                        `localPath` TEXT,
+                        `streamUri` TEXT NOT NULL,
+                        `size` INTEGER NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `mimeType` TEXT NOT NULL,
+                        `isDownloaded` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`mediaKey`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS `index_extracted_media_packId` ON `extracted_media` (`packId`)
+                    """.trimIndent(),
+                )
             }
         }
     }

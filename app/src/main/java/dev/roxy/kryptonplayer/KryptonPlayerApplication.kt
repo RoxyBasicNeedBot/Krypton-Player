@@ -33,6 +33,9 @@ class KryptonPlayerApplication : Application(), SingletonImageLoader.Factory {
     @Inject
     lateinit var tdlibManager: dev.roxy.kryptonplayer.core.data.tdlib.TdlibManager
 
+    @Inject
+    lateinit var networkTorrentBridge: dev.roxy.kryptonplayer.core.data.torrent.NetworkTorrentBridge
+
     override fun onCreate() {
         super.onCreate()
 

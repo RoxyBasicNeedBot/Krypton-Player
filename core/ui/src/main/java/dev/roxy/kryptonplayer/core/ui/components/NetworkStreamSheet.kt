@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -55,17 +57,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.roxy.kryptonplayer.core.data.torrent.NetworkTorrentBridge
 import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
 import dev.roxy.kryptonplayer.core.ui.liquidglass.PlatformBackdrop
 import org.json.JSONArray
 
-private val STREAM_SCHEMES = listOf("https://", "rtsp://", "rtmp://", "http://", "udp://", "tdlib://")
+private val STREAM_SCHEMES = listOf("magnet:?", "https://", "rtsp://", "rtmp://", "http://", "udp://", "tdlib://")
 private val STREAM_ACCENT = Color(0xFF38BDF8)
 
 private data class NetworkStreamDescriptor(
     val badge: String,
     val description: String,
     val isPlayable: Boolean,
+    val isTorrentOrArchive: Boolean = false,
 )
 
 /**
@@ -110,9 +114,11 @@ fun MochyNetworkStreamSheet(
     initialUrl: String = "",
 ) {
     val context = LocalContext.current
+    val torrentBridge = remember { NetworkTorrentBridge.getInstance() }
     var url by rememberSaveable(initialUrl) { mutableStateOf(initialUrl) }
     var clipboardUrl by remember { mutableStateOf<String?>(null) }
     var recentUrls by remember { mutableStateOf(NetworkStreamHistoryStore.load(context)) }
+    var showTorrentExplorer by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         clipboardUrl = readClipboardStreamUrl(context)
@@ -121,15 +127,60 @@ fun MochyNetworkStreamSheet(
     val descriptor = remember(url) { detectNetworkStreamInfo(url) }
     val showClipboardSuggestion = clipboardUrl != null && !clipboardUrl.equals(url.trim(), ignoreCase = true)
 
+    val torrentFilePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { pickedUri ->
+        if (pickedUri != null) {
+            if (torrentBridge != null) {
+                torrentBridge.openPickedFile(pickedUri)
+                showTorrentExplorer = true
+            } else {
+                Toast.makeText(context, "Torrent engine is still starting, retry in a second", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     fun launchStream(raw: String) {
         val cleaned = normalizeStreamInput(raw)
-        if (!detectNetworkStreamInfo(cleaned).isPlayable) {
-            Toast.makeText(context, "Enter a valid stream URL", Toast.LENGTH_SHORT).show()
+        val info = detectNetworkStreamInfo(cleaned)
+        if (!info.isPlayable) {
+            Toast.makeText(context, "Enter a valid stream, magnet, or .torrent URL", Toast.LENGTH_SHORT).show()
             return
         }
         recentUrls = NetworkStreamHistoryStore.record(context, cleaned)
+        if (info.isTorrentOrArchive) {
+            if (torrentBridge != null) {
+                torrentBridge.openMagnetOrUrl(cleaned)
+                showTorrentExplorer = true
+            } else {
+                Toast.makeText(context, "Torrent engine is still initializing", Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
         onDismiss()
         onPlayStream(cleaned)
+    }
+
+    if (showTorrentExplorer && torrentBridge != null) {
+        NetworkTorrentExplorerSheet(
+            bridge = torrentBridge,
+            onBackToUrlInput = {
+                torrentBridge.clearExplorer()
+                showTorrentExplorer = false
+            },
+            onClose = {
+                torrentBridge.clearExplorer()
+                showTorrentExplorer = false
+                onDismiss()
+            },
+            onPlayStream = { resolvedUri ->
+                torrentBridge.clearExplorer()
+                showTorrentExplorer = false
+                onDismiss()
+                onPlayStream(resolvedUri)
+            },
+        )
+        return
     }
 
     MochiActionBottomSheet(onDismissRequest = onDismiss) {
@@ -281,7 +332,7 @@ fun MochyNetworkStreamSheet(
                     modifier = Modifier.bouncyPress(),
                 ) {
                     Text(
-                        text = scheme.removeSuffix("://"),
+                        text = if (scheme == "magnet:?") "magnet" else scheme.removeSuffix("://"),
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = if (active) Color.Black else Color.White.copy(alpha = 0.84f),
@@ -299,7 +350,7 @@ fun MochyNetworkStreamSheet(
             maxLines = 3,
             placeholder = {
                 Text(
-                    text = "https://example.com/stream.m3u8",
+                    text = "magnet:?xt=... or https://.../stream.m3u8",
                     color = MochiTokens.SubtleText,
                 )
             },
@@ -383,7 +434,7 @@ fun MochyNetworkStreamSheet(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Play Stream",
+                        text = if (descriptor.isTorrentOrArchive) "Open & Extract" else "Play Stream",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (playEnabled) Color.Black else MochiTokens.SubtleText,
@@ -433,6 +484,55 @@ fun MochyNetworkStreamSheet(
                             modifier = Modifier.size(18.dp),
                         )
                     }
+                }
+            }
+        }
+
+        // Pick local .torrent or .zip file
+        Surface(
+            onClick = {
+                torrentFilePickerLauncher.launch(
+                    arrayOf(
+                        "application/x-bittorrent",
+                        "application/zip",
+                        "application/x-zip-compressed",
+                        "application/octet-stream",
+                        "*/*",
+                    ),
+                )
+            },
+            shape = RoundedCornerShape(14.dp),
+            color = MochiTokens.CardSurface,
+            border = BorderStroke(0.6.dp, MochiTokens.HairlineBorder),
+            modifier = Modifier
+                .fillMaxWidth()
+                .bouncyPress(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    imageVector = NextIcons.FileOpen,
+                    contentDescription = null,
+                    tint = STREAM_ACCENT,
+                    modifier = Modifier.size(18.dp),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Open .torrent or .zip File",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                    )
+                    Text(
+                        text = "Inspect files, stream videos, save to App Cache or Downloads",
+                        fontSize = 11.sp,
+                        color = MochiTokens.SubtleText,
+                    )
                 }
             }
         }
@@ -610,12 +710,19 @@ private object NetworkStreamHistoryStore {
 private fun normalizeStreamInput(raw: String): String {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) return ""
-    return if ("://" in trimmed) trimmed else "https://$trimmed"
+    val lower = trimmed.lowercase()
+    if (lower.startsWith("magnet:?") || lower.startsWith("content://") || lower.startsWith("file://") || "://" in trimmed) {
+        return trimmed
+    }
+    return "https://$trimmed"
 }
 
 private fun applySchemeToUrl(current: String, newScheme: String): String {
     val trimmed = current.trim()
     if (trimmed.isEmpty()) return newScheme
+    if (newScheme == "magnet:?") {
+        return if (trimmed.lowercase().startsWith("magnet:?")) trimmed else "magnet:?$trimmed"
+    }
     val idx = trimmed.indexOf("://")
     return if (idx >= 0) {
         newScheme + trimmed.substring(idx + 3)
@@ -629,13 +736,47 @@ private fun detectNetworkStreamInfo(raw: String): NetworkStreamDescriptor {
     if (trimmed.isEmpty()) {
         return NetworkStreamDescriptor(
             badge = "STREAM",
-            description = "HTTP · HLS · DASH · RTSP · RTMP",
+            description = "Magnet · .torrent · HLS · DASH · RTSP · HTTP",
             isPlayable = false,
+            isTorrentOrArchive = false,
         )
     }
     val lower = trimmed.lowercase()
+    if (lower.startsWith("magnet:?")) {
+        val validMagnet = lower.contains("xt=urn:btih:") || lower.contains("xt=urn:btmh:") || lower.contains("xt=urn:")
+        return NetworkStreamDescriptor(
+            badge = "MAGNET",
+            description = "Magnet P2P Torrent Link (On-Device)",
+            isPlayable = validMagnet,
+            isTorrentOrArchive = true,
+        )
+    }
+
+    val normalized = normalizeStreamInput(trimmed)
+    val parsed = runCatching { Uri.parse(normalized) }.getOrNull()
+    val urlPath = parsed?.path?.lowercase().orEmpty()
     val hasSchemeOrHost = "://" in lower || (trimmed.contains('.') && !trimmed.contains(' '))
+    val hasHostOrPort = parsed != null && (!parsed.host.isNullOrBlank() || parsed.port > 0)
+
+    if (urlPath.endsWith(".torrent") || lower.substringBefore('?').endsWith(".torrent")) {
+        return NetworkStreamDescriptor(
+            badge = "TORRENT",
+            description = "BitTorrent File Metadata (.torrent)",
+            isPlayable = hasSchemeOrHost && hasHostOrPort,
+            isTorrentOrArchive = true,
+        )
+    }
+    if (urlPath.endsWith(".zip") || lower.substringBefore('?').endsWith(".zip")) {
+        return NetworkStreamDescriptor(
+            badge = "ARCHIVE",
+            description = "ZIP Media Archive (.zip)",
+            isPlayable = hasSchemeOrHost && hasHostOrPort,
+            isTorrentOrArchive = true,
+        )
+    }
+
     val (badge, desc) = when {
+        lower.startsWith("torrent://") -> "P2P" to "Local P2P Torrent Stream"
         lower.startsWith("tdlib://") -> "TG" to "Telegram MTProto Stream"
         lower.contains(".m3u8") -> "HLS" to "HLS Live / Adaptive Stream (.m3u8)"
         lower.contains(".mpd") -> "DASH" to "MPEG-DASH Manifest (.mpd)"
@@ -648,20 +789,27 @@ private fun detectNetworkStreamInfo(raw: String): NetworkStreamDescriptor {
         lower.startsWith("https://") -> "HTTPS" to "HTTPS Secure Network Stream"
         else -> "URL" to "Direct Video or Playlist URL"
     }
-    val parsed = runCatching { Uri.parse(normalizeStreamInput(trimmed)) }.getOrNull()
-    val playable = hasSchemeOrHost && parsed != null && (!parsed.host.isNullOrBlank() || parsed.port > 0)
-    return NetworkStreamDescriptor(badge = badge, description = desc, isPlayable = playable)
+    val playable = hasSchemeOrHost && hasHostOrPort
+    return NetworkStreamDescriptor(badge = badge, description = desc, isPlayable = playable, isTorrentOrArchive = false)
 }
 
 private fun extractStreamLabel(url: String): String {
-    val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return url
+    val trimmed = url.trim()
+    val uri = runCatching { Uri.parse(trimmed) }.getOrNull() ?: return trimmed
+    if (trimmed.lowercase().startsWith("magnet:?")) {
+        val dn = uri.getQueryParameter("dn")?.takeIf { it.isNotBlank() }
+        if (dn != null) return "Magnet • $dn"
+        val xt = uri.getQueryParameter("xt").orEmpty().substringAfterLast(':')
+        if (xt.isNotBlank()) return "Magnet • ${xt.take(10)}..."
+        return "Magnet Link"
+    }
     val lastSeg = uri.lastPathSegment?.takeIf { it.isNotBlank() && it != "/" }
     val host = uri.host?.takeIf { it.isNotBlank() }
     return when {
         lastSeg != null && host != null -> "$lastSeg • $host"
         lastSeg != null -> lastSeg
         host != null -> host
-        else -> url
+        else -> trimmed
     }
 }
 
@@ -675,7 +823,10 @@ private fun readClipboardText(context: Context): String? {
 private fun readClipboardStreamUrl(context: Context): String? {
     val text = readClipboardText(context)?.takeIf { it.isNotBlank() } ?: return null
     val lower = text.lowercase()
-    val validPrefix = STREAM_SCHEMES.any { lower.startsWith(it) } || lower.startsWith("rtp://") || lower.startsWith("mms://")
+    val validPrefix = STREAM_SCHEMES.any { lower.startsWith(it) } ||
+        lower.startsWith("magnet:?") ||
+        lower.startsWith("rtp://") ||
+        lower.startsWith("mms://")
     return if (validPrefix && !text.contains('\n')) text else null
 }
 

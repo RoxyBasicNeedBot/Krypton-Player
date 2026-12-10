@@ -18,6 +18,7 @@ import dev.roxy.kryptonplayer.core.data.reporting.MediaDiagnosticsTracker
 import dev.roxy.kryptonplayer.core.data.repository.MediaRepository
 import dev.roxy.kryptonplayer.core.data.repository.PreferencesRepository
 import dev.roxy.kryptonplayer.core.data.tdlib.TelegramStreamingProxy
+import dev.roxy.kryptonplayer.core.data.telegram.TelegramBotPayloadRouter
 import dev.roxy.kryptonplayer.core.model.LoopMode
 import dev.roxy.kryptonplayer.core.model.Resume
 import dev.roxy.kryptonplayer.feature.player.service.PlayerService
@@ -40,6 +41,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.charset.Charset
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -49,6 +51,7 @@ class MpvPlaybackController @Inject constructor(
     private val mediaRepository: MediaRepository,
     private val preferencesRepository: PreferencesRepository,
     private val telegramStreamingProxy: TelegramStreamingProxy,
+    private val telegramBotPayloadRouter: TelegramBotPayloadRouter,
 ) : PlaybackController, MPVLib.EventObserver {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -71,6 +74,7 @@ class MpvPlaybackController @Inject constructor(
     private val hdrToysManager: HdrToysManager by lazy { HdrToysManager(context, PlaybackSession) }
 
     private var activeProxyUrl: String? = null
+    private val activeSubtitleProxyUrls: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private var loadJob: Job? = null
     private var audioOnlyWatchdogJob: Job? = null
     @Volatile
@@ -534,6 +538,16 @@ class MpvPlaybackController @Inject constructor(
             else -> 0L
         }
 
+        val rawUriString = item.uri.toString()
+        val packPairedSubtitles = if (
+            rawUriString.startsWith("torrent://", ignoreCase = true) ||
+            rawUriString.contains("telegram_packs", ignoreCase = true)
+        ) {
+            runCatching { telegramBotPayloadRouter.getPairedSubtitleUris(rawUriString) }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+
         val resolvedItem = if (videoState != null && prefs.rememberSelections) {
             item.copy(
                 playbackSpeed = item.playbackSpeed ?: videoState.playbackSpeed,
@@ -541,8 +555,12 @@ class MpvPlaybackController @Inject constructor(
                 subtitleTrackIndex = item.subtitleTrackIndex ?: videoState.subtitleTrackIndex,
                 subtitleDelayMs = item.subtitleDelayMs ?: videoState.subtitleDelayMilliseconds,
                 subtitleSpeed = item.subtitleSpeed ?: videoState.subtitleSpeed,
-                externalSubtitles = (item.externalSubtitles + videoState.externalSubs).distinct(),
+                externalSubtitles = (item.externalSubtitles + packPairedSubtitles + videoState.externalSubs).distinct(),
                 videoScale = item.videoScale ?: videoState.videoScale,
+            )
+        } else if (packPairedSubtitles.isNotEmpty()) {
+            item.copy(
+                externalSubtitles = (item.externalSubtitles + packPairedSubtitles).distinct(),
             )
         } else {
             item
@@ -609,10 +627,17 @@ class MpvPlaybackController @Inject constructor(
         if (!PlaybackSession.isInitialized) return
         val prefs = preferencesRepository.playerPreferences.value
         val (localPath, title) = withContext(Dispatchers.IO) {
+            val sourceUri = if (telegramStreamingProxy.shouldProxy(uri)) {
+                val registeredProxyUrl = telegramStreamingProxy.registerUri(uri)
+                activeSubtitleProxyUrls.add(registeredProxyUrl)
+                Uri.parse(registeredProxyUrl)
+            } else {
+                uri
+            }
             val charset = prefs.subtitleTextEncoding
                 .takeIf { it.isNotBlank() && Charset.isSupported(it) }
                 ?.let { Charset.forName(it) }
-            val convertedUri = context.convertToUTF8(uri, charset)
+            val convertedUri = context.convertToUTF8(sourceUri, charset)
             val path = copySubtitleToCacheIfNeeded(convertedUri, uri) ?: convertedUri.toString()
             val name = context.getFilenameFromUri(uri)
             path to name
@@ -644,6 +669,13 @@ class MpvPlaybackController @Inject constructor(
         if (prev != null && prev != keepUrl) {
             runCatching { telegramStreamingProxy.unregisterUrl(prev) }
             activeProxyUrl = null
+        }
+        if (keepUrl == null || prev != keepUrl) {
+            val toUnregister = activeSubtitleProxyUrls.toList()
+            activeSubtitleProxyUrls.clear()
+            toUnregister.forEach { subProxyUrl ->
+                runCatching { telegramStreamingProxy.unregisterUrl(subProxyUrl) }
+            }
         }
     }
 
