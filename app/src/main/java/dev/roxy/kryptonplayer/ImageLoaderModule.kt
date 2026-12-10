@@ -22,6 +22,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub
 import dev.roxy.kryptonplayer.core.common.playback.FrameThumbnailExtractor
 import dev.roxy.kryptonplayer.core.data.archive.SafeZipExtractor
 import dev.roxy.kryptonplayer.core.data.repository.PreferencesRepository
@@ -141,12 +142,21 @@ private class TorrentStreamImageFetcher(
     private val torrentStreamProvider: TorrentStreamProvider,
 ) : Fetcher {
     override suspend fun fetch(): FetchResult? {
-        val byteStream = torrentStreamProvider.openRangeStream(
-            infoHash = parsed.hash,
-            fileIndex = parsed.fileIndex,
-            offset = 0L,
-            length = parsed.fileSize.coerceAtLeast(0L),
-        ) ?: throw IOException("Unable to open torrent image stream: ${parsed.fileName}")
+        val byteStream = try {
+            torrentStreamProvider.openRangeStream(
+                infoHash = parsed.hash,
+                fileIndex = parsed.fileIndex,
+                offset = 0L,
+                length = parsed.fileSize.coerceAtLeast(0L),
+            )
+        } catch (t: Throwable) {
+            AppDiagnosticsHub.recordError("TorrentImageFetcher", "Open stream failed for ${parsed.fileName}", t, category = "IMAGE")
+            throw t
+        } ?: run {
+            val err = IOException("Unable to open torrent image stream: ${parsed.fileName}")
+            AppDiagnosticsHub.recordError("TorrentImageFetcher", err.message.orEmpty(), err, category = "IMAGE")
+            throw err
+        }
 
         return runInterruptible(Dispatchers.IO) {
             try {
@@ -162,6 +172,7 @@ private class TorrentStreamImageFetcher(
                     dataSource = DataSource.NETWORK,
                 )
             } catch (t: Throwable) {
+                AppDiagnosticsHub.recordError("TorrentImageFetcher", "Decode/read failed for ${parsed.fileName}", t, category = "IMAGE")
                 runCatching { byteStream.close() }
                 throw t
             }
@@ -216,39 +227,45 @@ private class TdlibStreamImageFetcher(
     private val okHttpClient: OkHttpClient,
 ) : Fetcher {
     override suspend fun fetch(): FetchResult? = runInterruptible(Dispatchers.IO) {
-        val proxyUrl = telegramBotPayloadRouter.registerLoopbackProxyUri(androidUri)
-        val request = Request.Builder().url(proxyUrl).get().build()
-        val response = okHttpClient.newCall(request).execute()
-        if (!response.isSuccessful) {
-            val code = response.code
-            response.close()
-            Log.w("ImageLoaderModule", "TDLib proxy image HTTP $code for $androidUri")
-            throw IOException("HTTP $code loading $androidUri")
-        }
-        val body = response.body ?: run {
-            response.close()
-            throw IOException("Empty response body loading $androidUri")
-        }
-        val contentType = response.header("Content-Type")
-            ?.substringBefore(';')
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-        val closingStream = object : FilterInputStream(body.byteStream()) {
-            override fun close() {
-                try {
-                    super.close()
-                } finally {
-                    response.close()
+        try {
+            val proxyUrl = telegramBotPayloadRouter.registerLoopbackProxyUri(androidUri)
+            val request = Request.Builder().url(proxyUrl).get().build()
+            val response = okHttpClient.newCall(request).execute()
+            if (!response.isSuccessful) {
+                val code = response.code
+                response.close()
+                Log.w("ImageLoaderModule", "TDLib proxy image HTTP $code for $androidUri")
+                AppDiagnosticsHub.recordWarning("TdlibImageFetcher", "HTTP $code for $androidUri", category = "IMAGE")
+                throw IOException("HTTP $code loading $androidUri")
+            }
+            val body = response.body ?: run {
+                response.close()
+                throw IOException("Empty response body loading $androidUri")
+            }
+            val contentType = response.header("Content-Type")
+                ?.substringBefore(';')
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+            val closingStream = object : FilterInputStream(body.byteStream()) {
+                override fun close() {
+                    try {
+                        super.close()
+                    } finally {
+                        response.close()
+                    }
                 }
             }
+            SourceFetchResult(
+                source = ImageSource(
+                    source = closingStream.source().buffer(),
+                    fileSystem = FileSystem.SYSTEM,
+                ),
+                mimeType = contentType,
+                dataSource = DataSource.NETWORK,
+            )
+        } catch (t: Throwable) {
+            AppDiagnosticsHub.recordError("TdlibImageFetcher", "Image fetch failed for $androidUri", t, category = "IMAGE")
+            throw t
         }
-        SourceFetchResult(
-            source = ImageSource(
-                source = closingStream.source().buffer(),
-                fileSystem = FileSystem.SYSTEM,
-            ),
-            mimeType = contentType,
-            dataSource = DataSource.NETWORK,
-        )
     }
 }

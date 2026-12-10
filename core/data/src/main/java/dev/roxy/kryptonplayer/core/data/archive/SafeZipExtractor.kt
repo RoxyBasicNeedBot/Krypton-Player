@@ -206,7 +206,7 @@ class SafeZipExtractor @Inject constructor() {
             throw SecurityException("Invalid null byte in zip entry name")
         }
         val normalized = entryName.replace('\\', '/')
-        if (normalized.isEmpty()) {
+        if (normalized.isEmpty() || isMetadataJunkPath(normalized)) {
             return null
         }
         if (normalized.startsWith("/") || hasWindowsDrivePrefix(normalized)) {
@@ -222,6 +222,17 @@ class SafeZipExtractor @Inject constructor() {
             throw SecurityException("Zip-Slip vulnerability detected: $entryName")
         }
         return candidate
+    }
+
+    private fun isMetadataJunkPath(normalizedPath: String): Boolean {
+        val segments = normalizedPath.split('/').filter { it.isNotEmpty() }
+        if (segments.isEmpty()) return true
+        if (segments.any { it.equals("__MACOSX", ignoreCase = true) }) return true
+        val leafName = segments.last()
+        return leafName.startsWith("._") ||
+            leafName.equals(".DS_Store", ignoreCase = true) ||
+            leafName.equals("Thumbs.db", ignoreCase = true) ||
+            leafName.equals("desktop.ini", ignoreCase = true)
     }
 
     private fun hasWindowsDrivePrefix(path: String): Boolean =

@@ -191,6 +191,7 @@ class OnlineSubtitleRepository @Inject constructor(
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Stremio subtitle search failed for: $queryToUse", e)
+                dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordError(TAG, "Stremio subtitle search failed ($queryToUse)", e, category = "SUBTITLE")
                 emptyList<OnlineSubtitleItem>()
             }
         }
@@ -223,6 +224,7 @@ class OnlineSubtitleRepository @Inject constructor(
                 } ?: emptyList<OnlineSubtitleItem>()
             } catch (e: Exception) {
                 Log.w(TAG, "OpenSubtitles search failed for: $queryToUse", e)
+                dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordError(TAG, "OpenSubtitles search failed ($queryToUse)", e, category = "SUBTITLE")
                 emptyList<OnlineSubtitleItem>()
             }
         }
@@ -253,6 +255,7 @@ class OnlineSubtitleRepository @Inject constructor(
                 } ?: emptyList<OnlineSubtitleItem>()
             } catch (e: Exception) {
                 Log.w(TAG, "SubDL search failed for: $queryToUse", e)
+                dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordError(TAG, "SubDL search failed ($queryToUse)", e, category = "SUBTITLE")
                 emptyList<OnlineSubtitleItem>()
             }
         }
@@ -290,6 +293,7 @@ class OnlineSubtitleRepository @Inject constructor(
                 }.toList()
             } catch (e: Exception) {
                 Log.w(TAG, "SubtitleCat search failed for: $queryToUse", e)
+                dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordError(TAG, "SubtitleCat search failed ($queryToUse)", e, category = "SUBTITLE")
                 emptyList()
             }
         }
@@ -386,6 +390,7 @@ class OnlineSubtitleRepository @Inject constructor(
             } else null
         } catch (e: Exception) {
             Log.e(TAG, "Failed to download subtitle: ${item.title}", e)
+            dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordError(TAG, "Subtitle download failed (${item.title})", e, category = "SUBTITLE")
             null
         }
     }
@@ -412,9 +417,23 @@ class OnlineSubtitleRepository @Inject constructor(
                 if (code in 200..299) {
                     return connection.inputStream.use { it.readBytes() }
                 }
+                dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordApiCall(
+                    method = "SUBTITLE/GET",
+                    url = currentUrl,
+                    statusCode = code,
+                    durationMs = 0L,
+                    errorMessage = "HTTP $code downloading subtitle",
+                )
                 break
             } catch (e: Exception) {
                 Log.w(TAG, "Network error downloading subtitle from $currentUrl: ${e.message}")
+                dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordApiCall(
+                    method = "SUBTITLE/GET",
+                    url = currentUrl,
+                    statusCode = 0,
+                    durationMs = 0L,
+                    errorMessage = "${e.javaClass.simpleName}: ${e.message}",
+                )
                 break
             }
         }

@@ -54,6 +54,15 @@ interface ExtractedMediaDao {
         updatedAt: Long,
     )
 
+    @Query("SELECT * FROM extracted_media WHERE mediaKey = :mediaKey LIMIT 1")
+    suspend fun getMediaItem(mediaKey: String): ExtractedMediaEntity?
+
+    @Query("DELETE FROM extracted_media WHERE mediaKey = :mediaKey")
+    suspend fun deleteMediaItem(mediaKey: String)
+
+    @Query("SELECT COUNT(*) FROM extracted_media WHERE packId = :packId AND category IN ('VIDEO', 'IMAGE')")
+    suspend fun countPlayableMediaInPack(packId: String): Int
+
     @Query("DELETE FROM extracted_media WHERE packId = :packId")
     suspend fun deleteMediaForPack(packId: String)
 

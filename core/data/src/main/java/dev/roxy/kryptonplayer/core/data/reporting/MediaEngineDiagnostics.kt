@@ -1,5 +1,6 @@
 package dev.roxy.kryptonplayer.core.data.reporting
 
+import dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -231,16 +232,23 @@ object MediaDiagnosticsTracker {
         packStatus = LogSanitizer.sanitize(status)
         if (!error.isNullOrBlank()) {
             packLastError = LogSanitizer.sanitize(error)
+            AppDiagnosticsHub.recordError("PackRouter", packLastError, category = "TORRENT")
         } else if (status == "Ready" || status == "Idle") {
             packLastError = ""
         }
     }
 
     fun recordPackEvent(level: String, tag: String, message: String) {
-        val entry = "[${nowTime()}] [$level/$tag] ${LogSanitizer.sanitize(message)}"
+        val cleanMsg = LogSanitizer.sanitize(message)
+        val entry = "[${nowTime()}] [$level/$tag] $cleanMsg"
         packEventQueue.offer(entry)
         while (packEventQueue.size > MAX_PACK_EVENTS) {
             packEventQueue.poll()
+        }
+        when (level.uppercase(Locale.US)) {
+            "ERROR", "FATAL" -> AppDiagnosticsHub.recordError(tag, cleanMsg, category = "TORRENT")
+            "WARN" -> AppDiagnosticsHub.recordWarning(tag, cleanMsg, category = "TORRENT")
+            else -> AppDiagnosticsHub.recordEvent("TORRENT", tag, cleanMsg)
         }
     }
 
@@ -282,14 +290,21 @@ object MediaDiagnosticsTracker {
         tdlibStreamingStatus = LogSanitizer.sanitize(status)
         if (errorMessage.isNotBlank()) {
             tdlibLastError = LogSanitizer.sanitize(errorMessage)
+            AppDiagnosticsHub.recordError("TDLib", "$tdlibStreamingStatus: $tdlibLastError", category = "TDLIB")
         }
     }
 
     fun recordTdlibEvent(level: String, tag: String, message: String) {
-        val entry = "[${nowTime()}] [$level/$tag] ${LogSanitizer.sanitize(message)}"
+        val cleanMsg = LogSanitizer.sanitize(message)
+        val entry = "[${nowTime()}] [$level/$tag] $cleanMsg"
         tdlibEventQueue.offer(entry)
         while (tdlibEventQueue.size > MAX_TDLIB_EVENTS) {
             tdlibEventQueue.poll()
+        }
+        when (level.uppercase(Locale.US)) {
+            "ERROR", "FATAL" -> AppDiagnosticsHub.recordError(tag, cleanMsg, category = "TDLIB")
+            "WARN" -> AppDiagnosticsHub.recordWarning(tag, cleanMsg, category = "TDLIB")
+            "SUCCESS", "STREAM" -> AppDiagnosticsHub.recordEvent("TDLIB", tag, cleanMsg)
         }
     }
 
@@ -329,6 +344,7 @@ object MediaDiagnosticsTracker {
         mpvAudioOnlyAnomaly = LogSanitizer.sanitize(reason)
         if (reason.isNotBlank()) {
             recordEvent("AUDIO_ONLY_ANOMALY: $mpvAudioOnlyAnomaly")
+            AppDiagnosticsHub.recordWarning("MPV", "Audio-only anomaly: $mpvAudioOnlyAnomaly", category = "MPV")
         }
     }
 
@@ -339,6 +355,10 @@ object MediaDiagnosticsTracker {
         mpvLogQueue.offer(entry)
         while (mpvLogQueue.size > MAX_MPV_LOGS) {
             mpvLogQueue.poll()
+        }
+        when (levelLabel.lowercase(Locale.US)) {
+            "fatal", "error" -> AppDiagnosticsHub.recordError("MPV/$prefix", cleanMsg, category = "MPV")
+            "warn" -> AppDiagnosticsHub.recordWarning("MPV/$prefix", cleanMsg, category = "MPV")
         }
     }
 
@@ -378,6 +398,7 @@ object MediaDiagnosticsTracker {
         videoResolution = "N/A"
         frameRate = 0f
         recordEvent("START: '$title' (Scheme: $uriScheme, Local: $isLocal)")
+        AppDiagnosticsHub.recordEvent("MEDIA", "Player", "Start: $currentTitle (scheme=$uriScheme, local=$isLocal)")
     }
 
     fun onVideoFormatChanged(
@@ -429,6 +450,12 @@ object MediaDiagnosticsTracker {
         lastErrorCause = cause?.let { "${it.javaClass.simpleName}: ${it.message}" } ?: "None"
         httpResponseCode = httpCode
         recordEvent("ERROR: code=$errorCodeName ($errorCode), http=$httpCode, msg=$lastErrorMessage")
+        AppDiagnosticsHub.recordError(
+            "Playback",
+            "code=$errorCodeName ($errorCode) http=$httpCode msg=$lastErrorMessage",
+            cause,
+            category = "MEDIA",
+        )
     }
 
     fun getDiagnostics(): MediaDiagnosticInfo {

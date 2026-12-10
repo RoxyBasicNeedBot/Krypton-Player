@@ -70,6 +70,22 @@ fun DownloadErrorDiagnosticsDialog(
     onRetry: () -> Unit
 ) {
     val context = LocalContext.current
+    androidx.compose.runtime.DisposableEffect(errorInfo) {
+        dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordOverlay(
+            "DownloadErrorDiagnosticsDialog",
+            true,
+            "TelegramDownloads",
+            errorInfo.title,
+        )
+        dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordError(
+            "DownloadDialog",
+            "Shown for ${errorInfo.title}: ${errorInfo.reason}",
+            category = "DOWNLOAD",
+        )
+        onDispose {
+            dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordOverlay("DownloadErrorDiagnosticsDialog", false, "TelegramDownloads")
+        }
+    }
     var showDetailedLogs by remember { mutableStateOf(false) }
 
     val formattedTime = remember(errorInfo.timestamp) {

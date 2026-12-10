@@ -1,6 +1,8 @@
 package dev.roxy.kryptonplayer.core.data.reporting
 
 import android.content.Context
+import dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub
+import dev.roxy.kryptonplayer.core.common.AppDiagnosticsSnapshot
 import dev.roxy.kryptonplayer.core.common.CrashBreadcrumbs
 import dev.roxy.kryptonplayer.core.data.network.NetworkConfig
 import kotlinx.coroutines.CancellationException
@@ -28,6 +30,7 @@ data class DumpLogBundle(
     val fullPlainTextDump: String,
     val logEntries: List<LogcatEntry> = emptyList(),
     val diagnostics: MediaDiagnosticInfo = MediaDiagnosticsTracker.getDiagnostics(),
+    val appSnapshot: AppDiagnosticsSnapshot = AppDiagnosticsHub.getSnapshot(),
 )
 
 sealed interface DumpLogSubmitResult {
@@ -55,7 +58,7 @@ object DumpLogIssueReporter {
     private const val DUMP_LOG_RELAY_URL = "https://agni-core.agni-dev-core.workers.dev/issues/dump-log"
     private const val GITHUB_NEW_ISSUE_URL = "https://github.com/RoxyBasicNeedBot/Krypton-Player/issues/new"
     private const val CLIENT_HEADER_VALUE = "krypton-player-android"
-    private const val LOGCAT_PREVIEW_LIMIT = 1500
+    private const val LOGCAT_PREVIEW_LIMIT = 2500
     private const val MAX_TITLE_CHARS = 180
     private const val MAX_PREFILLED_URL_CHARS = 7800
     private const val MAX_CACHED_EXPORT_FILES = 5
@@ -66,6 +69,7 @@ object DumpLogIssueReporter {
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
+            .addInterceptor(dev.roxy.kryptonplayer.core.data.network.ApiDiagnosticInterceptor("IssueRelay"))
             .build()
     }
 
@@ -74,8 +78,10 @@ object DumpLogIssueReporter {
         category: String = "Bug Report",
         description: String = "",
     ): DumpLogBundle = withContext(Dispatchers.IO) {
+        AppDiagnosticsHub.init(context, sanitizer = LogSanitizer::sanitize)
         val specs = AppLogCollector.collectDeviceSpecs(context)
         val diag = MediaDiagnosticsTracker.getDiagnostics()
+        val appSnap = AppDiagnosticsHub.getSnapshot()
         val logEntries = LogcatDumper.dumpLogcat(limit = LOGCAT_PREVIEW_LIMIT)
         val sanitizedLogcat = LogSanitizer.sanitizeAll(
             logEntries.joinToString("\n") { it.raw }
@@ -102,6 +108,7 @@ object DumpLogIssueReporter {
             fullPlainTextDump = fullPlainTextDump,
             logEntries = logEntries,
             diagnostics = diag,
+            appSnapshot = appSnap,
         )
     }
 
@@ -153,6 +160,7 @@ object DumpLogIssueReporter {
             specs = bundle.specs,
             logEntries = bundle.logEntries,
             diag = bundle.diagnostics,
+            appSnapshot = bundle.appSnapshot,
             fullReportChars = bundle.markdownReport.length,
         )
 
@@ -307,6 +315,7 @@ object DumpLogIssueReporter {
         specs: DeviceSpecs,
         logEntries: List<LogcatEntry>,
         diag: MediaDiagnosticInfo,
+        appSnapshot: AppDiagnosticsSnapshot,
         fullReportChars: Int,
     ): String {
         val sanitizedDiagnostics = LogSanitizer.sanitizeAll(
@@ -314,6 +323,12 @@ object DumpLogIssueReporter {
         ).trim()
         val sanitizedBreadcrumbs = LogSanitizer.sanitizeAll(
             CrashBreadcrumbs.dump()
+        ).trim()
+        val sanitizedApiErrors = LogSanitizer.sanitizeAll(
+            appSnapshot.apiStats.recentErrors.takeLast(8).joinToString("\n")
+        ).trim()
+        val sanitizedCapturedErrors = LogSanitizer.sanitizeAll(
+            appSnapshot.capturedErrors.takeLast(10).joinToString("\n")
         ).trim()
 
         val primaryKeyLogs = logEntries
@@ -324,7 +339,10 @@ object DumpLogIssueReporter {
                     entry.tag.contains("SmartTelegram", ignoreCase = true) ||
                     entry.tag.contains("Torrent", ignoreCase = true) ||
                     entry.tag.contains("SafeZip", ignoreCase = true) ||
-                    entry.tag.contains("NetworkTorrent", ignoreCase = true) ||
+                    entry.tag.contains("Network", ignoreCase = true) ||
+                    entry.tag.contains("Api", ignoreCase = true) ||
+                    entry.tag.contains("Coil", ignoreCase = true) ||
+                    entry.tag.contains("ImageLoader", ignoreCase = true) ||
                     entry.tag.contains("LocalStorageMedia", ignoreCase = true) ||
                     entry.tag.contains("MPV", ignoreCase = true) ||
                     entry.tag.contains("Playback", ignoreCase = true) ||
@@ -332,6 +350,7 @@ object DumpLogIssueReporter {
                     entry.tag.contains("DumpLog", ignoreCase = true) ||
                     entry.tag.contains("AppLog", ignoreCase = true) ||
                     entry.tag.contains("OkHttp", ignoreCase = true) ||
+                    entry.tag.contains("GlobalException", ignoreCase = true) ||
                     entry.tag.contains("AndroidRuntime", ignoreCase = true)
                 val isFrameworkNoise = raw.contains("WindowOnBackDispatcher") ||
                     raw.contains("Unable to match the desired swap behavior") ||
@@ -350,38 +369,55 @@ object DumpLogIssueReporter {
         val compactBody = buildString {
             appendLine("> Full ~${fullKb}KB sanitized dump was copied to your clipboard. Paste below or attach the exported `.txt` if more log lines are needed.")
             appendLine()
-            appendLine("### Device & Network")
+            appendLine("### Device, Window & API Summary")
             appendLine(AppLogCollector.formatDeviceSpecsMarkdown(specs))
+            appendLine("- **Window / Route**: `${appSnapshot.activeActivity}` · `${appSnapshot.activeRoute}` (PiP=${appSnapshot.isInPictureInPicture})")
+            val apiErrCount = appSnapshot.apiStats.httpErrorCount + appSnapshot.apiStats.networkErrorCount
+            appendLine("- **API Stats**: ${appSnapshot.apiStats.totalRequests} requests · $apiErrCount errors")
             appendLine()
             appendLine("### Summary")
             appendLine("- **Category**: $category")
             if (description.isNotBlank()) {
-                appendLine("- **Description**: ${description.take(700)}")
+                appendLine("- **Description**: ${description.take(650)}")
             } else {
                 appendLine("- **Description**: Please describe what happened and steps to reproduce.")
             }
+            if (sanitizedApiErrors.isNotBlank()) {
+                appendLine()
+                appendLine("### Recent API Failures")
+                appendLine("```text")
+                appendLine(trimTrailingCompleteLines(sanitizedApiErrors, 900))
+                appendLine("```")
+            }
+            if (sanitizedCapturedErrors.isNotBlank()) {
+                appendLine()
+                appendLine("### Captured App Errors")
+                appendLine("```text")
+                appendLine(trimTrailingCompleteLines(sanitizedCapturedErrors, 900))
+                appendLine("```")
+            }
             appendLine()
             appendLine("### MPV & TDLib Engine Health")
-            appendLine(sanitizedDiagnostics.take(2400))
+            appendLine(sanitizedDiagnostics.take(1800))
             if (sanitizedBreadcrumbs.isNotBlank() && sanitizedBreadcrumbs != "No recent actions recorded.") {
                 appendLine()
                 appendLine("### Recent Activity & Breadcrumbs")
                 appendLine("```text")
-                appendLine(sanitizedBreadcrumbs.lines().takeLast(12).joinToString("\n").take(950))
+                appendLine(sanitizedBreadcrumbs.lines().takeLast(12).joinToString("\n").take(850))
                 appendLine("```")
             }
             if (keyLogLines.isNotBlank()) {
                 appendLine()
                 appendLine("### Key Playback / Torrent / TDLib / Error Logs")
                 appendLine("```text")
-                appendLine(trimTrailingCompleteLines(keyLogLines, 1800))
+                appendLine(trimTrailingCompleteLines(keyLogLines, 1500))
                 appendLine("```")
             }
             if (diag.mpvLogs.isNotEmpty()) {
                 appendLine()
                 appendLine("### Recent MPV Native Logs")
                 appendLine("```text")
-                appendLine(LogSanitizer.sanitizeAll(diag.mpvLogs.takeLast(8).joinToString("\n")).take(750))
+                appendLine(LogSanitizer.sanitizeAll(diag.mpvLogs.takeLast(8).joinToString("\n")).take(650))
                 appendLine("```")
             }
         }.trim()

@@ -41,6 +41,14 @@ class LogSanitizerTest {
             "Client-Key: [REDACTED]",
             LogSanitizer.sanitize("Client-Key: ck_live_987654321"),
         )
+        assertEquals(
+            "X-Approval-Token: [REDACTED]",
+            LogSanitizer.sanitize("X-Approval-Token: tok_live_123456"),
+        )
+        assertEquals(
+            "X-Arch-Client-Key: [REDACTED]",
+            LogSanitizer.sanitize("X-Arch-Client-Key: arch_live_123456"),
+        )
     }
 
     @Test

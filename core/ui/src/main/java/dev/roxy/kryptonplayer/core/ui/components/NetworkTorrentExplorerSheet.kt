@@ -97,6 +97,12 @@ fun NetworkTorrentExplorerSheet(
     onPlayStream: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordOverlay("NetworkTorrentExplorerSheet", true, "NetworkStream")
+        onDispose {
+            dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordOverlay("NetworkTorrentExplorerSheet", false, "NetworkStream")
+        }
+    }
     val uiState by bridge.uiState.collectAsStateWithLifecycle()
     val fileStates by bridge.fileStates.collectAsStateWithLifecycle()
 

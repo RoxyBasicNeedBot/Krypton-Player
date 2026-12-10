@@ -98,6 +98,15 @@ class TelegramBotPayloadRouter @Inject constructor(
 
     private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val packMutexes = ConcurrentHashMap<String, Mutex>()
+    private val deletedPacksPrefs by lazy {
+        context.getSharedPreferences("telegram_deleted_packs", Context.MODE_PRIVATE)
+    }
+    private val packSourceIdsPrefs by lazy {
+        context.getSharedPreferences("telegram_pack_sources", Context.MODE_PRIVATE)
+    }
+    private val packVersionPrefs by lazy {
+        context.getSharedPreferences("telegram_pack_versions", Context.MODE_PRIVATE)
+    }
 
     private val downloadHttpClient: OkHttpClient by lazy {
         okHttpClient.newBuilder()
@@ -253,6 +262,10 @@ class TelegramBotPayloadRouter @Inject constructor(
 
         return mutex.withLock {
             withContext(Dispatchers.IO) {
+                recordPackSourceMetadata(packId, dto)
+                if (isPackDeletedForDto(packId, dto)) {
+                    return@withContext null
+                }
                 val existingPack = extractedMediaDao.getPack(packId)
                 val existingMedia = if (existingPack != null) {
                     extractedMediaDao.getMediaForPack(packId)
@@ -466,6 +479,7 @@ class TelegramBotPayloadRouter @Inject constructor(
 
         for (file in metadata.files) {
             coroutineContext.ensureActive()
+            if (isMetadataJunkPath(file.relativePath, file.fileName)) continue
             when (file.category) {
                 ExtractedFileCategory.VIDEO ->
                     entities.add(buildTorrentMediaEntity(packId, metadata.infoHash, file, ExtractedMediaEntity.CATEGORY_VIDEO))
@@ -657,19 +671,58 @@ class TelegramBotPayloadRouter @Inject constructor(
         packsBytes + torrentBytes
     }
 
-    suspend fun deleteExtractedPack(packId: String) = withContext(Dispatchers.IO) {
+    suspend fun deleteExtractedPack(packId: String): List<String> = withContext(Dispatchers.IO) {
         val mutex = packMutexes.computeIfAbsent(packId) { Mutex() }
         mutex.withLock {
-            val pack = extractedMediaDao.getPack(packId)
-            pack?.infoHash?.takeIf { it.isNotBlank() }?.let { hash ->
-                runCatching { torrentStreamProvider.pauseOrCancel(hash, deleteFiles = true) }
-            }
-            extractedMediaDao.deletePackAndMedia(packId)
-            val packDir = File(File(context.filesDir, PACKS_ROOT_DIR), packId)
-            if (packDir.exists()) {
-                runCatching { packDir.deleteRecursively() }
+            deleteExtractedPackLocked(packId)
+        }
+    }
+
+    suspend fun deleteExtractedItems(mediaKeys: Collection<String>): List<String> = withContext(Dispatchers.IO) {
+        if (mediaKeys.isEmpty()) return@withContext emptyList()
+        val remoteIdsToDelete = LinkedHashSet<String>()
+        val grouped = mediaKeys
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .groupBy { it.substringBefore(":") }
+
+        for ((packId, keysInPack) in grouped) {
+            if (packId.isBlank()) continue
+            val mutex = packMutexes.computeIfAbsent(packId) { Mutex() }
+            mutex.withLock {
+                for (mediaKey in keysInPack) {
+                    if (!mediaKey.contains(":")) {
+                        remoteIdsToDelete.addAll(deleteExtractedPackLocked(packId))
+                        continue
+                    }
+                    val existing = extractedMediaDao.getMediaItem(mediaKey)
+                    existing?.localPath?.takeIf { it.isNotBlank() }?.let { path ->
+                        runCatching { File(path).delete() }
+                    }
+                    extractedMediaDao.deleteMediaItem(mediaKey)
+                }
+                if (extractedMediaDao.countPlayableMediaInPack(packId) <= 0) {
+                    remoteIdsToDelete.addAll(deleteExtractedPackLocked(packId))
+                }
             }
         }
+        remoteIdsToDelete.toList()
+    }
+
+    private suspend fun deleteExtractedPackLocked(packId: String): List<String> {
+        val pack = extractedMediaDao.getPack(packId)
+        pack?.infoHash?.takeIf { it.isNotBlank() }?.let { hash ->
+            runCatching { torrentStreamProvider.pauseOrCancel(hash, deleteFiles = true) }
+        }
+        val sourceIds = getStoredPackSourceIds(packId, pack)
+        markPackDeleted(packId)
+        extractedMediaDao.deletePackAndMedia(packId)
+        val packDir = File(File(context.filesDir, PACKS_ROOT_DIR), packId)
+        if (packDir.exists()) {
+            runCatching { packDir.deleteRecursively() }
+        }
+        return sourceIds
     }
 
     private fun buildTorrentMediaEntity(
@@ -726,6 +779,10 @@ class TelegramBotPayloadRouter @Inject constructor(
                 "$relativePrefix/${entry.relativePath}"
             }
             val fileName = entry.file.name
+            if (isMetadataJunkPath(fullRelPath, fileName)) {
+                runCatching { entry.file.delete() }
+                continue
+            }
 
             if (entry.category == SafeZipExtractor.CATEGORY_ARCHIVE &&
                 fileName.endsWith(".zip", ignoreCase = true) &&
@@ -756,7 +813,14 @@ class TelegramBotPayloadRouter @Inject constructor(
 
             val mappedCategory = when (entry.category) {
                 SafeZipExtractor.CATEGORY_VIDEO -> ExtractedMediaEntity.CATEGORY_VIDEO
-                SafeZipExtractor.CATEGORY_IMAGE -> ExtractedMediaEntity.CATEGORY_IMAGE
+                SafeZipExtractor.CATEGORY_IMAGE -> {
+                    if (isValidLocalImageFile(entry.file)) {
+                        ExtractedMediaEntity.CATEGORY_IMAGE
+                    } else {
+                        runCatching { entry.file.delete() }
+                        null
+                    }
+                }
                 SafeZipExtractor.CATEGORY_SUBTITLE -> {
                     if (isSupportedSubtitle(fileName)) ExtractedMediaEntity.CATEGORY_SUBTITLE else null
                 }
@@ -1128,11 +1192,20 @@ class TelegramBotPayloadRouter @Inject constructor(
         val packById = packs.associateBy { it.packId }
         val mediaByPack = media.groupBy { it.packId }
         val playableItems = media.filter { item ->
+            if (isMetadataJunkPath(item.relativePath, item.fileName) || isPackDeleted(item.packId)) {
+                return@filter false
+            }
             val pack = packById[item.packId]
             val packReady = pack == null || pack.status == ExtractedPackEntity.STATUS_READY
             val isMediaCategory = item.category == ExtractedMediaEntity.CATEGORY_VIDEO ||
                 item.category == ExtractedMediaEntity.CATEGORY_IMAGE
-            packReady && isMediaCategory
+            if (!packReady || !isMediaCategory) return@filter false
+            val localFile = item.localPath?.takeIf { it.isNotBlank() }?.let(::File)
+            if (localFile != null && !localFile.exists()) return@filter false
+            if (item.category == ExtractedMediaEntity.CATEGORY_IMAGE && localFile != null && !isValidLocalImageFile(localFile)) {
+                return@filter false
+            }
+            true
         }
 
         val sortedItems = playableItems.sortedWith(
@@ -1267,5 +1340,105 @@ class TelegramBotPayloadRouter @Inject constructor(
         } else {
             String.format(Locale.US, "%.1f %s", value, units[unitIdx])
         }
+    }
+
+    private fun computeDtoVersionKey(dto: TelegramVideoDto): String =
+        listOfNotNull(dto.id?.trim(), dto.addedAt?.trim())
+            .filter { it.isNotEmpty() }
+            .joinToString("|")
+            .ifBlank { "*" }
+
+    private fun recordPackSourceMetadata(packId: String, dto: TelegramVideoDto) {
+        val candidateIds = listOfNotNull(
+            dto.id?.trim(),
+            dto.fileId?.trim()?.takeUnless {
+                it.startsWith("magnet:", ignoreCase = true) ||
+                    it.startsWith("http://", ignoreCase = true) ||
+                    it.startsWith("https://", ignoreCase = true)
+            },
+        ).filter { it.isNotEmpty() }.distinct()
+        if (candidateIds.isNotEmpty()) {
+            val existing = packSourceIdsPrefs.getString(packId, null)
+                ?.split('\n')
+                ?.filter { it.isNotBlank() }
+                .orEmpty()
+            val merged = (existing + candidateIds).distinct()
+            packSourceIdsPrefs.edit().putString(packId, merged.joinToString("\n")).apply()
+        }
+        packVersionPrefs.edit().putString(packId, computeDtoVersionKey(dto)).apply()
+    }
+
+    private fun getStoredPackSourceIds(packId: String, pack: ExtractedPackEntity?): List<String> {
+        val stored = packSourceIdsPrefs.getString(packId, null)
+            ?.split('\n')
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            .orEmpty()
+        val fallbackUri = pack?.sourceUri
+            ?.trim()
+            ?.takeIf {
+                it.isNotEmpty() &&
+                    !it.startsWith("/") &&
+                    !it.startsWith("file://", ignoreCase = true) &&
+                    !it.startsWith("magnet:", ignoreCase = true) &&
+                    !it.startsWith("http://", ignoreCase = true) &&
+                    !it.startsWith("https://", ignoreCase = true)
+            }
+        return (stored + listOfNotNull(fallbackUri)).distinct()
+    }
+
+    private fun markPackDeleted(packId: String) {
+        val version = packVersionPrefs.getString(packId, null)?.takeIf { it.isNotBlank() } ?: "*"
+        deletedPacksPrefs.edit().putString(packId, version).apply()
+    }
+
+    private fun isPackDeleted(packId: String): Boolean =
+        deletedPacksPrefs.contains(packId)
+
+    private fun isPackDeletedForDto(packId: String, dto: TelegramVideoDto): Boolean {
+        val tombstone = deletedPacksPrefs.getString(packId, null) ?: return false
+        val incomingVersion = computeDtoVersionKey(dto)
+        if (tombstone != "*" && incomingVersion != "*" && tombstone != incomingVersion) {
+            deletedPacksPrefs.edit().remove(packId).apply()
+            return false
+        }
+        return true
+    }
+
+    private fun isMetadataJunkPath(relativePath: String, fileName: String): Boolean {
+        val normalized = relativePath.replace('\\', '/')
+        if (normalized.split('/').any { it.equals("__MACOSX", ignoreCase = true) }) {
+            return true
+        }
+        val leaf = fileName.trim()
+        return leaf.startsWith("._") ||
+            leaf.equals(".DS_Store", ignoreCase = true) ||
+            leaf.equals("Thumbs.db", ignoreCase = true) ||
+            leaf.equals("desktop.ini", ignoreCase = true)
+    }
+
+    private fun isValidLocalImageFile(file: File): Boolean {
+        if (!file.exists() || !file.isFile || file.length() <= 0L) return false
+        val name = file.name
+        if (name.startsWith("._")) return false
+        if (name.endsWith(".svg", ignoreCase = true)) return true
+        return runCatching {
+            val header = ByteArray(4)
+            val bytesRead = file.inputStream().use { it.read(header) }
+            if (bytesRead < 4) return@runCatching false
+            // Reject macOS AppleDouble resource-fork files (magic 0x00051607)
+            if (header[0] == 0x00.toByte() &&
+                header[1] == 0x05.toByte() &&
+                header[2] == 0x16.toByte() &&
+                header[3] == 0x07.toByte()
+            ) {
+                return@runCatching false
+            }
+            val opts = android.graphics.BitmapFactory.Options().apply {
+                inJustDecodeBounds = true
+            }
+            android.graphics.BitmapFactory.decodeFile(file.absolutePath, opts)
+            opts.outWidth > 0 && opts.outHeight > 0
+        }.getOrDefault(false)
     }
 }

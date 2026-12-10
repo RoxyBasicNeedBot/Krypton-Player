@@ -1214,22 +1214,98 @@ class TelegramViewModel @Inject constructor(
     }
 
     fun deleteVideo(dbId: String) {
-        if (dbId.startsWith("magnet_") || dbId.startsWith("torrent_") || dbId.startsWith("zip_")) {
-            val packId = dbId.substringBefore(":")
+        val matchingVideos = _rawVideos.value.filter { it.externalId == dbId }
+        if (matchingVideos.isNotEmpty()) {
+            deleteVideos(matchingVideos)
+            return
+        }
+        val cleanId = dbId.trim()
+        if (cleanId.isEmpty()) return
+        if (isPackOrMediaKey(cleanId)) {
+            val token = preferencesRepository.playerPreferences.value.telegramToken
             viewModelScope.launch {
-                telegramBotPayloadRouter.deleteExtractedPack(packId)
+                val packSourceIds = telegramBotPayloadRouter.deleteExtractedItems(listOf(cleanId))
+                if (token.isNotEmpty() && packSourceIds.isNotEmpty()) {
+                    telegramRepository.markDirectDeleted(packSourceIds, token)
+                    packSourceIds.forEach { srcId ->
+                        telegramRepository.deleteVideo(srcId, token, packSourceIds)
+                    }
+                    fetchVideos()
+                }
             }
             return
         }
         val token = preferencesRepository.playerPreferences.value.telegramToken
         if (token.isEmpty()) return
         viewModelScope.launch {
-            val success = telegramRepository.deleteVideo(dbId, token)
-            if (success) {
+            val deleted = telegramRepository.deleteVideo(cleanId, token)
+            if (deleted) {
                 fetchVideos()
             }
         }
     }
+
+    fun deleteVideos(videos: List<Video>) {
+        if (videos.isEmpty()) return
+        val identitySet = videos.map { "${it.id}_${it.uriString}" }.toSet()
+        val externalIds = videos.mapNotNull { it.externalId?.trim()?.takeIf { s -> s.isNotEmpty() } }
+        val extractedKeys = externalIds.filter(::isPackOrMediaKey).distinct()
+        val directVideos = videos.filter { video ->
+            val ext = video.externalId?.trim()
+            ext == null || !isPackOrMediaKey(ext)
+        }
+        val directIds = directVideos.mapNotNull { video ->
+            video.externalId?.trim()?.takeIf { it.isNotEmpty() }
+                ?: runCatching {
+                    android.net.Uri.parse(video.uriString).getQueryParameter("fileId")
+                }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+        }.distinct()
+        val directSuppressionKeys = buildSet {
+            addAll(directIds)
+            directVideos.forEach { video ->
+                add(video.id.toString())
+                runCatching {
+                    android.net.Uri.parse(video.uriString).getQueryParameter("fileId")
+                }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
+            }
+        }
+
+        // Optimistically remove deleted items immediately so UI never flashes stale rows
+        _rawVideos.value = _rawVideos.value.filterNot { candidate ->
+            val idKey = "${candidate.id}_${candidate.uriString}"
+            val ext = candidate.externalId?.trim()
+            idKey in identitySet || (ext != null && (ext in extractedKeys || ext in directIds))
+        }
+
+        val token = preferencesRepository.playerPreferences.value.telegramToken
+        if (token.isNotEmpty() && directSuppressionKeys.isNotEmpty()) {
+            telegramRepository.markDirectDeleted(directSuppressionKeys, token)
+        }
+
+        viewModelScope.launch {
+            val packSourceIds = if (extractedKeys.isNotEmpty()) {
+                telegramBotPayloadRouter.deleteExtractedItems(extractedKeys)
+            } else {
+                emptyList()
+            }
+            val remoteDeleteIds = (directIds + packSourceIds)
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+
+            if (token.isNotEmpty() && remoteDeleteIds.isNotEmpty()) {
+                val allSuppressed = directSuppressionKeys + packSourceIds
+                telegramRepository.markDirectDeleted(allSuppressed, token)
+                for (remoteId in remoteDeleteIds) {
+                    telegramRepository.deleteVideo(remoteId, token, allSuppressed)
+                }
+                fetchVideos()
+            }
+        }
+    }
+
+    private fun isPackOrMediaKey(key: String): Boolean =
+        key.startsWith("magnet_") || key.startsWith("torrent_") || key.startsWith("zip_")
 
     fun createShareLink(fileId: String, durationHours: Int, onResult: (String?) -> Unit) {
         val token = preferencesRepository.playerPreferences.value.telegramToken
@@ -1416,8 +1492,20 @@ class TelegramViewModel @Inject constructor(
     }
 
     fun deleteExtractedPack(packId: String) {
+        _rawVideos.value = _rawVideos.value.filterNot { candidate ->
+            val ext = candidate.externalId?.trim().orEmpty()
+            ext == packId || ext.startsWith("$packId:")
+        }
+        val token = preferencesRepository.playerPreferences.value.telegramToken
         viewModelScope.launch {
-            telegramBotPayloadRouter.deleteExtractedPack(packId)
+            val sourceIds = telegramBotPayloadRouter.deleteExtractedPack(packId)
+            if (token.isNotEmpty() && sourceIds.isNotEmpty()) {
+                telegramRepository.markDirectDeleted(sourceIds, token)
+                sourceIds.forEach { srcId ->
+                    telegramRepository.deleteVideo(srcId, token, sourceIds)
+                }
+                fetchVideos()
+            }
         }
     }
 

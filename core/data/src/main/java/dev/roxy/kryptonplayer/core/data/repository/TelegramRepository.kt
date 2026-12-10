@@ -24,8 +24,68 @@ class TelegramRepository @Inject constructor(
     private val telegramBotPayloadRouter: TelegramBotPayloadRouter,
     private val extractedMediaDao: ExtractedMediaDao,
 ) {
+    companion object {
+        private const val DELETE_TOMBSTONE_TTL_MS = 120_000L
+    }
+
+    private val recentlyDeletedKeys = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private fun pruneDeletedKeys(now: Long) {
+        val iterator = recentlyDeletedKeys.entries.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next()
+            if (now - entry.value > DELETE_TOMBSTONE_TTL_MS) {
+                iterator.remove()
+            }
+        }
+    }
+
+    private fun extractFileIdFromUri(uriString: String?): String? {
+        if (uriString.isNullOrBlank()) return null
+        return runCatching {
+            android.net.Uri.parse(uriString).getQueryParameter("fileId")
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
+    private fun isDtoDeleted(dto: TelegramVideoDto, now: Long): Boolean {
+        pruneDeletedKeys(now)
+        val keys = listOfNotNull(dto.id, dto.fileId).map { it.trim() }.filter { it.isNotEmpty() }
+        return keys.any { recentlyDeletedKeys.containsKey(it) }
+    }
+
+    private fun isVideoDeleted(video: Video, now: Long): Boolean {
+        pruneDeletedKeys(now)
+        val keys = listOfNotNull(video.externalId, extractFileIdFromUri(video.uriString))
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        return keys.any { recentlyDeletedKeys.containsKey(it) }
+    }
+
+    fun markDirectDeleted(keys: Collection<String>, token: String) {
+        val now = System.currentTimeMillis()
+        val normalized = keys.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        if (normalized.isEmpty()) return
+        normalized.forEach { recentlyDeletedKeys[it] = now }
+        if (token.isNotBlank()) {
+            val cached = telegramCacheManager.getCloudVideos(token)
+            if (cached.isNotEmpty()) {
+                val filtered = cached.filterNot { video ->
+                    val ext = video.externalId?.trim()
+                    val uriFileId = extractFileIdFromUri(video.uriString)
+                    (ext != null && ext in normalized) ||
+                        (uriFileId != null && uriFileId in normalized) ||
+                        video.id.toString() in normalized
+                }
+                telegramCacheManager.saveCloudVideos(filtered, token)
+            }
+        }
+    }
+
     fun getTelegramVideosFlow(token: String): Flow<List<Video>> = channelFlow {
-        val directState = MutableStateFlow(telegramCacheManager.getCloudVideos(token))
+        val directState = MutableStateFlow(
+            telegramCacheManager.getCloudVideos(token)
+                .filterNot { isVideoDeleted(it, System.currentTimeMillis()) }
+        )
 
         val remoteJob = launch(Dispatchers.IO) {
             try {
@@ -38,19 +98,19 @@ class TelegramRepository @Inject constructor(
                         (dto.chatId != null && dto.chatId < 0 && dto.chatId != dto.userId)
                     !isChannelVideo
                 }
+                val now = System.currentTimeMillis()
                 val combinedDtos = buildList {
                     addAll(personalCloudDtos)
                     edgeItems.forEach { add(it.toTelegramVideoDto()) }
-                }
+                }.filterNot { isDtoDeleted(it, now) }
 
                 val directDtos = telegramBotPayloadRouter.routePayloadsAsync(combinedDtos, token)
                 val videos = mapDirectDtosToVideos(directDtos, token)
-                if (videos.isNotEmpty() || directDtos.isNotEmpty()) {
-                    telegramCacheManager.saveCloudVideos(videos, token)
-                }
+                    .filterNot { isVideoDeleted(it, System.currentTimeMillis()) }
+                telegramCacheManager.saveCloudVideos(videos, token)
                 directState.value = videos
             } catch (e: Exception) {
-                e.printStackTrace()
+                recordRepoError("getTelegramVideosFlow", e)
             }
         }
 
@@ -131,12 +191,26 @@ class TelegramRepository @Inject constructor(
         )
     }
 
-    suspend fun deleteVideo(dbId: String, token: String): Boolean {
+    suspend fun deleteVideo(
+        dbId: String,
+        token: String,
+        extraKeys: Collection<String> = emptyList(),
+    ): Boolean {
+        val cleanId = dbId.trim()
+        if (cleanId.isEmpty()) return false
+        markDirectDeleted(listOf(cleanId) + extraKeys, token)
         return try {
-            telegramApi.deleteVideo(dbId, token)
+            telegramApi.deleteVideo(cleanId, token)
             true
+        } catch (e: retrofit2.HttpException) {
+            if (e.code() == 404) {
+                true
+            } else {
+                recordRepoError("deleteVideo($cleanId)", e)
+                false
+            }
         } catch (e: Exception) {
-            e.printStackTrace()
+            recordRepoError("deleteVideo($cleanId)", e)
             false
         }
     }
@@ -145,7 +219,7 @@ class TelegramRepository @Inject constructor(
         return try {
             telegramApi.verifyToken(token)
         } catch (e: Throwable) {
-            e.printStackTrace()
+            recordRepoError("verifyToken", e)
             null
         }
     }
@@ -154,7 +228,7 @@ class TelegramRepository @Inject constructor(
         return try {
             telegramApi.getUserProfile(token)
         } catch (e: Throwable) {
-            e.printStackTrace()
+            recordRepoError("getUserProfile", e)
             null
         }
     }
@@ -164,7 +238,7 @@ class TelegramRepository @Inject constructor(
             val response = telegramApi.createShareLink(token, dev.roxy.kryptonplayer.core.data.network.CreateShareRequest(fileId, durationHours))
             response.shareUrl
         } catch (e: Exception) {
-            e.printStackTrace()
+            recordRepoError("createShareLink", e)
             null
         }
     }
@@ -173,7 +247,7 @@ class TelegramRepository @Inject constructor(
         return try {
             telegramApi.addChannel(token, dev.roxy.kryptonplayer.core.data.network.models.AddChannelRequest(username))
         } catch (e: Exception) {
-            e.printStackTrace()
+            recordRepoError("addChannel", e)
             null
         }
     }
@@ -186,7 +260,7 @@ class TelegramRepository @Inject constructor(
             }
             channels
         } catch (e: Exception) {
-            e.printStackTrace()
+            recordRepoError("getChannels", e)
             telegramCacheManager.getChannels(token)
         }
     }
@@ -196,7 +270,7 @@ class TelegramRepository @Inject constructor(
             telegramApi.removeChannel(channelId, token)
             true
         } catch (e: Exception) {
-            e.printStackTrace()
+            recordRepoError("removeChannel($channelId)", e)
             false
         }
     }
@@ -252,7 +326,7 @@ class TelegramRepository @Inject constructor(
                 )
             }
         } catch (e: Exception) {
-            e.printStackTrace()
+            recordRepoError("getChannelVideos($channelId)", e)
             emptyList()
         }
     }
@@ -275,7 +349,7 @@ class TelegramRepository @Inject constructor(
             }
             posts
         } catch (e: Exception) {
-            e.printStackTrace()
+            recordRepoError("getChannelPosts($channelId)", e)
             if (skip == 0 && searchQuery.isNullOrEmpty() && postType == null) {
                 telegramCacheManager.getChannelPosts(channelId, token).map { post ->
                     if (post.channelId == 0L) post.copy(channelId = channelId) else post
@@ -295,7 +369,7 @@ class TelegramRepository @Inject constructor(
             telegramCacheManager.saveChannelStats(channelId, stats, token)
             stats
         } catch (e: Exception) {
-            e.printStackTrace()
+            recordRepoError("getChannelStats($channelId)", e)
             telegramCacheManager.getChannelStats(channelId, token)
         }
     }
@@ -312,9 +386,20 @@ class TelegramRepository @Inject constructor(
             telegramApi.refreshChannel(channelId, token)
             true
         } catch (e: Exception) {
-            e.printStackTrace()
+            recordRepoError("refreshChannel($channelId)", e)
             false
         }
+    }
+
+    private fun recordRepoError(operation: String, error: Throwable) {
+        if (error is kotlinx.coroutines.CancellationException) return
+        dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordError(
+            "TelegramRepo",
+            "$operation failed",
+            error,
+            category = "API_ERROR",
+        )
+        error.printStackTrace()
     }
 
     private fun formatFileSize(size: Long): String {

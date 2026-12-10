@@ -14,6 +14,7 @@ class RemoteWatchPartyRepository @Inject constructor(
         return try {
             telegramApi.createSyncRoom(token, CreateSyncRoomRequest(fileId))
         } catch (e: Exception) {
+            dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordError("WatchPartyRepo", "createSyncRoom failed", e, category = "SYNC")
             e.printStackTrace()
             null
         }
@@ -23,6 +24,7 @@ class RemoteWatchPartyRepository @Inject constructor(
         return try {
             telegramApi.joinSyncRoom(roomId, token)
         } catch (e: Exception) {
+            dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordError("WatchPartyRepo", "joinSyncRoom failed (room=$roomId)", e, category = "SYNC")
             e.printStackTrace()
             null
         }

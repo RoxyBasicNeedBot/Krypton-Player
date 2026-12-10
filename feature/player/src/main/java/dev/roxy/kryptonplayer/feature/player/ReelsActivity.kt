@@ -53,6 +53,7 @@ class ReelsActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordNav("ReelsActivity (${intent.getStringExtra("reels_source") ?: "local"})")
 
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -68,6 +69,7 @@ class ReelsActivity : ComponentActivity() {
             try {
                 Json.decodeFromString<List<ReelItem>>(playlistJson)
             } catch (e: Exception) {
+                dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordError("ReelsActivity", "Failed decoding reels playlist", e)
                 e.printStackTrace()
                 emptyList()
             }

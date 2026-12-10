@@ -10,9 +10,11 @@ object Logger {
 
     fun logInfo(tag: String, message: String) {
         Log.i("Logger - $tag", message)
+        AppDiagnosticsHub.recordEvent("INFO", tag, message)
     }
 
     fun logError(tag: String, message: String) {
         Log.e("Logger - $tag", message)
+        AppDiagnosticsHub.recordError(tag, message)
     }
 }

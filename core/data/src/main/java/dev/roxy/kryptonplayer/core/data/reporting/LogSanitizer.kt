@@ -29,7 +29,7 @@ object LogSanitizer {
     )
 
     private val SENSITIVE_HEADERS_PATTERN = Pattern.compile(
-        """(?i)\b((?:(?:Set-)?Cookie|X-Agni-Builder-Token|X-Api-Key|Client-Key):\s*)([^\r\n]+)"""
+        """(?i)\b((?:(?:Set-)?Cookie|X-Agni-Builder-Token|X-Approval-Token|X-Arch-Client-Key|X-Api-Key|Client-Key):\s*)([^\r\n]+)"""
     )
 
     private val GITHUB_CLASSIC_TOKEN_PATTERN = Pattern.compile(

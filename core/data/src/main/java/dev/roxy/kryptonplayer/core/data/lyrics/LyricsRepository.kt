@@ -90,6 +90,7 @@ class LyricsRepository @Inject constructor(
     private val client = OkHttpClient.Builder()
         .connectTimeout(6, TimeUnit.SECONDS)
         .readTimeout(6, TimeUnit.SECONDS)
+        .addInterceptor(dev.roxy.kryptonplayer.core.data.network.ApiDiagnosticInterceptor("Lyrics"))
         .build()
 
     // Fast in-memory cache

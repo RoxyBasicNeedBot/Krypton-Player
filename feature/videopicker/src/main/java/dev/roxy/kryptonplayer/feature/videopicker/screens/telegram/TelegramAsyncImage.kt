@@ -59,8 +59,13 @@ fun TelegramAsyncImage(
     }
     var isLocalFailed by remember(localPath) { mutableStateOf(false) }
 
-    LaunchedEffect(chatId, messageId, thumbFileId) {
-        if (localPath != null && !isLocalFailed) return@LaunchedEffect
+    LaunchedEffect(chatId, messageId, thumbFileId, fallbackUrl) {
+        if ((localPath != null && !isLocalFailed) ||
+            resolveLocalImageFile(fallbackUrl) != null ||
+            resolveLocalImageFile(thumbFileId) != null
+        ) {
+            return@LaunchedEffect
+        }
 
         // Attempt 1: Direct In-App TDLib MTProto resolution (0 MB Render Bandwidth)
         if (tdlibMediaResolver != null) {
@@ -86,16 +91,18 @@ fun TelegramAsyncImage(
     }
 
     val model: Any? = remember(effectiveLocalFile, thumbFileId, fallbackUrl) {
+        val localFallback = resolveLocalImageFile(fallbackUrl)
+        val localThumb = resolveLocalImageFile(thumbFileId)
+        val isLocalFallbackPath = fallbackUrl != null &&
+            (fallbackUrl.startsWith("/") || fallbackUrl.startsWith("file://", ignoreCase = true))
+        val isLocalThumbPath = thumbFileId != null &&
+            (thumbFileId.startsWith("/") || thumbFileId.startsWith("file://", ignoreCase = true))
         when {
             effectiveLocalFile != null -> effectiveLocalFile
-            fallbackUrl != null && (fallbackUrl.startsWith("/") || fallbackUrl.startsWith("file://")) -> {
-                val file = File(fallbackUrl.removePrefix("file://"))
-                if (file.exists() && file.length() > 0) file else null
-            }
-            thumbFileId != null && (thumbFileId.startsWith("/") || thumbFileId.startsWith("file://")) -> {
-                val file = File(thumbFileId.removePrefix("file://"))
-                if (file.exists() && file.length() > 0) file else null
-            }
+            localFallback != null -> localFallback
+            localThumb != null -> localThumb
+            isLocalFallbackPath -> null
+            isLocalThumbPath -> null
             fallbackUrl != null && fallbackUrl.startsWith("data:image/") -> {
                 val base64String = fallbackUrl.substringAfter("base64,")
                 try {
@@ -164,7 +171,13 @@ fun TelegramAsyncImage(
                 contentDescription = contentDescription,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = contentScale,
-                onError = {
+                onError = { errorState ->
+                    dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordError(
+                        "Coil",
+                        "TelegramAsyncImage load failed for model=${model.toString().take(160)}",
+                        errorState.result.throwable,
+                        category = "IMAGE",
+                    )
                     if (effectiveLocalFile != null) {
                         isLocalFailed = true
                     }
@@ -179,4 +192,26 @@ fun TelegramAsyncImage(
             )
         }
     }
+}
+
+private fun resolveLocalImageFile(raw: String?): File? {
+    if (raw.isNullOrBlank()) return null
+    val rawPath = when {
+        raw.startsWith("/") -> raw.substringBefore("?")
+        raw.startsWith("file://", ignoreCase = true) -> {
+            runCatching { android.net.Uri.parse(raw)?.path }.getOrNull()
+                ?.substringBefore("?")
+                ?: raw.removePrefix("file://").substringBefore("?")
+        }
+        else -> return null
+    }
+    if (rawPath.isBlank()) return null
+    val direct = File(rawPath)
+    if (direct.exists() && direct.length() > 0L) return direct
+    val decoded = runCatching { android.net.Uri.decode(rawPath) }.getOrNull()
+    if (!decoded.isNullOrBlank() && decoded != rawPath) {
+        val decodedFile = File(decoded)
+        if (decodedFile.exists() && decodedFile.length() > 0L) return decodedFile
+    }
+    return null
 }

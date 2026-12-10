@@ -510,7 +510,10 @@ private fun YtdlnisLiquidGlassDownloadCard(
     val messageId = streamUri?.getQueryParameter("messageId")?.toLongOrNull() ?: pathUri?.getQueryParameter("messageId")?.toLongOrNull()
     val thumbFileId = streamUri?.getQueryParameter("thumbFileId")
         ?: pathUri?.getQueryParameter("thumbFileId")
-        ?: (effectiveVideo?.artworkUri?.substringAfterLast("/api/thumbnail/")?.takeIf { it.isNotEmpty() && !it.startsWith("http") })
+        ?: (effectiveVideo?.artworkUri
+            ?.takeIf { it.contains("/api/thumbnail/") }
+            ?.substringAfterLast("/api/thumbnail/", "")
+            ?.takeIf { it.isNotEmpty() && !it.startsWith("http") })
     val fallbackUrl = effectiveVideo?.artworkUri ?: effectiveVideo?.path?.takeIf { it.startsWith("http") }
 
 
@@ -864,7 +867,10 @@ private fun CompletedLiquidGlassDownloadRow(
     val chatId = streamUri?.getQueryParameter("chatId")?.toLongOrNull()
     val messageId = streamUri?.getQueryParameter("messageId")?.toLongOrNull()
     val thumbFileId = streamUri?.getQueryParameter("thumbFileId")
-        ?: (video.artworkUri?.substringAfterLast("/api/thumbnail/")?.takeIf { it.isNotEmpty() && !it.startsWith("http") })
+        ?: (video.artworkUri
+            ?.takeIf { it.contains("/api/thumbnail/") }
+            ?.substringAfterLast("/api/thumbnail/", "")
+            ?.takeIf { it.isNotEmpty() && !it.startsWith("http") })
 
     Box(
         modifier = Modifier

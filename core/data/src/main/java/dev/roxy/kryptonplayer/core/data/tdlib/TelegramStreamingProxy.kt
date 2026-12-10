@@ -475,6 +475,8 @@ class TelegramStreamingProxy @Inject constructor(
             }
         } catch (e: Throwable) {
             val errMsg = e.message ?: e.javaClass.simpleName
+            MediaDiagnosticsTracker.recordPackEvent("ERROR", TAG, "Torrent stream serve failed for ${entry.originalUri}: $errMsg")
+            MediaDiagnosticsTracker.updatePackStatus("Torrent Stream Error", errMsg)
             Log.e(TAG, "Torrent stream serve failed for ${entry.originalUri}: $errMsg", e)
             emptyResponse(Response.Status.INTERNAL_ERROR, "text/plain", 0L)
         }

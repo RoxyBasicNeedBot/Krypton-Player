@@ -114,6 +114,12 @@ fun MochyNetworkStreamSheet(
     initialUrl: String = "",
 ) {
     val context = LocalContext.current
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordOverlay("MochyNetworkStreamSheet", true, "Main/Picker")
+        onDispose {
+            dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordOverlay("MochyNetworkStreamSheet", false, "Main/Picker")
+        }
+    }
     val torrentBridge = remember { NetworkTorrentBridge.getInstance() }
     var url by rememberSaveable(initialUrl) { mutableStateOf(initialUrl) }
     var clipboardUrl by remember { mutableStateOf<String?>(null) }

@@ -6,7 +6,7 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentLinkedQueue
 
 object CrashBreadcrumbs {
-    private const val MAX_BREADCRUMBS = 200
+    private const val MAX_BREADCRUMBS = 400
     private val breadcrumbs = ConcurrentLinkedQueue<BreadcrumbEntry>()
 
     data class BreadcrumbEntry(
@@ -25,6 +25,12 @@ object CrashBreadcrumbs {
         breadcrumbs.offer(entry)
         while (breadcrumbs.size > MAX_BREADCRUMBS) {
             breadcrumbs.poll()
+        }
+        when (category) {
+            "ERROR" -> AppDiagnosticsHub.recordError("Breadcrumb", message)
+            "NAV" -> AppDiagnosticsHub.recordNav(message.removePrefix("Opened Screen / Tab: "))
+            "ACTIVITY" -> Unit // Recorded with full window flags via AppDiagnosticsHub.recordWindowLifecycle
+            else -> AppDiagnosticsHub.recordEvent(category, "Breadcrumb", message)
         }
     }
 

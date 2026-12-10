@@ -44,6 +44,7 @@ class SyncWebSocketClient @Inject constructor() {
 
         okHttpClient = OkHttpClient.Builder()
             .pingInterval(30, TimeUnit.SECONDS)
+            .addInterceptor(ApiDiagnosticInterceptor("SyncWS"))
             .build()
 
         val url = "$BASE_WS_URL/ws/sync/$roomId?token=$token"
@@ -56,6 +57,7 @@ class SyncWebSocketClient @Inject constructor() {
         webSocket = okHttpClient?.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 Log.d(TAG, "WebSocket connected to room $roomId")
+                dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordEvent("SYNC", TAG, "WebSocket connected room=$roomId (${response.code})")
                 _isConnected.value = true
             }
 
@@ -69,23 +71,32 @@ class SyncWebSocketClient @Inject constructor() {
                     }
                 } catch (e: Exception) {
                     Log.e(TAG, "Error parsing message: $text", e)
+                    dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordError(TAG, "WebSocket parse error", e, category = "SYNC")
                 }
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                 Log.d(TAG, "WebSocket closing: $code $reason")
+                dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordEvent("SYNC", TAG, "WebSocket closing code=$code reason=$reason")
                 _isConnected.value = false
                 webSocket.close(1000, null)
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 Log.d(TAG, "WebSocket closed: $code $reason")
+                dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordEvent("SYNC", TAG, "WebSocket closed code=$code reason=$reason")
                 _isConnected.value = false
                 _syncEvents.tryEmit(SyncEvent.Disconnected)
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 Log.e(TAG, "WebSocket failure", t)
+                dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordError(
+                    TAG,
+                    "WebSocket failure (http=${response?.code ?: 0}): ${t.message}",
+                    t,
+                    category = "SYNC",
+                )
                 _isConnected.value = false
                 _syncEvents.tryEmit(SyncEvent.Disconnected)
             }

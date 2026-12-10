@@ -3,6 +3,7 @@ package dev.roxy.kryptonplayer.feature.player
 import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import androidx.core.net.toUri
@@ -76,8 +77,14 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordNav("PlayerActivity")
         playerApi = PlayerApi(this)
         intent?.data?.let { initialUri ->
+            dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordEvent(
+                "PLAYER",
+                "PlayerActivity",
+                "Launched scheme=${initialUri.scheme ?: "none"} host=${initialUri.host ?: ""}",
+            )
             if (initialUri.path?.contains("/sync/join/") != true && initialUri.host != "sync") {
                 playbackController.prewarmUri(initialUri)
             }
@@ -384,10 +391,29 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordEvent("PLAYER", "PlayerActivity", "onTrimMemory level=$level")
         if (level >= TRIM_MEMORY_RUNNING_LOW) {
             dev.roxy.kryptonplayer.feature.player.state.SeekbarThumbnailState.clearAllCaches()
             System.gc()
         }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordWindowModeChange(
+            activityName = "PlayerActivity",
+            inPictureInPicture = isInPictureInPictureMode,
+            reason = "onPictureInPictureModeChanged",
+        )
+    }
+
+    override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: Configuration) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
+        dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordWindowModeChange(
+            activityName = "PlayerActivity",
+            inMultiWindowMode = isInMultiWindowMode,
+            reason = "onMultiWindowModeChanged",
+        )
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {

@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.OpenInBrowser
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -139,6 +140,13 @@ private fun DumpLogIssueSheetContent(
     var isSubmitting by remember { mutableStateOf(false) }
     var submitResult by remember { mutableStateOf<DumpLogSubmitResult?>(null) }
 
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordOverlay("DumpLogIssueSheet", true, "Settings")
+        onDispose {
+            dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordOverlay("DumpLogIssueSheet", false, "Settings")
+        }
+    }
+
     LaunchedEffect(Unit) {
         isCollectingPreview = true
         try {
@@ -205,12 +213,40 @@ private fun DumpLogIssueSheetContent(
                 }
             }
 
-            IconButton(onClick = onClose) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_close),
-                    contentDescription = "Close",
-                    tint = colorScheme.onSurfaceVariant,
-                )
+            Row {
+                IconButton(
+                    enabled = !isCollectingPreview && !isSubmitting,
+                    onClick = {
+                        scope.launch {
+                            isCollectingPreview = true
+                            try {
+                                previewBundle = DumpLogIssueReporter.collectPreview(
+                                    context = context,
+                                    category = selectedCategory,
+                                    description = notes,
+                                )
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                            } finally {
+                                isCollectingPreview = false
+                            }
+                        }
+                    },
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "Refresh Dump Log",
+                        tint = colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = onClose) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_close),
+                        contentDescription = "Close",
+                        tint = colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
 
@@ -259,6 +295,8 @@ private fun DumpLogIssueSheetContent(
                         if (bundle != null) {
                             val specs = bundle.specs
                             val diag = bundle.diagnostics
+                            val appSnap = bundle.appSnapshot
+                            val apiErrs = appSnap.apiStats.httpErrorCount + appSnap.apiStats.networkErrorCount
                             Text(
                                 text = "Captured Engine & App Diagnostics",
                                 style = MaterialTheme.typography.titleSmall,
@@ -271,9 +309,19 @@ private fun DumpLogIssueSheetContent(
                                 color = colorScheme.onSurfaceVariant,
                             )
                             Text(
-                                text = "v${specs.versionName} (${specs.versionCode}) · ${specs.mediaPermissionSummary}",
+                                text = "Window: ${appSnap.activeActivity} (${appSnap.activeRoute}) · Overlays: ${appSnap.openOverlays.size}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "v${specs.versionName} (${specs.versionCode}) · Heap ${specs.usedHeapMb}/${specs.maxHeapMb}MB · ${specs.mediaPermissionSummary}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "API: ${appSnap.apiStats.totalRequests} req (${apiErrs} err, ${appSnap.apiStats.failoverCount} failovers) · App Errors: ${appSnap.capturedErrors.size}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (apiErrs > 0 || appSnap.capturedErrors.isNotEmpty()) colorScheme.error else colorScheme.onSurfaceVariant,
                             )
                             Text(
                                 text = "TDLib: ${diag.tdlibAuthState} (${diag.tdlibSessionMode}, files=${diag.tdlibCachedFilesCount}, chats=${diag.tdlibResolvedChatsCount})",
@@ -294,7 +342,7 @@ private fun DumpLogIssueSheetContent(
                                 )
                             }
                             Text(
-                                text = "Captured: ${bundle.logLineCount} logcat · ${diag.tdlibEvents.size} TDLib · ${diag.mpvLogs.size} MPV · ${diag.mpvTracksSummary.size} tracks",
+                                text = "Captured: ${bundle.logLineCount} logcat · ${appSnap.capturedErrors.size} errors · ${appSnap.apiStats.recentErrors.size} API err · ${diag.tdlibEvents.size} TDLib · ${diag.mpvLogs.size} MPV · ${appSnap.windowEvents.size} windows",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colorScheme.primary,
                             )
@@ -315,7 +363,7 @@ private fun DumpLogIssueSheetContent(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Text(
-                                        text = if (showLogPreview) "Hide Full Sanitized Dump Preview" else "Preview Full Sanitized Dump (MPV + TDLib + Logcat)",
+                                        text = if (showLogPreview) "Hide Full Sanitized Dump Preview" else "Preview Complete Dump (Windows + API + Errors + Logcat)",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = colorScheme.onSurface,
                                     )

@@ -5,6 +5,7 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub
 import dev.roxy.kryptonplayer.core.data.network.models.TmdbSearchResult
 import dev.roxy.kryptonplayer.core.data.network.models.TmdbSearchResultDeserializer
 import okhttp3.OkHttpClient
@@ -38,6 +39,7 @@ object NetworkModule {
             .readTimeout(45, java.util.concurrent.TimeUnit.SECONDS)
             .writeTimeout(45, java.util.concurrent.TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
+            .addInterceptor(ApiDiagnosticInterceptor("API"))
             .addInterceptor { chain ->
                 val original = chain.request()
                 val token = prefs.getString("approval_token", null)
@@ -71,13 +73,39 @@ object NetworkModule {
                 try {
                     val response = chain.proceed(request)
                     if (!response.isSuccessful && response.code in 502..504) {
+                        val primaryCode = response.code
                         response.close()
                         val altHost = if (originalUrl.host == primaryHost) backupHost else primaryHost
                         val altUrl = originalUrl.newBuilder().host(altHost).build()
                         val altRequest = request.newBuilder().url(altUrl).build()
+                        AppDiagnosticsHub.recordWarning(
+                            "NetworkFailover",
+                            "Primary ${originalUrl.host} HTTP $primaryCode -> switching to $altHost (${originalUrl.encodedPath})",
+                            category = "API",
+                        )
+                        val failoverStartNs = System.nanoTime()
                         return@addInterceptor try {
-                            chain.proceed(altRequest)
+                            chain.proceed(altRequest).also { altResp ->
+                                val ms = (System.nanoTime() - failoverStartNs) / 1_000_000L
+                                AppDiagnosticsHub.recordApiCall(
+                                    method = "FAILOVER/${altRequest.method}",
+                                    url = altUrl.toString(),
+                                    statusCode = altResp.code,
+                                    durationMs = ms,
+                                    errorMessage = if (!altResp.isSuccessful) altResp.message else null,
+                                    isFailover = true,
+                                )
+                            }
                         } catch (e: java.io.IOException) {
+                            val ms = (System.nanoTime() - failoverStartNs) / 1_000_000L
+                            AppDiagnosticsHub.recordApiCall(
+                                method = "FAILOVER/${altRequest.method}",
+                                url = altUrl.toString(),
+                                statusCode = 0,
+                                durationMs = ms,
+                                errorMessage = "${e.javaClass.simpleName}: ${e.message}",
+                                isFailover = true,
+                            )
                             tryDirectTmdbIfApplicable(chain, request, originalUrl) ?: throw e
                         }
                     }
@@ -86,9 +114,34 @@ object NetworkModule {
                     val altHost = if (originalUrl.host == primaryHost) backupHost else primaryHost
                     val altUrl = originalUrl.newBuilder().host(altHost).build()
                     val altRequest = request.newBuilder().url(altUrl).build()
+                    AppDiagnosticsHub.recordWarning(
+                        "NetworkFailover",
+                        "Primary ${originalUrl.host} IOException (${e.javaClass.simpleName}: ${e.message}) -> retrying $altHost",
+                        category = "API",
+                    )
+                    val failoverStartNs = System.nanoTime()
                     try {
-                        chain.proceed(altRequest)
+                        chain.proceed(altRequest).also { altResp ->
+                            val ms = (System.nanoTime() - failoverStartNs) / 1_000_000L
+                            AppDiagnosticsHub.recordApiCall(
+                                method = "FAILOVER/${altRequest.method}",
+                                url = altUrl.toString(),
+                                statusCode = altResp.code,
+                                durationMs = ms,
+                                errorMessage = if (!altResp.isSuccessful) altResp.message else null,
+                                isFailover = true,
+                            )
+                        }
                     } catch (e2: java.io.IOException) {
+                        val ms = (System.nanoTime() - failoverStartNs) / 1_000_000L
+                        AppDiagnosticsHub.recordApiCall(
+                            method = "FAILOVER/${altRequest.method}",
+                            url = altUrl.toString(),
+                            statusCode = 0,
+                            durationMs = ms,
+                            errorMessage = "${e2.javaClass.simpleName}: ${e2.message}",
+                            isFailover = true,
+                        )
                         tryDirectTmdbIfApplicable(chain, request, originalUrl) ?: throw e2
                     }
                 }
@@ -206,11 +259,20 @@ object NetworkModule {
         return retrofit.create(ImdbApi::class.java)
     }
 
+    private fun externalDiagnosticClient(channelTag: String): OkHttpClient {
+        return OkHttpClient.Builder()
+            .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
+            .addInterceptor(ApiDiagnosticInterceptor(channelTag))
+            .build()
+    }
+
     @Provides
     @Singleton
     fun provideOpenSubtitlesApi(): dev.roxy.kryptonplayer.core.data.network.subtitles.OpenSubtitlesApi {
         return Retrofit.Builder()
             .baseUrl("https://api.opensubtitles.com/api/v1/")
+            .client(externalDiagnosticClient("OpenSubtitles"))
             .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(dev.roxy.kryptonplayer.core.data.network.subtitles.OpenSubtitlesApi::class.java)
@@ -221,6 +283,7 @@ object NetworkModule {
     fun provideSubdlApi(): dev.roxy.kryptonplayer.core.data.network.subtitles.SubdlApi {
         return Retrofit.Builder()
             .baseUrl("https://api.subdl.com/api/v1/")
+            .client(externalDiagnosticClient("SubDL"))
             .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(dev.roxy.kryptonplayer.core.data.network.subtitles.SubdlApi::class.java)
@@ -231,6 +294,7 @@ object NetworkModule {
     fun provideImdbSuggestApi(): dev.roxy.kryptonplayer.core.data.network.subtitles.ImdbSuggestApi {
         return Retrofit.Builder()
             .baseUrl("https://v3.sg.media-imdb.com/")
+            .client(externalDiagnosticClient("ImdbSuggest"))
             .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(dev.roxy.kryptonplayer.core.data.network.subtitles.ImdbSuggestApi::class.java)
@@ -241,6 +305,7 @@ object NetworkModule {
     fun provideStremioSubtitleApi(): dev.roxy.kryptonplayer.core.data.network.subtitles.StremioSubtitleApi {
         return Retrofit.Builder()
             .baseUrl("https://opensubtitles-v3.strem.io/")
+            .client(externalDiagnosticClient("StremioSub"))
             .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(dev.roxy.kryptonplayer.core.data.network.subtitles.StremioSubtitleApi::class.java)
