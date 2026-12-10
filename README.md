@@ -96,13 +96,13 @@ License    : GNU Affero General Public License v3.0
 
 | ⭐ Stars | 🍴 Forks | 📥 Total Downloads | 👀 Watchers | 🏷️ Latest Release | 🐛 Open Issues |
 | :---: | :---: | :---: | :---: | :---: | :---: |
-| **16** | **9** | **223** | **5** | **[v0.16.56](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.56)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
+| **16** | **9** | **219** | **5** | **[v0.16.56](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.56)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
 <p>
   <b>🏆 Next Star Milestone:</b> `█████████████░░░░░░░` **64%** (16 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 10, 2026 • 07:31 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 10, 2026 • 10:49 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -124,7 +124,7 @@ License    : GNU Affero General Public License v3.0
 
 | Architecture / Variant | Size | Downloads | Direct Download |
 | :--- | :---: | :---: | :---: |
-| **ARM64-v8a** *(Recommended)* | `59.9 MB` | 7 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.56/app-arm64-v8a-release.apk) |
+| **ARM64-v8a** *(Recommended)* | `59.9 MB` | 8 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.56/app-arm64-v8a-release.apk) |
 | **ARMv7** *(32-bit)* | `56.5 MB` | 1 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.56/app-armeabi-v7a-release.apk) |
 | **Universal** *(All Devices)* | `149.2 MB` | 2 | [**⬇ Download APK**](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.56/app-universal-release.apk) |
 <!-- BOT:LATEST_RELEASE:END -->
@@ -411,11 +411,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`04aa6d9`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/04aa6d96bee8c32cb218a89ee759cd247e959c59) | feat(torrent,network): add client-side BitTorrent, auto-unzip, and Ne... | `@RoxyBasicNeedBot` | Dec 10, 2026 |
+| [`69cdd83`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/69cdd8348354c5b491edad16ccaf5d2118746b9b) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 10, 2026 |
 | [`abf6b57`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/abf6b57f6c2bf0cc0ec680d9fcaf3783e9be70f9) | fix(tdlib): implement Closeable on TdlibRandomAccessStream | `@RoxyBasicNeedBot` | Dec 10, 2026 |
 | [`aece7c0`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/aece7c0082e79e3b660b22e97276948ea1d6a4b9) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 10, 2026 |
 | [`5e3c166`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/5e3c166708f31488973ab835dd0bcd499981de89) | feat(assistant): add Android App Actions, voice search, and MediaSess... | `@RoxyBasicNeedBot` | Dec 10, 2026 |
-| [`de4b89f`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/de4b89fadf8488ce45ed495823f05cab08fb6c1b) | fix(ui): make Home hero carousel full-bleed behind top bar and fix pl... | `@RoxyBasicNeedBot` | Dec 10, 2026 |
-| [`e300063`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/e30006350423e00390381ae56f47e8bc83ffad8e) | fix(tdlib): isolate multi-account TDLib sessions and remove HTTP stre... | `@RoxyBasicNeedBot` | Dec 10, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
@@ -440,7 +440,7 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>48 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>52 commits</sub></td>
   </tr>
 </table>
 </div>
