@@ -2,6 +2,7 @@ package dev.roxy.kryptonplayer.core.data.tdlib
 
 import android.util.Log
 import org.drinkless.tdlib.TdApi
+import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -34,7 +35,7 @@ class TdlibRandomAccessStream(
     private val tdlibFileId: Int,
     private val totalFileSize: Long,
     private val localFilePath: String,
-) : AutoCloseable {
+) : Closeable {
 
     companion object {
         private const val TAG = "TdlibRandomAccessStream"
