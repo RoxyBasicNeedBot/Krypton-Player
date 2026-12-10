@@ -60,6 +60,10 @@ data class MediaDiagnosticInfo(
     val tdlibStreamingStatus: String = "Idle",
     val tdlibLastError: String = "",
     val tdlibEvents: List<String> = emptyList(),
+    // Torrent, Zip & Payload Router Diagnostics
+    val packStatus: String = "Idle",
+    val packLastError: String = "",
+    val packEvents: List<String> = emptyList(),
 )
 
 /**
@@ -70,9 +74,11 @@ object MediaDiagnosticsTracker {
 
     private const val MAX_EVENTS = 80
     private const val MAX_TDLIB_EVENTS = 120
+    private const val MAX_PACK_EVENTS = 80
     private const val MAX_MPV_LOGS = 100
     private val eventQueue = ConcurrentLinkedQueue<String>()
     private val tdlibEventQueue = ConcurrentLinkedQueue<String>()
+    private val packEventQueue = ConcurrentLinkedQueue<String>()
     private val mpvLogQueue = ConcurrentLinkedQueue<String>()
     private val timeFormatter = object : ThreadLocal<SimpleDateFormat>() {
         override fun initialValue(): SimpleDateFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
@@ -214,6 +220,29 @@ object MediaDiagnosticsTracker {
 
     @Volatile
     private var tdlibLastError: String = ""
+
+    @Volatile
+    private var packStatus: String = "Idle"
+
+    @Volatile
+    private var packLastError: String = ""
+
+    fun updatePackStatus(status: String, error: String? = null) {
+        packStatus = LogSanitizer.sanitize(status)
+        if (!error.isNullOrBlank()) {
+            packLastError = LogSanitizer.sanitize(error)
+        } else if (status == "Ready" || status == "Idle") {
+            packLastError = ""
+        }
+    }
+
+    fun recordPackEvent(level: String, tag: String, message: String) {
+        val entry = "[${nowTime()}] [$level/$tag] ${LogSanitizer.sanitize(message)}"
+        packEventQueue.offer(entry)
+        while (packEventQueue.size > MAX_PACK_EVENTS) {
+            packEventQueue.poll()
+        }
+    }
 
     fun updateTdlibState(
         authState: String,
@@ -452,6 +481,9 @@ object MediaDiagnosticsTracker {
             tdlibStreamingStatus = tdlibStreamingStatus,
             tdlibLastError = tdlibLastError,
             tdlibEvents = tdlibEventQueue.toList(),
+            packStatus = packStatus,
+            packLastError = packLastError,
+            packEvents = packEventQueue.toList(),
         )
     }
 
@@ -498,6 +530,16 @@ object MediaDiagnosticsTracker {
             if (info.tdlibEvents.isNotEmpty()) {
                 appendLine("- **Recent TDLib Events**:")
                 info.tdlibEvents.takeLast(maxEvents).forEach { appendLine("  - `$it`") }
+            }
+            if (info.packStatus != "Idle" || info.packLastError.isNotBlank() || info.packEvents.isNotEmpty()) {
+                appendLine("- **Torrent / Zip / Payload Status**: ${info.packStatus}")
+                if (info.packLastError.isNotBlank()) {
+                    appendLine("- **Last Pack Error**: ${info.packLastError}")
+                }
+                if (info.packEvents.isNotEmpty()) {
+                    appendLine("- **Recent Pack / Torrent / Zip Events**:")
+                    info.packEvents.takeLast(maxEvents).forEach { appendLine("  - `$it`") }
+                }
             }
         }.trimEnd()
     }

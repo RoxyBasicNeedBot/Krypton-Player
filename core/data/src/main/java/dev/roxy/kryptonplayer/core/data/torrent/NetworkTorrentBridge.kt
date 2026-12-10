@@ -3,9 +3,11 @@ package dev.roxy.kryptonplayer.core.data.torrent
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.roxy.kryptonplayer.core.data.archive.ExtractedZipEntry
 import dev.roxy.kryptonplayer.core.data.archive.SafeZipExtractor
+import dev.roxy.kryptonplayer.core.data.reporting.MediaDiagnosticsTracker
 import dev.roxy.kryptonplayer.core.data.tdlib.TelegramStreamingProxy
 import dev.roxy.kryptonplayer.core.database.dao.ExtractedMediaDao
 import dev.roxy.kryptonplayer.core.database.entities.ExtractedMediaEntity
@@ -119,6 +121,7 @@ class NetworkTorrentBridge @Inject constructor(
 
         fun getInstance(): NetworkTorrentBridge? = instance
 
+        private const val TAG = "NetworkTorrentBridge"
         private const val PACKS_ROOT_DIR = "network_packs"
         private const val MAX_TORRENT_FILE_BYTES = 25L * 1024L * 1024L
         private const val COPY_BUFFER_SIZE = 64 * 1024
@@ -269,6 +272,11 @@ class NetworkTorrentBridge @Inject constructor(
         if (uri.scheme.equals("file", ignoreCase = true)) {
             val localFile = uri.path?.let(::File)
             return if (localFile != null && localFile.exists() && localFile.isFile) file.streamUri else null
+        }
+        if (uri.scheme.equals(TorrentUriParser.SCHEME, ignoreCase = true) ||
+            uri.scheme.equals("tdlib", ignoreCase = true)
+        ) {
+            return file.streamUri
         }
         return runCatching { telegramStreamingProxy.registerUri(uri) }.getOrNull()
     }
@@ -783,6 +791,12 @@ class NetworkTorrentBridge @Inject constructor(
         }
 
         if (resolveGeneration.get() == generation) {
+            MediaDiagnosticsTracker.updatePackStatus("Ready")
+            MediaDiagnosticsTracker.recordPackEvent(
+                "SUCCESS",
+                TAG,
+                "Network torrent ready title=$resolvedTitle files=${uiFiles.size}",
+            )
             _uiState.value = NetworkTorrentUiState.Ready(
                 packId = packId,
                 title = resolvedTitle,
@@ -886,6 +900,12 @@ class NetworkTorrentBridge @Inject constructor(
         _fileStates.update { current -> current + cachedStates }
 
         if (resolveGeneration.get() == generation) {
+            MediaDiagnosticsTracker.updatePackStatus("Ready")
+            MediaDiagnosticsTracker.recordPackEvent(
+                "SUCCESS",
+                TAG,
+                "Network zip ready title=$title files=${uiFiles.size}",
+            )
             _uiState.value = NetworkTorrentUiState.Ready(
                 packId = packId,
                 title = title,
@@ -1553,6 +1573,7 @@ class NetworkTorrentBridge @Inject constructor(
         progress: Float? = null,
     ) {
         if (resolveGeneration.get() == generation) {
+            MediaDiagnosticsTracker.updatePackStatus("Resolving: $title")
             _uiState.value = NetworkTorrentUiState.Resolving(
                 title = title,
                 detail = detail,
@@ -1563,6 +1584,9 @@ class NetworkTorrentBridge @Inject constructor(
 
     private fun emitErrorIfCurrent(generation: Long, message: String) {
         if (resolveGeneration.get() == generation) {
+            Log.e(TAG, "Network explorer error: $message")
+            MediaDiagnosticsTracker.updatePackStatus("Error", message)
+            MediaDiagnosticsTracker.recordPackEvent("ERROR", TAG, message)
             _uiState.value = NetworkTorrentUiState.Error(message)
         }
     }

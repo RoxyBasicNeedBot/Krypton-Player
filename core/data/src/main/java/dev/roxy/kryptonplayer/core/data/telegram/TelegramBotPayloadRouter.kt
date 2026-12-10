@@ -9,6 +9,7 @@ import dev.roxy.kryptonplayer.core.data.archive.SafeZipExtractor
 import dev.roxy.kryptonplayer.core.data.cache.TelegramCacheManager
 import dev.roxy.kryptonplayer.core.data.network.NetworkConfig
 import dev.roxy.kryptonplayer.core.data.network.models.TelegramVideoDto
+import dev.roxy.kryptonplayer.core.data.reporting.MediaDiagnosticsTracker
 import dev.roxy.kryptonplayer.core.data.tdlib.TdlibManager
 import dev.roxy.kryptonplayer.core.data.tdlib.TelegramStreamingProxy
 import dev.roxy.kryptonplayer.core.data.torrent.TorrentUriParser
@@ -87,6 +88,7 @@ class TelegramBotPayloadRouter @Inject constructor(
         private const val MAX_NESTED_ZIP_DEPTH = 2
         private const val STREAM_BUFFER_SIZE = 64 * 1024
         private const val PROGRESS_UPDATE_INTERVAL_MS = 500L
+        private const val MAX_BOT_API_EDGE_FALLBACK_BYTES = 20L * 1024L * 1024L
 
         private val MAGNET_REGEX = Regex("""magnet:\?xt=[^\s"'<>]+""", RegexOption.IGNORE_CASE)
         private val BTIH_REGEX = Regex("""xt=urn:btih:([a-zA-Z0-9]+)""", RegexOption.IGNORE_CASE)
@@ -207,6 +209,10 @@ class TelegramBotPayloadRouter @Inject constructor(
         val raw = rawUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         if (!raw.startsWith("torrent://", ignoreCase = true)) return raw
         val parsed = runCatching { Uri.parse(raw) }.getOrNull() ?: return raw
+        val entryName = parsed.getQueryParameter("name").orEmpty()
+        if (SafeZipExtractor.classifyFile(entryName) == SafeZipExtractor.CATEGORY_IMAGE) {
+            return raw
+        }
         return runCatching { telegramStreamingProxy.registerUri(parsed) }.getOrDefault(raw)
     }
 
@@ -277,6 +283,12 @@ class TelegramBotPayloadRouter @Inject constructor(
                     updatedAt = now,
                 )
                 extractedMediaDao.upsertPack(extractingPack)
+                MediaDiagnosticsTracker.updatePackStatus("Processing $sourceType: $initialTitle")
+                MediaDiagnosticsTracker.recordPackEvent(
+                    "INFO",
+                    TAG,
+                    "Start packId=$packId kind=$kind title=$initialTitle size=${dto.fileSize ?: 0L}",
+                )
 
                 try {
                     when (kind) {
@@ -293,7 +305,14 @@ class TelegramBotPayloadRouter @Inject constructor(
                                 metadata = metadata,
                                 packDir = packDir,
                                 createdAt = extractingPack.createdAt,
-                            )
+                            ).also { ready ->
+                                MediaDiagnosticsTracker.updatePackStatus("Ready")
+                                MediaDiagnosticsTracker.recordPackEvent(
+                                    "SUCCESS",
+                                    TAG,
+                                    "Magnet ready packId=$packId files=${metadata.files.size} title=${ready.title}",
+                                )
+                            }
                         }
 
                         BotPayloadKind.TORRENT_FILE -> {
@@ -311,7 +330,14 @@ class TelegramBotPayloadRouter @Inject constructor(
                                 metadata = metadata,
                                 packDir = packDir,
                                 createdAt = extractingPack.createdAt,
-                            )
+                            ).also { ready ->
+                                MediaDiagnosticsTracker.updatePackStatus("Ready")
+                                MediaDiagnosticsTracker.recordPackEvent(
+                                    "SUCCESS",
+                                    TAG,
+                                    "Torrent ready packId=$packId files=${metadata.files.size} title=${ready.title}",
+                                )
+                            }
                         }
 
                         BotPayloadKind.ZIP_ARCHIVE -> {
@@ -330,6 +356,9 @@ class TelegramBotPayloadRouter @Inject constructor(
                                 depth = 0,
                                 deleteSourceAfterExtract = true,
                             )
+                            if (entities.isEmpty()) {
+                                throw IOException("Archive $safeName contains no supported video, image, or subtitle files")
+                            }
                             val totalExtractedSize = entities.sumOf { it.size }
                             val finishedAt = System.currentTimeMillis()
                             val readyPack = ExtractedPackEntity(
@@ -346,10 +375,14 @@ class TelegramBotPayloadRouter @Inject constructor(
                                 updatedAt = finishedAt,
                             )
                             extractedMediaDao.deleteMediaForPack(packId)
-                            if (entities.isNotEmpty()) {
-                                extractedMediaDao.upsertMediaItems(entities)
-                            }
+                            extractedMediaDao.upsertMediaItems(entities)
                             extractedMediaDao.upsertPack(readyPack)
+                            MediaDiagnosticsTracker.updatePackStatus("Ready")
+                            MediaDiagnosticsTracker.recordPackEvent(
+                                "SUCCESS",
+                                TAG,
+                                "Zip extracted packId=$packId items=${entities.size} bytes=$totalExtractedSize",
+                            )
                             readyPack
                         }
 
@@ -358,8 +391,14 @@ class TelegramBotPayloadRouter @Inject constructor(
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (t: Throwable) {
-                    val errMsg = t.message ?: t.javaClass.simpleName
+                    val errMsg = formatThrowableChain(t)
                     Log.e(TAG, "Failed to process payload packId=$packId kind=$kind: $errMsg", t)
+                    MediaDiagnosticsTracker.updatePackStatus("Error: $initialTitle", errMsg)
+                    MediaDiagnosticsTracker.recordPackEvent(
+                        "ERROR",
+                        TAG,
+                        "Failed packId=$packId kind=$kind title=$initialTitle: $errMsg",
+                    )
                     extractedMediaDao.updatePackStatus(
                         packId = packId,
                         status = ExtractedPackEntity.STATUS_ERROR,
@@ -829,6 +868,43 @@ class TelegramBotPayloadRouter @Inject constructor(
 
         val shouldProxy = telegramStreamingProxy.shouldProxy(sourceUri)
         val fetchUrl = if (shouldProxy) telegramStreamingProxy.registerUri(sourceUri) else sourceUri.toString()
+        MediaDiagnosticsTracker.recordPackEvent(
+            "INFO",
+            TAG,
+            "Downloading ${dto.fileName ?: dto.fileId} scheme=${sourceUri.scheme} proxied=$shouldProxy",
+        )
+        try {
+            downloadHttpUrlToFile(fetchUrl, dto, destFile, packId, progressScale)
+        } catch (primaryErr: Throwable) {
+            if (primaryErr is CancellationException) throw primaryErr
+            val edgeFallbackUrl = if (shouldProxy) buildEdgeBotFileFallbackUrl(dto, token) else null
+            if (edgeFallbackUrl != null) {
+                val primaryMsg = formatThrowableChain(primaryErr)
+                Log.w(TAG, "Primary TDLib/proxy download failed ($primaryMsg); retrying via edge bot file proxy")
+                MediaDiagnosticsTracker.recordPackEvent(
+                    "WARN",
+                    TAG,
+                    "Primary download failed ($primaryMsg); trying /api/telegram/file fallback",
+                )
+                downloadHttpUrlToFile(edgeFallbackUrl, dto, destFile, packId, progressScale)
+            } else {
+                throw primaryErr
+            }
+        } finally {
+            if (shouldProxy) {
+                runCatching { telegramStreamingProxy.unregisterUrl(fetchUrl) }
+            }
+        }
+    }
+
+    private suspend fun downloadHttpUrlToFile(
+        fetchUrl: String,
+        dto: TelegramVideoDto,
+        destFile: File,
+        packId: String,
+        progressScale: Float,
+    ) {
+        val partFile = File(destFile.parentFile, "${destFile.name}.part")
         try {
             val request = Request.Builder().url(fetchUrl).get().build()
             downloadHttpClient.newCall(request).execute().use { response ->
@@ -875,11 +951,30 @@ class TelegramBotPayloadRouter @Inject constructor(
         } catch (t: Throwable) {
             runCatching { partFile.delete() }
             throw t
-        } finally {
-            if (shouldProxy) {
-                runCatching { telegramStreamingProxy.unregisterUrl(fetchUrl) }
-            }
         }
+    }
+
+    private fun buildEdgeBotFileFallbackUrl(dto: TelegramVideoDto, token: String): String? {
+        val fileSize = dto.fileSize ?: 0L
+        if (fileSize > MAX_BOT_API_EDGE_FALLBACK_BYTES) return null
+        val rawFileId = dto.fileId?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        if (rawFileId.startsWith("http://", ignoreCase = true) ||
+            rawFileId.startsWith("https://", ignoreCase = true) ||
+            rawFileId.startsWith("file://", ignoreCase = true) ||
+            rawFileId.startsWith("content://", ignoreCase = true)
+        ) {
+            return null
+        }
+        val base = NetworkConfig.BASE_URL.trimEnd('/')
+        val encodedId = Uri.encode(rawFileId)
+        val tokenQuery = if (token.isNotBlank()) "?token=${Uri.encode(token)}" else ""
+        return "$base/api/telegram/file/$encodedId$tokenQuery"
+    }
+
+    private fun formatThrowableChain(error: Throwable): String {
+        val primary = error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName
+        val causeMsg = error.cause?.message?.takeIf { it.isNotBlank() && !primary.contains(it) }
+        return if (causeMsg != null) "$primary (cause: $causeMsg)" else primary
     }
 
     private fun finalizeDownloadedPart(partFile: File, destFile: File) {

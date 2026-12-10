@@ -7,6 +7,12 @@
         </trust-anchors>
     </base-config>
 
+    <!-- Loopback HTTP Proxy (TelegramStreamingProxy on 127.0.0.1 / localhost only) -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+
     <!-- Backend & Edge Gateways (Secure HTTPS via Android System CAs) -->
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="true">onrender.com</domain>

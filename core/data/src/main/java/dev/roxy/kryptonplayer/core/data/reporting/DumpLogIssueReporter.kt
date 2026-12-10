@@ -322,18 +322,28 @@ object DumpLogIssueReporter {
                 val isAppTag = entry.tag.contains("Tdlib", ignoreCase = true) ||
                     entry.tag.contains("Telegram", ignoreCase = true) ||
                     entry.tag.contains("SmartTelegram", ignoreCase = true) ||
+                    entry.tag.contains("Torrent", ignoreCase = true) ||
+                    entry.tag.contains("SafeZip", ignoreCase = true) ||
+                    entry.tag.contains("NetworkTorrent", ignoreCase = true) ||
+                    entry.tag.contains("LocalStorageMedia", ignoreCase = true) ||
                     entry.tag.contains("MPV", ignoreCase = true) ||
                     entry.tag.contains("Playback", ignoreCase = true) ||
                     entry.tag.contains("LocalMedia", ignoreCase = true) ||
+                    entry.tag.contains("DumpLog", ignoreCase = true) ||
+                    entry.tag.contains("AppLog", ignoreCase = true) ||
+                    entry.tag.contains("OkHttp", ignoreCase = true) ||
                     entry.tag.contains("AndroidRuntime", ignoreCase = true)
                 val isFrameworkNoise = raw.contains("WindowOnBackDispatcher") ||
                     raw.contains("Unable to match the desired swap behavior") ||
                     raw.contains("Missing inline cache")
                 isAppTag || (entry.level.ordinal >= LogLevel.WARN.ordinal && !isFrameworkNoise)
             }
-        val keyLogLines = (if (primaryKeyLogs.isNotEmpty()) primaryKeyLogs else logEntries.filter { it.level.ordinal >= LogLevel.WARN.ordinal })
-            .takeLast(12)
-            .joinToString("\n") { it.raw }
+        val selectedLogs = if (primaryKeyLogs.isNotEmpty()) {
+            primaryKeyLogs
+        } else {
+            logEntries.filter { it.level.ordinal >= LogLevel.WARN.ordinal }
+        }
+        val keyLogLines = selectCompactKeyLogsWithHeaders(selectedLogs, maxLines = 28)
             .let { LogSanitizer.sanitizeAll(it).trim() }
 
         val fullKb = (fullReportChars / 1024).coerceAtLeast(1)
@@ -362,9 +372,9 @@ object DumpLogIssueReporter {
             }
             if (keyLogLines.isNotBlank()) {
                 appendLine()
-                appendLine("### Key Playback / TDLib / Error Logs")
+                appendLine("### Key Playback / Torrent / TDLib / Error Logs")
                 appendLine("```text")
-                appendLine(keyLogLines.take(1000))
+                appendLine(trimTrailingCompleteLines(keyLogLines, 1800))
                 appendLine("```")
             }
             if (diag.mpvLogs.isNotEmpty()) {
@@ -387,7 +397,7 @@ object DumpLogIssueReporter {
             return fullCandidate
         }
 
-        val truncationNote = "\n```\n...(compact summary truncated — paste full clipboard dump here)"
+        val truncationNote = "\n...(compact summary truncated — paste full clipboard dump here)"
         var low = 0
         var high = compactBody.length
         var bestBody = ""
@@ -395,7 +405,14 @@ object DumpLogIssueReporter {
         while (low <= high) {
             val mid = (low + high) ushr 1
             val safeEnd = adjustForSurrogatePair(compactBody, mid)
-            val candidateBody = compactBody.substring(0, safeEnd) + truncationNote
+            val lineSnapEnd = compactBody.lastIndexOf('\n', startIndex = (safeEnd - 1).coerceAtLeast(0))
+                .takeIf { it > safeEnd / 2 } ?: safeEnd
+            var snippet = compactBody.substring(0, lineSnapEnd).trimEnd()
+            val openFenceCount = Regex("```").findAll(snippet).count()
+            if (openFenceCount % 2 == 1) {
+                snippet += "\n```"
+            }
+            val candidateBody = snippet + truncationNote
             val encodedCandidate = basePrefix + urlEncode(candidateBody)
             if (encodedCandidate.length <= MAX_PREFILLED_URL_CHARS) {
                 bestBody = candidateBody
@@ -423,5 +440,49 @@ object DumpLogIssueReporter {
 
     private fun urlEncode(value: String): String {
         return URLEncoder.encode(value, StandardCharsets.UTF_8.name()).replace("+", "%20")
+    }
+
+    /**
+     * Picks the tail of relevant logcat lines while ensuring stack-trace headers (`Exception:` / `Caused by:`)
+     * are not dropped when a trace exceeds [maxLines].
+     */
+    private fun selectCompactKeyLogsWithHeaders(
+        entries: List<LogcatEntry>,
+        maxLines: Int,
+    ): String {
+        if (entries.isEmpty()) return ""
+        val tail = entries.takeLast(maxLines).toMutableList()
+        val firstSelectedIdx = entries.size - tail.size
+        // If the slice starts on indented `\tat` stack frames, prepend its exception header line(s)
+        if (firstSelectedIdx > 0 && isStackFrameLine(tail.first())) {
+            var idx = firstSelectedIdx - 1
+            val headerPrepends = ArrayList<LogcatEntry>(4)
+            while (idx >= 0 && headerPrepends.size < 4) {
+                val candidate = entries[idx]
+                headerPrepends.add(candidate)
+                if (!isStackFrameLine(candidate) && candidate.message.isNotBlank()) {
+                    break
+                }
+                idx--
+            }
+            tail.addAll(0, headerPrepends.asReversed())
+        }
+        return tail.joinToString("\n") { it.raw }
+    }
+
+    private fun isStackFrameLine(entry: LogcatEntry): Boolean {
+        val msg = entry.message.trimStart()
+        return msg.startsWith("at ") || entry.raw.contains("\tat ")
+    }
+
+    private fun trimTrailingCompleteLines(text: String, maxChars: Int): String {
+        if (text.length <= maxChars) return text
+        val cut = text.takeLast(maxChars)
+        val firstNewline = cut.indexOf('\n')
+        return if (firstNewline in 1 until cut.length - 1) {
+            "...\n" + cut.substring(firstNewline + 1)
+        } else {
+            cut
+        }
     }
 }

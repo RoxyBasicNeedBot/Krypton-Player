@@ -1,26 +1,48 @@
 package dev.roxy.kryptonplayer
 
 import android.content.Context
+import android.util.Log
 import coil3.ImageLoader
+import coil3.Uri
+import coil3.decode.DataSource
+import coil3.decode.ImageSource
 import coil3.disk.DiskCache
 import coil3.disk.directory
+import coil3.fetch.FetchResult
+import coil3.fetch.Fetcher
+import coil3.fetch.SourceFetchResult
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.CachePolicy
+import coil3.request.Options
 import coil3.request.crossfade
+import coil3.toAndroidUri
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.roxy.kryptonplayer.core.common.playback.FrameThumbnailExtractor
+import dev.roxy.kryptonplayer.core.data.archive.SafeZipExtractor
 import dev.roxy.kryptonplayer.core.data.repository.PreferencesRepository
+import dev.roxy.kryptonplayer.core.data.tdlib.TelegramStreamingProxy
+import dev.roxy.kryptonplayer.core.data.torrent.TorrentUriParser
 import dev.roxy.kryptonplayer.core.model.ThumbnailGenerationStrategy
+import dev.roxy.kryptonplayer.core.torrent.TorrentByteStream
+import dev.roxy.kryptonplayer.core.torrent.TorrentStreamProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import okhttp3.Cache
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import okio.FileSystem
+import okio.buffer
+import okio.source
+import java.io.FilterInputStream
+import java.io.IOException
+import java.io.InputStream
 import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 
@@ -35,6 +57,8 @@ object ImageLoaderModule {
         preferencesRepository: PreferencesRepository,
         okHttpClient: OkHttpClient,
         frameThumbnailExtractor: FrameThumbnailExtractor,
+        torrentStreamProvider: TorrentStreamProvider,
+        telegramStreamingProxy: TelegramStreamingProxy,
     ): ImageLoader {
         val imageOkHttpClient = okHttpClient.newBuilder()
             .dispatcher(
@@ -59,6 +83,8 @@ object ImageLoaderModule {
 
         return ImageLoader.Builder(context)
             .components {
+                add(TorrentImageFetcherFactory(torrentStreamProvider))
+                add(TdlibImageFetcherFactory(telegramStreamingProxy, imageOkHttpClient))
                 add(
                     OkHttpNetworkFetcherFactory(
                         callFactory = { imageOkHttpClient }
@@ -95,5 +121,134 @@ object ImageLoaderModule {
             )
             .crossfade(150)
             .build()
+    }
+}
+
+private class TorrentImageFetcherFactory(
+    private val torrentStreamProvider: TorrentStreamProvider,
+) : Fetcher.Factory<Uri> {
+    override fun create(data: Uri, options: Options, imageLoader: ImageLoader): Fetcher? {
+        if (!data.scheme.equals(TorrentUriParser.SCHEME, ignoreCase = true)) return null
+        val parsed = TorrentUriParser.parse(data.toString()) ?: return null
+        val category = SafeZipExtractor.classifyFile(parsed.fileName)
+        if (category == SafeZipExtractor.CATEGORY_VIDEO) return null
+        return TorrentStreamImageFetcher(parsed, torrentStreamProvider)
+    }
+}
+
+private class TorrentStreamImageFetcher(
+    private val parsed: dev.roxy.kryptonplayer.core.data.torrent.ParsedTorrentUri,
+    private val torrentStreamProvider: TorrentStreamProvider,
+) : Fetcher {
+    override suspend fun fetch(): FetchResult? {
+        val byteStream = torrentStreamProvider.openRangeStream(
+            infoHash = parsed.hash,
+            fileIndex = parsed.fileIndex,
+            offset = 0L,
+            length = parsed.fileSize.coerceAtLeast(0L),
+        ) ?: throw IOException("Unable to open torrent image stream: ${parsed.fileName}")
+
+        return runInterruptible(Dispatchers.IO) {
+            try {
+                val inputStream = TorrentBlockingInputStream(byteStream)
+                val mime = SafeZipExtractor.mimeTypeFor(parsed.fileName)
+                    .takeUnless { it == "application/octet-stream" }
+                SourceFetchResult(
+                    source = ImageSource(
+                        source = inputStream.source().buffer(),
+                        fileSystem = FileSystem.SYSTEM,
+                    ),
+                    mimeType = mime,
+                    dataSource = DataSource.NETWORK,
+                )
+            } catch (t: Throwable) {
+                runCatching { byteStream.close() }
+                throw t
+            }
+        }
+    }
+}
+
+private class TorrentBlockingInputStream(
+    private val delegate: TorrentByteStream,
+) : InputStream() {
+    override fun read(): Int {
+        val single = ByteArray(1)
+        val count = read(single, 0, 1)
+        return if (count < 0) -1 else single[0].toInt() and 0xFF
+    }
+
+    override fun read(b: ByteArray, off: Int, len: Int): Int {
+        if (len == 0) return 0
+        while (true) {
+            val read = delegate.read(b, off, len)
+            if (read != 0) return read
+            if (Thread.currentThread().isInterrupted) {
+                throw IOException("Torrent image stream interrupted")
+            }
+            try {
+                Thread.sleep(10L)
+            } catch (ie: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw IOException("Torrent image stream interrupted", ie)
+            }
+        }
+    }
+
+    override fun close() {
+        delegate.close()
+    }
+}
+
+private class TdlibImageFetcherFactory(
+    private val telegramStreamingProxy: TelegramStreamingProxy,
+    private val okHttpClient: OkHttpClient,
+) : Fetcher.Factory<Uri> {
+    override fun create(data: Uri, options: Options, imageLoader: ImageLoader): Fetcher? {
+        if (!data.scheme.equals("tdlib", ignoreCase = true)) return null
+        return TdlibStreamImageFetcher(data.toAndroidUri(), telegramStreamingProxy, okHttpClient)
+    }
+}
+
+private class TdlibStreamImageFetcher(
+    private val androidUri: android.net.Uri,
+    private val telegramStreamingProxy: TelegramStreamingProxy,
+    private val okHttpClient: OkHttpClient,
+) : Fetcher {
+    override suspend fun fetch(): FetchResult? = runInterruptible(Dispatchers.IO) {
+        val proxyUrl = telegramStreamingProxy.registerUri(androidUri)
+        val request = Request.Builder().url(proxyUrl).get().build()
+        val response = okHttpClient.newCall(request).execute()
+        if (!response.isSuccessful) {
+            val code = response.code
+            response.close()
+            Log.w("ImageLoaderModule", "TDLib proxy image HTTP $code for $androidUri")
+            throw IOException("HTTP $code loading $androidUri")
+        }
+        val body = response.body ?: run {
+            response.close()
+            throw IOException("Empty response body loading $androidUri")
+        }
+        val contentType = response.header("Content-Type")
+            ?.substringBefore(';')
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        val closingStream = object : FilterInputStream(body.byteStream()) {
+            override fun close() {
+                try {
+                    super.close()
+                } finally {
+                    response.close()
+                }
+            }
+        }
+        SourceFetchResult(
+            source = ImageSource(
+                source = closingStream.source().buffer(),
+                fileSystem = FileSystem.SYSTEM,
+            ),
+            mimeType = contentType,
+            dataSource = DataSource.NETWORK,
+        )
     }
 }

@@ -188,6 +188,7 @@ object AppLogCollector {
             .let { if (it.length > MAX_BREADCRUMBS_CHARS) truncateTrailingLines(it, MAX_BREADCRUMBS_CHARS) else it }
         val sanitizedMpvLogs = LogSanitizer.sanitizeAll(diag.mpvLogs.joinToString("\n")).trim()
         val sanitizedTdlibLogs = LogSanitizer.sanitizeAll(diag.tdlibEvents.joinToString("\n")).trim()
+        val sanitizedPackLogs = LogSanitizer.sanitizeAll(diag.packEvents.joinToString("\n")).trim()
         val sanitizedLogcat = LogSanitizer.sanitizeAll(fullLogcatText).trim()
 
         val prefix = buildString {
@@ -225,6 +226,17 @@ object AppLogCollector {
                 appendLine()
                 appendLine("```text")
                 appendLine(truncateTrailingLines(sanitizedTdlibLogs, 10_000))
+                appendLine("```")
+                appendLine("</details>")
+                appendLine()
+            }
+
+            if (sanitizedPackLogs.isNotBlank()) {
+                appendLine("### Torrent, Zip & Payload Router Logs (${diag.packEvents.size})")
+                appendLine("<details><summary>Click to view Torrent / Zip / Network Explorer Trail</summary>")
+                appendLine()
+                appendLine("```text")
+                appendLine(truncateTrailingLines(sanitizedPackLogs, 8_000))
                 appendLine("```")
                 appendLine("</details>")
                 appendLine()
@@ -369,6 +381,19 @@ object AppLogCollector {
             }.trimEnd()
         )
 
+        val sanitizedPackSection = LogSanitizer.sanitizeAll(
+            buildString {
+                appendLine("Pack Engine Status: ${mediaDiag.packStatus}")
+                if (mediaDiag.packLastError.isNotBlank()) {
+                    appendLine("Last Pack Error: ${mediaDiag.packLastError}")
+                }
+                if (mediaDiag.packEvents.isNotEmpty()) {
+                    appendLine("Recent Pack / Torrent / Zip Events (${mediaDiag.packEvents.size}):")
+                    mediaDiag.packEvents.forEach { appendLine("  $it") }
+                }
+            }.trimEnd()
+        )
+
         val sanitizedLogcatBlock = if (logcatLines.isNotEmpty()) {
             LogSanitizer.sanitizeAll(logcatLines.joinToString("\n") { it.raw })
         } else {
@@ -404,6 +429,10 @@ object AppLogCollector {
 
             appendLine("------------- TDLIB / TELEGRAM SESSION DIAGNOSTICS --------------")
             appendLine(sanitizedTdlibSection)
+            appendLine()
+
+            appendLine("------------- TORRENT, ZIP & PAYLOAD ROUTER ---------------------")
+            appendLine(sanitizedPackSection)
             appendLine()
 
             appendLine("------------- APP ACTIVITY & USER BREADCRUMBS -------------------")
