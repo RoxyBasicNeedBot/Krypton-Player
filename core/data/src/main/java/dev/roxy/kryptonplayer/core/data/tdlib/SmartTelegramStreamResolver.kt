@@ -3,10 +3,7 @@ package dev.roxy.kryptonplayer.core.data.tdlib
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
-import android.os.Handler
-import android.os.Looper
 import android.util.Log
-import android.widget.Toast
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import dev.roxy.kryptonplayer.core.data.download.TelegramDownloadManager
@@ -28,12 +25,14 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 /**
- * Pure Kotlin stream resolver for Telegram (`tdlib://`), offline cached files, and protected HTTP streams.
+ * Pure Kotlin stream resolver for Telegram (`tdlib://`), offline cached files, and direct HTTP streams.
  *
  * Resolution priority:
  * 1. Valid local / offline downloaded media files.
  * 2. Direct TDLib MTProto progressive streaming ([TdlibRandomAccessStream]) with [SmartMoovPrefetcher].
- * 3. Resilient HTTP fallback (with `/proxy/stream` headers, `Referer`, and 403/503 desktop UA retry).
+ *    (`tdlib://` streams run purely over TDLib MTProto without HTTP/Cloudflare fallback.)
+ * 3. Direct HTTP streaming (with `/proxy/stream` headers, `Referer`, and 403/503 desktop UA retry)
+ *    for explicit `http://`/`https://` network URLs only.
  */
 class SmartTelegramStreamResolver(
     private val context: Context,
@@ -46,14 +45,10 @@ class SmartTelegramStreamResolver(
     companion object {
         private const val TAG = "SmartTelegramResolver"
         private const val OFFLINE_FOLDER = "offline_media"
-        private const val TELEGRAM_BOT_API_MAX_BYTES = 20L * 1024L * 1024L
         private const val MOBILE_UA =
             "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36"
         private const val DESKTOP_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
-
-        @Volatile
-        private var lastWarnedVideoKey: String? = null
 
         private val defaultHttpClient: OkHttpClient by lazy {
             OkHttpClient.Builder()
@@ -64,15 +59,13 @@ class SmartTelegramStreamResolver(
                 .build()
         }
 
-        private fun isTelegramBotApiLimitExceeded(url: String, fileSize: Long): Boolean {
-            if (fileSize <= TELEGRAM_BOT_API_MAX_BYTES) return false
-            if (url.contains("/proxy/stream")) return false
-            return url.contains("/api/stream/") || url.contains("workers.dev")
-        }
-
         private fun sanitizeFileName(name: String): String {
             return name.replace(Regex("[\\/:*?\"<>|\\r\\n\\t]"), "_").trim()
         }
+    }
+
+    private fun isTdlibStreamUri(uriString: String): Boolean {
+        return uriString.startsWith("tdlib://", ignoreCase = true) || uriString.contains("/api/stream/")
     }
 
     data class StreamMetadata(
@@ -116,6 +109,7 @@ class SmartTelegramStreamResolver(
         val isPartial: Boolean,
         val rangeStart: Long,
         val rangeEndInclusive: Long,
+        val usedHttpFallback: Boolean = false,
     )
 
     fun extractMetadata(uri: Uri, customHeaders: Map<String, String> = emptyMap()): StreamMetadata {
@@ -144,7 +138,7 @@ class SmartTelegramStreamResolver(
         }.getOrDefault("")
 
         if (chatId == null || messageId == null || fileId.isEmpty() || fallbackUrl.isEmpty() || knownContentLength <= 0L) {
-            val cached = findMetadataFromCache(fileName, decodedFileName, fileId)
+            val cached = findMetadataFromCache(fileName, decodedFileName, fileId, effectiveToken)
             if (cached != null) {
                 if (chatId == null) chatId = cached.chatId
                 if (messageId == null) messageId = cached.messageId
@@ -185,19 +179,29 @@ class SmartTelegramStreamResolver(
             )
         }
 
-        // 2. Direct TDLib MTProto check (never skip just because TDLib is still warming up)
-        val canUseTdlib = (uriString.startsWith("tdlib://stream") || uriString.contains("/api/stream/")) &&
+        // 2. Direct TDLib MTProto check (never fall back to HTTP/Cloudflare for tdlib:// or /api/stream/)
+        val isTdlibUri = isTdlibStreamUri(uriString)
+        val prefs = preferencesRepository?.playerPreferences?.value
+        val hasConfiguredBotCreds = prefs != null &&
+            prefs.telegramBotToken.isNotBlank() &&
+            prefs.telegramApiId != 0 &&
+            prefs.telegramApiHash.isNotBlank()
+        val hasUserSessionWithoutBot = prefs != null &&
+            prefs.telegramToken.isNotBlank() &&
+            !hasConfiguredBotCreds
+
+        val canUseTdlib = isTdlibUri &&
             ((meta.chatId != null && meta.messageId != null) || meta.fileId.isNotEmpty()) &&
-            !tdlibManager.hasPermanentAuthFailure()
+            !tdlibManager.hasPermanentAuthFailure() &&
+            !hasUserSessionWithoutBot
 
         if (canUseTdlib) {
-            if (!tdlibManager.isReady()) {
-                val prefs = preferencesRepository?.playerPreferences?.value
-                if (prefs != null && prefs.telegramBotToken.isNotBlank() && prefs.telegramApiId != 0 && prefs.telegramApiHash.isNotBlank()) {
+            if (hasConfiguredBotCreds && prefs != null) {
+                if (!tdlibManager.isInitializedFor(prefs.telegramBotToken, prefs.telegramApiId, prefs.telegramApiHash)) {
                     tdlibManager.initialize(prefs.telegramBotToken, prefs.telegramApiId, prefs.telegramApiHash)
-                } else {
-                    tdlibManager.initializeFromCachedSession()
                 }
+            } else if (!tdlibManager.isReady()) {
+                tdlibManager.initializeFromCachedSession()
             }
             try {
                 val fileInfo = runBlocking {
@@ -229,27 +233,37 @@ class SmartTelegramStreamResolver(
                             offlineFile = tdLocal,
                         )
                     }
-                    val fallbackUrl = resolveFallbackHttpUrl(meta).takeIf {
-                        it.isNotEmpty() && !isTelegramBotApiLimitExceeded(it, effectiveSize)
-                    }
                     return ProbedSource(
                         totalSize = effectiveSize,
                         mimeType = mime,
                         tdlibFileId = fileInfo.fileId,
                         tdlibLocalPath = fileInfo.localPath,
-                        httpFallbackUrl = fallbackUrl,
+                        httpFallbackUrl = null,
                     )
                 }
             } catch (t: Throwable) {
-                Log.w(TAG, "TDLib probe failed, checking fallback HTTP: ${t.message}")
+                Log.w(TAG, "TDLib probe failed: ${t.message}")
+                MediaDiagnosticsTracker.recordTdlibEvent("ERROR", TAG, "TDLib probe failed: ${t.message}")
             }
         }
 
-        // 3. HTTP fallback / standard HTTP (skip Bot API /api/stream/ for >20MB files that always fail)
-        val fallbackUrl = resolveFallbackHttpUrl(meta)
+        if (isTdlibUri) {
+            val reason = when {
+                hasUserSessionWithoutBot -> "Active account is missing TDLib bot stream_config credentials"
+                tdlibManager.hasPermanentAuthFailure() -> "TDLib authentication failure"
+                else -> "TDLib could not resolve media via MTProto (fileId=${meta.fileId}, chatId=${meta.chatId}, msgId=${meta.messageId})"
+            }
+            MediaDiagnosticsTracker.recordTdlibEvent("ERROR", TAG, reason)
+            MediaDiagnosticsTracker.recordTdlibFailure("TDLib Probe Failed", reason)
+            return ProbedSource(
+                totalSize = meta.knownContentLength,
+                mimeType = mime,
+            )
+        }
+
+        // 3. Direct HTTP stream (explicit http/https URLs only; never used for tdlib://)
         val targetHttp = when {
             uriString.startsWith("http://") || uriString.startsWith("https://") -> uriString
-            fallbackUrl.isNotEmpty() && !isTelegramBotApiLimitExceeded(fallbackUrl, meta.knownContentLength) -> fallbackUrl
             else -> ""
         }
         if (targetHttp.isNotEmpty()) {
@@ -277,6 +291,7 @@ class SmartTelegramStreamResolver(
         rangeStart: Long,
         rangeEndInclusive: Long?,
         probed: ProbedSource? = null,
+        onStreamCreated: ((java.io.Closeable) -> Unit)? = null,
     ): OpenStreamResult {
         val resolvedProbe = probed ?: probeSource(meta)
         val start = rangeStart.coerceAtLeast(0L)
@@ -312,12 +327,13 @@ class SmartTelegramStreamResolver(
                     tdlibLocalPath = resolvedProbe.tdlibLocalPath,
                     start = start,
                     rangeEndInclusive = rangeEndInclusive,
+                    onStreamCreated = onStreamCreated,
                 )
             } catch (e: Throwable) {
-                if (e is TdlibDownloadException && meta.chatId != null && meta.messageId != null) {
+                tdlibManager.invalidateFileCache(resolvedProbe.tdlibFileId, meta.fileId)
+                if (e is TdlibDownloadException && e.errorCode != 503 && meta.chatId != null && meta.messageId != null) {
                     Log.w(TAG, "TDLib download error (${e.errorCode}: ${e.errorMessage}); refreshing file reference from message")
                     MediaDiagnosticsTracker.recordTdlibEvent("WARN", TAG, "Refreshing stale file ref (${e.errorCode}: ${e.errorMessage})")
-                    tdlibManager.invalidateFileCache(resolvedProbe.tdlibFileId, meta.fileId)
                     val refreshed = runCatching {
                         runBlocking {
                             tdlibMediaResolver.resolveFileFromMessage(
@@ -328,7 +344,7 @@ class SmartTelegramStreamResolver(
                             )
                         }
                     }.getOrNull()
-                    if (refreshed != null) {
+                    if (refreshed != null && (refreshed.fileId != resolvedProbe.tdlibFileId || refreshed.isCompleted)) {
                         val refreshedSize = refreshed.fileSize.takeIf { it > 0L } ?: resolvedProbe.totalSize
                         try {
                             return openTdlibStreamAttempt(
@@ -339,29 +355,26 @@ class SmartTelegramStreamResolver(
                                 tdlibLocalPath = refreshed.localPath,
                                 start = start,
                                 rangeEndInclusive = rangeEndInclusive,
+                                onStreamCreated = onStreamCreated,
                             )
                         } catch (retryErr: Throwable) {
+                            tdlibManager.invalidateFileCache(refreshed.fileId, meta.fileId)
                             Log.w(TAG, "TDLib retry after message refresh failed at $start: ${retryErr.message}")
                         }
                     }
                 }
-                val fallback = resolvedProbe.httpFallbackUrl
-                if (fallback.isNullOrBlank() || isTelegramBotApiLimitExceeded(fallback, resolvedProbe.totalSize)) {
                     val errMsg = e.message ?: e.javaClass.simpleName
                     MediaDiagnosticsTracker.recordTdlibEvent("ERROR", TAG, "TDLib stream open failed at $start: $errMsg")
                     MediaDiagnosticsTracker.recordTdlibFailure("Failed: $errMsg", errMsg)
                     throw if (e is IOException) e else IOException("TDLib MTProto stream failed at $start: $errMsg", e)
-                }
-                Log.w(TAG, "TDLib stream open failed at $start, trying HTTP fallback: ${e.message}")
             }
         }
 
-        // 3. HTTP fallback / standard HTTP
-        val fallbackCandidate = resolvedProbe.httpFallbackUrl?.takeIf { it.isNotBlank() }
-            ?: resolveFallbackHttpUrl(meta).takeIf { it.isNotBlank() }
-        if (fallbackCandidate != null && isTelegramBotApiLimitExceeded(fallbackCandidate, resolvedProbe.totalSize)) {
-            throw IOException("TDLib MTProto is connecting or unavailable for ${resolvedProbe.totalSize} byte file (>20 MB Bot API limit)")
+        if (isTdlibStreamUri(meta.originalUri.toString())) {
+            throw IOException("TDLib MTProto stream unavailable for ${meta.fileName.ifBlank { meta.originalUri.toString() }} (HTTP/Cloudflare fallback disabled)")
         }
+
+        // 3. Direct HTTP stream (explicit http/https URLs only)
         return openHttpFallbackStream(meta, start, rangeEndInclusive, resolvedProbe.httpFallbackUrl)
     }
 
@@ -374,6 +387,7 @@ class SmartTelegramStreamResolver(
         tdlibLocalPath: String,
         start: Long,
         rangeEndInclusive: Long?,
+        onStreamCreated: ((java.io.Closeable) -> Unit)? = null,
     ): OpenStreamResult {
         val lengthToRead = if (rangeEndInclusive != null) {
             (rangeEndInclusive - start + 1L).coerceAtLeast(0L)
@@ -398,6 +412,7 @@ class SmartTelegramStreamResolver(
             totalFileSize = initialTotalSize,
             localFilePath = tdlibLocalPath,
         )
+        onStreamCreated?.invoke(tdStream)
         try {
             val openedLen = tdStream.open(offset = start, length = lengthToRead)
             val knownTotal = tdStream.getTotalFileSize().takeIf { it > 0L } ?: initialTotalSize
@@ -413,22 +428,8 @@ class SmartTelegramStreamResolver(
                 else -> start
             }
             val rawInput = tdStream.asInputStream()
-            val usableHttpFallback = resolvedProbe.httpFallbackUrl?.takeIf {
-                it.isNotBlank() && !isTelegramBotApiLimitExceeded(it, knownTotal)
-            }
-            val resultStream: InputStream = if (usableHttpFallback != null) {
-                ResilientFailoverInputStream(
-                    primary = rawInput,
-                    startPosition = start,
-                    expectedTotalSize = knownTotal,
-                    meta = meta,
-                    fallbackOpener = { resumePos -> openHttpFallbackStream(meta, resumePos, rangeEndInclusive, usableHttpFallback) },
-                )
-            } else {
-                rawInput
-            }
             return OpenStreamResult(
-                inputStream = resultStream,
+                inputStream = rawInput,
                 totalSize = knownTotal,
                 contentLength = effectiveLen,
                 mimeType = resolvedProbe.mimeType,
@@ -450,23 +451,8 @@ class SmartTelegramStreamResolver(
         preferredUrl: String? = null,
     ): OpenStreamResult {
         val url = preferredUrl?.takeIf { it.isNotBlank() }
-            ?: resolveFallbackHttpUrl(meta).takeIf { it.isNotBlank() }
             ?: meta.originalUri.toString().takeIf { it.startsWith("http://") || it.startsWith("https://") }
-            ?: throw IOException("No playable TDLib or HTTP stream available for ${meta.originalUri}")
-
-        if (meta.originalUri.scheme == "tdlib") {
-            notifyFallbackToastOnce(meta, url)
-            tdlibManager.updateStreamingStats(
-                fileName = meta.fileName.ifEmpty { "Telegram Video (Fallback)" },
-                chatId = meta.chatId ?: 0L,
-                messageId = meta.messageId ?: 0L,
-                fileId = meta.fileId,
-                totalBytes = meta.knownContentLength,
-                downloadedBytes = 0L,
-                isDirectMtproto = false,
-                status = "Cloudflare Fallback Stream",
-            )
-        }
+            ?: throw IOException("No direct HTTP stream URL available for ${meta.originalUri}")
 
         val response = executeHttpRequestWithProxyHeaders(url, meta.customHeaders, start, rangeEndInclusive)
         if (!response.isSuccessful && response.code != 206) {
@@ -508,6 +494,7 @@ class SmartTelegramStreamResolver(
             isPartial = response.code == 206 || start > 0L,
             rangeStart = start,
             rangeEndInclusive = end,
+            usedHttpFallback = true,
         )
     }
 
@@ -591,53 +578,6 @@ class SmartTelegramStreamResolver(
         return headers
     }
 
-    private fun resolveFallbackHttpUrl(meta: StreamMetadata): String {
-        val rawFallback = when {
-            meta.fallbackUrl.isNotEmpty() -> meta.fallbackUrl
-            TelegramDownloadManager.getFallbackUrl(meta.fileName)?.isNotEmpty() == true ->
-                TelegramDownloadManager.getFallbackUrl(meta.fileName)!!
-            meta.decodedFileName != meta.fileName && TelegramDownloadManager.getFallbackUrl(meta.decodedFileName)?.isNotEmpty() == true ->
-                TelegramDownloadManager.getFallbackUrl(meta.decodedFileName)!!
-            meta.fileId.isNotEmpty() && TelegramDownloadManager.getFallbackUrl(meta.fileId)?.isNotEmpty() == true ->
-                TelegramDownloadManager.getFallbackUrl(meta.fileId)!!
-            meta.fileId.isNotEmpty() -> NetworkConfig.streamUrl(meta.fileId)
-            else -> ""
-        }
-
-        return if (rawFallback.contains("workers.dev") && !rawFallback.contains("token=") && meta.effectiveToken.isNotBlank()) {
-            if (rawFallback.contains("?")) "$rawFallback&token=${meta.effectiveToken}" else "$rawFallback?token=${meta.effectiveToken}"
-        } else {
-            rawFallback
-        }
-    }
-
-    private fun notifyFallbackToastOnce(meta: StreamMetadata, resolvedFallback: String) {
-        val videoKey = when {
-            meta.fileId.isNotEmpty() -> meta.fileId
-            meta.chatId != null && meta.messageId != null -> "${meta.chatId}:${meta.messageId}"
-            else -> resolvedFallback
-        }
-        val shouldWarn = synchronized(SmartTelegramStreamResolver::class.java) {
-            if (lastWarnedVideoKey != videoKey) {
-                lastWarnedVideoKey = videoKey
-                true
-            } else {
-                false
-            }
-        }
-        if (shouldWarn) {
-            Handler(Looper.getMainLooper()).post {
-                runCatching {
-                    Toast.makeText(
-                        context,
-                        "Streaming via Cloud (slower). Add this channel to get faster direct streaming.",
-                        Toast.LENGTH_LONG,
-                    ).show()
-                }
-            }
-        }
-    }
-
     private fun findValidOfflineFile(meta: StreamMetadata): File? {
         val uriString = meta.originalUri.toString()
         val rawPath = if (uriString.startsWith("file://")) meta.originalUri.path else null
@@ -669,12 +609,26 @@ class SmartTelegramStreamResolver(
         return offlineFile.takeIf { valid }
     }
 
-    private fun findMetadataFromCache(fileName: String, decodedFileName: String, fileId: String): ResolvedStreamInfo? {
+    private fun findMetadataFromCache(
+        fileName: String,
+        decodedFileName: String,
+        fileId: String,
+        preferredToken: String = "",
+    ): ResolvedStreamInfo? {
         if (fileName.isBlank() && decodedFileName.isBlank() && fileId.isBlank()) return null
         return try {
             val cacheDir = File(context.filesDir, "telegram_cache")
             if (!cacheDir.exists()) return null
-            val files = cacheDir.listFiles() ?: return null
+            val rawFiles = cacheDir.listFiles() ?: return null
+            val userSuffix = preferredToken.trim()
+                .takeIf { it.isNotBlank() }
+                ?.takeLast(12)
+                ?.replace(Regex("[^a-zA-Z0-9]"), "_")
+            val files = if (!userSuffix.isNullOrBlank()) {
+                rawFiles.sortedByDescending { it.name.contains("_${userSuffix}") }
+            } else {
+                rawFiles.toList()
+            }
 
             val targetNames = mutableSetOf<String>()
             if (fileName.isNotBlank()) {
@@ -937,54 +891,6 @@ class SmartTelegramStreamResolver(
         override fun close() {
             runCatching { sourceStream.close() }
             runCatching { response.close() }
-        }
-    }
-
-    private class ResilientFailoverInputStream(
-        private var primary: InputStream,
-        startPosition: Long,
-        private val expectedTotalSize: Long,
-        private val meta: StreamMetadata,
-        private val fallbackOpener: (Long) -> OpenStreamResult,
-    ) : InputStream() {
-        private var currentPos = startPosition
-        private var switchedToFallback = false
-        private val oneByte = ByteArray(1)
-
-        override fun read(): Int {
-            val n = read(oneByte, 0, 1)
-            return if (n < 0) -1 else oneByte[0].toInt() and 0xFF
-        }
-
-        override fun read(b: ByteArray, off: Int, len: Int): Int {
-            return try {
-                val n = primary.read(b, off, len)
-                if (n > 0) {
-                    currentPos += n
-                    n
-                } else if (n < 0 && expectedTotalSize > 0L && currentPos < expectedTotalSize && !switchedToFallback) {
-                    switchToFallbackAndRead(b, off, len, IOException("Premature EOF at $currentPos/$expectedTotalSize"))
-                } else {
-                    n
-                }
-            } catch (e: IOException) {
-                if (switchedToFallback) throw e
-                switchToFallbackAndRead(b, off, len, e)
-            }
-        }
-
-        private fun switchToFallbackAndRead(b: ByteArray, off: Int, len: Int, cause: IOException): Int {
-            switchedToFallback = true
-            runCatching { primary.close() }
-            val fallbackResult = runCatching { fallbackOpener(currentPos) }.getOrElse { throw cause }
-            primary = fallbackResult.inputStream
-            val n = primary.read(b, off, len)
-            if (n > 0) currentPos += n
-            return n
-        }
-
-        override fun close() {
-            runCatching { primary.close() }
         }
     }
 }

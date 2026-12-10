@@ -259,12 +259,27 @@ class TdlibManager @Inject constructor(
         publishSessionDiagnostics()
     }
 
+    fun getActiveSessionId(): String = currentSessionId
+
+    fun isInitializedFor(botToken: String, apiId: Int, apiHash: String): Boolean {
+        val cleanToken = botToken.trim()
+        val cleanHash = apiHash.trim()
+        if (cleanToken.isBlank() || apiId == 0 || cleanHash.isBlank()) return false
+        return (client != null || _authState.value is AuthState.Initializing || _authState.value is AuthState.Ready) &&
+            cleanToken == lastBotToken &&
+            apiId == lastApiId &&
+            cleanHash == lastApiHash
+    }
+
     fun getCachedFile(fileId: Int): TdApi.File? = cachedFiles[fileId]
 
     fun getCachedRemoteFile(remoteFileId: String): TdApi.File? {
         val normalized = normalizeRemoteFileId(remoteFileId)
         val internalId = remoteFileIdCache[normalized] ?: return null
-        return cachedFiles[internalId]?.takeIf { it.size > 0L || it.local.path.isNotEmpty() }
+        return cachedFiles[internalId]?.takeIf {
+            (it.local.canBeDownloaded || it.local.isDownloadingCompleted) &&
+                (it.size > 0L || it.local.path.isNotEmpty() || it.local.isDownloadingActive)
+        }
     }
 
     private fun normalizeRemoteFileId(remoteFileId: String): String {
@@ -450,9 +465,9 @@ class TdlibManager @Inject constructor(
      */
     @Synchronized
     fun initialize(botToken: String, apiId: Int, apiHash: String) {
-        val effectiveBotToken = botToken.ifBlank { "" }
+        val effectiveBotToken = botToken.trim()
         val effectiveApiId = if (apiId != 0) apiId else 0
-        val effectiveApiHash = apiHash.ifBlank { "" }
+        val effectiveApiHash = apiHash.trim()
 
         val credentialsChanged = effectiveBotToken != lastBotToken ||
             effectiveApiId != lastApiId ||
@@ -724,6 +739,18 @@ class TdlibManager @Inject constructor(
     private val inFlightPublicChatSearches = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CopyOnWriteArrayList<(TdApi.Chat?) -> Unit>>()
     private val failedChats = java.util.concurrent.ConcurrentHashMap<Long, Long>()
 
+    private fun invalidateResolvedChat(chatId: Long) {
+        val absId = kotlin.math.abs(chatId)
+        val bareId = if (absId > 1000000000000L) absId - 1000000000000L else absId
+        val fullId = 1000000000000L + bareId
+        resolvedChatsById.remove(chatId)
+        resolvedChatsById.remove(-chatId)
+        resolvedChatsById.remove(bareId)
+        resolvedChatsById.remove(-bareId)
+        resolvedChatsById.remove(fullId)
+        resolvedChatsById.remove(-fullId)
+    }
+
     private fun cacheResolvedChat(chat: TdApi.Chat) {
         resolvedChatsById[chat.id] = chat
         val absId = kotlin.math.abs(chat.id)
@@ -904,7 +931,7 @@ class TdlibManager @Inject constructor(
                     c.send(TdApi.CreateSupergroupChat(bareId, true)) { res3 ->
                         if (res3 is TdApi.Chat) {
                             val chat = res3 as TdApi.Chat
-                            cacheResolvedChat(chat)
+                            // Do not mark forced local stub as resolved in resolvedChatsById until server confirms access.
                             failedChats.remove(chatId)
                             failedChats.remove(-chatId)
                             failedChats.remove(bareId)
@@ -1121,7 +1148,9 @@ class TdlibManager @Inject constructor(
             c.send(TdApi.GetRemoteFile(candidateId, fileType)) { result ->
                 if (result is TdApi.File) {
                     cachedFiles[result.id] = result
-                    remoteFileIdCache[urlSafeClean] = result.id
+                    if (result.local.canBeDownloaded || result.local.isDownloadingCompleted || result.size > 0L) {
+                        remoteFileIdCache[urlSafeClean] = result.id
+                    }
                     addLog("SUCCESS", "Resolved remote file: id=${result.id}, size=${result.size}")
                     callback?.invoke(result)
                 } else {
@@ -1181,6 +1210,7 @@ class TdlibManager @Inject constructor(
                     val isChannelInvalid = result.message.contains("CHANNEL_INVALID", ignoreCase = true)
                     val isChatNotFound = result.message.contains("Chat not found", ignoreCase = true)
                     if (isChannelInvalid) {
+                        invalidateResolvedChat(effectiveChatId)
                         val knownUsername = getRegisteredChannelUsername(effectiveChatId)
                         if (!knownUsername.isNullOrEmpty()) {
                             addLog("INFO", "CHANNEL_INVALID for chat $effectiveChatId. Re-resolving public chat @$knownUsername...")
@@ -1521,7 +1551,7 @@ class TdlibManager @Inject constructor(
         }
         client = null
         if (latch != null) {
-            runCatching { latch.await(1500L, TimeUnit.MILLISECONDS) }
+            runCatching { latch.await(3000L, TimeUnit.MILLISECONDS) }
             pendingCloseLatch = null
         }
         lastNetworkOptimizeMs = 0L
@@ -1529,7 +1559,10 @@ class TdlibManager @Inject constructor(
         fileErrorListeners.clear()
         remoteFileIdCache.clear()
         cachedFiles.clear()
+        TdlibRandomAccessStream.clearSessionCoordinators(currentSessionId)
         updateAuthState(AuthState.Idle)
+        channelUsernames.clear()
+        failedChats.clear()
         resolvedPublicChats.clear()
         resolvedChatsById.clear()
         failedPublicChatSearches.clear()

@@ -252,17 +252,20 @@ class TelegramViewModel @Inject constructor(
 
     val allChannelVideos: StateFlow<List<Video>> = combine(
         _channelPosts,
-        _channelVideos
-    ) { posts, rawVideos ->
+        _channelVideos,
+        userToken,
+        _selectedChannel,
+    ) { posts, rawVideos, token, selectedCh ->
         val list = mutableListOf<Video>()
         rawVideos.forEach { list.add(it) }
+        val channelUser = selectedCh?.channel_username
 
         posts.forEach { post ->
             if (post.postType == "video" || post.postType == "photo" || post.postType == "image") {
-                list.add(mapPostToVideo(post))
+                list.add(mapPostToVideo(post, token, channelUser))
             } else if (post.postType == "album") {
                 post.mediaItems?.forEach { item ->
-                    list.add(mapMediaItemToVideo(item, post))
+                    list.add(mapMediaItemToVideo(item, post, token, channelUser))
                 }
             }
         }
@@ -969,6 +972,8 @@ class TelegramViewModel @Inject constructor(
                     apiId = account.apiId,
                     apiHash = account.apiHash
                 )
+            } else {
+                tdlibManager.shutdown()
             }
 
             fetchVideos()
@@ -1025,12 +1030,16 @@ class TelegramViewModel @Inject constructor(
                     }
 
                     val botToken = streamConfig?.botToken
-                    if (!botToken.isNullOrEmpty() && streamConfig != null) {
+                    val apiId = streamConfig?.apiId ?: 0
+                    val apiHash = streamConfig?.apiHash.orEmpty()
+                    if (!botToken.isNullOrEmpty() && apiId != 0 && apiHash.isNotEmpty()) {
                         tdlibManager.initialize(
                             botToken = botToken,
-                            apiId = streamConfig.apiId ?: 0,
-                            apiHash = streamConfig.apiHash ?: ""
+                            apiId = apiId,
+                            apiHash = apiHash
                         )
+                    } else {
+                        tdlibManager.shutdown()
                     }
                     fetchVideos()
                     fetchChannels()
@@ -1121,12 +1130,16 @@ class TelegramViewModel @Inject constructor(
                         )
                     }
                     val botToken = streamConfig?.botToken
-                    if (!botToken.isNullOrEmpty() && streamConfig != null) {
+                    val apiId = streamConfig?.apiId ?: 0
+                    val apiHash = streamConfig?.apiHash.orEmpty()
+                    if (!botToken.isNullOrEmpty() && apiId != 0 && apiHash.isNotEmpty()) {
                         tdlibManager.initialize(
                             botToken = botToken,
-                            apiId = streamConfig.apiId ?: 0,
-                            apiHash = streamConfig.apiHash ?: ""
+                            apiId = apiId,
+                            apiHash = apiHash
                         )
+                    } else {
+                        tdlibManager.shutdown()
                     }
                     fetchVideos()
                     fetchChannels()
@@ -1403,22 +1416,22 @@ class TelegramViewModel @Inject constructor(
                 return android.net.Uri.fromFile(directF)
             }
         }
+        val activeToken = preferencesRepository.playerPreferences.value.telegramToken
         val extId = video.externalId
         val baseRemoteStream = when {
             video.uriString.startsWith("tdlib://") -> video.uriString
             video.path.startsWith("http") -> video.path
             video.uriString.startsWith("http") -> video.uriString
-            !extId.isNullOrEmpty() -> dev.roxy.kryptonplayer.core.data.network.NetworkConfig.streamUrl(extId)
+            !extId.isNullOrEmpty() -> dev.roxy.kryptonplayer.core.data.network.NetworkConfig.streamUrl(extId, activeToken)
             else -> video.uriString
         }
-        val remoteStream = if (baseRemoteStream.startsWith("tdlib://") && !baseRemoteStream.contains("username=")) {
+        val remoteWithUsername = if (baseRemoteStream.startsWith("tdlib://") && !baseRemoteStream.contains("username=")) {
             try {
                 val parsedUri = android.net.Uri.parse(baseRemoteStream)
                 val cId = parsedUri.getQueryParameter("chatId")?.toLongOrNull()
                 if (cId != null) {
-                    val token = preferencesRepository.playerPreferences.value.telegramToken
                     val u = tdlibManager.getRegisteredChannelUsername(cId)
-                        ?: telegramCacheManager.getChannelUsername(cId, token)
+                        ?: telegramCacheManager.getChannelUsername(cId, activeToken)
                     if (!u.isNullOrEmpty()) {
                         tdlibManager.registerChannelUsername(cId, u)
                         val sep = if (baseRemoteStream.contains("?")) "&" else "?"
@@ -1428,7 +1441,13 @@ class TelegramViewModel @Inject constructor(
             } catch (_: Exception) { baseRemoteStream }
         } else baseRemoteStream
 
-        val fallbackUrl = if (!extId.isNullOrEmpty()) dev.roxy.kryptonplayer.core.data.network.NetworkConfig.streamUrl(extId) else ""
+        val remoteStream = if (remoteWithUsername.startsWith("tdlib://") && !remoteWithUsername.contains("token=") && activeToken.isNotBlank()) {
+            val sep = if (remoteWithUsername.contains("?")) "&" else "?"
+            val encodedToken = try { java.net.URLEncoder.encode(activeToken, "UTF-8") } catch (_: Exception) { activeToken }
+            "$remoteWithUsername${sep}token=$encodedToken"
+        } else remoteWithUsername
+
+        val fallbackUrl = if (!extId.isNullOrEmpty()) dev.roxy.kryptonplayer.core.data.network.NetworkConfig.streamUrl(extId, activeToken) else ""
         dev.roxy.kryptonplayer.core.data.download.TelegramDownloadManager.registerFallbackUrl(video.nameWithExtension, remoteStream)
         if (fallbackUrl.isNotEmpty()) {
             dev.roxy.kryptonplayer.core.data.download.TelegramDownloadManager.registerFallbackUrl(video.nameWithExtension, fallbackUrl)
@@ -1440,7 +1459,7 @@ class TelegramViewModel @Inject constructor(
             }
         }
         return if (remoteStream.startsWith("file://") && !extId.isNullOrEmpty()) {
-            android.net.Uri.parse(dev.roxy.kryptonplayer.core.data.network.NetworkConfig.streamUrl(extId))
+            android.net.Uri.parse(dev.roxy.kryptonplayer.core.data.network.NetworkConfig.streamUrl(extId, activeToken))
         } else {
             android.net.Uri.parse(remoteStream)
         }

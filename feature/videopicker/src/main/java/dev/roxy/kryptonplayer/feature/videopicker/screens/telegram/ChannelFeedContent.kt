@@ -295,15 +295,15 @@ fun ChannelFeedContent(
         }
     }
 
-    val allChannelImages = remember(distinctPosts) {
+    val allChannelImages = remember(distinctPosts, userToken, channel.channel_username) {
         val list = mutableListOf<Video>()
         distinctPosts.forEach { post ->
             if (post.postType == "photo") {
-                list.add(mapPostToVideo(post))
+                list.add(mapPostToVideo(post, userToken, channel.channel_username))
             } else if (post.postType == "album") {
                 post.mediaItems?.forEach { item ->
                     if (item.type == "photo") {
-                        list.add(mapMediaItemToVideo(item, post))
+                        list.add(mapMediaItemToVideo(item, post, userToken, channel.channel_username))
                     }
                 }
             }
@@ -945,12 +945,13 @@ fun ChannelPostCard(
 ) {
     val context = LocalContext.current
     var showPostOptions by remember { mutableStateOf(false) }
-    val postVideo = remember(post, userToken) { mapPostToVideo(post, userToken) }
+    val selectedChannelUsername = viewModel.selectedChannel.collectAsState().value?.channel_username
+    val postVideo = remember(post, userToken, selectedChannelUsername) { mapPostToVideo(post, userToken, selectedChannelUsername) }
     val isDownloaded = remember(postVideo, downloadedKeys) { 
         val albumItems = post.mediaItems
         if (post.postType == "album" && !albumItems.isNullOrEmpty()) {
             albumItems.all { item ->
-                val v = mapMediaItemToVideo(item, post, userToken)
+                val v = mapMediaItemToVideo(item, post, userToken, selectedChannelUsername)
                 viewModel.isVideoDownloaded(v, downloadedKeys)
             }
         } else {
@@ -1200,7 +1201,7 @@ fun ChannelPostCard(
                 val albumItems = post.mediaItems
                 if (post.postType == "album" && !albumItems.isNullOrEmpty()) {
                     albumItems.forEach { item ->
-                        viewModel.downloadToWatch(mapMediaItemToVideo(item, post, userToken))
+                        viewModel.downloadToWatch(mapMediaItemToVideo(item, post, userToken, selectedChannelUsername))
                     }
                 } else {
                     viewModel.downloadToWatch(postVideo)
@@ -1211,7 +1212,7 @@ fun ChannelPostCard(
                 val albumItems = post.mediaItems
                 if (post.postType == "album" && !albumItems.isNullOrEmpty()) {
                     albumItems.forEach { item ->
-                        viewModel.saveToGallery(mapMediaItemToVideo(item, post, userToken))
+                        viewModel.saveToGallery(mapMediaItemToVideo(item, post, userToken, selectedChannelUsername))
                     }
                 } else {
                     viewModel.saveToGallery(postVideo)
@@ -1509,7 +1510,9 @@ fun PhotoPostLayout(
             .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable {
-                val video = mapPostToVideo(post)
+                val activeToken = viewModel?.userToken?.value
+                val chUsername = viewModel?.selectedChannel?.value?.channel_username
+                val video = mapPostToVideo(post, activeToken, chUsername)
                 onImageClick(listOf(video), 0)
             }
     ) {
@@ -1527,18 +1530,23 @@ fun PhotoPostLayout(
     }
 }
 
-fun mapMediaItemToVideo(item: MediaItemDto, parentPost: ChannelPostDto, token: String? = null): Video {
+fun mapMediaItemToVideo(
+    item: MediaItemDto,
+    parentPost: ChannelPostDto,
+    token: String? = null,
+    channelUsername: String? = null,
+): Video {
     val isImage = item.type == "photo"
-    val baseFallback = dev.roxy.kryptonplayer.core.data.network.NetworkConfig.streamUrl(item.fileId)
-    val fallbackUrl = if (!token.isNullOrEmpty()) "$baseFallback?token=$token" else baseFallback
+    val fallbackUrl = dev.roxy.kryptonplayer.core.data.network.NetworkConfig.streamUrl(item.fileId, token ?: "")
     val msgId = item.messageId ?: parentPost.messageId
     val encodedFallback = java.net.URLEncoder.encode(fallbackUrl, "UTF-8")
     val safeName = try { java.net.URLEncoder.encode(item.fileName ?: "video.mp4", "UTF-8") } catch (_: Exception) { "video.mp4" }
-    val tokenParam = if (!token.isNullOrEmpty()) "&token=$token" else ""
+    val userParam = if (!channelUsername.isNullOrBlank()) "&username=${java.net.URLEncoder.encode(channelUsername, "UTF-8")}" else ""
+    val tokenParam = if (!token.isNullOrBlank()) "&token=${java.net.URLEncoder.encode(token, "UTF-8")}" else ""
     val streamUrl = if (isImage) {
         fallbackUrl
     } else {
-        "tdlib://stream?chatId=${parentPost.channelId}&messageId=$msgId&fileId=${item.fileId}&size=${item.fileSize ?: 0L}&name=$safeName&fallback=$encodedFallback$tokenParam"
+        "tdlib://stream?chatId=${parentPost.channelId}&messageId=$msgId&fileId=${item.fileId}&size=${item.fileSize ?: 0L}&name=$safeName$userParam&fallback=$encodedFallback$tokenParam"
     }
 
     // Register fallback URLs for seamless resilient player DataSource recovery
@@ -1580,8 +1588,10 @@ fun AlbumPostLayout(
     val items = post.mediaItems ?: return
     if (items.isEmpty()) return
 
-    val albumVideos = remember(items) {
-        items.map { mapMediaItemToVideo(it, post) }
+    val activeToken = viewModel?.userToken?.value
+    val chUsername = viewModel?.selectedChannel?.value?.channel_username
+    val albumVideos = remember(items, activeToken, chUsername) {
+        items.map { mapMediaItemToVideo(it, post, activeToken, chUsername) }
     }
 
     Box(
@@ -1949,17 +1959,21 @@ fun AudioPostLayout(
     }
 }
 
-fun mapPostToVideo(post: ChannelPostDto, token: String? = null): Video {
+fun mapPostToVideo(
+    post: ChannelPostDto,
+    token: String? = null,
+    channelUsername: String? = null,
+): Video {
     val isImage = post.postType == "photo"
-    val baseFallback = dev.roxy.kryptonplayer.core.data.network.NetworkConfig.streamUrl(post.fileId ?: "")
-    val fallbackUrl = if (!token.isNullOrEmpty()) "$baseFallback?token=$token" else baseFallback
+    val fallbackUrl = dev.roxy.kryptonplayer.core.data.network.NetworkConfig.streamUrl(post.fileId ?: "", token ?: "")
     val encodedFallback = java.net.URLEncoder.encode(fallbackUrl, "UTF-8")
     val safeName = try { java.net.URLEncoder.encode(post.fileName ?: "video.mp4", "UTF-8") } catch (_: Exception) { "video.mp4" }
-    val tokenParam = if (!token.isNullOrEmpty()) "&token=$token" else ""
+    val userParam = if (!channelUsername.isNullOrBlank()) "&username=${java.net.URLEncoder.encode(channelUsername, "UTF-8")}" else ""
+    val tokenParam = if (!token.isNullOrBlank()) "&token=${java.net.URLEncoder.encode(token, "UTF-8")}" else ""
     val streamUrl = if (isImage) {
         fallbackUrl
     } else {
-        "tdlib://stream?chatId=${post.channelId}&messageId=${post.messageId}&fileId=${post.fileId}&size=${post.fileSize ?: 0L}&name=$safeName&fallback=$encodedFallback$tokenParam"
+        "tdlib://stream?chatId=${post.channelId}&messageId=${post.messageId}&fileId=${post.fileId}&size=${post.fileSize ?: 0L}&name=$safeName$userParam&fallback=$encodedFallback$tokenParam"
     }
 
     // Register fallback URLs for seamless resilient player DataSource recovery

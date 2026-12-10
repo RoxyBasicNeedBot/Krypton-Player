@@ -43,6 +43,8 @@ class TdlibRandomAccessStream(
         private const val POLL_INTERVAL_MS = 15L
         private const val YIELD_POLL_INTERVAL_MS = 50L
         private const val PREBUFFER_TIMEOUT_MS = 60_000L
+        private const val ZERO_BYTE_PREBUFFER_TIMEOUT_MS = 25_000L
+        private const val ZERO_BYTE_INACTIVE_FAIL_MS = 6_000L
         private const val STREAM_REISSUE_COOLDOWN_MS = 15_000L
         private const val SAME_REQUEST_RETRY_COOLDOWN_MS = 2_500L
         private const val CURSOR_SWITCH_DEBOUNCE_MS = 350L
@@ -58,31 +60,48 @@ class TdlibRandomAccessStream(
         const val END_OF_INPUT = -1
 
         private val streamSeqGenerator = AtomicLong(0L)
-        private val fileCoordinators = ConcurrentHashMap<Int, FileStreamCoordinator>()
+        private val fileCoordinators = ConcurrentHashMap<String, FileStreamCoordinator>()
 
         private fun alignOffsetDown(offset: Long): Long {
             if (offset <= 0L) return 0L
             return (offset / TDLIB_OFFSET_ALIGNMENT_BYTES) * TDLIB_OFFSET_ALIGNMENT_BYTES
         }
 
-        private fun coordinatorFor(fileId: Int): FileStreamCoordinator {
+        private fun coordinatorKey(sessionId: String, fileId: Int): String {
+            return "${sessionId.ifBlank { "default" }}:$fileId"
+        }
+
+        private fun coordinatorFor(sessionId: String, fileId: Int): FileStreamCoordinator {
+            val key = coordinatorKey(sessionId, fileId)
             if (fileCoordinators.size > MAX_CACHED_COORDINATORS) {
                 val it = fileCoordinators.entries.iterator()
                 var evicted = 0
                 while (it.hasNext() && evicted < 16) {
                     val entry = it.next()
-                    if (entry.key != fileId && !entry.value.hasActiveStreams()) {
+                    if (entry.key != key && !entry.value.hasActiveStreams()) {
                         it.remove()
                         evicted++
                     }
                 }
             }
-            return fileCoordinators.computeIfAbsent(fileId) { FileStreamCoordinator(fileId) }
+            return fileCoordinators.computeIfAbsent(key) { FileStreamCoordinator(fileId) }
+        }
+
+        fun clearSessionCoordinators(sessionId: String) {
+            val prefix = "${sessionId.ifBlank { "default" }}:"
+            val it = fileCoordinators.entries.iterator()
+            while (it.hasNext()) {
+                val entry = it.next()
+                if (entry.key.startsWith(prefix)) {
+                    entry.value.notifyAllStreams()
+                    it.remove()
+                }
+            }
         }
 
         fun prewarmHead(tdlibManager: TdlibManager, tdlibFileId: Int) {
             if (!tdlibManager.isReady() || tdlibManager.isExplicitFullDownload(tdlibFileId)) return
-            val coord = coordinatorFor(tdlibFileId)
+            val coord = coordinatorFor(tdlibManager.getActiveSessionId(), tdlibFileId)
             if (coord.hasActiveStreams()) return
             tdlibManager.getCachedFile(tdlibFileId)?.let { cached ->
                 coord.recordFile(cached)
@@ -134,6 +153,12 @@ class TdlibRandomAccessStream(
         var lastDownloadErrorCode: Int = 0
         @Volatile
         var lastDownloadErrorMessage: String? = null
+        @Volatile
+        var canBeDownloaded: Boolean = true
+        @Volatile
+        var observedFileUpdate: Boolean = false
+        @Volatile
+        var lastInactiveZeroTimeMs: Long = 0L
 
         private var lastRequestedOffset: Long = -1L
         private var lastRequestedLimit: Long = -1L
@@ -146,6 +171,13 @@ class TdlibRandomAccessStream(
                     wl.notifyAll()
                 }
             }
+        }
+
+        fun notifyAllStreams() {
+            val locksToNotify = synchronized(coordLock) {
+                activeStreams.values.map { it.waitLock }
+            }
+            notifyWaitLocks(locksToNotify)
         }
 
         fun hasActiveStreams(): Boolean = synchronized(coordLock) { activeStreams.isNotEmpty() }
@@ -278,11 +310,19 @@ class TdlibRandomAccessStream(
                 currentDownloadedSize = file.local.downloadedSize
                 isDownloadingActive = file.local.isDownloadingActive
                 isCompleted = diskComplete
+                observedFileUpdate = true
+                canBeDownloaded = file.local.canBeDownloaded || diskComplete
+                val now = System.currentTimeMillis()
                 if (file.size > 0L) {
                     knownTotalSize = file.size
                 }
                 if (file.local.downloadedSize > prevDownloadedSize) {
-                    lastProgressTimeMs = System.currentTimeMillis()
+                    lastProgressTimeMs = now
+                }
+                if (diskComplete || file.local.isDownloadingActive || file.local.downloadedSize > 0L || file.local.downloadedPrefixSize > 0L) {
+                    lastInactiveZeroTimeMs = 0L
+                } else if (lastRequestTimeMs > 0L && (now - lastRequestTimeMs) >= 1_000L && lastInactiveZeroTimeMs == 0L) {
+                    lastInactiveZeroTimeMs = now
                 }
                 if (file.local.path.isNotEmpty() && file.local.downloadedPrefixSize > 0L) {
                     val start = file.local.downloadOffset
@@ -436,7 +476,7 @@ class TdlibRandomAccessStream(
     private val leaseAcquired = AtomicBoolean(false)
     private val lock = Object()
     private val rafLock = Any()
-    private val coordinator = coordinatorFor(tdlibFileId)
+    private val coordinator = coordinatorFor(tdlibManager.getActiveSessionId(), tdlibFileId)
 
     private var randomAccessFile: RandomAccessFile? = null
     private var currentPosition = 0L
@@ -615,7 +655,8 @@ class TdlibRandomAccessStream(
                 if (bytesRemaining != LENGTH_UNSET) minOf(bytesRemaining, 32768L) else 32768L
             }
             val minRequired = if (currentPosition == 0L) minOf(targetInitialBytes, 64L) else 1L
-            val prebufferDeadline = System.currentTimeMillis() + PREBUFFER_TIMEOUT_MS
+            val openStartTimeMs = System.currentTimeMillis()
+            val prebufferDeadline = openStartTimeMs + PREBUFFER_TIMEOUT_MS
             var wasOwner = false
             synchronized(lock) {
                 while (!closed.get() &&
@@ -623,12 +664,37 @@ class TdlibRandomAccessStream(
                     getAvailableBytesAt(currentPosition) < minRequired &&
                     System.currentTimeMillis() < prebufferDeadline
                 ) {
+                    if (!tdlibManager.isReady()) {
+                        throw TdlibDownloadException(503, "TDLib session is not ready or switched while prebuffering")
+                    }
                     val errMsg = coordinator.lastDownloadErrorMessage
                     val errCode = coordinator.lastDownloadErrorCode
                     if (!errMsg.isNullOrBlank()) {
                         throw TdlibDownloadException(errCode, errMsg)
                     }
+                    if (coordinator.observedFileUpdate &&
+                        !coordinator.canBeDownloaded &&
+                        !coordinator.isCompleted &&
+                        getAvailableBytesAt(currentPosition) == 0L
+                    ) {
+                        throw TdlibDownloadException(400, "TDLib file cannot be downloaded in active session")
+                    }
                     val now = System.currentTimeMillis()
+                    val zeroProgressSoFar = coordinator.currentDownloadedSize == 0L &&
+                        coordinator.currentDownloadedPrefixSize == 0L &&
+                        getAvailableBytesAt(currentPosition) == 0L
+                    if (zeroProgressSoFar) {
+                        val inactiveSince = coordinator.lastInactiveZeroTimeMs
+                        if (inactiveSince > 0L &&
+                            (now - openStartTimeMs) >= 7_000L &&
+                            (now - inactiveSince) >= ZERO_BYTE_INACTIVE_FAIL_MS
+                        ) {
+                            throw TdlibDownloadException(504, "TDLib MTProto download stopped with 0 bytes (cross-bot file_id or expired file reference)")
+                        }
+                        if ((now - openStartTimeMs) >= ZERO_BYTE_PREBUFFER_TIMEOUT_MS) {
+                            throw TdlibDownloadException(504, "TDLib MTProto received 0 bytes after ${ZERO_BYTE_PREBUFFER_TIMEOUT_MS / 1000}s")
+                        }
+                    }
                     queryPrefixIfStale(now, currentPosition)
                     val isOwner = coordinator.canDriveCursor(streamSeq)
                     if (isOwner) {
@@ -738,10 +804,20 @@ class TdlibRandomAccessStream(
                 if (closed.get()) {
                     throw IOException("[TDLib MTProto] Stream closed")
                 }
+                if (!tdlibManager.isReady()) {
+                    throw TdlibDownloadException(503, "TDLib session is not ready or switched while reading")
+                }
                 val errMsg = coordinator.lastDownloadErrorMessage
                 val errCode = coordinator.lastDownloadErrorCode
                 if (!errMsg.isNullOrBlank()) {
                     throw TdlibDownloadException(errCode, errMsg)
+                }
+                if (coordinator.observedFileUpdate &&
+                    !coordinator.canBeDownloaded &&
+                    !coordinator.isCompleted &&
+                    getAvailableBytesAt(currentPosition) == 0L
+                ) {
+                    throw TdlibDownloadException(400, "TDLib file cannot be downloaded in active session")
                 }
                 val knownTotal = getKnownTotalSize()
                 if (knownTotal > 0L && currentPosition >= knownTotal) {

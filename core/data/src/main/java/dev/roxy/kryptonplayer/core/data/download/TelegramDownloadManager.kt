@@ -873,7 +873,7 @@ class TelegramDownloadManager @Inject constructor(
         val uri = Uri.parse(video.uriString)
         val hasTdlibIdentity = uri.scheme == "tdlib" ||
             (video.uriString.contains("/api/stream/") && (!video.externalId.isNullOrBlank() || uri.getQueryParameter("fileId") != null))
-        if (hasTdlibIdentity && !tdlibManager.hasPermanentAuthFailure()) {
+        if (hasTdlibIdentity) {
             downloadViaTdlib(video, videoKey, uri)
         } else {
             val fallback = if (video.path.startsWith("http")) video.path else uri.getQueryParameter("fallback") ?: video.path
@@ -1255,42 +1255,22 @@ class TelegramDownloadManager @Inject constructor(
             var watchdogJob: Job? = null
             var listenerRef: ((TdApi.File) -> Unit)? = null
             var errorListenerRef: ((Int, String) -> Unit)? = null
-            var shouldFallbackToHttp: String? = null
-
-            fun resolveHttpFallbackCandidate(): String? {
-                val rawFallback = uri.getQueryParameter("fallback")
-                    ?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }
-                    ?: getFallbackUrl(videoKey)
-                    ?: getFallbackUrl(safeName)
-                    ?: getFallbackUrl(rawName)
-                    ?: (if (video.path.startsWith("http")) video.path else null)
-                val clean = rawFallback?.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: return null
-                val exceedsBotLimit = expectedSize > 20 * 1024 * 1024L &&
-                    !clean.contains("/proxy/stream") &&
-                    (clean.contains("api.telegram.org") || clean.contains("/api/stream/") || clean.contains("workers.dev"))
-                return if (exceedsBotLimit) null else clean
-            }
 
             try {
-                // Ensure TDLib is ready, awaiting up to 25s (and recovering Idle/transient Error automatically)
+                // Ensure TDLib is initialized for the active account and ready (no HTTP/Cloudflare fallback for tdlib://)
+                val prefs = preferencesRepository.playerPreferences.value
+                val hasConfiguredBotCreds = prefs.telegramBotToken.isNotBlank() && prefs.telegramApiId != 0 && prefs.telegramApiHash.isNotBlank()
+                if (hasConfiguredBotCreds && !tdlibManager.isInitializedFor(prefs.telegramBotToken, prefs.telegramApiId, prefs.telegramApiHash)) {
+                    tdlibManager.initialize(prefs.telegramBotToken, prefs.telegramApiId, prefs.telegramApiHash)
+                }
                 if (!tdlibManager.isReady()) {
-                    val prefs = preferencesRepository.playerPreferences.value
-                    if (tdlibManager.authState.value is TdlibManager.AuthState.Idle &&
-                        prefs.telegramBotToken.isNotBlank() && prefs.telegramApiId != 0 && prefs.telegramApiHash.isNotBlank()
-                    ) {
+                    if (hasConfiguredBotCreds && tdlibManager.authState.value is TdlibManager.AuthState.Idle) {
                         tdlibManager.initialize(prefs.telegramBotToken, prefs.telegramApiId, prefs.telegramApiHash)
                     }
                     tdlibManager.awaitReady(25_000L)
                 }
                 if (!tdlibManager.isReady()) {
-                    Log.w(TAG, "TDLib not ready, checking for HTTP fallback URL...")
-                    val fallbackUrl = resolveHttpFallbackCandidate()
-                    if (fallbackUrl != null) {
-                        Log.i(TAG, "TDLib not ready - falling back to HTTP download for $safeName: $fallbackUrl")
-                        downloadViaHttp(video, videoKey, fallbackUrl)
-                        return@launch
-                    }
-                    throw IOException("TDLib is not ready (${tdlibManager.authState.value::class.java.simpleName}) and file exceeds 20MB Bot API limit. Please wait for Telegram connection.")
+                    throw IOException("TDLib is not ready (${tdlibManager.authState.value::class.java.simpleName}). Check Telegram account/bot credentials.")
                 }
 
                 // Apply peak MTProto download booster settings (Nagram/CherryGram optimization)
@@ -1316,13 +1296,7 @@ class TelegramDownloadManager @Inject constructor(
                 )
                 if (resolvedFileInfo == null) {
                     Log.w(TAG, "TDLib resolveFile returned null for $safeName")
-                    val fallbackUrl = resolveHttpFallbackCandidate()
-                    if (fallbackUrl != null) {
-                        Log.i(TAG, "Falling back to HTTP download for small file $safeName: $fallbackUrl")
-                        downloadViaHttp(video, videoKey, fallbackUrl)
-                        return@launch
-                    }
-                    throw IOException("Could not resolve file in Telegram MTProto (fileId=$fileId, chatId=$chatId, msgId=$messageId). Ensure the channel/chat is accessible.")
+                    throw IOException("Could not resolve file in Telegram MTProto (fileId=$fileId, chatId=$chatId, msgId=$messageId). Ensure the active account/bot can access this media.")
                 }
 
                 var currentFileInfo: TdlibFileInfo = resolvedFileInfo
@@ -1569,17 +1543,6 @@ class TelegramDownloadManager @Inject constructor(
                                 }
                             }
 
-                            // Allow HTTP fallback ONLY for small (<20MB) non-Bot-API files if MTProto stalls
-                            val fallbackUrl = resolveHttpFallbackCandidate()
-                            if (fallbackUrl != null && timeSinceProgress >= 60_000L && !isFileDownloadingActive) {
-                                if (cont.isActive) {
-                                    Log.w(TAG, "MTProto stalled for small file $safeName; switching to HTTP: $fallbackUrl")
-                                    shouldFallbackToHttp = fallbackUrl
-                                    cont.resume(Unit)
-                                    break
-                                }
-                            }
-
                             val stallLimitMs = if (isFileDownloadingActive) 150_000L else 110_000L
                             if (timeSinceProgress >= stallLimitMs) {
                                 Log.e(TAG, "TDLib MTProto download stalled after ${timeSinceProgress / 1000}s: $safeName")
@@ -1619,19 +1582,6 @@ class TelegramDownloadManager @Inject constructor(
                     removeActiveProgress(videoKey)
                     processQueue()
                     updateLocksAndService()
-                    return@launch
-                }
-
-                if (shouldFallbackToHttp != null) {
-                    watchdogJob?.cancel()
-                    listenerRef?.let { tdlibManager.unregisterFileListener(currentFileInfo.fileId, it) }
-                    errorListenerRef?.let { tdlibManager.unregisterFileErrorListener(currentFileInfo.fileId, it) }
-                    tdlibManager.unmarkExplicitFullDownload(currentFileInfo.fileId)
-                    activeTdlibFileIds.remove(videoKey)
-                    activeJobs.remove(videoKey)
-                    removeActiveProgress(videoKey)
-                    showToast("MTProto connection stalled. Switching to HTTP...")
-                    downloadViaHttp(video, videoKey, shouldFallbackToHttp!!)
                     return@launch
                 }
             } catch (e: Exception) {

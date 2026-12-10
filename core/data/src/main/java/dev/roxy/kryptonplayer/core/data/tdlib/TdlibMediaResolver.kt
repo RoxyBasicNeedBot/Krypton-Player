@@ -66,17 +66,24 @@ class TdlibMediaResolver @Inject constructor(
         if (!fileId.isNullOrEmpty()) {
             val remoteFile = getRemoteFileWithTimeout(fileId)
             if (remoteFile != null) {
+                val canDownload = remoteFile.local.canBeDownloaded || remoteFile.local.isDownloadingCompleted
+                val hasRealMetadata = remoteFile.size > 0L || remoteFile.expectedSize > 65536L || remoteFile.local.isDownloadingCompleted
                 val fileInfo = processFileToTdlibFileInfo(remoteFile, expectedFileSize)
-                if (fileInfo.fileSize > 0L || chatId == null || messageId == null) {
+                if (canDownload && (hasRealMetadata || chatId == null || messageId == null)) {
                     return@withTimeoutOrNull fileInfo
                 }
-                remoteFileFallback = fileInfo
+                if (canDownload) {
+                    // Remote file lacked verified size metadata; prefer message lookup first so file_reference & size are authoritative.
+                    remoteFileFallback = fileInfo
+                } else {
+                    Log.w(TAG, "Remote file $fileId is not downloadable (id=${remoteFile.id}, size=${remoteFile.size}); trying message lookup")
+                }
             } else {
                 Log.d(TAG, "Remote file ID $fileId returned null from TDLib, falling back to message lookup")
             }
         }
 
-        // 2. Fallback to chat + message lookup if remote file was unavailable or lacked size metadata
+        // 2. Fallback to chat + message lookup if remote file was unavailable or lacked verified metadata
         if (chatId != null && messageId != null) {
             val fromMsg = resolveFileFromMessage(
                 chatId = chatId,
@@ -237,11 +244,12 @@ class TdlibMediaResolver @Inject constructor(
             }
         }
 
-        // 3. Fallback: Direct MTProto remote file lookup (only if thumbFileId is a small thumbnail)
+        // 3. Fallback: Direct MTProto remote file lookup (only if thumbFileId is a small downloadable thumbnail)
         if (!thumbFileId.isNullOrEmpty()) {
             val remoteFile = getRemoteFileWithTimeout(thumbFileId)
+            val canDownload = remoteFile != null && (remoteFile.local.canBeDownloaded || remoteFile.local.isDownloadingCompleted)
             // Safety guard: only treat as thumbnail if size is within reasonable thumbnail bounds (< 2MB)
-            if (remoteFile != null && remoteFile.size in 1..(2 * 1024 * 1024L)) {
+            if (canDownload && remoteFile != null && remoteFile.size in 1..(2 * 1024 * 1024L)) {
                 val path = downloadThumbFile(remoteFile, cacheKeys)
                 if (path != null) return@withTimeoutOrNull path
             }
@@ -317,9 +325,19 @@ class TdlibMediaResolver @Inject constructor(
         val absId = kotlin.math.abs(chatId)
         val bareId = if (absId > 1000000000000L) absId - 1000000000000L else absId
         val supergroupChatId = -(1000000000000L + bareId)
-        val isKnownChannel = chatId < 0 || absId > 1000000000000L || tdlibManager.getRegisteredChannelUsername(chatId) != null || telegramCacheManager.getChannelUsername(chatId) != null
+        val hasKnownUsername = tdlibManager.getRegisteredChannelUsername(chatId) != null ||
+            telegramCacheManager.getChannelUsername(chatId) != null
+        val isKnownChannel = chatId < 0 || absId > 1000000000000L || hasKnownUsername
+        // Large positive 64-bit IDs (>5B) without a channel username are user PM IDs, never supergroups.
+        val canTrySupergroupFallback = isKnownChannel || absId < 5_000_000_000L
         val primaryChatId = if (isKnownChannel) supergroupChatId else chatId
-        val fallbackChatId = if (primaryChatId == supergroupChatId) chatId else supergroupChatId
+        val fallbackChatId = if (primaryChatId == supergroupChatId) {
+            chatId
+        } else if (canTrySupergroupFallback) {
+            supergroupChatId
+        } else {
+            primaryChatId
+        }
 
         // 1. Ensure primary supergroup/chat is loaded in TDLib
         tdlibManager.ensureChatSuspend(primaryChatId)
