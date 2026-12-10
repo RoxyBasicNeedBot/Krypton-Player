@@ -977,9 +977,9 @@ class TorrentSessionManager @Inject constructor(
         expectedFileSize: Long,
     ): TorrentProgressSnapshot {
         val status: TorrentStatus = handle.status()
-        val statusError = runCatching {
+        val statusError = runCatching<String?> {
             val ec = status.errorCode()
-            if (ec.isError) ec.message() else null
+            if (ec.isError) ec.getMessage() else null
         }.getOrNull()
         val errorMessage = statusError ?: lastTorrentErrors[infoHash]
 
