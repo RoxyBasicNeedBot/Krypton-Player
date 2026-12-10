@@ -193,6 +193,14 @@ class PlayerActivity : ComponentActivity() {
         super.onStop()
     }
 
+    override fun onDestroy() {
+        val shouldPlayInBackground = playInBackground || playerPreferences?.autoBackgroundPlay == true
+        if (isFinishing && !isChangingConfigurations && !shouldPlayInBackground) {
+            runCatching { playbackController.stop(clearPlaylist = true) }
+        }
+        super.onDestroy()
+    }
+
     private fun startPlayback() {
         val uri = intent.data ?: return
 
@@ -339,6 +347,7 @@ class PlayerActivity : ComponentActivity() {
                 playbackController.prewarmUri(newUri)
             }
             setIntent(intent)
+            playerApi = PlayerApi(this)
             isIntentNew = true
             handledNewIntentInBackground = !isStarted
             startPlayback()

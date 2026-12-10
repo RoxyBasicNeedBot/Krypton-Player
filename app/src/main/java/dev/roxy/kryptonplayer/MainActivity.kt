@@ -52,9 +52,17 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import dagger.hilt.android.AndroidEntryPoint
+import dev.roxy.kryptonplayer.assistant.AssistantCommand
+import dev.roxy.kryptonplayer.assistant.executePlaybackVoiceControl
+import dev.roxy.kryptonplayer.assistant.executeVoicePlay
+import dev.roxy.kryptonplayer.assistant.executeVoiceReels
+import dev.roxy.kryptonplayer.assistant.parseAssistantIntent
+import dev.roxy.kryptonplayer.core.common.MainTargetTab
+import dev.roxy.kryptonplayer.core.common.MediaPickerTabController
 import dev.roxy.kryptonplayer.core.common.hasMediaAccessPermission
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackController
 import dev.roxy.kryptonplayer.core.common.storagePermissions
+import dev.roxy.kryptonplayer.core.data.repository.MediaRepository
 import dev.roxy.kryptonplayer.core.data.update.AppUpdateInfo
 import dev.roxy.kryptonplayer.core.data.update.AppUpdateManager
 import dev.roxy.kryptonplayer.core.data.update.UpdateState
@@ -69,15 +77,20 @@ import dev.roxy.kryptonplayer.core.ui.theme.LocalPlaybackController
 import dev.roxy.kryptonplayer.crash.CrashBreadcrumbs
 import dev.roxy.kryptonplayer.feature.player.PlayerActivity
 import dev.roxy.kryptonplayer.feature.videopicker.composables.MiniPlayer
+import dev.roxy.kryptonplayer.feature.videopicker.navigation.MediaPickerRoute
+import dev.roxy.kryptonplayer.feature.videopicker.navigation.navigateToTelegramCloud
 import dev.roxy.kryptonplayer.navigation.MediaRootRoute
+import dev.roxy.kryptonplayer.navigation.SETTINGS_ROUTE
 import dev.roxy.kryptonplayer.navigation.mediaNavGraph
 import dev.roxy.kryptonplayer.navigation.settingsNavGraph
 import dev.roxy.kryptonplayer.onboarding.KryptonOnboardingFlow
 import dev.roxy.kryptonplayer.onboarding.KryptonOnboardingSheetShell
+import dev.roxy.kryptonplayer.settings.navigation.navigateToSettings
 import dev.roxy.kryptonplayer.settings.navigation.settingsNavigationRoute
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
 
@@ -96,9 +109,13 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var playbackController: PlaybackController
 
+    @Inject
+    lateinit var mediaRepository: MediaRepository
+
     private val viewModel: MainViewModel by viewModels()
 
     private val sharedUrlFlow = MutableStateFlow<String?>(null)
+    private val pendingAssistantCommand = MutableStateFlow<AssistantCommand?>(null)
 
     private fun extractUrl(text: String?): String? {
         if (text == null) return null
@@ -115,6 +132,9 @@ class MainActivity : ComponentActivity() {
             if (url != null) {
                 sharedUrlFlow.value = url
             }
+        }
+        parseAssistantIntent(intent)?.let { command ->
+            pendingAssistantCommand.value = command
         }
     }
 
@@ -413,6 +433,63 @@ class MainActivity : ComponentActivity() {
                             mainNavController.addOnDestinationChangedListener(listener)
                             onDispose {
                                 mainNavController.removeOnDestinationChangedListener(listener)
+                            }
+                        }
+
+                        val assistantCommand by pendingAssistantCommand.collectAsStateWithLifecycle()
+                        LaunchedEffect(assistantCommand, mainNavController) {
+                            val command = assistantCommand ?: return@LaunchedEffect
+                            pendingAssistantCommand.value = null
+                            val popToPickerRoot = {
+                                runCatching { mainNavController.popBackStack(SETTINGS_ROUTE, inclusive = true) }
+                                runCatching { mainNavController.popBackStack(route = MediaPickerRoute(), inclusive = false) }
+                            }
+                            when (command) {
+                                is AssistantCommand.OpenTab -> {
+                                    popToPickerRoot()
+                                    val query = command.query?.trim()
+                                    if (!query.isNullOrEmpty() && command.tab == MainTargetTab.SEARCH) {
+                                        MediaPickerTabController.submitSearchQuery(query)
+                                    } else {
+                                        MediaPickerTabController.openTab(command.tab)
+                                    }
+                                }
+                                AssistantCommand.OpenTelegramCloud -> {
+                                    popToPickerRoot()
+                                    mainNavController.navigateToTelegramCloud()
+                                }
+                                AssistantCommand.OpenSettings -> {
+                                    mainNavController.navigateToSettings()
+                                }
+                                AssistantCommand.OpenReels -> {
+                                    lifecycleScope.launch(Dispatchers.IO) {
+                                        executeVoiceReels(this@MainActivity, mediaRepository)
+                                    }
+                                }
+                                is AssistantCommand.PlayVideo -> {
+                                    lifecycleScope.launch(Dispatchers.IO) {
+                                        val started = executeVoicePlay(
+                                            context = this@MainActivity,
+                                            query = command.query,
+                                            mediaRepository = mediaRepository,
+                                            playbackController = playbackController,
+                                        )
+                                        if (!started) {
+                                            withContext(Dispatchers.Main) {
+                                                popToPickerRoot()
+                                                val fallbackQuery = command.query?.trim().orEmpty()
+                                                if (fallbackQuery.isNotEmpty()) {
+                                                    MediaPickerTabController.submitSearchQuery(fallbackQuery)
+                                                } else {
+                                                    MediaPickerTabController.openTab(MainTargetTab.HOME)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                is AssistantCommand.ControlPlayback -> {
+                                    executePlaybackVoiceControl(command.action, playbackController)
+                                }
                             }
                         }
 

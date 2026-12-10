@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Open in-app sections via Gemini / Google Assistant ("Open Explore / Search / Telegram / Reels / Settings in Krypton Player") -->
+    <capability android:name="actions.intent.OPEN_APP_FEATURE">
+        <intent android:action="android.intent.action.VIEW">
+            <url-template android:value="kryptonplayer://app/feature{?feature_name}" />
+            <parameter
+                android:name="feature"
+                android:key="feature_name"
+                android:mimeType="text/*" />
+        </intent>
+    </capability>
+
+    <!-- Search local library via Gemini / Google Assistant ("Search <query> on Krypton Player") -->
+    <capability android:name="actions.intent.GET_THING">
+        <intent android:action="android.intent.action.VIEW">
+            <url-template android:value="kryptonplayer://app/search{?q}" />
+            <parameter
+                android:name="thing.name"
+                android:key="q"
+                android:mimeType="text/*" />
+        </intent>
+    </capability>
+
+    <!-- Direct voice media playback via Gemini / Google Assistant ("Play <video> on Krypton Player") -->
+    <capability android:name="actions.intent.PLAY_MEDIA">
+        <intent android:action="android.intent.action.VIEW">
+            <url-template android:value="kryptonplayer://app/play{?q}" />
+            <parameter
+                android:name="media.name"
+                android:key="q"
+                android:mimeType="text/*" />
+        </intent>
+    </capability>
+
+</shortcuts>

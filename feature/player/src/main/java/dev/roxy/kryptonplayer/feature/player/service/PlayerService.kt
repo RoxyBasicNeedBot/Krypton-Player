@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.SearchManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -14,6 +15,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.support.v4.media.MediaBrowserCompat
 import android.support.v4.media.MediaDescriptionCompat
 import android.support.v4.media.MediaMetadataCompat
@@ -33,6 +35,7 @@ import dev.roxy.kryptonplayer.core.common.playback.PlaybackMediaItem
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackStateSnapshot
 import dev.roxy.kryptonplayer.core.data.repository.MediaRepository
 import dev.roxy.kryptonplayer.core.data.repository.PreferencesRepository
+import dev.roxy.kryptonplayer.core.model.rankByVoiceQuery
 import dev.roxy.kryptonplayer.core.ui.R as coreUiR
 import dev.roxy.kryptonplayer.feature.player.PlayerActivity
 import kotlinx.coroutines.CoroutineScope
@@ -236,6 +239,20 @@ class PlayerService : MediaBrowserServiceCompat() {
         override fun onSeekTo(pos: Long) = playbackController.seekTo(pos, isUserSeek = true)
         override fun onSkipToNext() = playbackController.seekToNext()
         override fun onSkipToPrevious() = playbackController.seekToPrevious()
+
+        override fun onFastForward() {
+            val snap = playbackController.state.value
+            val deltaMs = preferencesRepository.playerPreferences.value.seekIncrement * 1000L
+            val maxPos = if (snap.durationMs > 0L) snap.durationMs else Long.MAX_VALUE
+            playbackController.seekTo((snap.currentPositionMs + deltaMs).coerceAtMost(maxPos), isUserSeek = true)
+        }
+
+        override fun onRewind() {
+            val deltaMs = preferencesRepository.playerPreferences.value.seekIncrement * 1000L
+            val target = (playbackController.state.value.currentPositionMs - deltaMs).coerceAtLeast(0L)
+            playbackController.seekTo(target, isUserSeek = true)
+        }
+
         override fun onSetPlaybackSpeed(speed: Float) = playbackController.setPlaybackSpeed(speed)
 
         override fun onSetRepeatMode(repeatMode: Int) {
@@ -283,6 +300,33 @@ class PlayerService : MediaBrowserServiceCompat() {
                 }
             }
         }
+
+        override fun onPrepareFromSearch(query: String?, extras: Bundle?) {
+            onPlayFromSearch(query, extras)
+        }
+
+        override fun onPlayFromSearch(query: String?, extras: Bundle?) {
+            val resolvedQuery = query?.takeIf { it.isNotBlank() }
+                ?: extras?.getString(SearchManager.QUERY)?.takeIf { it.isNotBlank() }
+                ?: extras?.getString(MediaStore.EXTRA_MEDIA_TITLE)?.takeIf { it.isNotBlank() }
+                ?: extras?.getString(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }
+
+            if (resolvedQuery.isNullOrBlank() && playbackController.state.value.currentItem != null) {
+                playbackController.play()
+                return
+            }
+
+            serviceScope.launch(Dispatchers.IO) {
+                val allVideos = mediaRepository.getVideosFlow().firstOrNull().orEmpty()
+                val matches = allVideos.rankByVoiceQuery(resolvedQuery.orEmpty())
+                val items = matches.take(25).map { it.toPlaybackMediaItem() }
+                if (items.isNotEmpty()) {
+                    serviceScope.launch(Dispatchers.Main.immediate) {
+                        playbackController.setPlaylist(items, startIndex = 0, playWhenReady = true)
+                    }
+                }
+            }
+        }
     }
 
     private fun updateMediaSessionState(snapshot: PlaybackStateSnapshot) {
@@ -308,8 +352,12 @@ class PlayerService : MediaBrowserServiceCompat() {
                     PlaybackStateCompat.ACTION_PLAY_PAUSE or
                     PlaybackStateCompat.ACTION_STOP or
                     PlaybackStateCompat.ACTION_SEEK_TO or
+                    PlaybackStateCompat.ACTION_FAST_FORWARD or
+                    PlaybackStateCompat.ACTION_REWIND or
                     PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
                     PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
+                    PlaybackStateCompat.ACTION_PREPARE_FROM_SEARCH or
+                    PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH or
                     PlaybackStateCompat.ACTION_SET_PLAYBACK_SPEED or
                     PlaybackStateCompat.ACTION_SET_REPEAT_MODE or
                     PlaybackStateCompat.ACTION_SET_SHUFFLE_MODE,

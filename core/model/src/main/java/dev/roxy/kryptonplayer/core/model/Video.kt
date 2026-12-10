@@ -50,3 +50,52 @@ data class Video(
 
 fun List<Video>.recentPlayed(): Video? =
     filter { it.lastPlayedAt != null }.sortedByDescending { it.lastPlayedAt?.time }.firstOrNull()
+
+/**
+ * Ranks playable videos against a natural-language voice or Assistant query.
+ */
+fun List<Video>.rankByVoiceQuery(query: String): List<Video> {
+    val normalized = query.trim().lowercase()
+    val playable = filter { !it.isImage }
+    if (normalized.isBlank()) {
+        return playable.sortedWith(
+            compareByDescending<Video> { it.lastPlayedAt?.time ?: 0L }
+                .thenByDescending { it.dateModified },
+        )
+    }
+
+    val tokens = normalized.split(Regex("\\s+")).filter { it.isNotBlank() }
+    val multiWordRegex = if (tokens.size > 1) {
+        Regex(tokens.joinToString(".*") { Regex.escape(it) }, RegexOption.IGNORE_CASE)
+    } else {
+        null
+    }
+
+    return playable.mapNotNull { video ->
+        val candidates = listOf(
+            video.displayName.lowercase(),
+            video.nameWithExtension.lowercase(),
+            video.path.lowercase(),
+        )
+        var bestScore = 0
+        for (text in candidates) {
+            val score = when {
+                text == normalized -> 100
+                text.startsWith(normalized) -> 85
+                text.contains(normalized) -> 70
+                multiWordRegex != null && multiWordRegex.containsMatchIn(text) -> 60
+                tokens.size > 1 && tokens.all { text.contains(it) } -> 50
+                else -> {
+                    val matched = tokens.count { it.length >= 2 && text.contains(it) }
+                    if (matched > 0) 20 * matched else 0
+                }
+            }
+            if (score > bestScore) bestScore = score
+        }
+        if (bestScore > 0) video to bestScore else null
+    }.sortedWith(
+        compareByDescending<Pair<Video, Int>> { it.second }
+            .thenByDescending { it.first.lastPlayedAt?.time ?: 0L }
+            .thenByDescending { it.first.dateModified },
+    ).map { it.first }
+}

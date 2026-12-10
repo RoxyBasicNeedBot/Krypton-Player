@@ -94,6 +94,7 @@ import coil3.compose.AsyncImage
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.roxy.kryptonplayer.core.common.CrashBreadcrumbs
+import dev.roxy.kryptonplayer.core.common.MediaPickerTabController
 import dev.roxy.kryptonplayer.core.domain.SearchResults
 import dev.roxy.kryptonplayer.core.domain.asRootFolder
 import dev.roxy.kryptonplayer.core.model.ApplicationPreferences
@@ -198,6 +199,18 @@ fun EmbeddedSearchTabView(
         isSearchFocused = false
         focusManager.clearFocus()
         keyboardController?.hide()
+    }
+
+    val pendingAssistantQuery by MediaPickerTabController.pendingSearchQuery.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingAssistantQuery) {
+        val externalQuery = pendingAssistantQuery
+        if (externalQuery != null) {
+            MediaPickerTabController.pendingSearchQuery.value = null
+            viewModel.onEvent(SearchUiEvent.OnQueryChange(externalQuery))
+            if (externalQuery.isNotBlank()) {
+                viewModel.onEvent(SearchUiEvent.OnSearch(externalQuery))
+            }
+        }
     }
 
     LaunchedEffect(focusTrigger) {
