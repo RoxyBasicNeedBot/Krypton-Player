@@ -153,13 +153,14 @@ private enum class HeroPillKind { Play, Pause, View, Roll, Rolling }
 fun MochyHeroCarousel(
     videos: List<Video>,
     onVideoClick: (Uri) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    topInsetPadding: Dp = 0.dp,
 ) {
     if (videos.isEmpty()) return
 
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
-    // Mochy exact: 60% of screen height (HeroHeightFraction = 0.6f)
-    val heroHeightDp: Dp = (screenHeight * 0.60f).coerceIn(320.dp, 560.dp)
+    // Mochy exact: 60% of screen height (HeroHeightFraction = 0.6f) plus top bar inset for full-bleed backdrop
+    val heroHeightDp: Dp = (screenHeight * 0.60f).coerceIn(320.dp, 560.dp) + topInsetPadding
 
     val lastPlayed = videos.firstOrNull()
     val gachaCandidates = remember(videos) { videos.shuffled().take(12) }
@@ -304,6 +305,7 @@ fun MochyHeroCarousel(
                         GachaPage(
                             state = gacha,
                             pageOffset = { pageOffset },
+                            topInsetPadding = topInsetPadding,
                             onRoll = { rollGacha() },
                             onResultClick = {
                                 gacha.result?.let { onVideoClick(it.uriString.toUri()) }
@@ -419,7 +421,8 @@ private fun GachaPage(
     state: MochyGachaState,
     pageOffset: () -> Float,
     onRoll: () -> Unit,
-    onResultClick: () -> Unit
+    onResultClick: () -> Unit,
+    topInsetPadding: Dp = 0.dp,
 ) {
     val rolling = state.phase == MochyGachaPhase.Rolling
     val result = state.result
@@ -444,7 +447,9 @@ private fun GachaPage(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val unit = maxHeight / GachaDesignHeight
+        val contentTop = topInsetPadding
+        val effectiveHeight = (maxHeight - contentTop).coerceAtLeast(240.dp)
+        val unit = effectiveHeight / GachaDesignHeight
         val focus = unit * GachaFocusSize
         val coverShape = RoundedCornerShape(unit * GachaCornerRadius)
         val count = candidates.size
@@ -470,7 +475,7 @@ private fun GachaPage(
                 val focusPx = focus.toPx()
                 val overhangPx = (unit * GachaOverhang).toPx()
                 val glowX = size.width + overhangPx - focusPx / 2f
-                val glowY = (unit * GachaCenterY).toPx()
+                val glowY = (contentTop + unit * GachaCenterY).toPx()
 
                 drawCircle(
                     color = Color(0xFF38B6FF).copy(alpha = (1f - win) * 0.9f),
@@ -494,7 +499,7 @@ private fun GachaPage(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .offset(x = unit * GachaOverhang, y = unit * GachaCenterY - focus / 2)
+                    .offset(x = unit * GachaOverhang, y = contentTop + unit * GachaCenterY - focus / 2)
                     .size(focus)
                     .graphicsLayer {
                         val d = reelDistance(index, state.reel.value, count)
@@ -531,7 +536,7 @@ private fun GachaPage(
             modifier = Modifier
                 .offset(
                     x = unit * (GachaPointerX - GachaPointerWidth / 2f),
-                    y = unit * (GachaPointerY - GachaPointerHeight / 2f),
+                    y = contentTop + unit * (GachaPointerY - GachaPointerHeight / 2f),
                 )
                 .size(width = unit * GachaPointerWidth, height = unit * GachaPointerHeight)
                 .graphicsLayer {
@@ -549,7 +554,7 @@ private fun GachaPage(
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .offset(x = unit * GachaOverhang, y = unit * GachaCenterY - focus / 2)
+                .offset(x = unit * GachaOverhang, y = contentTop + unit * GachaCenterY - focus / 2)
                 .size(focus)
                 .clickable(enabled = !rolling, onClick = onRoll)
         )
@@ -713,9 +718,9 @@ private fun MochyHeroScrims() {
             .fillMaxSize()
             .drawWithCache {
                 val scrim = Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 1f - 0.64f * (1f - 0.86f)),
-                    0.475f * topEnd to Color.Black.copy(alpha = 1f - 0.64f * (1f - 0.59f)),
-                    topEnd to Color.Black.copy(alpha = 0.36f),
+                    0f to Color.Black.copy(alpha = 0.68f),
+                    0.475f * topEnd to Color.Black.copy(alpha = 0.38f),
+                    topEnd to Color.Black.copy(alpha = 0.24f),
                     bottomStart to Color.Black.copy(alpha = 0.36f),
                     bottomStart + 0.457f * (bottomEnd - bottomStart) to Color.Black.copy(alpha = 1f - 0.64f * (1f - 0.59f)),
                     bottomEnd to Color.Black.copy(alpha = 1f),

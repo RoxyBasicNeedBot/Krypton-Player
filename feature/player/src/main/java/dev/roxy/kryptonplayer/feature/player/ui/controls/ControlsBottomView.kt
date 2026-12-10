@@ -239,8 +239,8 @@ fun ControlsBottomView(
                 .padding(horizontal = 4.dp, vertical = 4.dp),
         ) {
             val isCompactWidth = maxWidth < 340.dp
-            val buttonSize = if (isCompactWidth) 38.dp else 42.dp
-            val buttonSpacing = if (isCompactWidth) 8.dp else 10.dp
+            val buttonSize = if (isCompactWidth) 40.dp else 42.dp
+            val buttonSpacing = if (isCompactWidth) 6.dp else 10.dp
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -325,7 +325,8 @@ fun ControlsBottomView(
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .horizontalScroll(rememberScrollState()),
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 2.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(buttonSpacing),
                     ) {

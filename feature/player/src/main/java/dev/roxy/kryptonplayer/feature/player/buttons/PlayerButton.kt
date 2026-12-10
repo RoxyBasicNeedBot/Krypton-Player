@@ -1,7 +1,9 @@
 package dev.roxy.kryptonplayer.feature.player.buttons
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
@@ -12,8 +14,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.RippleConfiguration
@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.roxy.kryptonplayer.feature.player.LocalUseMaterialYouControls
@@ -121,28 +122,28 @@ fun PlayerButton(
             )
         ) {
             // Fixed Box bounds keep the button's layout footprint strictly equal to [size]
-            // across Material3 versions so adjacent buttons never collide on narrower screens.
+            // without Material3 IconButton container sizing clipping the circle on compact widths.
             Box(
                 modifier = modifier.size(size),
                 contentAlignment = Alignment.Center,
             ) {
-                IconButton(
-                    onClick = directOnClick,
-                    enabled = isEnabled,
+                Box(
                     modifier = Modifier
                         .size(size)
                         .clip(CircleShape)
                         .background(effectiveBg, CircleShape)
-                        .then(effectiveBorder),
-                    interactionSource = interactionSource,
-                    colors = IconButtonDefaults.iconButtonColors(
-                        containerColor = Color.Transparent,
-                        contentColor = Color.White.copy(alpha = if (isEnabled) 0.95f else 0.4f),
-                        disabledContainerColor = Color.Transparent,
-                        disabledContentColor = Color.White.copy(alpha = 0.3f),
-                    ),
-                    content = content,
-                )
+                        .then(effectiveBorder)
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = LocalIndication.current,
+                            enabled = isEnabled,
+                            role = Role.Button,
+                            onClick = directOnClick,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    content()
+                }
             }
         }
     }

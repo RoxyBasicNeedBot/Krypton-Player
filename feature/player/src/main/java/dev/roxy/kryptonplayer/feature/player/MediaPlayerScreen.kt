@@ -499,7 +499,7 @@ fun MediaPlayerScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .safeDrawingPadding()
-                            .padding(top = 24.dp),
+                            .padding(horizontal = 16.dp, vertical = 20.dp),
                     ) {
                         PlayerButton(
                             containerColor = Color.Black.copy(0.5f),
@@ -508,6 +508,7 @@ fun MediaPlayerScreen(
                             Icon(
                                 painter = painterResource(coreUiR.drawable.ic_lock),
                                 contentDescription = stringResource(coreUiR.string.controls_unlock),
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                     }

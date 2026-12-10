@@ -47,7 +47,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onFirstVisible
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -78,6 +80,7 @@ fun MediaView(
     preferences: ApplicationPreferences,
     recentVideos: List<Video> = emptyList(),
     showHeaders: Boolean = preferences.mediaViewMode == MediaViewMode.FOLDER_TREE,
+    fullBleedHero: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(),
     selectionManager: SelectionManager = rememberSelectionManager(),
     lazyGridState: LazyGridState = rememberLazyGridState(),
@@ -131,15 +134,26 @@ fun MediaView(
             MediaLayoutMode.GRID -> spans / maxVideos
         }
 
-        val gridContentPadding = if (isFolderDetail) {
-            PaddingValues(
-                start = contentPadding.calculateStartPadding(LocalLayoutDirection.current),
+        val carouselVideos = if (recentVideos.isNotEmpty()) recentVideos else if (rootFolder.allMediaList.isNotEmpty()) rootFolder.allMediaList else rootFolder.mediaList
+        val showHeroCarousel = carouselVideos.isNotEmpty() && !isFolderDetail && !selectionManager.isInSelectionMode
+        val useFullBleedHero = fullBleedHero && showHeroCarousel
+        val layoutDirection = LocalLayoutDirection.current
+        val horizontalBleedPx = with(LocalDensity.current) { contentHorizontalPadding.roundToPx() }
+
+        val gridContentPadding = when {
+            isFolderDetail -> PaddingValues(
+                start = contentPadding.calculateStartPadding(layoutDirection),
                 top = 0.dp,
-                end = contentPadding.calculateEndPadding(LocalLayoutDirection.current),
+                end = contentPadding.calculateEndPadding(layoutDirection),
                 bottom = contentPadding.calculateBottomPadding() + 8.dp,
             )
-        } else {
-            contentPadding + PaddingValues(horizontal = contentHorizontalPadding, vertical = 8.dp)
+            useFullBleedHero -> PaddingValues(
+                start = contentPadding.calculateStartPadding(layoutDirection) + contentHorizontalPadding,
+                top = 0.dp,
+                end = contentPadding.calculateEndPadding(layoutDirection) + contentHorizontalPadding,
+                bottom = contentPadding.calculateBottomPadding() + 8.dp,
+            )
+            else -> contentPadding + PaddingValues(horizontal = contentHorizontalPadding, vertical = 8.dp)
         }
 
         LazyVerticalGrid(
@@ -150,18 +164,40 @@ fun MediaView(
             verticalArrangement = Arrangement.spacedBy(itemSpacing),
             horizontalArrangement = Arrangement.spacedBy(itemSpacing),
         ) {
-            val carouselVideos = if (recentVideos.isNotEmpty()) recentVideos else if (rootFolder.allMediaList.isNotEmpty()) rootFolder.allMediaList else rootFolder.mediaList
-            if (carouselVideos.isNotEmpty() && !isFolderDetail && !selectionManager.isInSelectionMode) {
+            if (showHeroCarousel) {
                 item(
                     span = { GridItemSpan(maxLineSpan) },
                     contentType = "recent_videos",
                 ) {
+                    val heroBleedModifier = if (useFullBleedHero && horizontalBleedPx > 0) {
+                        Modifier.layout { measurable, constraints ->
+                            if (constraints.hasBoundedWidth) {
+                                val extraWidth = horizontalBleedPx * 2
+                                val expandedMax = constraints.maxWidth + extraWidth
+                                val expandedMin = (constraints.minWidth + extraWidth).coerceAtMost(expandedMax)
+                                val placeable = measurable.measure(
+                                    constraints.copy(minWidth = expandedMin, maxWidth = expandedMax),
+                                )
+                                layout(constraints.maxWidth, placeable.height) {
+                                    placeable.placeRelative(-horizontalBleedPx, 0)
+                                }
+                            } else {
+                                val placeable = measurable.measure(constraints)
+                                layout(placeable.width, placeable.height) {
+                                    placeable.placeRelative(0, 0)
+                                }
+                            }
+                        }
+                    } else {
+                        Modifier
+                    }
                     androidx.compose.foundation.layout.Column(
-                        modifier = Modifier.padding(bottom = 6.dp)
+                        modifier = heroBleedModifier.padding(bottom = 6.dp)
                     ) {
                         MochyHeroCarousel(
                             videos = carouselVideos,
-                            onVideoClick = onVideoClick
+                            onVideoClick = onVideoClick,
+                            topInsetPadding = if (useFullBleedHero) contentPadding.calculateTopPadding() else 0.dp,
                         )
                     }
                 }

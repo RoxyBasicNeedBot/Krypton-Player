@@ -1507,6 +1507,7 @@ internal fun MediaPickerScreen(
                                             isFolderDetail = isFolderDetail,
                                             preferences = uiState.preferences,
                                             recentVideos = if (currentTab == MediaPickerTab.HOME) uiState.recentVideos else emptyList(),
+                                            fullBleedHero = currentTab == MediaPickerTab.HOME && !isFolderDetail,
                                             onFolderClick = onFolderClick,
                                             onVideoClick = { onPlayVideo(it) },
                                             onPlayVideos = onPlayVideos,
