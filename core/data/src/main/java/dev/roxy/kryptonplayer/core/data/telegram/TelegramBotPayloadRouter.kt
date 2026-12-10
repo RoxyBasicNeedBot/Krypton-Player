@@ -200,6 +200,17 @@ class TelegramBotPayloadRouter @Inject constructor(
     }
 
     /**
+     * Resolves a custom streaming scheme (`torrent://` / `tdlib://`) into an HTTP loopback URL without
+     * exposing [TelegramStreamingProxy]'s `NanoHTTPD` supertype to downstream UI modules.
+     */
+    fun resolveStreamingUrl(rawUrl: String?): String? {
+        val raw = rawUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        if (!raw.startsWith("torrent://", ignoreCase = true)) return raw
+        val parsed = runCatching { Uri.parse(raw) }.getOrNull() ?: return raw
+        return runCatching { telegramStreamingProxy.registerUri(parsed) }.getOrDefault(raw)
+    }
+
+    /**
      * Routes a batch of DTOs suspending until all packs are processed and returns only [BotPayloadKind.DIRECT_MEDIA] DTOs.
      */
     suspend fun routePayloads(

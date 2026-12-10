@@ -72,8 +72,7 @@ class TelegramViewModel @Inject constructor(
     val albumGrouper: dev.roxy.kryptonplayer.core.data.tdlib.TelegramAlbumGrouper,
     val moovPrefetcher: dev.roxy.kryptonplayer.core.data.tdlib.SmartMoovPrefetcher,
     val thumbnailHelper: dev.roxy.kryptonplayer.core.data.tdlib.TelegramThumbnailHelper,
-    val telegramBotPayloadRouter: dev.roxy.kryptonplayer.core.data.telegram.TelegramBotPayloadRouter,
-    val telegramStreamingProxy: dev.roxy.kryptonplayer.core.data.tdlib.TelegramStreamingProxy
+    val telegramBotPayloadRouter: dev.roxy.kryptonplayer.core.data.telegram.TelegramBotPayloadRouter
 ) : ViewModel() {
 
     companion object {
@@ -1426,12 +1425,8 @@ class TelegramViewModel @Inject constructor(
         fetchVideos()
     }
 
-    fun resolveArtworkUrl(rawUrl: String?): String? {
-        val raw = rawUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        if (!raw.startsWith("torrent://", ignoreCase = true)) return raw
-        val parsed = runCatching { android.net.Uri.parse(raw) }.getOrNull() ?: return raw
-        return runCatching { telegramStreamingProxy.registerUri(parsed) }.getOrDefault(raw)
-    }
+    fun resolveArtworkUrl(rawUrl: String?): String? =
+        telegramBotPayloadRouter.resolveStreamingUrl(rawUrl)
 
     fun resolveGalleryVideo(video: Video): Video {
         if (!video.uriString.startsWith("torrent://", ignoreCase = true)) return video

@@ -2791,9 +2791,7 @@ internal fun TelegramScreen(
                                             }
                                         }
 
-                                        val pendingOrFailedPacks = remember(extractedPacks) {
-                                            extractedPacks.filter { it.status != "READY" }
-                                        }
+                                        val pendingOrFailedPacks = extractedPacks.filter { it.status != "READY" }
                                         if (pendingOrFailedPacks.isNotEmpty()) {
                                             items(pendingOrFailedPacks, key = { "pack_status_${it.packId}" }) { pack ->
                                                 Surface(
