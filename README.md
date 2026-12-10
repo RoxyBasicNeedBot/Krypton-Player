@@ -96,13 +96,13 @@ License    : GNU Affero General Public License v3.0
 
 | ⭐ Stars | 🍴 Forks | 📥 Total Downloads | 👀 Watchers | 🏷️ Latest Release | 🐛 Open Issues |
 | :---: | :---: | :---: | :---: | :---: | :---: |
-| **16** | **9** | **182** | **5** | **[v0.16.56](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.56)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
+| **16** | **9** | **171** | **5** | **[v0.16.56](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.56)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
 <p>
   <b>🏆 Next Star Milestone:</b> `█████████████░░░░░░░` **64%** (16 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 10, 2026 • 11:53 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 10, 2026 • 12:05 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -411,11 +411,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`1d1361a`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/1d1361a031f634ee6051940e28f9ddbeb45afb2f) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 10, 2026 |
 | [`c563f60`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c563f60ad2cfc137a6fbf516c894cdde1aba3b60) | fix(app): delegate Coil TDLib proxy lookup through TelegramBotPayload... | `@RoxyBasicNeedBot` | Dec 10, 2026 |
 | [`d9a3856`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/d9a3856f81872054bf5ffecf8e243ef1ac5fe501) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 10, 2026 |
 | [`f147120`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/f147120b07cdf5a6b8cdf6cece4ac6962c2c2d90) | fix(torrent,dump): allow 127.0.0.1 loopback proxy, stream torrent/tdl... | `@RoxyBasicNeedBot` | Dec 10, 2026 |
 | [`8351124`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8351124e4a0032aec5ea74525406e878319c321b) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 10, 2026 |
-| [`5cb3bc0`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/5cb3bc008dc22ab92907ace96aa1769677a46e71) | fix(telegram): remove LazyList remember call and delegate stream URI... | `@RoxyBasicNeedBot` | Dec 10, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
