@@ -294,11 +294,19 @@ fun TelegramRoute(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 MochiQuickActionTile(
-                    label = if (isOffline) "Play" else "Stream",
+                    label = if (video.isImage) "View" else if (isOffline) "Play" else "Stream",
                     icon = Icons.Rounded.PlayArrow,
                     onClick = {
                         activeVideoOptions = null
-                        onPlayVideo(viewModel.getPlayableUri(video), video.nameWithExtension, null, null)
+                        if (video.isImage) {
+                            val currentVideos = (uiState as? TelegramUiState.Success)?.videos.orEmpty()
+                            val rawImages = currentVideos.filter { it.isImage }.ifEmpty { listOf(video) }
+                            val resolvedImages = rawImages.map { viewModel.resolveGalleryVideo(it) }
+                            val index = rawImages.indexOfFirst { it.uriString == video.uriString && it.id == video.id }.coerceAtLeast(0)
+                            onImageClick(resolvedImages, index)
+                        } else {
+                            onPlayVideo(viewModel.getPlayableUri(video), video.nameWithExtension, null, null)
+                        }
                     },
                     modifier = Modifier.weight(1f),
                 )
@@ -1822,11 +1830,11 @@ internal fun TelegramScreen(
                 viewModel.likedVideos.collectAsState().value.isNotEmpty() || currentVideos2.isNotEmpty()
             }
             val continueWatchingVideo2 = if (selectedTabIndex == 0) {
-                continueWatchingCloudVideo ?: currentVideos2.firstOrNull()
+                continueWatchingCloudVideo ?: currentVideos2.firstOrNull { !it.isImage } ?: currentVideos2.firstOrNull()
             } else if (selectedTabIndex == 1) {
-                continueWatchingChannelVideo ?: channelVideos.firstOrNull()
+                continueWatchingChannelVideo ?: channelVideos.firstOrNull { !it.isImage } ?: channelVideos.firstOrNull()
             } else {
-                continueWatchingCloudVideo ?: currentVideos2.firstOrNull()
+                continueWatchingCloudVideo ?: currentVideos2.firstOrNull { !it.isImage } ?: currentVideos2.firstOrNull()
             }
 
             Row(
@@ -1873,10 +1881,20 @@ internal fun TelegramScreen(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
                                 onClick = {
-                                    onPlayVideo(
-                                        viewModel.getPlayableUri(continueWatchingVideo2),
-                                        continueWatchingVideo2.nameWithExtension
-                                    )
+                                    if (continueWatchingVideo2.isImage) {
+                                        val pool = if (selectedTabIndex == 1) channelVideos else currentVideos2
+                                        val rawImages = pool.filter { it.isImage }.ifEmpty { listOf(continueWatchingVideo2) }
+                                        val resolvedImages = rawImages.map { viewModel.resolveGalleryVideo(it) }
+                                        val index = rawImages.indexOfFirst {
+                                            it.uriString == continueWatchingVideo2.uriString && it.id == continueWatchingVideo2.id
+                                        }.coerceAtLeast(0)
+                                        onImageClick(resolvedImages, index)
+                                    } else {
+                                        onPlayVideo(
+                                            viewModel.getPlayableUri(continueWatchingVideo2),
+                                            continueWatchingVideo2.nameWithExtension
+                                        )
+                                    }
                                 }
                             ),
                         contentAlignment = Alignment.Center
@@ -2255,7 +2273,23 @@ internal fun TelegramScreen(
                                         if (totalBytes > 0L) formatCloudBytes(totalBytes) else ""
                                     }
                                     val featuredVideo = remember(continueWatchingCloudVideo, distinctVideos) {
-                                        continueWatchingCloudVideo ?: distinctVideos.firstOrNull()
+                                        continueWatchingCloudVideo
+                                            ?: distinctVideos.firstOrNull { !it.isImage }
+                                            ?: distinctVideos.firstOrNull()
+                                    }
+                                    val openCloudMedia: (Video) -> Unit = { target ->
+                                        if (target.isImage) {
+                                            val rawImages = filteredVideos.filter { it.isImage }.ifEmpty {
+                                                distinctVideos.filter { it.isImage }.ifEmpty { listOf(target) }
+                                            }
+                                            val images = rawImages.map { viewModel.resolveGalleryVideo(it) }
+                                            val index = rawImages.indexOfFirst {
+                                                it.uriString == target.uriString && it.id == target.id
+                                            }.coerceAtLeast(0)
+                                            onImageClick(images, index)
+                                        } else {
+                                            onPlayVideo(viewModel.getPlayableUri(target), target.nameWithExtension)
+                                        }
                                     }
 
                                     Box(modifier = Modifier.fillMaxSize()) {
@@ -2356,7 +2390,7 @@ internal fun TelegramScreen(
                                                                         onClick = {
                                                                             val target = featuredVideo ?: distinctVideos.firstOrNull()
                                                                             if (target != null) {
-                                                                                onPlayVideo(viewModel.getPlayableUri(target), target.nameWithExtension)
+                                                                                openCloudMedia(target)
                                                                             }
                                                                         },
                                                                     )
@@ -2382,9 +2416,10 @@ internal fun TelegramScreen(
                                                             MochiHeroCircleAction(
                                                                 enabled = canPlay,
                                                                 onClick = {
-                                                                    val picked = distinctVideos.randomOrNull()
+                                                                    val picked = distinctVideos.filter { !it.isImage }.randomOrNull()
+                                                                        ?: distinctVideos.randomOrNull()
                                                                     if (picked != null) {
-                                                                        onPlayVideo(viewModel.getPlayableUri(picked), picked.nameWithExtension)
+                                                                        openCloudMedia(picked)
                                                                     }
                                                                 },
                                                             ) {
@@ -2453,7 +2488,7 @@ internal fun TelegramScreen(
                                                                 .background(Color.White.copy(alpha = 0.08f))
                                                                 .border(1.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(20.dp))
                                                                 .clickable {
-                                                                    onPlayVideo(viewModel.getPlayableUri(featuredVideo), featuredVideo.nameWithExtension)
+                                                                    openCloudMedia(featuredVideo)
                                                                 }
                                                                 .padding(horizontal = 15.dp, vertical = 12.dp),
                                                         ) {
@@ -2537,7 +2572,7 @@ internal fun TelegramScreen(
                                                                     }
                                                                     MochiHeroCircleAction(
                                                                         onClick = {
-                                                                            onPlayVideo(viewModel.getPlayableUri(featuredVideo), featuredVideo.nameWithExtension)
+                                                                            openCloudMedia(featuredVideo)
                                                                         },
                                                                     ) {
                                                                         Icon(
@@ -3707,6 +3742,7 @@ internal fun TelegramScreen(
                             onReelsClick = { videos, idx, title ->
                                 onReelsClick(videos, idx, title)
                             },
+                            onImageClick = onImageClick,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(top = paddingValues.calculateTopPadding())
@@ -3721,7 +3757,8 @@ internal fun TelegramScreen(
             viewModel = viewModel,
             backdrop = backdrop,
             onDismiss = { showDownloadsSheet = false },
-            onPlayVideo = { uri, title -> onPlayVideo(uri, title) }
+            onPlayVideo = { uri, title -> onPlayVideo(uri, title) },
+            onImageClick = onImageClick,
         )
     }
 

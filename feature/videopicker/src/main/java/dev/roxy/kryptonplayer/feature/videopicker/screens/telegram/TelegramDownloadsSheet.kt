@@ -92,6 +92,7 @@ fun TelegramDownloadsSheet(
     backdrop: PlatformBackdrop? = null,
     onDismiss: () -> Unit,
     onPlayVideo: (Uri, String) -> Unit,
+    onImageClick: ((List<Video>, Int) -> Unit)? = null,
 ) {
     val activeTasksMap by viewModel.activeDownloadTasks.collectAsState()
     val allActiveTasks = remember(activeTasksMap) { activeTasksMap.values.distinctBy { it.key } }
@@ -372,8 +373,16 @@ fun TelegramDownloadsSheet(
                                     viewModel = viewModel,
                                     backdrop = backdrop,
                                     onPlay = {
-                                        val playUri = viewModel.getPlayableUri(video)
-                                        onPlayVideo(playUri, video.nameWithExtension)
+                                        if (video.isImage && onImageClick != null) {
+                                            val rawImages = distinctCompletedVideos.filter { it.isImage }.ifEmpty { listOf(video) }
+                                            val gallery = rawImages.map { viewModel.resolveGalleryVideo(it) }
+                                            val idx = rawImages.indexOfFirst { it.uriString == video.uriString && it.id == video.id }.coerceAtLeast(0)
+                                            onDismiss()
+                                            onImageClick(gallery, idx)
+                                        } else {
+                                            val playUri = viewModel.getPlayableUri(video)
+                                            onPlayVideo(playUri, video.nameWithExtension)
+                                        }
                                     },
                                     onDelete = {
                                         viewModel.deleteFromOffline(video)

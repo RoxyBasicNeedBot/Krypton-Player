@@ -29,6 +29,38 @@ data class ImageGalleryItem(
     val size: Long
 )
 
+object ImageGallerySessionStore {
+    private const val MAX_SESSIONS = 4
+    private const val REF_PREFIX = "ref:"
+    private val lock = Any()
+    private val sessions = LinkedHashMap<String, List<ImageGalleryItem>>(MAX_SESSIONS + 1, 0.75f, true)
+
+    fun put(items: List<ImageGalleryItem>): String {
+        val key = java.util.UUID.randomUUID().toString()
+        synchronized(lock) {
+            sessions[key] = items
+            while (sessions.size > MAX_SESSIONS) {
+                val eldest = sessions.entries.firstOrNull()?.key ?: break
+                sessions.remove(eldest)
+            }
+        }
+        return "$REF_PREFIX$key"
+    }
+
+    fun resolve(routePayload: String): List<ImageGalleryItem> {
+        if (routePayload.startsWith(REF_PREFIX)) {
+            val key = routePayload.removePrefix(REF_PREFIX)
+            return synchronized(lock) { sessions[key] }.orEmpty()
+        }
+        return try {
+            val decodedJson = String(android.util.Base64.decode(routePayload, android.util.Base64.URL_SAFE))
+            Json.decodeFromString<List<ImageGalleryItem>>(decodedJson)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+}
+
 fun NavController.navigateToTelegramCloud(navOptions: NavOptions? = null) {
     if (navOptions != null) {
         this.navigate(TelegramCloudRoute, navOptions)
@@ -68,12 +100,7 @@ fun NavGraphBuilder.imageGalleryScreen(
     composable<ImageGalleryRoute> { backStackEntry ->
         val route: ImageGalleryRoute = backStackEntry.toRoute()
         val items = remember(route.itemsJson) {
-            try {
-                val decodedJson = String(android.util.Base64.decode(route.itemsJson, android.util.Base64.URL_SAFE))
-                Json.decodeFromString<List<ImageGalleryItem>>(decodedJson)
-            } catch (e: Exception) {
-                emptyList()
-            }
+            ImageGallerySessionStore.resolve(route.itemsJson)
         }
         ImageGalleryScreen(
             items = items,

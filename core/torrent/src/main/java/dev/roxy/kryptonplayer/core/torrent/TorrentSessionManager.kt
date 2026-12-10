@@ -77,11 +77,11 @@ class TorrentSessionManager @Inject constructor(
         private const val MAX_METADATA_BYTES = 10 * 1024 * 1024
         private const val CONNECTIONS_LIMIT = 200
         private const val ACTIVE_DOWNLOADS_LIMIT = 4
-        private const val MIN_HYDRATED_TRACKER_COUNT = 3
         private const val MAX_SAVED_DHT_NODES = 24
         private const val HANDLE_READY_POLL_MS = 25L
         private const val HANDLE_READY_MAX_ATTEMPTS = 40
         private const val DOWNLOAD_TICK_MS = 500L
+        private const val PREFETCH_STALL_TIMEOUT_MS = 90_000L
 
         private val CURATED_PUBLIC_TRACKERS = listOf(
             "udp://tracker.opentrackr.org:1337/announce",
@@ -91,7 +91,9 @@ class TorrentSessionManager @Inject constructor(
             "udp://tracker.dler.org:6969/announce",
             "udp://open.demonii.com:1337/announce",
             "udp://explodie.org:6969/announce",
+            "udp://tracker.openbittorrent.com:6969/announce",
             "https://tracker.tamersunion.org:443/announce",
+            "https://tracker.gbitt.info:443/announce",
         )
 
         private val DEFAULT_DHT_BOOTSTRAP_NODES = listOf(
@@ -453,6 +455,210 @@ class TorrentSessionManager @Inject constructor(
         }
     }.flowOn(ioDispatcher)
 
+    override suspend fun prefetchFiles(
+        infoHash: String,
+        fileIndices: List<Int>,
+        destDir: File,
+        onFileReady: suspend (fileIndex: Int, file: File) -> Unit,
+    ) {
+        withContext(ioDispatcher) {
+        val normalized = normalizeInfoHash(infoHash)
+        val requested = fileIndices.distinct()
+        if (requested.isEmpty()) return@withContext
+
+        destDir.mkdirs()
+        val mutex = perTorrentMutexes.computeIfAbsent(normalized) { Mutex() }
+
+        val targetInfoMap = HashMap<Int, Pair<String, Long>>()
+        val remaining = ArrayList<Int>()
+        var backingDir = File(dataDir, normalized)
+
+        val handle = mutex.withLock {
+            val sm = ensureSessionStarted()
+            val ti = loadTorrentInfo(normalized) ?: return@withLock null
+            val fs = ti.files()
+            backingDir = activeEntries[normalized]?.saveDir ?: File(dataDir, normalized)
+
+            for (idx in requested) {
+                if (idx < 0 || idx >= fs.numFiles() || fs.padFileAt(idx)) continue
+                val relPath = fs.filePath(idx)
+                val size = fs.fileSize(idx).coerceAtLeast(0L)
+                val safeLeaf = sanitizeTorrentLeafName(
+                    fs.fileName(idx).takeIf { it.isNotBlank() }
+                        ?: relPath.substringAfterLast('/').substringAfterLast('\\')
+                )
+                val exportedFile = File(destDir, "${idx}_$safeLeaf")
+                if (exportedFile.exists() && exportedFile.length() > 0L && (size <= 0L || exportedFile.length() >= size)) {
+                    targetInfoMap[idx] = relPath to size
+                    continue
+                }
+                val backingFile = File(backingDir, relPath)
+                if (backingFile.exists() && size > 0L && backingFile.length() >= size) {
+                    val activeEntry = activeEntries[normalized]
+                    val alreadyHasHandleDone = activeEntry != null && findHandle(sm, normalized)
+                        ?.takeIf { it.isValid }
+                        ?.let { isFileCompleted(it, idx, size) } == true
+                    if (alreadyHasHandleDone) {
+                        targetInfoMap[idx] = relPath to size
+                        continue
+                    }
+                }
+                targetInfoMap[idx] = relPath to size
+                remaining.add(idx)
+            }
+
+            if (remaining.isEmpty()) return@withLock null
+
+            ensureTorrentFilesActiveLocked(
+                sm = sm,
+                infoHash = normalized,
+                ti = ti,
+                fileIndices = remaining,
+                saveDir = backingDir,
+                sequential = false,
+                isStream = false,
+            )
+        }
+
+        // Notify caller immediately for any files already present on disk.
+        for (idx in requested) {
+            if (idx !in remaining) {
+                val (relPath, size) = targetInfoMap[idx] ?: continue
+                val exportedFile = ensureExportedPrefetchFile(backingDir, relPath, destDir, idx, size)
+                if (exportedFile != null) {
+                    runCatching { onFileReady(idx, exportedFile) }
+                }
+            }
+        }
+
+        if (handle == null || remaining.isEmpty()) return@withContext
+
+        lastTorrentErrors.remove(normalized)
+        TorrentExtractService.start(context)
+
+        val signalFlow = progressSignals.computeIfAbsent(normalized) {
+            MutableSharedFlow(
+                replay = 0,
+                extraBufferCapacity = 16,
+                onBufferOverflow = BufferOverflow.DROP_OLDEST,
+            )
+        }
+
+        val pendingSet = remaining.toMutableSet()
+        var lastByteTotal = -1L
+        var lastProgressAt = System.currentTimeMillis()
+
+        try {
+            while (currentCoroutineContext().isActive && pendingSet.isNotEmpty()) {
+                if (!handle.isValid) break
+
+                val fileProgressArray = runCatching { handle.fileProgress() }.getOrNull()
+                val snapshot = buildProgressSnapshot(normalized, handle, targetFileIndex = null, expectedFileSize = 0L)
+                updateActiveDownloadEntry(normalized, snapshot)
+
+                val aggregateDone = pendingSet.sumOf { idx -> fileProgressArray?.getOrNull(idx) ?: 0L }
+                val now = System.currentTimeMillis()
+                if (aggregateDone > lastByteTotal) {
+                    lastByteTotal = aggregateDone
+                    lastProgressAt = now
+                }
+
+                val finishedThisTick = ArrayList<Int>()
+                for (idx in pendingSet) {
+                    val (relPath, expectedSize) = targetInfoMap[idx] ?: continue
+                    val doneBytes = fileProgressArray?.getOrNull(idx) ?: 0L
+                    val completeByBytes = expectedSize <= 0L || doneBytes >= expectedSize
+                    if (completeByBytes || isFileCompleted(handle, idx, expectedSize)) {
+                        runCatching { handle.flushCache() }
+                        val exported = exportCompletedPrefetchFile(
+                            backingDir = backingDir,
+                            relativePath = relPath,
+                            destDir = destDir,
+                            fileIndex = idx,
+                            expectedSize = expectedSize,
+                        )
+                        if (exported != null) {
+                            finishedThisTick.add(idx)
+                            runCatching { onFileReady(idx, exported) }
+                        }
+                    }
+                }
+                pendingSet.removeAll(finishedThisTick.toSet())
+
+                if (pendingSet.isEmpty() || snapshot.errorMessage != null) {
+                    break
+                }
+                if (now - lastProgressAt >= PREFETCH_STALL_TIMEOUT_MS && snapshot.downloadRateBytesPerSec <= 0L) {
+                    Logger.logError(TAG, "Prefetch stalled after ${PREFETCH_STALL_TIMEOUT_MS}ms for $normalized (${pendingSet.size} remaining, peers=${snapshot.numPeers})")
+                    break
+                }
+
+                withTimeoutOrNull(DOWNLOAD_TICK_MS) {
+                    signalFlow.first()
+                }
+            }
+        } finally {
+            removeActiveDownloadEntry(normalized)
+            releaseFilesInterest(normalized, remaining, isStream = false)
+            persistSessionState()
+        }
+        }
+    }
+
+    private suspend fun ensureExportedPrefetchFile(
+        backingDir: File,
+        relativePath: String,
+        destDir: File,
+        fileIndex: Int,
+        expectedSize: Long,
+    ): File? {
+        val safeLeaf = sanitizeTorrentLeafName(relativePath.substringAfterLast('/').substringAfterLast('\\'))
+        val destFile = File(destDir, "${fileIndex}_$safeLeaf")
+        if (destFile.exists() && destFile.length() > 0L && (expectedSize <= 0L || destFile.length() >= expectedSize)) {
+            return destFile
+        }
+        return exportCompletedPrefetchFile(backingDir, relativePath, destDir, fileIndex, expectedSize)
+    }
+
+    private suspend fun exportCompletedPrefetchFile(
+        backingDir: File,
+        relativePath: String,
+        destDir: File,
+        fileIndex: Int,
+        expectedSize: Long,
+    ): File? {
+        val sourceFile = File(backingDir, relativePath)
+        repeat(40) {
+            if (sourceFile.exists() && sourceFile.length() > 0L && (expectedSize <= 0L || sourceFile.length() >= expectedSize)) {
+                return@repeat
+            }
+            delay(25L)
+        }
+        if (!sourceFile.exists() || sourceFile.length() <= 0L) return null
+
+        val safeLeaf = sanitizeTorrentLeafName(sourceFile.name)
+        val destFile = File(destDir, "${fileIndex}_$safeLeaf")
+        if (destFile.exists() && destFile.length() == sourceFile.length()) {
+            return destFile
+        }
+        val partFile = File(destDir, "${destFile.name}.part")
+        return runCatching {
+            destDir.mkdirs()
+            sourceFile.copyTo(partFile, overwrite = true)
+            if (destFile.exists()) destFile.delete()
+            if (!partFile.renameTo(destFile)) {
+                partFile.copyTo(destFile, overwrite = true)
+                partFile.delete()
+            }
+            destFile
+        }.onFailure {
+            runCatching { partFile.delete() }
+        }.getOrNull()
+    }
+
+    private fun sanitizeTorrentLeafName(name: String): String =
+        name.replace(Regex("[\\\\/:*?\"<>|\\r\\n\\t]"), "_").trim().ifBlank { "file" }
+
     override fun getProgressSnapshot(infoHash: String): TorrentProgressSnapshot? {
         val normalized = normalizeInfoHash(infoHash)
         val sm = sessionManager?.takeIf { it.isRunning } ?: return null
@@ -584,6 +790,8 @@ class TorrentSessionManager @Inject constructor(
         sp.setBoolean(settings_pack.bool_types.enable_lsd.swigValue(), true)
         sp.setBoolean(settings_pack.bool_types.enable_upnp.swigValue(), true)
         sp.setBoolean(settings_pack.bool_types.enable_natpmp.swigValue(), true)
+        sp.setBoolean(settings_pack.bool_types.announce_to_all_trackers.swigValue(), true)
+        sp.setBoolean(settings_pack.bool_types.announce_to_all_tiers.swigValue(), true)
         sp.setInteger(settings_pack.int_types.connections_limit.swigValue(), CONNECTIONS_LIMIT)
         sp.setInteger(settings_pack.int_types.active_downloads.swigValue(), ACTIVE_DOWNLOADS_LIMIT)
         sp.setInteger(settings_pack.int_types.max_metadata_size.swigValue(), MAX_METADATA_BYTES)
@@ -676,6 +884,24 @@ class TorrentSessionManager @Inject constructor(
         saveDir: File,
         sequential: Boolean,
         isStream: Boolean,
+    ): TorrentHandle? = ensureTorrentFilesActiveLocked(
+        sm = sm,
+        infoHash = infoHash,
+        ti = ti,
+        fileIndices = listOf(fileIndex),
+        saveDir = saveDir,
+        sequential = sequential,
+        isStream = isStream,
+    )
+
+    private suspend fun ensureTorrentFilesActiveLocked(
+        sm: SessionManager,
+        infoHash: String,
+        ti: TorrentInfo,
+        fileIndices: Collection<Int>,
+        saveDir: File,
+        sequential: Boolean,
+        isStream: Boolean,
     ): TorrentHandle? {
         saveDir.mkdirs()
 
@@ -702,18 +928,19 @@ class TorrentSessionManager @Inject constructor(
             )
         }
 
-        if (isStream) {
-            entry.streamFileRefs.computeIfAbsent(fileIndex) { AtomicInteger(0) }.incrementAndGet()
-        } else {
-            entry.downloadFileRefs.computeIfAbsent(fileIndex) { AtomicInteger(0) }.incrementAndGet()
+        val map = if (isStream) entry.streamFileRefs else entry.downloadFileRefs
+        for (idx in fileIndices) {
+            map.computeIfAbsent(idx) { AtomicInteger(0) }.incrementAndGet()
         }
         if (sequential) {
             entry.isSequential.set(true)
         }
 
         val priorities = computePriorityArray(ti.files().numFiles(), entry.activeFileIndices())
+        var newlyAdded = false
 
         if (handle == null || !handle.isValid) {
+            newlyAdded = true
             val baseFlags = if (entry.isSequential.get()) {
                 TorrentFlags.AUTO_MANAGED.or_(TorrentFlags.SEQUENTIAL_DOWNLOAD)
             } else {
@@ -723,7 +950,7 @@ class TorrentSessionManager @Inject constructor(
                 sm.download(ti, entry.saveDir, null, priorities, null, baseFlags)
             }.onFailure { err ->
                 Logger.logError(TAG, "Failed to start torrent download for $infoHash: ${err.message}")
-                rollbackFileInterest(entry, fileIndex, isStream)
+                rollbackFilesInterest(entry, fileIndices, isStream)
                 return null
             }
 
@@ -743,16 +970,23 @@ class TorrentSessionManager @Inject constructor(
             }
         }
 
-        if (handle == null || !handle.isValid) {
-            rollbackFileInterest(entry, fileIndex, isStream)
+        val activeHandle = handle
+        if (activeHandle == null || !activeHandle.isValid) {
+            rollbackFilesInterest(entry, fileIndices, isStream)
             return null
         }
 
         if (!ti.isPrivate) {
-            hydrateHandleTrackers(handle)
+            hydrateHandleTrackers(activeHandle)
         }
-        trackedHandles[infoHash] = handle
-        return handle
+        if (newlyAdded) {
+            runCatching {
+                activeHandle.forceReannounce()
+                activeHandle.forceDHTAnnounce()
+            }
+        }
+        trackedHandles[infoHash] = activeHandle
+        return activeHandle
     }
 
     private fun rollbackFileInterest(
@@ -760,8 +994,18 @@ class TorrentSessionManager @Inject constructor(
         fileIndex: Int,
         isStream: Boolean,
     ) {
+        rollbackFilesInterest(entry, listOf(fileIndex), isStream)
+    }
+
+    private fun rollbackFilesInterest(
+        entry: ActiveTorrentEntry,
+        fileIndices: Collection<Int>,
+        isStream: Boolean,
+    ) {
         val map = if (isStream) entry.streamFileRefs else entry.downloadFileRefs
-        map[fileIndex]?.updateAndGet { current -> (current - 1).coerceAtLeast(0) }
+        for (idx in fileIndices) {
+            map[idx]?.updateAndGet { current -> (current - 1).coerceAtLeast(0) }
+        }
     }
 
     private suspend fun releaseFileInterest(
@@ -769,10 +1013,18 @@ class TorrentSessionManager @Inject constructor(
         fileIndex: Int,
         isStream: Boolean,
     ) {
+        releaseFilesInterest(infoHash, listOf(fileIndex), isStream)
+    }
+
+    private suspend fun releaseFilesInterest(
+        infoHash: String,
+        fileIndices: Collection<Int>,
+        isStream: Boolean,
+    ) {
         val mutex = perTorrentMutexes.computeIfAbsent(infoHash) { Mutex() }
         mutex.withLock {
             val entry = activeEntries[infoHash] ?: return@withLock
-            rollbackFileInterest(entry, fileIndex, isStream)
+            rollbackFilesInterest(entry, fileIndices, isStream)
 
             val activeIndices = entry.activeFileIndices()
             val sm = sessionManager?.takeIf { it.isRunning } ?: return@withLock
@@ -1054,10 +1306,13 @@ class TorrentSessionManager @Inject constructor(
 
     private fun hydrateHandleTrackers(handle: TorrentHandle) {
         if (!handle.isValid) return
-        val existingCount = runCatching { handle.trackers()?.size ?: 0 }.getOrDefault(0)
-        if (existingCount >= MIN_HYDRATED_TRACKER_COUNT) return
+        val existingUrls = runCatching {
+            handle.trackers()?.mapNotNull { it.url()?.trim()?.lowercase(Locale.US) }.orEmpty()
+        }.getOrDefault(emptyList()).toSet()
         CURATED_PUBLIC_TRACKERS.forEach { trackerUrl ->
-            runCatching { handle.addTracker(AnnounceEntry(trackerUrl)) }
+            if (trackerUrl.lowercase(Locale.US) !in existingUrls) {
+                runCatching { handle.addTracker(AnnounceEntry(trackerUrl)) }
+            }
         }
     }
 

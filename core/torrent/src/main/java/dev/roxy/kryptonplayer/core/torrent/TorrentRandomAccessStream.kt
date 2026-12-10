@@ -46,8 +46,8 @@ internal class TorrentRandomAccessStream(
         private const val HEAD_FAST_START_BYTES = 4L * 1024L * 1024L
         private const val TAIL_INDEX_BYTES = 3L * 1024L * 1024L
         private const val LOOKAHEAD_WINDOW_BYTES = 8L * 1024L * 1024L
-        private const val PIECE_WAIT_TIMEOUT_MS = 35_000L
-        private const val DISK_FLUSH_MAX_ATTEMPTS = 20
+        private const val PIECE_WAIT_TIMEOUT_MS = 60_000L
+        private const val DISK_FLUSH_MAX_ATTEMPTS = 100
         private const val DISK_FLUSH_STEP_MS = 15L
     }
 

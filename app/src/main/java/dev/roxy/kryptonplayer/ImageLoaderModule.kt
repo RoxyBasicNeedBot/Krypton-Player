@@ -1,6 +1,7 @@
 package dev.roxy.kryptonplayer
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.util.Log
 import coil3.ImageLoader
 import coil3.Uri
@@ -16,6 +17,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.CachePolicy
 import coil3.request.Options
 import coil3.request.crossfade
+import coil3.size.pxOrElse
 import coil3.toAndroidUri
 import dagger.Module
 import dagger.Provides
@@ -33,14 +35,17 @@ import dev.roxy.kryptonplayer.core.torrent.TorrentByteStream
 import dev.roxy.kryptonplayer.core.torrent.TorrentStreamProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Cache
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okio.Buffer
 import okio.FileSystem
 import okio.buffer
 import okio.source
+import java.io.ByteArrayOutputStream
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -70,7 +75,7 @@ object ImageLoaderModule {
             )
             .connectionPool(ConnectionPool(32, 5, TimeUnit.MINUTES))
             .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
             .cache(Cache(context.cacheDir.resolve("http_image_cache"), 100L * 1024 * 1024))
             .addInterceptor { chain ->
                 val original = chain.request()
@@ -84,7 +89,7 @@ object ImageLoaderModule {
 
         return ImageLoader.Builder(context)
             .components {
-                add(TorrentImageFetcherFactory(torrentStreamProvider))
+                add(TorrentImageFetcherFactory(torrentStreamProvider, frameThumbnailExtractor))
                 add(TdlibImageFetcherFactory(telegramBotPayloadRouter, imageOkHttpClient))
                 add(
                     OkHttpNetworkFetcherFactory(
@@ -127,13 +132,75 @@ object ImageLoaderModule {
 
 private class TorrentImageFetcherFactory(
     private val torrentStreamProvider: TorrentStreamProvider,
+    private val frameThumbnailExtractor: FrameThumbnailExtractor,
 ) : Fetcher.Factory<Uri> {
     override fun create(data: Uri, options: Options, imageLoader: ImageLoader): Fetcher? {
         if (!data.scheme.equals(TorrentUriParser.SCHEME, ignoreCase = true)) return null
         val parsed = TorrentUriParser.parse(data.toString()) ?: return null
         val category = SafeZipExtractor.classifyFile(parsed.fileName)
-        if (category == SafeZipExtractor.CATEGORY_VIDEO) return null
-        return TorrentStreamImageFetcher(parsed, torrentStreamProvider)
+        return when (category) {
+            SafeZipExtractor.CATEGORY_VIDEO -> TorrentVideoThumbnailFetcher(
+                parsed = parsed,
+                androidUri = data.toAndroidUri(),
+                options = options,
+                frameThumbnailExtractor = frameThumbnailExtractor,
+            )
+            SafeZipExtractor.CATEGORY_IMAGE -> TorrentStreamImageFetcher(parsed, torrentStreamProvider)
+            else -> null
+        }
+    }
+}
+
+private class TorrentVideoThumbnailFetcher(
+    private val parsed: dev.roxy.kryptonplayer.core.data.torrent.ParsedTorrentUri,
+    private val androidUri: android.net.Uri,
+    private val options: Options,
+    private val frameThumbnailExtractor: FrameThumbnailExtractor,
+) : Fetcher {
+    override suspend fun fetch(): FetchResult? {
+        val targetWidth = options.size.width.pxOrElse { 480 }.coerceIn(128, 720)
+        val targetHeight = options.size.height.pxOrElse { 270 }.coerceIn(128, 720)
+        val bitmap = try {
+            withTimeoutOrNull(25_000L) {
+                frameThumbnailExtractor.extractFrame(
+                    uri = androidUri,
+                    positionMs = 5_000L,
+                    width = targetWidth,
+                    height = targetHeight,
+                )
+            }
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            AppDiagnosticsHub.recordError("TorrentVideoThumb", "Frame extract failed for ${parsed.fileName}", t, category = "IMAGE")
+            throw t
+        } ?: run {
+            val err = IOException("Timed out or failed extracting video frame for ${parsed.fileName}")
+            AppDiagnosticsHub.recordWarning("TorrentVideoThumb", err.message.orEmpty(), category = "IMAGE")
+            throw err
+        }
+
+        val encodedBytes = runCatching {
+            ByteArrayOutputStream().use { baos ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 88, baos)
+                baos.toByteArray()
+            }
+        }.also {
+            runCatching { if (!bitmap.isRecycled) bitmap.recycle() }
+        }.getOrThrow()
+
+        if (encodedBytes.isEmpty()) {
+            throw IOException("Empty encoded thumbnail for ${parsed.fileName}")
+        }
+        val buffer = Buffer().write(encodedBytes)
+        return SourceFetchResult(
+            source = ImageSource(
+                source = buffer,
+                fileSystem = FileSystem.SYSTEM,
+            ),
+            mimeType = "image/jpeg",
+            dataSource = DataSource.NETWORK,
+        )
     }
 }
 

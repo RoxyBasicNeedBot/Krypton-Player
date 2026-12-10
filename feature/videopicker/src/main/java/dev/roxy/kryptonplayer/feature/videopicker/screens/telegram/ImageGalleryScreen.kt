@@ -29,12 +29,16 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
 import dev.roxy.kryptonplayer.feature.videopicker.navigation.ImageGalleryItem
 import kotlin.math.abs
@@ -96,6 +100,24 @@ fun ImageGalleryScreen(
                 }
             }
 
+            val context = LocalContext.current
+            var retryAttempt by remember(page, item.url) { mutableIntStateOf(0) }
+            var isLoading by remember(page, item.url, retryAttempt) { mutableStateOf(true) }
+            var loadError by remember(page, item.url, retryAttempt) { mutableStateOf<String?>(null) }
+
+            val imageRequest = remember(item.url, retryAttempt) {
+                ImageRequest.Builder(context)
+                    .data(item.url)
+                    .crossfade(true)
+                    .apply {
+                        if (retryAttempt > 0) {
+                            memoryCachePolicy(CachePolicy.DISABLED)
+                            diskCachePolicy(CachePolicy.DISABLED)
+                        }
+                    }
+                    .build()
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -130,7 +152,7 @@ fun ImageGalleryScreen(
                 contentAlignment = Alignment.Center
             ) {
                 AsyncImage(
-                    model = item.url,
+                    model = imageRequest,
                     contentDescription = item.name,
                     modifier = Modifier
                         .fillMaxSize()
@@ -140,8 +162,67 @@ fun ImageGalleryScreen(
                             translationX = offset.x
                             translationY = offset.y
                         },
-                    contentScale = ContentScale.Fit
+                    contentScale = ContentScale.Fit,
+                    onLoading = {
+                        isLoading = true
+                        loadError = null
+                    },
+                    onSuccess = {
+                        isLoading = false
+                        loadError = null
+                    },
+                    onError = { state ->
+                        isLoading = false
+                        loadError = state.result.throwable.message ?: "Failed to load image"
+                    }
                 )
+
+                if (isLoading) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(24.dp),
+                    ) {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            modifier = Modifier.size(34.dp),
+                        )
+                        Text(
+                            text = if (item.url.startsWith("torrent://", ignoreCase = true)) {
+                                "Fetching from torrent peers..."
+                            } else {
+                                "Loading image..."
+                            },
+                            color = Color.White.copy(alpha = 0.78f),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                } else if (loadError != null) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(24.dp),
+                    ) {
+                        Icon(
+                            imageVector = NextIcons.Image,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.65f),
+                            modifier = Modifier.size(40.dp),
+                        )
+                        Text(
+                            text = loadError ?: "Unable to load image",
+                            color = Color.White.copy(alpha = 0.8f),
+                            style = MaterialTheme.typography.bodySmall,
+                            textAlign = TextAlign.Center,
+                        )
+                        Button(
+                            onClick = { retryAttempt++ },
+                            shape = RoundedCornerShape(20.dp),
+                        ) {
+                            Text("Retry")
+                        }
+                    }
+                }
             }
         }
 

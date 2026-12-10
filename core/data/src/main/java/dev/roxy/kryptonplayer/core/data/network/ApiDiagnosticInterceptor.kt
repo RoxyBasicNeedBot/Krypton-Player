@@ -61,6 +61,9 @@ class ApiDiagnosticInterceptor(
             }
             response
         } catch (ioe: IOException) {
+            if (chain.call().isCanceled() || ioe.message.equals("Canceled", ignoreCase = true)) {
+                throw ioe
+            }
             val durationMs = (System.nanoTime() - startNs) / 1_000_000L
             AppDiagnosticsHub.recordApiCall(
                 method = "$channelTag/$method",

@@ -62,9 +62,14 @@ object NetworkModule {
                 } catch (_: Exception) {
                     "your-worker.domain.workers.dev"
                 }
-                val backupHost = "your-backup.onrender.com"
+                val backupHost = try {
+                    java.net.URI(NetworkConfig.BACKUP_RENDER_URL).host ?: ""
+                } catch (_: Exception) {
+                    ""
+                }.takeUnless { it.isBlank() || it.startsWith("your-backup", ignoreCase = true) } ?: ""
 
-                val isGatewayRequest = originalUrl.host == primaryHost || originalUrl.host == backupHost
+                val isGatewayRequest = originalUrl.host == primaryHost ||
+                    (backupHost.isNotEmpty() && originalUrl.host == backupHost)
 
                 if (!isGatewayRequest) {
                     return@addInterceptor chain.proceed(request)
@@ -74,79 +79,82 @@ object NetworkModule {
                     val response = chain.proceed(request)
                     if (!response.isSuccessful && response.code in 502..504) {
                         val primaryCode = response.code
-                        response.close()
                         val altHost = if (originalUrl.host == primaryHost) backupHost else primaryHost
-                        val altUrl = originalUrl.newBuilder().host(altHost).build()
-                        val altRequest = request.newBuilder().url(altUrl).build()
-                        AppDiagnosticsHub.recordWarning(
-                            "NetworkFailover",
-                            "Primary ${originalUrl.host} HTTP $primaryCode -> switching to $altHost (${originalUrl.encodedPath})",
-                            category = "API",
-                        )
-                        val failoverStartNs = System.nanoTime()
-                        return@addInterceptor try {
-                            chain.proceed(altRequest).also { altResp ->
-                                val ms = (System.nanoTime() - failoverStartNs) / 1_000_000L
-                                AppDiagnosticsHub.recordApiCall(
-                                    method = "FAILOVER/${altRequest.method}",
-                                    url = altUrl.toString(),
-                                    statusCode = altResp.code,
-                                    durationMs = ms,
-                                    errorMessage = if (!altResp.isSuccessful) altResp.message else null,
-                                    isFailover = true,
-                                )
-                            }
-                        } catch (e: java.io.IOException) {
-                            val ms = (System.nanoTime() - failoverStartNs) / 1_000_000L
-                            AppDiagnosticsHub.recordApiCall(
-                                method = "FAILOVER/${altRequest.method}",
-                                url = altUrl.toString(),
-                                statusCode = 0,
-                                durationMs = ms,
-                                errorMessage = "${e.javaClass.simpleName}: ${e.message}",
-                                isFailover = true,
-                            )
-                            tryDirectTmdbIfApplicable(chain, request, originalUrl) ?: throw e
+                        if (altHost.isBlank() || altHost == originalUrl.host) {
+                            return@addInterceptor tryDirectTmdbIfApplicable(chain, request, originalUrl) ?: response
                         }
+                        response.close()
+                        return@addInterceptor executeFailoverRequest(
+                            chain = chain,
+                            request = request,
+                            originalUrl = originalUrl,
+                            altHost = altHost,
+                            reason = "HTTP $primaryCode",
+                        )
                     }
                     response
                 } catch (e: java.io.IOException) {
-                    val altHost = if (originalUrl.host == primaryHost) backupHost else primaryHost
-                    val altUrl = originalUrl.newBuilder().host(altHost).build()
-                    val altRequest = request.newBuilder().url(altUrl).build()
-                    AppDiagnosticsHub.recordWarning(
-                        "NetworkFailover",
-                        "Primary ${originalUrl.host} IOException (${e.javaClass.simpleName}: ${e.message}) -> retrying $altHost",
-                        category = "API",
-                    )
-                    val failoverStartNs = System.nanoTime()
-                    try {
-                        chain.proceed(altRequest).also { altResp ->
-                            val ms = (System.nanoTime() - failoverStartNs) / 1_000_000L
-                            AppDiagnosticsHub.recordApiCall(
-                                method = "FAILOVER/${altRequest.method}",
-                                url = altUrl.toString(),
-                                statusCode = altResp.code,
-                                durationMs = ms,
-                                errorMessage = if (!altResp.isSuccessful) altResp.message else null,
-                                isFailover = true,
-                            )
-                        }
-                    } catch (e2: java.io.IOException) {
-                        val ms = (System.nanoTime() - failoverStartNs) / 1_000_000L
-                        AppDiagnosticsHub.recordApiCall(
-                            method = "FAILOVER/${altRequest.method}",
-                            url = altUrl.toString(),
-                            statusCode = 0,
-                            durationMs = ms,
-                            errorMessage = "${e2.javaClass.simpleName}: ${e2.message}",
-                            isFailover = true,
-                        )
-                        tryDirectTmdbIfApplicable(chain, request, originalUrl) ?: throw e2
+                    if (chain.call().isCanceled() || e.message.equals("Canceled", ignoreCase = true)) {
+                        throw e
                     }
+                    val altHost = if (originalUrl.host == primaryHost) backupHost else primaryHost
+                    if (altHost.isBlank() || altHost == originalUrl.host) {
+                        return@addInterceptor tryDirectTmdbIfApplicable(chain, request, originalUrl) ?: throw e
+                    }
+                    return@addInterceptor executeFailoverRequest(
+                        chain = chain,
+                        request = request,
+                        originalUrl = originalUrl,
+                        altHost = altHost,
+                        reason = "${e.javaClass.simpleName}: ${e.message}",
+                    )
                 }
             }
             .build()
+    }
+
+    private fun executeFailoverRequest(
+        chain: okhttp3.Interceptor.Chain,
+        request: okhttp3.Request,
+        originalUrl: okhttp3.HttpUrl,
+        altHost: String,
+        reason: String,
+    ): okhttp3.Response {
+        val altUrl = originalUrl.newBuilder().host(altHost).build()
+        val altRequest = request.newBuilder().url(altUrl).build()
+        val sanitizedUrl = dev.roxy.kryptonplayer.core.data.reporting.LogSanitizer.sanitize(altUrl.toString())
+        AppDiagnosticsHub.recordWarning(
+            "NetworkFailover",
+            "Primary ${originalUrl.host} ($reason) -> retrying $altHost (${originalUrl.encodedPath})",
+            category = "API",
+        )
+        val failoverStartNs = System.nanoTime()
+        return try {
+            chain.proceed(altRequest).also { altResp ->
+                val ms = (System.nanoTime() - failoverStartNs) / 1_000_000L
+                AppDiagnosticsHub.recordApiCall(
+                    method = "FAILOVER/${altRequest.method}",
+                    url = sanitizedUrl,
+                    statusCode = altResp.code,
+                    durationMs = ms,
+                    errorMessage = if (!altResp.isSuccessful) altResp.message else null,
+                    isFailover = true,
+                )
+            }
+        } catch (e: java.io.IOException) {
+            if (!chain.call().isCanceled() && !e.message.equals("Canceled", ignoreCase = true)) {
+                val ms = (System.nanoTime() - failoverStartNs) / 1_000_000L
+                AppDiagnosticsHub.recordApiCall(
+                    method = "FAILOVER/${altRequest.method}",
+                    url = sanitizedUrl,
+                    statusCode = 0,
+                    durationMs = ms,
+                    errorMessage = "${e.javaClass.simpleName}: ${e.message}",
+                    isFailover = true,
+                )
+            }
+            tryDirectTmdbIfApplicable(chain, request, originalUrl) ?: throw e
+        }
     }
 
     private fun tryDirectTmdbIfApplicable(

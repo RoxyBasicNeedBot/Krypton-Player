@@ -239,6 +239,7 @@ class TelegramViewModel @Inject constructor(
         playbackProgress
     ) { videos, progressMap ->
         videos.filter { video ->
+            if (video.isImage) return@filter false
             val progress = progressMap[video.uriString]
             if (progress != null) {
                 val pos = progress.first

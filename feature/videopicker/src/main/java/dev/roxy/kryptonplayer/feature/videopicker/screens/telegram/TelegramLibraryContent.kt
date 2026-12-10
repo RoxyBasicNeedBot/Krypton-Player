@@ -137,8 +137,19 @@ fun TelegramLibraryContent(
     viewModel: TelegramViewModel,
     onPlayVideo: (android.net.Uri, String, String?, String?) -> Unit,
     onReelsClick: (List<Video>, Int, String) -> Unit,
+    onImageClick: (List<Video>, Int) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
+    fun openLibraryItem(target: Video, pool: List<Video>) {
+        if (target.isImage) {
+            val rawImages = pool.filter { it.isImage }.ifEmpty { listOf(target) }
+            val resolvedImages = rawImages.map { viewModel.resolveGalleryVideo(it) }
+            val idx = rawImages.indexOfFirst { it.uriString == target.uriString && it.id == target.id }.coerceAtLeast(0)
+            onImageClick(resolvedImages, idx)
+        } else {
+            onPlayVideo(viewModel.getPlayableUri(target), target.nameWithExtension, null, null)
+        }
+    }
     var selectedFilter by remember { mutableStateOf(LibraryFilter.ALL) }
     var sortType by remember { mutableStateOf(LibrarySortType.DATE_ADDED) }
     var sortDescending by remember { mutableStateOf(true) }
@@ -511,8 +522,8 @@ fun TelegramLibraryContent(
                                     gradient = listOf(Color(0xFF6A11CB), Color(0xFF2575FC)),
                                     icon = Icons.Default.VideoLibrary,
                                     onPlayAll = {
-                                        val first = rawVideos.first()
-                                        onPlayVideo(viewModel.getPlayableUri(first), first.nameWithExtension, null, null)
+                                        val first = rawVideos.firstOrNull { !it.isImage } ?: rawVideos.first()
+                                        openLibraryItem(first, rawVideos)
                                     },
                                     onReelsMode = {
                                         onReelsClick(rawVideos, 0, "Saved Collection")
@@ -530,8 +541,8 @@ fun TelegramLibraryContent(
                                     gradient = listOf(Color(0xFFFF2D55), Color(0xFFFF5E3A)),
                                     icon = Icons.Default.Favorite,
                                     onPlayAll = {
-                                        val first = likedVideos.first()
-                                        onPlayVideo(viewModel.getPlayableUri(first), first.nameWithExtension, null, null)
+                                        val first = likedVideos.firstOrNull { !it.isImage } ?: likedVideos.first()
+                                        openLibraryItem(first, likedVideos)
                                     },
                                     onReelsMode = {
                                         onReelsClick(likedVideos, 0, "Liked Posts")
@@ -549,8 +560,8 @@ fun TelegramLibraryContent(
                                     gradient = listOf(Color(0xFF6200EE), Color(0xFF00E5FF)),
                                     icon = Icons.Default.Download,
                                     onPlayAll = {
-                                        val first = downloadedVideos.first()
-                                        onPlayVideo(viewModel.getPlayableUri(first), first.nameWithExtension, null, null)
+                                        val first = downloadedVideos.firstOrNull { !it.isImage } ?: downloadedVideos.first()
+                                        openLibraryItem(first, downloadedVideos)
                                     },
                                     onReelsMode = {
                                         onReelsClick(downloadedVideos, 0, "Downloads")
@@ -568,8 +579,8 @@ fun TelegramLibraryContent(
                                     gradient = listOf(Color(0xFFE65100), Color(0xFFFFB74D)),
                                     icon = Icons.Default.Schedule,
                                     onPlayAll = {
-                                        val first = rawVideos.first()
-                                        onPlayVideo(viewModel.getPlayableUri(first), first.nameWithExtension, null, null)
+                                        val first = rawVideos.firstOrNull { !it.isImage } ?: rawVideos.first()
+                                        openLibraryItem(first, rawVideos)
                                     },
                                     onReelsMode = {
                                         onReelsClick(rawVideos, 0, "Watch Later")
@@ -641,7 +652,7 @@ fun TelegramLibraryContent(
                                 { viewModel.deleteFromOffline(video) }
                             } else null,
                             onClick = {
-                                onPlayVideo(viewModel.getPlayableUri(video), video.nameWithExtension, null, null)
+                                openLibraryItem(video, displayedVideos)
                             }
                         )
                     }
@@ -658,7 +669,7 @@ fun TelegramLibraryContent(
                                 { viewModel.deleteFromOffline(video) }
                             } else null,
                             onClick = {
-                                onPlayVideo(viewModel.getPlayableUri(video), video.nameWithExtension, null, null)
+                                openLibraryItem(video, displayedVideos)
                             }
                         )
                     }
@@ -1053,7 +1064,11 @@ private fun ArchiveTuneMediaCard(
                 val thumbModel = remember(video.artworkUri, video.path, video.uriString) {
                     val candidate: Any? = when {
                         !video.artworkUri.isNullOrBlank() -> video.artworkUri
-                        !video.uriString.isNullOrBlank() && (video.uriString.startsWith("file://") || video.uriString.startsWith("content://")) -> video.uriString
+                        !video.uriString.isNullOrBlank() && (
+                            video.uriString.startsWith("file://") ||
+                                video.uriString.startsWith("content://") ||
+                                video.uriString.startsWith("torrent://", ignoreCase = true)
+                            ) -> video.uriString
                         !video.path.isNullOrBlank() && (video.path.startsWith("/") || video.path.startsWith("file://")) -> video.path
                         else -> null
                     }
@@ -1093,20 +1108,22 @@ private fun ArchiveTuneMediaCard(
                     }
                 }
 
-                // Center Play Icon Overlay
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(36.dp)
-                        .background(Color.Black.copy(alpha = 0.45f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.9f),
-                        modifier = Modifier.size(20.dp)
-                    )
+                // Center Play Icon Overlay (videos only)
+                if (!video.isImage) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .size(36.dp)
+                            .background(Color.Black.copy(alpha = 0.45f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.9f),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
 
                 // Top Right: Lottie Heart Like Button
@@ -1243,7 +1260,11 @@ private fun ArchiveTuneFeatureCard(
                 val thumbModel = remember(video.artworkUri, video.path, video.uriString) {
                     val candidate: Any? = when {
                         !video.artworkUri.isNullOrBlank() -> video.artworkUri
-                        !video.uriString.isNullOrBlank() && (video.uriString.startsWith("file://") || video.uriString.startsWith("content://")) -> video.uriString
+                        !video.uriString.isNullOrBlank() && (
+                            video.uriString.startsWith("file://") ||
+                                video.uriString.startsWith("content://") ||
+                                video.uriString.startsWith("torrent://", ignoreCase = true)
+                            ) -> video.uriString
                         !video.path.isNullOrBlank() && (video.path.startsWith("/") || video.path.startsWith("file://")) -> video.path
                         else -> null
                     }
@@ -1271,20 +1292,22 @@ private fun ArchiveTuneFeatureCard(
                     )
                 }
 
-                // Center Play Icon Overlay
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(32.dp)
-                        .background(Color.Black.copy(alpha = 0.5f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.PlayArrow,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
-                    )
+                // Center Play Icon Overlay (videos only)
+                if (!video.isImage) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .size(32.dp)
+                            .background(Color.Black.copy(alpha = 0.5f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
 
                 // Duration badge at bottom

@@ -174,6 +174,33 @@ interface TorrentStreamProvider {
         destDir: File? = null,
     ): Flow<TorrentProgressSnapshot>
 
+    /**
+     * Downloads multiple [fileIndices] in one warm torrent session without pausing between files,
+     * copying each completed file into [destDir] and invoking [onFileReady] immediately upon completion.
+     */
+    suspend fun prefetchFiles(
+        infoHash: String,
+        fileIndices: List<Int>,
+        destDir: File,
+        onFileReady: suspend (fileIndex: Int, file: File) -> Unit = { _, _ -> },
+    ) {
+        destDir.mkdirs()
+        val filesByIndex = getCachedMetadata(infoHash)?.files?.associateBy { it.fileIndex }.orEmpty()
+        for (idx in fileIndices.distinct()) {
+            var completed = false
+            downloadFile(infoHash, idx, destDir).collect { snap ->
+                if (!completed && snap.progress >= 1f && snap.errorMessage == null) {
+                    completed = true
+                    val rel = filesByIndex[idx]?.relativePath
+                    val f = rel?.let { File(destDir, it) }
+                    if (f != null && f.exists() && f.length() > 0L) {
+                        onFileReady(idx, f)
+                    }
+                }
+            }
+        }
+    }
+
     fun getProgressSnapshot(infoHash: String): TorrentProgressSnapshot?
 
     fun pauseOrCancel(infoHash: String, deleteFiles: Boolean = false)

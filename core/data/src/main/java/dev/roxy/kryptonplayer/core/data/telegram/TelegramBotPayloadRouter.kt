@@ -98,6 +98,7 @@ class TelegramBotPayloadRouter @Inject constructor(
 
     private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val packMutexes = ConcurrentHashMap<String, Mutex>()
+    private val activePrefetchPackIds = ConcurrentHashMap.newKeySet<String>()
     private val deletedPacksPrefs by lazy {
         context.getSharedPreferences("telegram_deleted_packs", Context.MODE_PRIVATE)
     }
@@ -211,18 +212,12 @@ class TelegramBotPayloadRouter @Inject constructor(
     }
 
     /**
-     * Resolves a custom streaming scheme (`torrent://` / `tdlib://`) into an HTTP loopback URL without
-     * exposing [TelegramStreamingProxy]'s `NanoHTTPD` supertype to downstream UI modules.
+     * Keeps `torrent://` artwork/gallery URIs directly Coil-addressable so [TorrentImageFetcherFactory] and
+     * [TorrentVideoThumbnailFetcherFactory] handle images and video frame extraction without full HTTP reads.
      */
     fun resolveStreamingUrl(rawUrl: String?): String? {
         val raw = rawUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        if (!raw.startsWith("torrent://", ignoreCase = true)) return raw
-        val parsed = runCatching { Uri.parse(raw) }.getOrNull() ?: return raw
-        val entryName = parsed.getQueryParameter("name").orEmpty()
-        if (SafeZipExtractor.classifyFile(entryName) == SafeZipExtractor.CATEGORY_IMAGE) {
-            return raw
-        }
-        return runCatching { telegramStreamingProxy.registerUri(parsed) }.getOrDefault(raw)
+        return raw
     }
 
     /**
@@ -273,7 +268,7 @@ class TelegramBotPayloadRouter @Inject constructor(
                     emptyList()
                 }
                 if (isPackAlreadyReady(kind, existingPack, existingMedia)) {
-                    rewarmTorrentCacheIfNeeded(kind, existingPack!!)
+                    rewarmTorrentCacheIfNeeded(kind, existingPack!!, existingMedia)
                     return@withContext existingPack
                 }
 
@@ -454,15 +449,28 @@ class TelegramBotPayloadRouter @Inject constructor(
     private suspend fun rewarmTorrentCacheIfNeeded(
         kind: BotPayloadKind,
         existingPack: ExtractedPackEntity,
+        existingMedia: List<ExtractedMediaEntity>,
     ) {
         val hash = existingPack.infoHash ?: return
-        if (torrentStreamProvider.getCachedMetadata(hash) != null) return
-        if (kind == BotPayloadKind.TORRENT_FILE && existingPack.sourceUri.isNotBlank()) {
-            val torrentFile = File(existingPack.sourceUri)
-            if (torrentFile.exists()) {
-                runCatching { torrentStreamProvider.resolveMetadataFromTorrentFile(torrentFile.absolutePath) }
+        if (torrentStreamProvider.getCachedMetadata(hash) == null) {
+            when (kind) {
+                BotPayloadKind.TORRENT_FILE -> {
+                    val torrentFile = existingPack.sourceUri.takeIf { it.isNotBlank() }?.let(::File)
+                    if (torrentFile != null && torrentFile.exists()) {
+                        runCatching { torrentStreamProvider.resolveMetadataFromTorrentFile(torrentFile.absolutePath) }
+                    }
+                }
+                BotPayloadKind.MAGNET -> {
+                    val magnetUri = existingPack.sourceUri.takeIf { it.startsWith("magnet:", ignoreCase = true) }
+                    if (magnetUri != null) {
+                        runCatching { torrentStreamProvider.resolveMetadataFromMagnet(magnetUri) }
+                    }
+                }
+                else -> Unit
             }
         }
+        val packDir = File(File(context.filesDir, PACKS_ROOT_DIR), existingPack.packId)
+        scheduleSmallTorrentImagePrefetch(existingPack.packId, hash, packDir, existingMedia)
     }
 
     private suspend fun persistTorrentPack(
@@ -557,26 +565,26 @@ class TelegramBotPayloadRouter @Inject constructor(
         packDir: File,
         entities: List<ExtractedMediaEntity>,
     ) {
-        val imageEntities = entities.filter {
-            it.category == ExtractedMediaEntity.CATEGORY_IMAGE &&
-                it.localPath.isNullOrBlank() &&
-                it.size in 1L..(25L * 1024L * 1024L)
+        val imageEntities = entities.filter { item ->
+            val existingLocal = item.localPath?.takeIf { it.isNotBlank() }?.let(::File)
+            item.category == ExtractedMediaEntity.CATEGORY_IMAGE &&
+                (existingLocal == null || !existingLocal.exists() || existingLocal.length() <= 0L) &&
+                item.size in 1L..(25L * 1024L * 1024L)
         }
         if (imageEntities.isEmpty()) return
+        if (!activePrefetchPackIds.add(packId)) return
+
+        val byFileIndex = imageEntities.associateBy { it.fileIndex }
         backgroundScope.launch {
-            val imagesDir = File(packDir, "images").apply { mkdirs() }
-            for (entity in imageEntities) {
-                runCatching {
-                    val destFile = File(imagesDir, "${entity.fileIndex}_${sanitizeFileName(entity.fileName)}")
-                    if (!destFile.exists() || destFile.length() != entity.size) {
-                        downloadTorrentEntryToFile(
-                            infoHash = infoHash,
-                            fileIndex = entity.fileIndex,
-                            expectedSize = entity.size,
-                            destFile = destFile,
-                        )
-                    }
-                    if (destFile.exists() && destFile.length() > 0L) {
+            try {
+                val imagesDir = File(packDir, "images").apply { mkdirs() }
+                torrentStreamProvider.prefetchFiles(
+                    infoHash = infoHash,
+                    fileIndices = imageEntities.map { it.fileIndex },
+                    destDir = imagesDir,
+                ) { completedIndex, destFile ->
+                    val entity = byFileIndex[completedIndex] ?: return@prefetchFiles
+                    if (isValidLocalImageFile(destFile)) {
                         extractedMediaDao.upsertMediaItems(
                             listOf(
                                 entity.copy(
@@ -586,11 +594,16 @@ class TelegramBotPayloadRouter @Inject constructor(
                                 ),
                             ),
                         )
+                    } else {
+                        runCatching { destFile.delete() }
                     }
-                }.onFailure { t ->
-                    if (t is CancellationException) throw t
-                    Log.w(TAG, "Background image prefetch skipped for ${entity.fileName}: ${t.message}")
                 }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                Log.w(TAG, "Torrent image prefetch batch failed for packId=$packId: ${t.message}")
+            } finally {
+                activePrefetchPackIds.remove(packId)
             }
         }
     }
@@ -1255,7 +1268,7 @@ class TelegramBotPayloadRouter @Inject constructor(
                 formattedFileSize = formatFileSize(item.size),
                 format = SafeZipExtractor.extractExtension(item.fileName).takeIf { it.isNotEmpty() },
                 subtitleStreams = pairedSubs,
-                artworkUri = if (isImage) resolvedUri else null,
+                artworkUri = resolvedUri,
                 externalId = item.mediaKey,
                 isImage = isImage,
             )
