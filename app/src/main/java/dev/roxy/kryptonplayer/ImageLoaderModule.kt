@@ -25,7 +25,7 @@ import dagger.hilt.components.SingletonComponent
 import dev.roxy.kryptonplayer.core.common.playback.FrameThumbnailExtractor
 import dev.roxy.kryptonplayer.core.data.archive.SafeZipExtractor
 import dev.roxy.kryptonplayer.core.data.repository.PreferencesRepository
-import dev.roxy.kryptonplayer.core.data.tdlib.TelegramStreamingProxy
+import dev.roxy.kryptonplayer.core.data.telegram.TelegramBotPayloadRouter
 import dev.roxy.kryptonplayer.core.data.torrent.TorrentUriParser
 import dev.roxy.kryptonplayer.core.model.ThumbnailGenerationStrategy
 import dev.roxy.kryptonplayer.core.torrent.TorrentByteStream
@@ -58,7 +58,7 @@ object ImageLoaderModule {
         okHttpClient: OkHttpClient,
         frameThumbnailExtractor: FrameThumbnailExtractor,
         torrentStreamProvider: TorrentStreamProvider,
-        telegramStreamingProxy: TelegramStreamingProxy,
+        telegramBotPayloadRouter: TelegramBotPayloadRouter,
     ): ImageLoader {
         val imageOkHttpClient = okHttpClient.newBuilder()
             .dispatcher(
@@ -84,7 +84,7 @@ object ImageLoaderModule {
         return ImageLoader.Builder(context)
             .components {
                 add(TorrentImageFetcherFactory(torrentStreamProvider))
-                add(TdlibImageFetcherFactory(telegramStreamingProxy, imageOkHttpClient))
+                add(TdlibImageFetcherFactory(telegramBotPayloadRouter, imageOkHttpClient))
                 add(
                     OkHttpNetworkFetcherFactory(
                         callFactory = { imageOkHttpClient }
@@ -201,22 +201,22 @@ private class TorrentBlockingInputStream(
 }
 
 private class TdlibImageFetcherFactory(
-    private val telegramStreamingProxy: TelegramStreamingProxy,
+    private val telegramBotPayloadRouter: TelegramBotPayloadRouter,
     private val okHttpClient: OkHttpClient,
 ) : Fetcher.Factory<Uri> {
     override fun create(data: Uri, options: Options, imageLoader: ImageLoader): Fetcher? {
         if (!data.scheme.equals("tdlib", ignoreCase = true)) return null
-        return TdlibStreamImageFetcher(data.toAndroidUri(), telegramStreamingProxy, okHttpClient)
+        return TdlibStreamImageFetcher(data.toAndroidUri(), telegramBotPayloadRouter, okHttpClient)
     }
 }
 
 private class TdlibStreamImageFetcher(
     private val androidUri: android.net.Uri,
-    private val telegramStreamingProxy: TelegramStreamingProxy,
+    private val telegramBotPayloadRouter: TelegramBotPayloadRouter,
     private val okHttpClient: OkHttpClient,
 ) : Fetcher {
     override suspend fun fetch(): FetchResult? = runInterruptible(Dispatchers.IO) {
-        val proxyUrl = telegramStreamingProxy.registerUri(androidUri)
+        val proxyUrl = telegramBotPayloadRouter.registerLoopbackProxyUri(androidUri)
         val request = Request.Builder().url(proxyUrl).get().build()
         val response = okHttpClient.newCall(request).execute()
         if (!response.isSuccessful) {

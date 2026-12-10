@@ -217,6 +217,11 @@ class TelegramBotPayloadRouter @Inject constructor(
     }
 
     /**
+     * Registers [uri] with the loopback streaming proxy without leaking [TelegramStreamingProxy]'s `NanoHTTPD` supertype.
+     */
+    fun registerLoopbackProxyUri(uri: Uri): String = telegramStreamingProxy.registerUri(uri)
+
+    /**
      * Routes a batch of DTOs suspending until all packs are processed and returns only [BotPayloadKind.DIRECT_MEDIA] DTOs.
      */
     suspend fun routePayloads(
