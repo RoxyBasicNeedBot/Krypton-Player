@@ -50,7 +50,23 @@ apps:
       - screen-inhibit-control
 
 parts:
+  blueprint-compiler:
+    plugin: nil
+    source: https://gitlab.gnome.org/GNOME/blueprint-compiler.git
+    source-tag: v0.20.4
+    source-depth: 1
+    override-build: |
+      mkdir -p "${CRAFT_PART_INSTALL}/opt/blueprint-compiler"
+      cp -a "${CRAFT_PART_SRC}/blueprint-compiler.py" "${CRAFT_PART_SRC}/blueprintcompiler" "${CRAFT_PART_INSTALL}/opt/blueprint-compiler/"
+      chmod +x "${CRAFT_PART_INSTALL}/opt/blueprint-compiler/blueprint-compiler.py"
+      mkdir -p "${CRAFT_PART_INSTALL}/usr/bin"
+      ln -sf ../../opt/blueprint-compiler/blueprint-compiler.py "${CRAFT_PART_INSTALL}/usr/bin/blueprint-compiler"
+    prime:
+      - -*
+
   krypton-player:
+    after:
+      - blueprint-compiler
     plugin: meson
     source: .
     source-type: local
@@ -60,7 +76,6 @@ parts:
     parse-info:
       - usr/share/metainfo/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml
     build-packages:
-      - blueprint-compiler
       - desktop-file-utils
       - gettext
       - libglib2.0-dev-bin
@@ -71,6 +86,7 @@ parts:
       - libmpv2
       - yt-dlp
     override-build: |
+      export PATH="${CRAFT_STAGE}/usr/bin:${PATH}"
       craftctl default
       # Normalize launcher shebang to env python3 inside Snap and ensure desktop launch never waits on D-Bus activation
       if [ -f "${CRAFT_PART_INSTALL}/usr/bin/krypton-player" ]; then
