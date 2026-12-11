@@ -29,6 +29,17 @@ VERSION = '@VERSION@'
 pkgdatadir = '@pkgdatadir@'
 localedir = '@localedir@'
 
+snap_root = os.environ.get('SNAP', '')
+if snap_root:
+  if not os.path.isdir(pkgdatadir):
+    snap_pkg = os.path.join(snap_root, pkgdatadir.lstrip('/'))
+    if os.path.isdir(snap_pkg):
+      pkgdatadir = snap_pkg
+  if not os.path.isdir(localedir):
+    snap_loc = os.path.join(snap_root, localedir.lstrip('/'))
+    if os.path.isdir(snap_loc):
+      localedir = snap_loc
+
 sys.path.insert(1, pkgdatadir)
 signal.signal(signal.SIGINT, signal.SIG_DFL)
 try:

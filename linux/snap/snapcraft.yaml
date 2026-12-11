@@ -1,0 +1,85 @@
+name: krypton-player
+base: core24
+adopt-info: krypton-player
+summary: Modern Linux video and music player powered by libmpv
+description: |
+  Krypton Player is a sleek GTK4 and libmpv desktop media player combining a
+  distraction-free cinema viewport with an organized Home, Videos, Music,
+  Queue, Explore, and Telegram Cloud hub.
+
+  Features:
+  - Collapsible navigation sidebar with Home, Videos, Music, and Play Queue
+  - Hardware-accelerated libmpv OpenGL rendering with custom GL shaders and A-B loop
+  - Full audio and subtitle track selection, live sync offsets, and speed controls
+  - MPRIS2 desktop media controls, automatic folder scanning, and stream playback
+license: GPL-3.0-or-later
+website: https://github.com/RoxyBasicNeedBot/Krypton-Player
+issues: https://github.com/RoxyBasicNeedBot/Krypton-Player/issues
+source-code: https://github.com/RoxyBasicNeedBot/Krypton-Player
+contact: https://t.me/KryptonPlayer
+grade: stable
+confinement: strict
+
+platforms:
+  amd64:
+  arm64:
+
+apps:
+  krypton-player:
+    command: usr/bin/krypton-player
+    extensions:
+      - gnome
+    common-id: io.github.roxybasicneedbot.Krypton-Player
+    desktop: usr/share/applications/io.github.roxybasicneedbot.Krypton-Player.desktop
+    environment:
+      LC_NUMERIC: C
+      GSK_RENDERER: gl
+    slots:
+      - mpris
+    plugs:
+      - desktop
+      - desktop-legacy
+      - wayland
+      - x11
+      - opengl
+      - audio-playback
+      - network
+      - network-bind
+      - home
+      - removable-media
+      - screen-inhibit-control
+
+parts:
+  krypton-player:
+    plugin: meson
+    source: .
+    source-type: local
+    meson-parameters:
+      - --prefix=/usr
+      - --buildtype=release
+    parse-info:
+      - usr/share/metainfo/io.github.roxybasicneedbot.Krypton-Player.metainfo.xml
+    build-packages:
+      - blueprint-compiler
+      - desktop-file-utils
+      - gettext
+      - libglib2.0-dev-bin
+      - python3-dev
+    stage-packages:
+      - ffmpeg
+      - iso-codes
+      - libmpv2
+      - yt-dlp
+    override-build: |
+      craftctl default
+      # Normalize launcher shebang to env python3 inside Snap and ensure desktop launch never waits on D-Bus activation
+      if [ -f "${CRAFT_PART_INSTALL}/usr/bin/krypton-player" ]; then
+        sed -i '1s|^#!.*|#!/usr/bin/env python3|' "${CRAFT_PART_INSTALL}/usr/bin/krypton-player"
+      fi
+      desktop_file="${CRAFT_PART_INSTALL}/usr/share/applications/io.github.roxybasicneedbot.Krypton-Player.desktop"
+      if [ -f "$desktop_file" ]; then
+        sed -i 's/^DBusActivatable=true/DBusActivatable=false/' "$desktop_file"
+      fi
+      if [ -d "${CRAFT_PART_INSTALL}/usr/share/glib-2.0/schemas" ]; then
+        glib-compile-schemas "${CRAFT_PART_INSTALL}/usr/share/glib-2.0/schemas"
+      fi

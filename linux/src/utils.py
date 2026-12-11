@@ -318,10 +318,34 @@ def append_modifiers(key_state, mods: list):
         mods.append("Meta")
 
 
+def _resolve_iso639_json_path() -> str | None:
+    candidates = [
+        "/usr/share/iso-codes/json/iso_639-2.json",
+    ]
+    snap_root = os.environ.get("SNAP", "")
+    if snap_root:
+        candidates.insert(
+            0, os.path.join(snap_root, "usr/share/iso-codes/json/iso_639-2.json")
+        )
+        candidates.insert(
+            1,
+            os.path.join(
+                snap_root, "gnome-platform/usr/share/iso-codes/json/iso_639-2.json"
+            ),
+        )
+    for path in candidates:
+        if os.path.isfile(path):
+            return path
+    return None
+
+
 @lru_cache(maxsize=1)
 def _load_iso639_map() -> dict[str, str]:
     try:
-        with open("/usr/share/iso-codes/json/iso_639-2.json", encoding="utf-8") as f:
+        iso_path = _resolve_iso639_json_path()
+        if not iso_path:
+            return {}
+        with open(iso_path, encoding="utf-8") as f:
             entries = json.load(f).get("639-2", [])
 
         mapping: dict[str, str] = {}

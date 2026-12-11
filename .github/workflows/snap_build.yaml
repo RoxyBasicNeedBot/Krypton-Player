@@ -1,0 +1,81 @@
+name: Build & Publish Snap (Ubuntu Store)
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_to_store:
+        description: "Upload & release built .snap to Snapcraft Store (requires SNAPCRAFT_STORE_CREDENTIALS secret)"
+        type: boolean
+        required: false
+        default: false
+      release_channel:
+        description: "Snapcraft Store channel (e.g. edge, beta, candidate, stable)"
+        type: string
+        required: false
+        default: edge
+  push:
+    branches: [ "main" ]
+    paths:
+      - "linux/**"
+      - ".github/workflows/snap_build.yaml"
+    tags:
+      - "linux-v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build-snap:
+    name: Build krypton-player Snap (amd64)
+    runs-on: ubuntu-latest
+    env:
+      HAS_SNAP_CREDS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS != '' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Security Guardrail - Audit for Credential Leaks
+        run: python3 scripts/security_audit.py
+
+      - name: Inject CI Build Config for Meson
+        env:
+          ARCH_API_URL: ${{ secrets.ARCH_API_URL }}
+          ARCH_CLIENT_KEY: ${{ secrets.ARCH_CLIENT_KEY }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          FANART_API_KEY: ${{ secrets.FANART_API_KEY }}
+          OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
+        run: |
+          cat > linux/_ci_build_config.env <<EOF
+          ARCH_API_URL=${ARCH_API_URL}
+          ARCH_CLIENT_KEY=${ARCH_CLIENT_KEY}
+          TMDB_API_KEY=${TMDB_API_KEY}
+          FANART_API_KEY=${FANART_API_KEY}
+          OPENSUBTITLES_API_KEY=${OPENSUBTITLES_API_KEY}
+          EOF
+
+      - name: Build Snap Package
+        id: snapcraft
+        uses: snapcore/action-build@v1
+        with:
+          path: linux
+          snapcraft-args: --platform amd64
+
+      - name: Clean Injected Secrets File
+        if: always()
+        run: rm -f linux/_ci_build_config.env
+
+      - name: Upload .snap Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: krypton-player-snap-amd64
+          path: ${{ steps.snapcraft.outputs.snap }}
+          if-no-files-found: error
+
+      - name: Publish to Ubuntu Snap Store
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_to_store && env.HAS_SNAP_CREDS == 'true' }}
+        uses: snapcore/action-publish@v1
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        with:
+          snap: ${{ steps.snapcraft.outputs.snap }}
+          release: ${{ inputs.release_channel }}

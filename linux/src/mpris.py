@@ -18,6 +18,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import logging
+import os
 from gettext import gettext as _
 
 from gi.repository import Adw, Gio, GLib
@@ -86,7 +87,8 @@ NODE_INFO = Gio.DBusNodeInfo.new_for_xml(INTERFACE)
 class MPRIS:
     def __init__(self, app: Adw.Application) -> None:
         self._app = app
-        self._bus_name = f"org.mpris.MediaPlayer2.{APP_ID}"
+        bus_suffix = "krypton-player" if os.environ.get("SNAP") else APP_ID
+        self._bus_name = f"org.mpris.MediaPlayer2.{bus_suffix}"
         self._name_owned = 0
         self._path = "/org/mpris/MediaPlayer2"
         self._con = None

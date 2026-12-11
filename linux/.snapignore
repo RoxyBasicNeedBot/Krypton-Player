@@ -1,0 +1,12 @@
+_build/
+build/
+build-dir/
+build-aux/
+.flatpak*
+repo/
+**/__pycache__/
+*.pyc
+*.pyo
+*.snap
+*.flatpak
+.vscode/

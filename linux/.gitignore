@@ -8,3 +8,5 @@ repo
 .vscode
 /src/__pycache__
 io.github.roxybasicneedbot.KryptonPlayer.flatpak
+_ci_build_config.env
+*.snap
