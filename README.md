@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `█████████████░░░░░░░` **64%** (16 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 11, 2026 • 14:27 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 11, 2026 • 14:37 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -406,11 +406,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`4109ce3`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/4109ce39cb96a12d65e8845c5fc33b00b49727ed) | linux: use pure monochrome black-and-white brand icon for app and Snap | `@RoxyBasicNeedBot` | Dec 11, 2026 |
+| [`c839c72`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c839c72960ede7a9cc6956cf8199ea0cbd3ab798) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 11, 2026 |
 | [`3118b18`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/3118b1852908177b66e28bcc568e7292e78dc130) | snap: add 512px store icon, title, and draft-first manual store relea... | `@RoxyBasicNeedBot` | Dec 11, 2026 |
 | [`b21c41c`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/b21c41c7ffa76d538cc2cca87d0830876da8cd02) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 11, 2026 |
 | [`b2dcadc`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/b2dcadc635b8a7ba2e6057436ca6fd2f3c4724cc) | snap: target core26 with gnome-core26 for libadwaita 1.8 and blueprin... | `@RoxyBasicNeedBot` | Dec 11, 2026 |
-| [`5c26e31`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/5c26e31210c53c90cd97648abc877b370c4d4b71) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 11, 2026 |
-| [`c7de7fc`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c7de7fc43fd00de04ee110f044c0de22fd24c75f) | snap: stage blueprint-compiler v0.20.4 for core24 gnome build | `@RoxyBasicNeedBot` | Dec 11, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
@@ -435,7 +435,7 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>62 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>67 commits</sub></td>
   </tr>
 </table>
 </div>
