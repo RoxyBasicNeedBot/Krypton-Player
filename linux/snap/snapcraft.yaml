@@ -1,7 +1,9 @@
 name: krypton-player
 base: core26
+title: Krypton Player
 adopt-info: krypton-player
 summary: Modern Linux video and music player powered by libmpv
+icon: snap/gui/icon.png
 description: |
   Krypton Player is a sleek GTK4 and libmpv desktop media player combining a
   distraction-free cinema viewport with an organized Home, Videos, Music,
