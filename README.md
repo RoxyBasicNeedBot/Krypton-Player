@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `█████████████░░░░░░░` **64%** (16 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 11, 2026 • 13:53 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 11, 2026 • 14:01 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -406,11 +406,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`b2dcadc`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/b2dcadc635b8a7ba2e6057436ca6fd2f3c4724cc) | snap: target core26 with gnome-core26 for libadwaita 1.8 and blueprin... | `@RoxyBasicNeedBot` | Dec 11, 2026 |
+| [`5c26e31`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/5c26e31210c53c90cd97648abc877b370c4d4b71) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 11, 2026 |
 | [`c7de7fc`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c7de7fc43fd00de04ee110f044c0de22fd24c75f) | snap: stage blueprint-compiler v0.20.4 for core24 gnome build | `@RoxyBasicNeedBot` | Dec 11, 2026 |
 | [`7b9c879`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/7b9c87911d7a47b77f842ca8cb84faec9f41b761) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 11, 2026 |
 | [`cd1818a`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/cd1818ac8e94bddabab894ee3609a978b62670bd) | build(linux): add core24 Snapcraft packaging, runtime Snap path fixes... | `@RoxyBasicNeedBot` | Dec 11, 2026 |
-| [`2ab4ebd`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/2ab4ebd37fd1504dee9b6225b79c23486900ce67) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 11, 2026 |
-| [`36eed10`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/36eed1013e943811890b4f47d36d8751c1c0b8fb) | revert: revert torrent, archive, and search changes back to abf6b57 | `@RoxyBasicNeedBot` | Dec 11, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
