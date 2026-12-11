@@ -96,13 +96,13 @@ License    : GNU Affero General Public License v3.0
 
 | ⭐ Stars | 🍴 Forks | 📥 Total Downloads | 👀 Watchers | 🏷️ Latest Release | 🐛 Open Issues |
 | :---: | :---: | :---: | :---: | :---: | :---: |
-| **16** | **9** | **56** | **5** | **[v0.16.56](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.56)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
+| **16** | **9** | **18** | **5** | **[v0.16.56](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.56)** | **[1](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
 <p>
   <b>🏆 Next Star Milestone:</b> `█████████████░░░░░░░` **64%** (16 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 11, 2026 • 12:20 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 11, 2026 • 13:30 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -411,11 +411,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`36eed10`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/36eed1013e943811890b4f47d36d8751c1c0b8fb) | revert: revert torrent, archive, and search changes back to abf6b57 | `@RoxyBasicNeedBot` | Dec 11, 2026 |
+| [`f9d0b20`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/f9d0b2075afb195e27ffea7c85a46151fe2129da) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 11, 2026 |
 | [`3a265af`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/3a265af12765c515e3b0e10c04ad7829b69f2aa7) | feat(network): add sandboxed torrent search, isolated archive inspect... | `@RoxyBasicNeedBot` | Dec 11, 2026 |
 | [`42011e5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/42011e574e9fe1ceed705ac3fe8cfb1bd6bd6da9) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 11, 2026 |
 | [`623fc1c`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/623fc1c63cd6e221272a51a601b6da0b720d8ca3) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 10, 2026 |
-| [`954a769`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/954a76906a782f28da407382203e1b269070bc21) | fix(torrent,telegram): repair offline torrent extraction, thumbnails,... | `@RoxyBasicNeedBot` | Dec 10, 2026 |
-| [`b5bc61c`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/b5bc61c91844bfceda21cb280589fc88597048bf) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 10, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
@@ -440,7 +440,7 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>61 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>62 commits</sub></td>
   </tr>
 </table>
 </div>
