@@ -56,7 +56,6 @@
                 <data android:scheme="mmsh" />
                 <data android:scheme="httplive" />
                 <data android:scheme="udp" />
-                <data android:scheme="torrent" />
             </intent-filter>
 
             <!-- This filter captures protocols with type info -->
@@ -79,7 +78,6 @@
                 <data android:scheme="mmsh" />
                 <data android:scheme="httplive" />
                 <data android:scheme="udp" />
-                <data android:scheme="torrent" />
             </intent-filter>
 
             <intent-filter>

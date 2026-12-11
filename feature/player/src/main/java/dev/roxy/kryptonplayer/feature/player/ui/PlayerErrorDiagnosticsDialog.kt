@@ -83,17 +83,6 @@ fun PlayerErrorDiagnosticsDialog(
     onBackClick: () -> Unit,
 ) {
     val context = LocalContext.current
-    androidx.compose.runtime.DisposableEffect(error) {
-        dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordOverlay(
-            "PlayerErrorDiagnosticsDialog",
-            true,
-            "PlayerActivity",
-            "${error.errorCodeName}: ${error.message}",
-        )
-        onDispose {
-            dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordOverlay("PlayerErrorDiagnosticsDialog", false, "PlayerActivity")
-        }
-    }
     var showDetailedLogs by remember { mutableStateOf(true) }
 
     val snapshot = player.state.value

@@ -270,7 +270,6 @@ class AppUpdateManager @Inject constructor(
         .readTimeout(60, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
-        .addInterceptor(dev.roxy.kryptonplayer.core.data.network.ApiDiagnosticInterceptor("Updater"))
         .build()
 
     private val gson = Gson()

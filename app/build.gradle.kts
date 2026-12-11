@@ -211,7 +211,6 @@ dependencies {
     implementation(project(":core:data"))
     implementation(project(":core:media"))
     implementation(project(":core:model"))
-    implementation(project(":core:torrent"))
     implementation(project(":core:ui"))
     implementation(project(":feature:videopicker"))
     implementation(project(":feature:player"))

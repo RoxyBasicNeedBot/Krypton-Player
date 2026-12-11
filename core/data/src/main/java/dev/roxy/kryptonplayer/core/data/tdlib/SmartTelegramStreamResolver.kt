@@ -56,7 +56,6 @@ class SmartTelegramStreamResolver(
                 .readTimeout(45, TimeUnit.SECONDS)
                 .followRedirects(true)
                 .followSslRedirects(true)
-                .addInterceptor(dev.roxy.kryptonplayer.core.data.network.ApiDiagnosticInterceptor("StreamHTTP"))
                 .build()
         }
 

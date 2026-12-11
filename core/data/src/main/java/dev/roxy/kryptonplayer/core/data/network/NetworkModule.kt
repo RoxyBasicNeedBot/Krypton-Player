@@ -5,7 +5,6 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
-import dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub
 import dev.roxy.kryptonplayer.core.data.network.models.TmdbSearchResult
 import dev.roxy.kryptonplayer.core.data.network.models.TmdbSearchResultDeserializer
 import okhttp3.OkHttpClient
@@ -39,7 +38,6 @@ object NetworkModule {
             .readTimeout(45, java.util.concurrent.TimeUnit.SECONDS)
             .writeTimeout(45, java.util.concurrent.TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
-            .addInterceptor(ApiDiagnosticInterceptor("API"))
             .addInterceptor { chain ->
                 val original = chain.request()
                 val token = prefs.getString("approval_token", null)
@@ -62,14 +60,9 @@ object NetworkModule {
                 } catch (_: Exception) {
                     "your-worker.domain.workers.dev"
                 }
-                val backupHost = try {
-                    java.net.URI(NetworkConfig.BACKUP_RENDER_URL).host ?: ""
-                } catch (_: Exception) {
-                    ""
-                }.takeUnless { it.isBlank() || it.startsWith("your-backup", ignoreCase = true) } ?: ""
+                val backupHost = "your-backup.onrender.com"
 
-                val isGatewayRequest = originalUrl.host == primaryHost ||
-                    (backupHost.isNotEmpty() && originalUrl.host == backupHost)
+                val isGatewayRequest = originalUrl.host == primaryHost || originalUrl.host == backupHost
 
                 if (!isGatewayRequest) {
                     return@addInterceptor chain.proceed(request)
@@ -78,83 +71,29 @@ object NetworkModule {
                 try {
                     val response = chain.proceed(request)
                     if (!response.isSuccessful && response.code in 502..504) {
-                        val primaryCode = response.code
-                        val altHost = if (originalUrl.host == primaryHost) backupHost else primaryHost
-                        if (altHost.isBlank() || altHost == originalUrl.host) {
-                            return@addInterceptor tryDirectTmdbIfApplicable(chain, request, originalUrl) ?: response
-                        }
                         response.close()
-                        return@addInterceptor executeFailoverRequest(
-                            chain = chain,
-                            request = request,
-                            originalUrl = originalUrl,
-                            altHost = altHost,
-                            reason = "HTTP $primaryCode",
-                        )
+                        val altHost = if (originalUrl.host == primaryHost) backupHost else primaryHost
+                        val altUrl = originalUrl.newBuilder().host(altHost).build()
+                        val altRequest = request.newBuilder().url(altUrl).build()
+                        return@addInterceptor try {
+                            chain.proceed(altRequest)
+                        } catch (e: java.io.IOException) {
+                            tryDirectTmdbIfApplicable(chain, request, originalUrl) ?: throw e
+                        }
                     }
                     response
                 } catch (e: java.io.IOException) {
-                    if (chain.call().isCanceled() || e.message.equals("Canceled", ignoreCase = true)) {
-                        throw e
-                    }
                     val altHost = if (originalUrl.host == primaryHost) backupHost else primaryHost
-                    if (altHost.isBlank() || altHost == originalUrl.host) {
-                        return@addInterceptor tryDirectTmdbIfApplicable(chain, request, originalUrl) ?: throw e
+                    val altUrl = originalUrl.newBuilder().host(altHost).build()
+                    val altRequest = request.newBuilder().url(altUrl).build()
+                    try {
+                        chain.proceed(altRequest)
+                    } catch (e2: java.io.IOException) {
+                        tryDirectTmdbIfApplicable(chain, request, originalUrl) ?: throw e2
                     }
-                    return@addInterceptor executeFailoverRequest(
-                        chain = chain,
-                        request = request,
-                        originalUrl = originalUrl,
-                        altHost = altHost,
-                        reason = "${e.javaClass.simpleName}: ${e.message}",
-                    )
                 }
             }
             .build()
-    }
-
-    private fun executeFailoverRequest(
-        chain: okhttp3.Interceptor.Chain,
-        request: okhttp3.Request,
-        originalUrl: okhttp3.HttpUrl,
-        altHost: String,
-        reason: String,
-    ): okhttp3.Response {
-        val altUrl = originalUrl.newBuilder().host(altHost).build()
-        val altRequest = request.newBuilder().url(altUrl).build()
-        val sanitizedUrl = dev.roxy.kryptonplayer.core.data.reporting.LogSanitizer.sanitize(altUrl.toString())
-        AppDiagnosticsHub.recordWarning(
-            "NetworkFailover",
-            "Primary ${originalUrl.host} ($reason) -> retrying $altHost (${originalUrl.encodedPath})",
-            category = "API",
-        )
-        val failoverStartNs = System.nanoTime()
-        return try {
-            chain.proceed(altRequest).also { altResp ->
-                val ms = (System.nanoTime() - failoverStartNs) / 1_000_000L
-                AppDiagnosticsHub.recordApiCall(
-                    method = "FAILOVER/${altRequest.method}",
-                    url = sanitizedUrl,
-                    statusCode = altResp.code,
-                    durationMs = ms,
-                    errorMessage = if (!altResp.isSuccessful) altResp.message else null,
-                    isFailover = true,
-                )
-            }
-        } catch (e: java.io.IOException) {
-            if (!chain.call().isCanceled() && !e.message.equals("Canceled", ignoreCase = true)) {
-                val ms = (System.nanoTime() - failoverStartNs) / 1_000_000L
-                AppDiagnosticsHub.recordApiCall(
-                    method = "FAILOVER/${altRequest.method}",
-                    url = sanitizedUrl,
-                    statusCode = 0,
-                    durationMs = ms,
-                    errorMessage = "${e.javaClass.simpleName}: ${e.message}",
-                    isFailover = true,
-                )
-            }
-            tryDirectTmdbIfApplicable(chain, request, originalUrl) ?: throw e
-        }
     }
 
     private fun tryDirectTmdbIfApplicable(
@@ -231,12 +170,6 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideTorrentSearchApi(retrofit: Retrofit): TorrentSearchApi {
-        return retrofit.create(TorrentSearchApi::class.java)
-    }
-
-    @Provides
-    @Singleton
     @Named("tmdb")
     fun provideTmdbRetrofit(okHttpClient: OkHttpClient): Retrofit {
         val gson = GsonBuilder()
@@ -273,20 +206,11 @@ object NetworkModule {
         return retrofit.create(ImdbApi::class.java)
     }
 
-    private fun externalDiagnosticClient(channelTag: String): OkHttpClient {
-        return OkHttpClient.Builder()
-            .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
-            .readTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
-            .addInterceptor(ApiDiagnosticInterceptor(channelTag))
-            .build()
-    }
-
     @Provides
     @Singleton
     fun provideOpenSubtitlesApi(): dev.roxy.kryptonplayer.core.data.network.subtitles.OpenSubtitlesApi {
         return Retrofit.Builder()
             .baseUrl("https://api.opensubtitles.com/api/v1/")
-            .client(externalDiagnosticClient("OpenSubtitles"))
             .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(dev.roxy.kryptonplayer.core.data.network.subtitles.OpenSubtitlesApi::class.java)
@@ -297,7 +221,6 @@ object NetworkModule {
     fun provideSubdlApi(): dev.roxy.kryptonplayer.core.data.network.subtitles.SubdlApi {
         return Retrofit.Builder()
             .baseUrl("https://api.subdl.com/api/v1/")
-            .client(externalDiagnosticClient("SubDL"))
             .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(dev.roxy.kryptonplayer.core.data.network.subtitles.SubdlApi::class.java)
@@ -308,7 +231,6 @@ object NetworkModule {
     fun provideImdbSuggestApi(): dev.roxy.kryptonplayer.core.data.network.subtitles.ImdbSuggestApi {
         return Retrofit.Builder()
             .baseUrl("https://v3.sg.media-imdb.com/")
-            .client(externalDiagnosticClient("ImdbSuggest"))
             .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(dev.roxy.kryptonplayer.core.data.network.subtitles.ImdbSuggestApi::class.java)
@@ -319,7 +241,6 @@ object NetworkModule {
     fun provideStremioSubtitleApi(): dev.roxy.kryptonplayer.core.data.network.subtitles.StremioSubtitleApi {
         return Retrofit.Builder()
             .baseUrl("https://opensubtitles-v3.strem.io/")
-            .client(externalDiagnosticClient("StremioSub"))
             .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(dev.roxy.kryptonplayer.core.data.network.subtitles.StremioSubtitleApi::class.java)

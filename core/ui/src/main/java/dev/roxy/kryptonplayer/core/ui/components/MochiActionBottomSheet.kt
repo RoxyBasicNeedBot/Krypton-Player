@@ -75,7 +75,6 @@ object MochiTokens {
 fun MochiActionBottomSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    scrollable: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -99,7 +98,7 @@ fun MochiActionBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp)
                 .padding(top = 4.dp, bottom = 24.dp),

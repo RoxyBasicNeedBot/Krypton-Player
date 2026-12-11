@@ -35,9 +35,5 @@ data class TelegramVideoDto(
     @SerializedName("thumb_file_id")
     val thumbFileId: String? = null,
     @SerializedName("added_at")
-    val addedAt: String? = null,
-    @SerializedName("magnet_uri")
-    val magnetUri: String? = null,
-    @SerializedName("source_type")
-    val sourceType: String? = null
+    val addedAt: String? = null
 )

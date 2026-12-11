@@ -92,7 +92,6 @@ fun TelegramDownloadsSheet(
     backdrop: PlatformBackdrop? = null,
     onDismiss: () -> Unit,
     onPlayVideo: (Uri, String) -> Unit,
-    onImageClick: ((List<Video>, Int) -> Unit)? = null,
 ) {
     val activeTasksMap by viewModel.activeDownloadTasks.collectAsState()
     val allActiveTasks = remember(activeTasksMap) { activeTasksMap.values.distinctBy { it.key } }
@@ -373,16 +372,8 @@ fun TelegramDownloadsSheet(
                                     viewModel = viewModel,
                                     backdrop = backdrop,
                                     onPlay = {
-                                        if (video.isImage && onImageClick != null) {
-                                            val rawImages = distinctCompletedVideos.filter { it.isImage }.ifEmpty { listOf(video) }
-                                            val gallery = rawImages.map { viewModel.resolveGalleryVideo(it) }
-                                            val idx = rawImages.indexOfFirst { it.uriString == video.uriString && it.id == video.id }.coerceAtLeast(0)
-                                            onDismiss()
-                                            onImageClick(gallery, idx)
-                                        } else {
-                                            val playUri = viewModel.getPlayableUri(video)
-                                            onPlayVideo(playUri, video.nameWithExtension)
-                                        }
+                                        val playUri = viewModel.getPlayableUri(video)
+                                        onPlayVideo(playUri, video.nameWithExtension)
                                     },
                                     onDelete = {
                                         viewModel.deleteFromOffline(video)
@@ -519,10 +510,7 @@ private fun YtdlnisLiquidGlassDownloadCard(
     val messageId = streamUri?.getQueryParameter("messageId")?.toLongOrNull() ?: pathUri?.getQueryParameter("messageId")?.toLongOrNull()
     val thumbFileId = streamUri?.getQueryParameter("thumbFileId")
         ?: pathUri?.getQueryParameter("thumbFileId")
-        ?: (effectiveVideo?.artworkUri
-            ?.takeIf { it.contains("/api/thumbnail/") }
-            ?.substringAfterLast("/api/thumbnail/", "")
-            ?.takeIf { it.isNotEmpty() && !it.startsWith("http") })
+        ?: (effectiveVideo?.artworkUri?.substringAfterLast("/api/thumbnail/")?.takeIf { it.isNotEmpty() && !it.startsWith("http") })
     val fallbackUrl = effectiveVideo?.artworkUri ?: effectiveVideo?.path?.takeIf { it.startsWith("http") }
 
 
@@ -876,10 +864,7 @@ private fun CompletedLiquidGlassDownloadRow(
     val chatId = streamUri?.getQueryParameter("chatId")?.toLongOrNull()
     val messageId = streamUri?.getQueryParameter("messageId")?.toLongOrNull()
     val thumbFileId = streamUri?.getQueryParameter("thumbFileId")
-        ?: (video.artworkUri
-            ?.takeIf { it.contains("/api/thumbnail/") }
-            ?.substringAfterLast("/api/thumbnail/", "")
-            ?.takeIf { it.isNotEmpty() && !it.startsWith("http") })
+        ?: (video.artworkUri?.substringAfterLast("/api/thumbnail/")?.takeIf { it.isNotEmpty() && !it.startsWith("http") })
 
     Box(
         modifier = Modifier

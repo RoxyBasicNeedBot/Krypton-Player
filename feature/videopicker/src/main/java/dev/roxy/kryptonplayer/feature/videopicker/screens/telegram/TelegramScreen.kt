@@ -165,7 +165,6 @@ fun TelegramRoute(
     val isChannelLoading by viewModel.isChannelLoading.collectAsState()
     val continueWatchingCloudVideo by viewModel.continueWatchingCloudVideo.collectAsState()
     val continueWatchingChannelVideo by viewModel.continueWatchingChannelVideo.collectAsState()
-    val extractedPacks by viewModel.extractedPacks.collectAsState()
 
     var showShareDialog by remember { mutableStateOf<Video?>(null) }
     var showStorageSettings by remember { mutableStateOf(false) }
@@ -213,7 +212,6 @@ fun TelegramRoute(
             isChannelLoading = isChannelLoading,
             continueWatchingCloudVideo = continueWatchingCloudVideo,
             continueWatchingChannelVideo = continueWatchingChannelVideo,
-            extractedPacks = extractedPacks,
             onLoadMoreChannelVideos = viewModel::loadMoreChannelVideos,
             onSearchQueryChange = viewModel::setSearchQuery,
             onSortOrderChange = viewModel::setSortOrder,
@@ -229,8 +227,7 @@ fun TelegramRoute(
                 viewModel.selectedChannel.value?.let { viewModel.selectChannel(it) }
                 viewModel.refreshUserProfile()
             },
-            onDelete = { video -> viewModel.deleteVideos(listOf(video)) },
-            onDeleteSelected = { videos -> viewModel.deleteVideos(videos) },
+            onDelete = { video -> video.externalId?.let { viewModel.deleteVideo(it) } },
             onDownload = { video -> viewModel.downloadToWatch(video) },
             onItemLongClick = { video -> activeVideoOptions = video },
             onJoinWatchPartyClick = { showJoinDialog = true },
@@ -294,19 +291,11 @@ fun TelegramRoute(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 MochiQuickActionTile(
-                    label = if (video.isImage) "View" else if (isOffline) "Play" else "Stream",
+                    label = if (isOffline) "Play" else "Stream",
                     icon = Icons.Rounded.PlayArrow,
                     onClick = {
                         activeVideoOptions = null
-                        if (video.isImage) {
-                            val currentVideos = (uiState as? TelegramUiState.Success)?.videos.orEmpty()
-                            val rawImages = currentVideos.filter { it.isImage }.ifEmpty { listOf(video) }
-                            val resolvedImages = rawImages.map { viewModel.resolveGalleryVideo(it) }
-                            val index = rawImages.indexOfFirst { it.uriString == video.uriString && it.id == video.id }.coerceAtLeast(0)
-                            onImageClick(resolvedImages, index)
-                        } else {
-                            onPlayVideo(viewModel.getPlayableUri(video), video.nameWithExtension, null, null)
-                        }
+                        onPlayVideo(viewModel.getPlayableUri(video), video.nameWithExtension, null, null)
                     },
                     modifier = Modifier.weight(1f),
                 )
@@ -378,7 +367,7 @@ fun TelegramRoute(
                 icon = Icons.Rounded.DeleteForever,
                 isDestructive = true,
                 onClick = {
-                    viewModel.deleteVideos(listOf(video))
+                    video.externalId?.let { viewModel.deleteVideo(it) }
                     activeVideoOptions = null
                 },
             )
@@ -655,7 +644,6 @@ internal fun TelegramScreen(
     isChannelLoading: Boolean,
     continueWatchingCloudVideo: Video?,
     continueWatchingChannelVideo: Video?,
-    extractedPacks: List<dev.roxy.kryptonplayer.core.data.telegram.TelegramPackStatus> = emptyList(),
     onSearchQueryChange: (String) -> Unit,
     onSortOrderChange: (TelegramSortOrder) -> Unit,
     onShowDownloadedOnlyChange: (Boolean) -> Unit,
@@ -666,7 +654,6 @@ internal fun TelegramScreen(
     onReelsClick: (List<Video>, Int, String) -> Unit,
     onRefresh: () -> Unit,
     onDelete: (Video) -> Unit,
-    onDeleteSelected: (List<Video>) -> Unit = { selected -> selected.forEach(onDelete) },
     onDownload: (Video) -> Unit,
     onItemLongClick: (Video) -> Unit,
     onJoinWatchPartyClick: () -> Unit,
@@ -954,30 +941,9 @@ internal fun TelegramScreen(
     var isTurboBoostActive by rememberSaveable { mutableStateOf(false) }
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
 
-    // Batch selection & cloud category filter state
-    var cloudCategoryFilter by rememberSaveable { mutableStateOf("ALL") }
+    // Batch selection state
     var isSelectionMode by rememberSaveable { mutableStateOf(false) }
-    val selectedIds = remember { mutableStateListOf<String>() }
-    val selectionVisibleVideos = remember(uiState, showDownloadedOnly, downloadedKeys, cloudCategoryFilter) {
-        val raw = (uiState as? TelegramUiState.Success)?.videos ?: emptyList()
-        raw.distinctBy { "${it.id}_${it.uriString}" }.filter { video ->
-            val matchesDownload = !showDownloadedOnly || viewModel.isVideoDownloaded(video, downloadedKeys)
-            val matchesCategory = when (cloudCategoryFilter) {
-                "VIDEOS" -> !video.isImage
-                "IMAGES" -> video.isImage
-                else -> true
-            }
-            matchesDownload && matchesCategory
-        }
-    }
-
-    // Exit selection mode when switching away from My Cloud tab
-    LaunchedEffect(selectedTabIndex) {
-        if (selectedTabIndex != 0 && isSelectionMode) {
-            isSelectionMode = false
-            selectedIds.clear()
-        }
-    }
+    val selectedIds = remember { mutableStateListOf<Long>() }
 
     // Exit selection/search mode on back press
     if (isSelectionMode) {
@@ -1066,10 +1032,7 @@ internal fun TelegramScreen(
                 topBar = {
                     if (isSelectionMode) {
                         // Selection mode top bar (seamless borderless header)
-                        val visibleKeys = remember(selectionVisibleVideos) {
-                            selectionVisibleVideos.map(::telegramSelectionKey)
-                        }
-                        val allSelected = visibleKeys.isNotEmpty() && visibleKeys.all { it in selectedIds }
+                        val currentVideos = (uiState as? TelegramUiState.Success)?.videos ?: emptyList()
                         MochyScrollBlurHeader(
                             scrollFraction = 1f,
                             backdrop = backdrop,
@@ -1095,26 +1058,24 @@ internal fun TelegramScreen(
                                 },
                                 actions = {
                                     IconButton(onClick = {
-                                        if (allSelected) {
+                                        if (selectedIds.size == currentVideos.size) {
                                             selectedIds.clear()
                                         } else {
                                             selectedIds.clear()
-                                            selectedIds.addAll(visibleKeys)
+                                            selectedIds.addAll(currentVideos.map { it.id })
                                         }
                                     }) {
                                         Icon(
                                             imageVector = Icons.Filled.SelectAll,
                                             contentDescription = "Select All",
-                                            tint = if (allSelected)
+                                            tint = if (selectedIds.size == currentVideos.size && currentVideos.isNotEmpty())
                                                 MaterialTheme.colorScheme.primary
                                             else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                     IconButton(
                                         onClick = {
-                                            selectionVisibleVideos
-                                                .filter { telegramSelectionKey(it) in selectedIds }
-                                                .forEach { onDownload(it) }
+                                            currentVideos.filter { it.id in selectedIds }.forEach { onDownload(it) }
                                             isSelectionMode = false
                                             selectedIds.clear()
                                         },
@@ -1130,12 +1091,7 @@ internal fun TelegramScreen(
                                     }
                                     IconButton(
                                         onClick = {
-                                            val targets = selectionVisibleVideos.filter {
-                                                telegramSelectionKey(it) in selectedIds
-                                            }
-                                            if (targets.isNotEmpty()) {
-                                                onDeleteSelected(targets)
-                                            }
+                                            currentVideos.filter { it.id in selectedIds }.forEach { onDelete(it) }
                                             isSelectionMode = false
                                             selectedIds.clear()
                                         },
@@ -1830,11 +1786,11 @@ internal fun TelegramScreen(
                 viewModel.likedVideos.collectAsState().value.isNotEmpty() || currentVideos2.isNotEmpty()
             }
             val continueWatchingVideo2 = if (selectedTabIndex == 0) {
-                continueWatchingCloudVideo ?: currentVideos2.firstOrNull { !it.isImage } ?: currentVideos2.firstOrNull()
+                continueWatchingCloudVideo ?: currentVideos2.firstOrNull()
             } else if (selectedTabIndex == 1) {
-                continueWatchingChannelVideo ?: channelVideos.firstOrNull { !it.isImage } ?: channelVideos.firstOrNull()
+                continueWatchingChannelVideo ?: channelVideos.firstOrNull()
             } else {
-                continueWatchingCloudVideo ?: currentVideos2.firstOrNull { !it.isImage } ?: currentVideos2.firstOrNull()
+                continueWatchingCloudVideo ?: currentVideos2.firstOrNull()
             }
 
             Row(
@@ -1881,20 +1837,10 @@ internal fun TelegramScreen(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
                                 onClick = {
-                                    if (continueWatchingVideo2.isImage) {
-                                        val pool = if (selectedTabIndex == 1) channelVideos else currentVideos2
-                                        val rawImages = pool.filter { it.isImage }.ifEmpty { listOf(continueWatchingVideo2) }
-                                        val resolvedImages = rawImages.map { viewModel.resolveGalleryVideo(it) }
-                                        val index = rawImages.indexOfFirst {
-                                            it.uriString == continueWatchingVideo2.uriString && it.id == continueWatchingVideo2.id
-                                        }.coerceAtLeast(0)
-                                        onImageClick(resolvedImages, index)
-                                    } else {
-                                        onPlayVideo(
-                                            viewModel.getPlayableUri(continueWatchingVideo2),
-                                            continueWatchingVideo2.nameWithExtension
-                                        )
-                                    }
+                                    onPlayVideo(
+                                        viewModel.getPlayableUri(continueWatchingVideo2),
+                                        continueWatchingVideo2.nameWithExtension
+                                    )
                                 }
                             ),
                         contentAlignment = Alignment.Center
@@ -2248,18 +2194,14 @@ internal fun TelegramScreen(
                                     )
                                 }
                                 is TelegramUiState.Success -> {
-                                    val distinctVideos = remember(uiState.videos) { uiState.videos.distinctBy { "${it.id}_${it.uriString}" } }
-                                    val videoOnlyCount = remember(distinctVideos) { distinctVideos.count { !it.isImage } }
-                                    val imageOnlyCount = remember(distinctVideos) { distinctVideos.count { it.isImage } }
-                                    val filteredVideos = remember(distinctVideos, showDownloadedOnly, downloadedKeys, cloudCategoryFilter) {
-                                        distinctVideos.filter { video ->
-                                            val matchesDownload = !showDownloadedOnly || viewModel.isVideoDownloaded(video, downloadedKeys)
-                                            val matchesCategory = when (cloudCategoryFilter) {
-                                                "VIDEOS" -> !video.isImage
-                                                "IMAGES" -> video.isImage
-                                                else -> true
+                                    val distinctVideos = remember(uiState.videos) { uiState.videos.distinctBy { it.id } }
+                                    val filteredVideos = remember(distinctVideos, showDownloadedOnly, downloadedKeys) {
+                                        if (showDownloadedOnly) {
+                                            distinctVideos.filter { video ->
+                                                viewModel.isVideoDownloaded(video, downloadedKeys)
                                             }
-                                            matchesDownload && matchesCategory
+                                        } else {
+                                            distinctVideos
                                         }
                                     }
                                     val totalFiles = distinctVideos.size
@@ -2273,23 +2215,7 @@ internal fun TelegramScreen(
                                         if (totalBytes > 0L) formatCloudBytes(totalBytes) else ""
                                     }
                                     val featuredVideo = remember(continueWatchingCloudVideo, distinctVideos) {
-                                        continueWatchingCloudVideo
-                                            ?: distinctVideos.firstOrNull { !it.isImage }
-                                            ?: distinctVideos.firstOrNull()
-                                    }
-                                    val openCloudMedia: (Video) -> Unit = { target ->
-                                        if (target.isImage) {
-                                            val rawImages = filteredVideos.filter { it.isImage }.ifEmpty {
-                                                distinctVideos.filter { it.isImage }.ifEmpty { listOf(target) }
-                                            }
-                                            val images = rawImages.map { viewModel.resolveGalleryVideo(it) }
-                                            val index = rawImages.indexOfFirst {
-                                                it.uriString == target.uriString && it.id == target.id
-                                            }.coerceAtLeast(0)
-                                            onImageClick(images, index)
-                                        } else {
-                                            onPlayVideo(viewModel.getPlayableUri(target), target.nameWithExtension)
-                                        }
+                                        continueWatchingCloudVideo ?: distinctVideos.firstOrNull()
                                     }
 
                                     Box(modifier = Modifier.fillMaxSize()) {
@@ -2390,7 +2316,7 @@ internal fun TelegramScreen(
                                                                         onClick = {
                                                                             val target = featuredVideo ?: distinctVideos.firstOrNull()
                                                                             if (target != null) {
-                                                                                openCloudMedia(target)
+                                                                                onPlayVideo(viewModel.getPlayableUri(target), target.nameWithExtension)
                                                                             }
                                                                         },
                                                                     )
@@ -2416,10 +2342,9 @@ internal fun TelegramScreen(
                                                             MochiHeroCircleAction(
                                                                 enabled = canPlay,
                                                                 onClick = {
-                                                                    val picked = distinctVideos.filter { !it.isImage }.randomOrNull()
-                                                                        ?: distinctVideos.randomOrNull()
+                                                                    val picked = distinctVideos.randomOrNull()
                                                                     if (picked != null) {
-                                                                        openCloudMedia(picked)
+                                                                        onPlayVideo(viewModel.getPlayableUri(picked), picked.nameWithExtension)
                                                                     }
                                                                 },
                                                             ) {
@@ -2473,10 +2398,7 @@ internal fun TelegramScreen(
                                                             try { Uri.parse(featuredVideo.uriString) } catch (_: Exception) { null }
                                                         }
                                                         val spotThumbId = spotlightStreamUri?.getQueryParameter("thumbFileId")
-                                                            ?: (featuredVideo.artworkUri
-                                                                ?.takeIf { it.contains("/api/thumbnail/") }
-                                                                ?.substringAfterLast("/api/thumbnail/", "")
-                                                                ?.takeIf { it.isNotEmpty() && !it.startsWith("http") })
+                                                            ?: (featuredVideo.artworkUri?.substringAfterLast("/api/thumbnail/")?.takeIf { it.isNotEmpty() && !it.startsWith("http") })
                                                             ?: if (featuredVideo.isImage) spotlightStreamUri?.getQueryParameter("fileId") else null
 
                                                         Box(
@@ -2488,7 +2410,7 @@ internal fun TelegramScreen(
                                                                 .background(Color.White.copy(alpha = 0.08f))
                                                                 .border(1.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(20.dp))
                                                                 .clickable {
-                                                                    openCloudMedia(featuredVideo)
+                                                                    onPlayVideo(viewModel.getPlayableUri(featuredVideo), featuredVideo.nameWithExtension)
                                                                 }
                                                                 .padding(horizontal = 15.dp, vertical = 12.dp),
                                                         ) {
@@ -2572,7 +2494,7 @@ internal fun TelegramScreen(
                                                                     }
                                                                     MochiHeroCircleAction(
                                                                         onClick = {
-                                                                            openCloudMedia(featuredVideo)
+                                                                            onPlayVideo(viewModel.getPlayableUri(featuredVideo), featuredVideo.nameWithExtension)
                                                                         },
                                                                     ) {
                                                                         Icon(
@@ -2671,11 +2593,8 @@ internal fun TelegramScreen(
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     FilterChip(
-                                                        selected = !showDownloadedOnly && cloudCategoryFilter == "ALL",
-                                                        onClick = {
-                                                            if (showDownloadedOnly) onShowDownloadedOnlyChange(false)
-                                                            cloudCategoryFilter = "ALL"
-                                                        },
+                                                        selected = !showDownloadedOnly,
+                                                        onClick = { if (showDownloadedOnly) onShowDownloadedOnlyChange(false) },
                                                         label = { Text("All ($totalFiles)") },
                                                         shape = RoundedCornerShape(16.dp),
                                                         colors = FilterChipDefaults.filterChipColors(
@@ -2686,56 +2605,6 @@ internal fun TelegramScreen(
                                                         ),
                                                         border = null
                                                     )
-
-                                                    if (videoOnlyCount > 0 || imageOnlyCount > 0) {
-                                                        FilterChip(
-                                                            selected = cloudCategoryFilter == "VIDEOS",
-                                                            onClick = {
-                                                                cloudCategoryFilter = if (cloudCategoryFilter == "VIDEOS") "ALL" else "VIDEOS"
-                                                            },
-                                                            leadingIcon = {
-                                                                Icon(
-                                                                    imageVector = Icons.Rounded.Movie,
-                                                                    contentDescription = null,
-                                                                    modifier = Modifier.size(15.dp),
-                                                                    tint = if (cloudCategoryFilter == "VIDEOS") MochiTokens.SheetBackground else Color.White.copy(alpha = 0.85f)
-                                                                )
-                                                            },
-                                                            label = { Text("Videos ($videoOnlyCount)") },
-                                                            shape = RoundedCornerShape(16.dp),
-                                                            colors = FilterChipDefaults.filterChipColors(
-                                                                selectedContainerColor = Color.White,
-                                                                selectedLabelColor = MochiTokens.SheetBackground,
-                                                                containerColor = MochiTokens.CardSurface,
-                                                                labelColor = Color.White
-                                                            ),
-                                                            border = null
-                                                        )
-
-                                                        FilterChip(
-                                                            selected = cloudCategoryFilter == "IMAGES",
-                                                            onClick = {
-                                                                cloudCategoryFilter = if (cloudCategoryFilter == "IMAGES") "ALL" else "IMAGES"
-                                                            },
-                                                            leadingIcon = {
-                                                                Icon(
-                                                                    imageVector = Icons.Rounded.PhotoLibrary,
-                                                                    contentDescription = null,
-                                                                    modifier = Modifier.size(15.dp),
-                                                                    tint = if (cloudCategoryFilter == "IMAGES") MochiTokens.SheetBackground else Color.White.copy(alpha = 0.85f)
-                                                                )
-                                                            },
-                                                            label = { Text("Images ($imageOnlyCount)") },
-                                                            shape = RoundedCornerShape(16.dp),
-                                                            colors = FilterChipDefaults.filterChipColors(
-                                                                selectedContainerColor = Color.White,
-                                                                selectedLabelColor = MochiTokens.SheetBackground,
-                                                                containerColor = MochiTokens.CardSurface,
-                                                                labelColor = Color.White
-                                                            ),
-                                                            border = null
-                                                        )
-                                                    }
 
                                                     FilterChip(
                                                         selected = showDownloadedOnly,
@@ -2861,98 +2730,6 @@ internal fun TelegramScreen(
                                             }
                                         }
 
-                                        val pendingOrFailedPacks = extractedPacks.filter { it.status != "READY" }
-                                        if (pendingOrFailedPacks.isNotEmpty()) {
-                                            items(pendingOrFailedPacks, key = { "pack_status_${it.packId}" }) { pack ->
-                                                Surface(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                                                    shape = RoundedCornerShape(16.dp),
-                                                    color = MochiTokens.CardSurface,
-                                                    border = BorderStroke(0.6.dp, MochiTokens.HairlineBorder)
-                                                ) {
-                                                    Column(
-                                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                                    ) {
-                                                        Row(
-                                                            verticalAlignment = Alignment.CenterVertically,
-                                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = if (pack.status == "ERROR") Icons.Rounded.ErrorOutline else Icons.Rounded.Downloading,
-                                                                contentDescription = null,
-                                                                tint = if (pack.status == "ERROR") MaterialTheme.colorScheme.error else Color.White,
-                                                                modifier = Modifier.size(18.dp)
-                                                            )
-                                                            Column(modifier = Modifier.weight(1f)) {
-                                                                Text(
-                                                                    text = pack.title,
-                                                                    style = MaterialTheme.typography.labelLarge,
-                                                                    color = Color.White,
-                                                                    maxLines = 1,
-                                                                    overflow = TextOverflow.Ellipsis
-                                                                )
-                                                                Text(
-                                                                    text = if (pack.status == "ERROR") {
-                                                                        pack.errorMessage ?: "Extraction failed"
-                                                                    } else {
-                                                                        val label = when (pack.sourceType) {
-                                                                            "ZIP" -> "Extracting archive on-device"
-                                                                            "MAGNET", "TORRENT" -> "Fetching P2P torrent metadata"
-                                                                            else -> "Processing"
-                                                                        }
-                                                                        val pct = (pack.progress * 100).toInt().coerceIn(0, 100)
-                                                                        if (pct > 0) "$label • $pct%" else label
-                                                                    },
-                                                                    style = MaterialTheme.typography.bodySmall,
-                                                                    color = MochiTokens.SubtleText,
-                                                                    maxLines = 1,
-                                                                    overflow = TextOverflow.Ellipsis
-                                                                )
-                                                            }
-                                                            if (pack.status == "ERROR") {
-                                                                IconButton(
-                                                                    onClick = { viewModel.retryExtractedPack() },
-                                                                    modifier = Modifier.size(28.dp)
-                                                                ) {
-                                                                    Icon(
-                                                                        imageVector = Icons.Rounded.Refresh,
-                                                                        contentDescription = "Retry",
-                                                                        tint = Color.White,
-                                                                        modifier = Modifier.size(16.dp)
-                                                                    )
-                                                                }
-                                                            }
-                                                            IconButton(
-                                                                onClick = { viewModel.deleteExtractedPack(pack.packId) },
-                                                                modifier = Modifier.size(28.dp)
-                                                            ) {
-                                                                Icon(
-                                                                    imageVector = Icons.Default.Close,
-                                                                    contentDescription = "Remove",
-                                                                    tint = MochiTokens.SubtleText,
-                                                                    modifier = Modifier.size(15.dp)
-                                                                )
-                                                            }
-                                                        }
-                                                        if (pack.status != "ERROR") {
-                                                            LinearProgressIndicator(
-                                                                progress = { pack.progress.coerceIn(0.04f, 1f) },
-                                                                modifier = Modifier
-                                                                    .fillMaxWidth()
-                                                                    .height(3.dp)
-                                                                    .clip(RoundedCornerShape(2.dp)),
-                                                                color = Color.White,
-                                                                trackColor = Color.White.copy(alpha = 0.14f)
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-
                                         if (filteredVideos.isEmpty()) {
                                             item {
                                                 val isBoostCloud = cloudTypedQuery.trim().equals("/boost", ignoreCase = true) || cloudTypedQuery.contains("boost", ignoreCase = true)
@@ -2990,8 +2767,7 @@ internal fun TelegramScreen(
                                                 val progress = downloadProgressMap[video.externalId ?: ""]
                                                     ?: downloadProgressMap[video.id.toString()]
                                                     ?: downloadProgressMap[video.nameWithExtension]
-                                                val selKey = telegramSelectionKey(video)
-                                                val isSelected = selKey in selectedIds
+                                                val isSelected = video.id in selectedIds
                                                 TelegramVideoItem(
                                                     video = video,
                                                     downloadProgress = progress,
@@ -3000,8 +2776,8 @@ internal fun TelegramScreen(
                                                     viewModel = viewModel,
                                                     onClick = {
                                                         if (isSelectionMode) {
-                                                            if (isSelected) selectedIds.remove(selKey)
-                                                            else selectedIds.add(selKey)
+                                                            if (isSelected) selectedIds.remove(video.id)
+                                                            else selectedIds.add(video.id)
                                                             if (selectedIds.isEmpty()) isSelectionMode = false
                                                         } else {
                                                             if (isSearchActive) {
@@ -3011,13 +2787,8 @@ internal fun TelegramScreen(
                                                                 onSearchQueryChange("")
                                                             } else {
                                                                 if (video.isImage) {
-                                                                    val rawImages = filteredVideos.filter { it.isImage }.ifEmpty {
-                                                                        uiState.videos.filter { it.isImage }
-                                                                    }
-                                                                    val images = rawImages.map { viewModel.resolveGalleryVideo(it) }
-                                                                    val index = rawImages.indexOfFirst {
-                                                                        it.uriString == video.uriString && it.id == video.id
-                                                                    }.coerceAtLeast(0)
+                                                                    val images = uiState.videos.filter { it.isImage }
+                                                                    val index = images.indexOf(video)
                                                                     onImageClick(images, index)
                                                                 } else {
                                                                     onPlayVideo(viewModel.getPlayableUri(video), video.nameWithExtension)
@@ -3031,7 +2802,7 @@ internal fun TelegramScreen(
                                                         if (!isSelectionMode) {
                                                             isSelectionMode = true
                                                             selectedIds.clear()
-                                                            selectedIds.add(selKey)
+                                                            selectedIds.add(video.id)
                                                         }
                                                     }
                                                 )
@@ -3742,7 +3513,6 @@ internal fun TelegramScreen(
                             onReelsClick = { videos, idx, title ->
                                 onReelsClick(videos, idx, title)
                             },
-                            onImageClick = onImageClick,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(top = paddingValues.calculateTopPadding())
@@ -3757,8 +3527,7 @@ internal fun TelegramScreen(
             viewModel = viewModel,
             backdrop = backdrop,
             onDismiss = { showDownloadsSheet = false },
-            onPlayVideo = { uri, title -> onPlayVideo(uri, title) },
-            onImageClick = onImageClick,
+            onPlayVideo = { uri, title -> onPlayVideo(uri, title) }
         )
     }
 
@@ -4591,20 +4360,14 @@ fun TelegramVideoItem(
             val messageId = streamUri?.getQueryParameter("messageId")?.toLongOrNull()
             val fileIdFromUri = streamUri?.getQueryParameter("fileId")
             val thumbFileIdFromUri = streamUri?.getQueryParameter("thumbFileId")
-                ?: (video.artworkUri
-                    ?.takeIf { it.contains("/api/thumbnail/") }
-                    ?.substringAfterLast("/api/thumbnail/", "")
-                    ?.takeIf { it.isNotEmpty() && !it.startsWith("http") })
+                ?: (video.artworkUri?.substringAfterLast("/api/thumbnail/")?.takeIf { it.isNotEmpty() && !it.startsWith("http") })
                 ?: if (video.isImage) fileIdFromUri else null
 
-            val resolvedFallbackArtwork = remember(video.artworkUri) {
-                viewModel?.resolveArtworkUrl(video.artworkUri) ?: video.artworkUri
-            }
             TelegramAsyncImage(
                 thumbFileId = thumbFileIdFromUri,
                 chatId = chatId,
                 messageId = messageId,
-                fallbackUrl = resolvedFallbackArtwork,
+                fallbackUrl = video.artworkUri,
                 contentDescription = "Thumbnail",
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
@@ -4694,16 +4457,8 @@ fun TelegramVideoItem(
             val ext = remember(video.nameWithExtension) {
                 video.nameWithExtension.substringAfterLast('.', "").uppercase()
             }
-            val packTag = remember(video.uriString, video.path) {
-                when {
-                    video.uriString.startsWith("torrent://", ignoreCase = true) -> "TORRENT P2P"
-                    video.path.contains("telegram_packs", ignoreCase = true) -> "EXTRACTED"
-                    else -> null
-                }
-            }
-            val metaLine = remember(packTag, ext, video.formattedFileSize, video.formattedDuration) {
+            val metaLine = remember(ext, video.formattedFileSize, video.formattedDuration) {
                 listOfNotNull(
-                    packTag,
                     ext.takeIf { it.isNotEmpty() },
                     video.formattedFileSize.takeIf { it.isNotEmpty() },
                     video.formattedDuration.takeIf { it.isNotEmpty() },
@@ -5647,6 +5402,3 @@ internal fun formatTelegramChannelStatsSubtitle(
         append(emptyFallback)
     }
 }
-
-private fun telegramSelectionKey(video: Video): String =
-    "${video.externalId.orEmpty()}|${video.id}|${video.uriString}"

@@ -1,20 +1,13 @@
 package dev.roxy.kryptonplayer
 
 import android.app.Application
-import android.content.ComponentCallbacks2
-import android.os.Build
-import android.view.ViewTreeObserver
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import dagger.hilt.android.HiltAndroidApp
-import dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub
 import dev.roxy.kryptonplayer.core.common.CrashBreadcrumbs
 import dev.roxy.kryptonplayer.core.common.di.ApplicationScope
-import dev.roxy.kryptonplayer.core.data.reporting.LogSanitizer
 import dev.roxy.kryptonplayer.core.data.repository.PreferencesRepository
-import dev.roxy.kryptonplayer.core.data.sandbox.TorrentSandbox
-import dev.roxy.kryptonplayer.crash.CrashStorage
 
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -28,42 +21,20 @@ import kotlinx.coroutines.flow.first
 class KryptonPlayerApplication : Application(), SingletonImageLoader.Factory {
 
     @Inject
-    lateinit var preferencesRepository: dagger.Lazy<PreferencesRepository>
+    lateinit var preferencesRepository: PreferencesRepository
 
     @Inject
-    lateinit var imageLoader: dagger.Lazy<ImageLoader>
+    lateinit var imageLoader: ImageLoader
 
     @Inject
     @ApplicationScope
     lateinit var applicationScope: CoroutineScope
 
     @Inject
-    lateinit var tdlibManager: dagger.Lazy<dev.roxy.kryptonplayer.core.data.tdlib.TdlibManager>
-
-    @Inject
-    lateinit var networkTorrentBridge: dagger.Lazy<dev.roxy.kryptonplayer.core.data.torrent.NetworkTorrentBridge>
+    lateinit var tdlibManager: dev.roxy.kryptonplayer.core.data.tdlib.TdlibManager
 
     override fun onCreate() {
         super.onCreate()
-        if (TorrentSandbox.isSandboxProcess()) return
-
-        val processName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            getProcessName().orEmpty()
-        } else {
-            packageName
-        }
-        AppDiagnosticsHub.init(
-            context = applicationContext,
-            processName = processName,
-            sanitizer = LogSanitizer::sanitize,
-        )
-
-        val previousUncaughtHandler = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            runCatching { AppDiagnosticsHub.recordFatalSync(thread.name, throwable) }
-            runCatching { CrashStorage.saveCrash(applicationContext, throwable, thread.name, isAnr = false) }
-            previousUncaughtHandler?.uncaughtException(thread, throwable)
-        }
 
 
 
@@ -96,70 +67,23 @@ class KryptonPlayerApplication : Application(), SingletonImageLoader.Factory {
 
 
 
-        // Track Activity lifecycle & window focus transitions globally across the entire app for advanced Dump Logs
-        val windowFocusListeners = java.util.WeakHashMap<android.app.Activity, ViewTreeObserver.OnWindowFocusChangeListener>()
+        // Track Activity lifecycle transitions globally across the entire app for advanced Dump Logs
         registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
-            private fun recordWindowState(activity: android.app.Activity, state: String) {
-                val decor = activity.window?.decorView
-                val sizeStr = if (decor != null && decor.width > 0 && decor.height > 0) {
-                    "${decor.width}x${decor.height}"
-                } else {
-                    ""
-                }
-                val isMultiWindow = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && activity.isInMultiWindowMode
-                val isPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity.isInPictureInPictureMode
-                AppDiagnosticsHub.recordWindowLifecycle(
-                    activityName = activity.javaClass.simpleName,
-                    lifecycleState = state,
-                    processName = processName,
-                    windowSize = sizeStr,
-                    multiWindow = isMultiWindow,
-                    pip = isPip,
-                )
-            }
-
             override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) {
                 CrashBreadcrumbs.recordActivity(activity.javaClass.simpleName, "Created")
-                recordWindowState(activity, "Created")
-                runCatching {
-                    val decorView = activity.window?.decorView ?: return@runCatching
-                    val focusListener = ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
-                        val sizeStr = if (decorView.width > 0 && decorView.height > 0) {
-                            "${decorView.width}x${decorView.height}"
-                        } else {
-                            ""
-                        }
-                        val isMultiWindow = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && activity.isInMultiWindowMode
-                        val isPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity.isInPictureInPictureMode
-                        AppDiagnosticsHub.recordWindowFocus(
-                            activityName = activity.javaClass.simpleName,
-                            hasFocus = hasFocus,
-                            windowSize = sizeStr,
-                            multiWindow = isMultiWindow,
-                            pip = isPip,
-                        )
-                    }
-                    decorView.viewTreeObserver.addOnWindowFocusChangeListener(focusListener)
-                    windowFocusListeners[activity] = focusListener
-                }
             }
             override fun onActivityStarted(activity: android.app.Activity) {
                 CrashBreadcrumbs.recordActivity(activity.javaClass.simpleName, "Started")
-                recordWindowState(activity, "Started")
                 if (activity.javaClass.simpleName == "PlayerActivity") {
                     runCatching { com.google.firebase.inappmessaging.FirebaseInAppMessaging.getInstance().setMessagesSuppressed(true) }
                 }
             }
             override fun onActivityResumed(activity: android.app.Activity) {
                 CrashBreadcrumbs.recordActivity(activity.javaClass.simpleName, "Resumed")
-                recordWindowState(activity, "Resumed")
             }
-            override fun onActivityPaused(activity: android.app.Activity) {
-                recordWindowState(activity, "Paused")
-            }
+            override fun onActivityPaused(activity: android.app.Activity) {}
             override fun onActivityStopped(activity: android.app.Activity) {
                 CrashBreadcrumbs.recordActivity(activity.javaClass.simpleName, "Stopped")
-                recordWindowState(activity, "Stopped")
                 if (activity.javaClass.simpleName == "PlayerActivity") {
                     runCatching { com.google.firebase.inappmessaging.FirebaseInAppMessaging.getInstance().setMessagesSuppressed(false) }
                 }
@@ -167,10 +91,6 @@ class KryptonPlayerApplication : Application(), SingletonImageLoader.Factory {
             override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) {}
             override fun onActivityDestroyed(activity: android.app.Activity) {
                 CrashBreadcrumbs.recordActivity(activity.javaClass.simpleName, "Destroyed")
-                recordWindowState(activity, "Destroyed")
-                windowFocusListeners.remove(activity)?.let { listener ->
-                    runCatching { activity.window?.decorView?.viewTreeObserver?.removeOnWindowFocusChangeListener(listener) }
-                }
             }
         })
 
@@ -214,16 +134,15 @@ class KryptonPlayerApplication : Application(), SingletonImageLoader.Factory {
 
         // Immediately restore any cached TDLib session on background IO thread without waiting for DataStore
         applicationScope.launch(Dispatchers.IO) {
-            runCatching { networkTorrentBridge.get() }
-            runCatching { tdlibManager.get().initializeFromCachedSession() }
+            runCatching { tdlibManager.initializeFromCachedSession() }
             try {
-                val prefs = preferencesRepository.get().playerPreferences.first()
+                val prefs = preferencesRepository.playerPreferences.first()
                 val botToken = prefs.telegramBotToken.ifBlank { "" }
                 val apiId = if (prefs.telegramApiId != 0) prefs.telegramApiId else 0
                 val apiHash = prefs.telegramApiHash.ifBlank { "" }
 
                 if (botToken.isNotBlank() && apiId != 0 && apiHash.isNotBlank()) {
-                    tdlibManager.get().initialize(
+                    tdlibManager.initialize(
                         botToken = botToken,
                         apiId = apiId,
                         apiHash = apiHash
@@ -235,31 +154,17 @@ class KryptonPlayerApplication : Application(), SingletonImageLoader.Factory {
         }
     }
 
-    override fun newImageLoader(context: PlatformContext): ImageLoader = imageLoader.get()
+    override fun newImageLoader(context: PlatformContext): ImageLoader = imageLoader
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (TorrentSandbox.isSandboxProcess()) return
-        val label = when (level) {
-            ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE -> "RUNNING_MODERATE"
-            ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> "RUNNING_LOW"
-            ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> "RUNNING_CRITICAL"
-            ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> "UI_HIDDEN"
-            ComponentCallbacks2.TRIM_MEMORY_BACKGROUND -> "BACKGROUND"
-            ComponentCallbacks2.TRIM_MEMORY_MODERATE -> "MODERATE"
-            ComponentCallbacks2.TRIM_MEMORY_COMPLETE -> "COMPLETE"
-            else -> "LEVEL_$level"
-        }
-        AppDiagnosticsHub.recordTrimMemory(level, label)
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
-            imageLoader.get().memoryCache?.clear()
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+            imageLoader.memoryCache?.clear()
         }
     }
 
     override fun onLowMemory() {
         super.onLowMemory()
-        if (TorrentSandbox.isSandboxProcess()) return
-        AppDiagnosticsHub.recordWarning("Memory", "Application.onLowMemory() invoked", category = "SYS")
-        imageLoader.get().memoryCache?.clear()
+        imageLoader.memoryCache?.clear()
     }
 }

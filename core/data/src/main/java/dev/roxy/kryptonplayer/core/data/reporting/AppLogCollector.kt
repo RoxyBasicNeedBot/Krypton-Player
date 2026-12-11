@@ -9,10 +9,7 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.StatFs
 import androidx.core.content.ContextCompat
-import dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub
-import dev.roxy.kryptonplayer.core.common.AppDiagnosticsSnapshot
 import dev.roxy.kryptonplayer.core.common.CrashBreadcrumbs
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -35,21 +32,19 @@ data class DeviceSpecs(
     val freeInternalStorageMb: Long,
     val networkSummary: String = "Unknown",
     val mediaPermissionSummary: String = "Unknown",
-    val usedHeapMb: Long = 0L,
 )
 
 /**
- * Central aggregator that collects device specs, network/permission health, active window &
- * navigation hierarchy, HTTP/API health & failures, caught/uncaught errors, MPV video/surface/track/log
- * diagnostics, TDLib session/streaming state, persistent disk journal, and sanitized logcat into
- * unified reports and GitHub issues.
+ * Central aggregator that collects device specs, network/permission health,
+ * MPV video/surface/track/log diagnostics, TDLib session/streaming state,
+ * activity breadcrumbs, and sanitized logcat into unified reports and GitHub issues.
  */
 object AppLogCollector {
 
     private const val MAX_GITHUB_MARKDOWN_CHARS = 58_000
-    private const val MAX_DESCRIPTION_CHARS = 6_000
-    private const val MAX_DIAGNOSTICS_CHARS = 12_000
-    private const val MAX_BREADCRUMBS_CHARS = 8_000
+    private const val MAX_DESCRIPTION_CHARS = 8_000
+    private const val MAX_DIAGNOSTICS_CHARS = 16_000
+    private const val MAX_BREADCRUMBS_CHARS = 12_000
     private const val LOGCAT_TRUNCATION_BANNER = "... [older log lines truncated to stay within GitHub issue body limit] ..."
 
     fun collectDeviceSpecs(context: Context): DeviceSpecs {
@@ -70,7 +65,6 @@ object AppLogCollector {
 
         val runtime = Runtime.getRuntime()
         val maxHeapMb = runtime.maxMemory() / 1024 / 1024
-        val usedHeapMb = ((runtime.totalMemory() - runtime.freeMemory()) / 1024 / 1024).coerceAtLeast(0L)
 
         var totalRamMb = runtime.totalMemory() / 1024 / 1024
         var freeRamMb = runtime.freeMemory() / 1024 / 1024
@@ -117,7 +111,6 @@ object AppLogCollector {
             freeInternalStorageMb = freeStorageMb,
             networkSummary = inspectNetworkSummary(context),
             mediaPermissionSummary = inspectPermissionSummary(context),
-            usedHeapMb = usedHeapMb,
         )
     }
 
@@ -145,30 +138,21 @@ object AppLogCollector {
         fun granted(perm: String): Boolean =
             ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED
 
-        val mediaPart = when {
+        return when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> {
                 val video = granted(Manifest.permission.READ_MEDIA_VIDEO)
-                val images = granted(Manifest.permission.READ_MEDIA_IMAGES)
                 val selected = granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
-                "VIDEO=$video, IMAGES=$images, VISUAL_SELECTED=$selected"
+                "READ_MEDIA_VIDEO=$video, VISUAL_USER_SELECTED=$selected"
             }
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
                 val video = granted(Manifest.permission.READ_MEDIA_VIDEO)
-                val images = granted(Manifest.permission.READ_MEDIA_IMAGES)
-                "VIDEO=$video, IMAGES=$images"
+                "READ_MEDIA_VIDEO=$video"
             }
             else -> {
-                val read = granted(Manifest.permission.READ_EXTERNAL_STORAGE)
-                val write = granted(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                "READ_EXT=$read, WRITE_EXT=$write"
+                val ext = granted(Manifest.permission.READ_EXTERNAL_STORAGE)
+                "READ_EXTERNAL_STORAGE=$ext"
             }
         }
-        val notifPart = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ", NOTIF=${granted(Manifest.permission.POST_NOTIFICATIONS)}"
-        } else {
-            ""
-        }
-        return "$mediaPart$notifPart"
     }
 
     fun formatDeviceSpecsMarkdown(specs: DeviceSpecs): String {
@@ -178,68 +162,12 @@ object AppLogCollector {
             appendLine("- **Android Version**: Android ${specs.androidVersion} (API ${specs.sdkInt})")
             appendLine("- **Device**: ${specs.manufacturer} ${specs.model} (${specs.brand} / ${specs.device})")
             appendLine("- **CPU ABI**: ${specs.supportedAbis.joinToString(", ")}")
-            appendLine("- **Heap / RAM**: Heap ${specs.usedHeapMb}/${specs.maxHeapMb}MB · System ${specs.freeRamMb}/${specs.totalRamMb}MB free")
+            appendLine("- **RAM**: ${specs.freeRamMb}MB available / ${specs.totalRamMb}MB total (Max Heap: ${specs.maxHeapMb}MB)")
             if (specs.freeInternalStorageMb > 0) {
                 appendLine("- **Free Internal Storage**: ${specs.freeInternalStorageMb}MB")
             }
             appendLine("- **Network**: ${specs.networkSummary}")
             appendLine("- **Permissions**: ${specs.mediaPermissionSummary}")
-        }.trimEnd()
-    }
-
-    fun readLatestCrashSummary(context: Context): String {
-        return runCatching {
-            val prefs = context.applicationContext.getSharedPreferences("arch_crash_reports_pref", Context.MODE_PRIVATE)
-            if (!prefs.getBoolean("has_crash", false)) {
-                val latestFile = File(File(context.applicationContext.filesDir, "crash_reports"), "latest_crash.txt")
-                return@runCatching if (latestFile.exists() && latestFile.length() > 0L) {
-                    LogSanitizer.sanitizeAll(latestFile.readText(Charsets.UTF_8).take(2200)).trim()
-                } else {
-                    ""
-                }
-            }
-            val ts = prefs.getLong("timestamp", 0L)
-            val tsFormatted = if (ts > 0L) SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(ts)) else "Unknown"
-            val type = prefs.getString("type", "Unknown").orEmpty()
-            val message = prefs.getString("message", "").orEmpty()
-            val thread = prefs.getString("thread", "").orEmpty()
-            val subsystem = prefs.getString("subsystem", "").orEmpty()
-            val file = prefs.getString("culprit_file", "").orEmpty()
-            val line = prefs.getInt("culprit_line", -1)
-            val stack = prefs.getString("stack", "").orEmpty()
-            LogSanitizer.sanitizeAll(
-                buildString {
-                    appendLine("Last Crash Time: $tsFormatted | ANR=${prefs.getBoolean("is_anr", false)}")
-                    appendLine("Exception: $type: $message")
-                    if (thread.isNotBlank() || subsystem.isNotBlank()) {
-                        appendLine("Thread: $thread | Subsystem: $subsystem | Location: $file:$line")
-                    }
-                    if (stack.isNotBlank()) {
-                        appendLine(stack.lines().take(18).joinToString("\n"))
-                    }
-                }.trimEnd()
-            )
-        }.getOrDefault("")
-    }
-
-    private fun formatWindowSummary(appSnap: AppDiagnosticsSnapshot): String {
-        val uptimeSecs = ((System.currentTimeMillis() - appSnap.appStartTimeMs).coerceAtLeast(0L)) / 1000L
-        return buildString {
-            appendLine("- **Process / PID**: `${appSnap.processName.ifBlank { "main" }}` (PID=${appSnap.pid}, Uptime=${uptimeSecs}s, LastTrim=${appSnap.lastTrimMemoryLevel})")
-            appendLine("- **Foreground Window**: `${appSnap.activeActivity}` (Size=${appSnap.activeWindowSize.ifBlank { "?" }}, PiP=${appSnap.isInPictureInPicture}, MultiWindow=${appSnap.isInMultiWindow})")
-            appendLine("- **Active Nav Route**: `${appSnap.activeRoute}`")
-            if (appSnap.openOverlays.isNotEmpty()) {
-                val overlays = appSnap.openOverlays.joinToString("; ") { o ->
-                    "${o.name}${if (o.screen.isNotBlank()) "@${o.screen}" else ""}${if (o.details.isNotBlank()) " (${o.details})" else ""}"
-                }
-                appendLine("- **Open Dialogs / Sheets**: $overlays")
-            }
-            if (appSnap.activeWindows.isNotEmpty()) {
-                appendLine("- **Tracked Windows (${appSnap.activeWindows.size})**:")
-                appSnap.activeWindows.take(6).forEach { w ->
-                    appendLine("  - `${w.activityName}` state=${w.lifecycleState}, focus=${w.hasFocus}, size=${w.windowSize.ifBlank { "?" }}, pip=${w.inPictureInPicture}")
-                }
-            }
         }.trimEnd()
     }
 
@@ -249,46 +177,22 @@ object AppLogCollector {
         userDescription: String = "",
         fullLogcatText: String = "",
     ): String {
-        AppDiagnosticsHub.setSanitizer(LogSanitizer::sanitize)
         val specs = collectDeviceSpecs(context)
         val diag = MediaDiagnosticsTracker.getDiagnostics()
-        val appSnap = AppDiagnosticsHub.getSnapshot()
         val sanitizedCategory = LogSanitizer.sanitize(issueCategory).trim().ifBlank { "Bug Report" }
         val sanitizedDescription = LogSanitizer.sanitizeAll(userDescription).trim()
             .let { if (it.length > MAX_DESCRIPTION_CHARS) it.take(MAX_DESCRIPTION_CHARS) + "\n...(description truncated)" else it }
-        val sanitizedDiagnostics = LogSanitizer.sanitizeAll(MediaDiagnosticsTracker.formatDiagnosticsMarkdown(maxEvents = 35)).trim()
+        val sanitizedDiagnostics = LogSanitizer.sanitizeAll(MediaDiagnosticsTracker.formatDiagnosticsMarkdown(maxEvents = 40)).trim()
             .let { if (it.length > MAX_DIAGNOSTICS_CHARS) truncateTrailingLines(it, MAX_DIAGNOSTICS_CHARS) else it }
-        val sanitizedWindows = LogSanitizer.sanitizeAll(formatWindowSummary(appSnap)).trim()
         val sanitizedBreadcrumbs = LogSanitizer.sanitizeAll(CrashBreadcrumbs.dump()).trim()
             .let { if (it.length > MAX_BREADCRUMBS_CHARS) truncateTrailingLines(it, MAX_BREADCRUMBS_CHARS) else it }
-        val sanitizedApiErrors = LogSanitizer.sanitizeAll(appSnap.apiStats.recentErrors.joinToString("\n")).trim()
-        val sanitizedApiRequests = LogSanitizer.sanitizeAll(appSnap.apiStats.recentRequests.takeLast(40).joinToString("\n")).trim()
-        val sanitizedCapturedErrors = LogSanitizer.sanitizeAll(appSnap.capturedErrors.joinToString("\n")).trim()
-        val sanitizedWindowEvents = LogSanitizer.sanitizeAll(appSnap.windowEvents.joinToString("\n")).trim()
         val sanitizedMpvLogs = LogSanitizer.sanitizeAll(diag.mpvLogs.joinToString("\n")).trim()
         val sanitizedTdlibLogs = LogSanitizer.sanitizeAll(diag.tdlibEvents.joinToString("\n")).trim()
-        val sanitizedPackLogs = LogSanitizer.sanitizeAll(diag.packEvents.joinToString("\n")).trim()
-        val sanitizedCrash = readLatestCrashSummary(context)
-        val sanitizedJournal = LogSanitizer.sanitizeAll(AppDiagnosticsHub.readPersistentJournal(context, maxChars = 12_000)).trim()
         val sanitizedLogcat = LogSanitizer.sanitizeAll(fullLogcatText).trim()
-
-        val apiStats = appSnap.apiStats
-        val totalApiErrs = apiStats.httpErrorCount + apiStats.networkErrorCount
 
         val prefix = buildString {
             appendLine("### Device, Network & App Specs")
             appendLine(formatDeviceSpecsMarkdown(specs))
-            appendLine()
-
-            appendLine("### Active App Windows & Navigation")
-            appendLine(sanitizedWindows)
-            appendLine()
-
-            appendLine("### API & Network Telemetry")
-            appendLine("- **API Requests**: ${apiStats.totalRequests} total | ${apiStats.successCount} ok | $totalApiErrs failed (http=${apiStats.httpErrorCount}, net=${apiStats.networkErrorCount}, failovers=${apiStats.failoverCount})")
-            if (apiStats.lastFailedSummary.isNotBlank()) {
-                appendLine("- **Last Failed API**: `${LogSanitizer.sanitize(apiStats.lastFailedSummary)}`")
-            }
             appendLine()
 
             appendLine("### Failure Reason / Issue Summary")
@@ -300,50 +204,6 @@ object AppLogCollector {
             }
             appendLine()
 
-            if (sanitizedCrash.isNotBlank()) {
-                appendLine("### Recent Recorded Crash / ANR")
-                appendLine("<details><summary>Click to view Latest Persisted Crash Report</summary>")
-                appendLine()
-                appendLine("```text")
-                appendLine(truncateTrailingLines(sanitizedCrash, 3_000))
-                appendLine("```")
-                appendLine("</details>")
-                appendLine()
-            }
-
-            if (sanitizedApiErrors.isNotBlank()) {
-                appendLine("### API & Network Errors (${apiStats.recentErrors.size})")
-                appendLine("<details><summary>Click to view HTTP / Network Failures</summary>")
-                appendLine()
-                appendLine("```text")
-                appendLine(truncateTrailingLines(sanitizedApiErrors, 6_000))
-                appendLine("```")
-                appendLine("</details>")
-                appendLine()
-            }
-
-            if (sanitizedCapturedErrors.isNotBlank()) {
-                appendLine("### Captured App Errors & Warnings (${appSnap.capturedErrors.size})")
-                appendLine("<details><summary>Click to view Caught Exceptions, Coil, Subtitle & Engine Errors</summary>")
-                appendLine()
-                appendLine("```text")
-                appendLine(truncateTrailingLines(sanitizedCapturedErrors, 7_000))
-                appendLine("```")
-                appendLine("</details>")
-                appendLine()
-            }
-
-            if (sanitizedApiRequests.isNotBlank()) {
-                appendLine("### Recent HTTP / API Calls (Last ${appSnap.apiStats.recentRequests.takeLast(40).size})")
-                appendLine("<details><summary>Click to view HTTP Request Trace</summary>")
-                appendLine()
-                appendLine("```text")
-                appendLine(truncateTrailingLines(sanitizedApiRequests, 4_000))
-                appendLine("```")
-                appendLine("</details>")
-                appendLine()
-            }
-
             appendLine("### Media, MPV & TDLib Engine Diagnostics")
             appendLine(sanitizedDiagnostics)
             appendLine()
@@ -353,7 +213,7 @@ object AppLogCollector {
                 appendLine("<details><summary>Click to view MPV Native Logs</summary>")
                 appendLine()
                 appendLine("```text")
-                appendLine(truncateTrailingLines(sanitizedMpvLogs, 5_000))
+                appendLine(truncateTrailingLines(sanitizedMpvLogs, 8_000))
                 appendLine("```")
                 appendLine("</details>")
                 appendLine()
@@ -364,29 +224,7 @@ object AppLogCollector {
                 appendLine("<details><summary>Click to view TDLib Event Timeline</summary>")
                 appendLine()
                 appendLine("```text")
-                appendLine(truncateTrailingLines(sanitizedTdlibLogs, 6_000))
-                appendLine("```")
-                appendLine("</details>")
-                appendLine()
-            }
-
-            if (sanitizedPackLogs.isNotBlank()) {
-                appendLine("### Torrent, Zip & Payload Router Logs (${diag.packEvents.size})")
-                appendLine("<details><summary>Click to view Torrent / Zip / Network Explorer Trail</summary>")
-                appendLine()
-                appendLine("```text")
-                appendLine(truncateTrailingLines(sanitizedPackLogs, 5_000))
-                appendLine("```")
-                appendLine("</details>")
-                appendLine()
-            }
-
-            if (sanitizedWindowEvents.isNotBlank()) {
-                appendLine("### Window Focus, PiP & Overlay Trail (${appSnap.windowEvents.size})")
-                appendLine("<details><summary>Click to view Activity Windows & Focus Transitions</summary>")
-                appendLine()
-                appendLine("```text")
-                appendLine(truncateTrailingLines(sanitizedWindowEvents, 4_000))
+                appendLine(truncateTrailingLines(sanitizedTdlibLogs, 10_000))
                 appendLine("```")
                 appendLine("</details>")
                 appendLine()
@@ -398,17 +236,6 @@ object AppLogCollector {
                 appendLine()
                 appendLine("```text")
                 appendLine(sanitizedBreadcrumbs)
-                appendLine("```")
-                appendLine("</details>")
-                appendLine()
-            }
-
-            if (sanitizedJournal.isNotBlank()) {
-                appendLine("### Persistent Cross-Session Event Journal")
-                appendLine("<details><summary>Click to view Persistent Session Logs (survives restarts)</summary>")
-                appendLine()
-                appendLine("```text")
-                appendLine(truncateTrailingLines(sanitizedJournal, 6_000))
                 appendLine("```")
                 appendLine("</details>")
                 appendLine()
@@ -469,83 +296,18 @@ object AppLogCollector {
     }
 
     /**
-     * Generates a complete plain-text diagnostic dump across ALL app windows, API requests/errors,
-     * caught/uncaught exceptions, engines (MPV, TDLib, Torrent/Zip, Coil), and persistent journal
-     * for `.txt` export, preview, and clipboard copy.
+     * Generates a complete plain-text diagnostic dump for export (.txt sharing) or clipboard copy.
      */
     fun generateFullPlainTextDump(
         context: Context,
         issueSummary: String = "",
         logcatLines: List<LogcatEntry> = emptyList(),
     ): String {
-        AppDiagnosticsHub.setSanitizer(LogSanitizer::sanitize)
         val specs = collectDeviceSpecs(context)
         val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
         val sanitizedSummary = LogSanitizer.sanitizeAll(issueSummary).trim()
         val sanitizedBreadcrumbs = LogSanitizer.sanitizeAll(CrashBreadcrumbs.dump()).trim()
         val mediaDiag = MediaDiagnosticsTracker.getDiagnostics()
-        val appSnap = AppDiagnosticsHub.getSnapshot()
-        val uptimeSecs = ((System.currentTimeMillis() - appSnap.appStartTimeMs).coerceAtLeast(0L)) / 1000L
-        val crashSummary = readLatestCrashSummary(context)
-        val persistentJournal = LogSanitizer.sanitizeAll(AppDiagnosticsHub.readPersistentJournal(context, maxChars = 60_000)).trim()
-
-        val sanitizedWindowSection = LogSanitizer.sanitizeAll(
-            buildString {
-                appendLine("Process / PID: ${appSnap.processName.ifBlank { specs.packageName }} (PID=${appSnap.pid}, Uptime=${uptimeSecs}s)")
-                appendLine("Foreground Activity: ${appSnap.activeActivity} (Size=${appSnap.activeWindowSize.ifBlank { "unknown" }}, Focus=${appSnap.activeWindows.firstOrNull { it.activityName == appSnap.activeActivity }?.hasFocus ?: true})")
-                appendLine("Window Modes: PiP=${appSnap.isInPictureInPicture}, MultiWindow=${appSnap.isInMultiWindow}, LastTrimMemory=${appSnap.lastTrimMemoryLevel}")
-                appendLine("Active Navigation Route: ${appSnap.activeRoute}")
-                if (appSnap.openOverlays.isNotEmpty()) {
-                    appendLine("Open Overlays / Dialogs / Sheets (${appSnap.openOverlays.size}):")
-                    appSnap.openOverlays.forEach { o ->
-                        appendLine("  - ${o.name} (screen=${o.screen.ifBlank { "?" }}, details=${o.details.ifBlank { "none" }})")
-                    }
-                } else {
-                    appendLine("Open Overlays / Dialogs / Sheets: None currently tracked")
-                }
-                if (appSnap.activeWindows.isNotEmpty()) {
-                    appendLine("Registered Activity Windows (${appSnap.activeWindows.size}):")
-                    appSnap.activeWindows.forEach { w ->
-                        appendLine("  - ${w.activityName} | state=${w.lifecycleState} | focus=${w.hasFocus} | size=${w.windowSize.ifBlank { "?" }} | pip=${w.inPictureInPicture} | mw=${w.inMultiWindow}")
-                    }
-                }
-                if (appSnap.windowEvents.isNotEmpty()) {
-                    appendLine("Recent Window & Focus Transitions (${appSnap.windowEvents.size}):")
-                    appSnap.windowEvents.forEach { appendLine("  $it") }
-                }
-            }.trimEnd()
-        )
-
-        val sanitizedApiSection = LogSanitizer.sanitizeAll(
-            buildString {
-                val api = appSnap.apiStats
-                val totalErr = api.httpErrorCount + api.networkErrorCount
-                appendLine("API Summary: total=${api.totalRequests}, success=${api.successCount}, failed=$totalErr (httpErrors=${api.httpErrorCount}, networkErrors=${api.networkErrorCount}, failovers=${api.failoverCount})")
-                if (api.lastFailedSummary.isNotBlank()) {
-                    appendLine("Last Failed API: ${api.lastFailedSummary}")
-                }
-                if (api.recentErrors.isNotEmpty()) {
-                    appendLine("API Errors Log (${api.recentErrors.size}):")
-                    api.recentErrors.forEach { appendLine("  $it") }
-                } else {
-                    appendLine("API Errors Log: None")
-                }
-                if (api.recentRequests.isNotEmpty()) {
-                    appendLine("Recent HTTP / API Requests (${api.recentRequests.size}):")
-                    api.recentRequests.forEach { appendLine("  $it") }
-                }
-            }.trimEnd()
-        )
-
-        val sanitizedErrorsSection = LogSanitizer.sanitizeAll(
-            buildString {
-                if (appSnap.capturedErrors.isEmpty()) {
-                    appendLine("No captured non-fatal errors or warnings.")
-                } else {
-                    appSnap.capturedErrors.forEach { appendLine(it) }
-                }
-            }.trimEnd()
-        )
 
         val sanitizedMediaSection = LogSanitizer.sanitizeAll(
             buildString {
@@ -607,24 +369,6 @@ object AppLogCollector {
             }.trimEnd()
         )
 
-        val sanitizedPackSection = LogSanitizer.sanitizeAll(
-            buildString {
-                appendLine("Pack Engine Status: ${mediaDiag.packStatus}")
-                if (mediaDiag.packLastError.isNotBlank()) {
-                    appendLine("Last Pack Error: ${mediaDiag.packLastError}")
-                }
-                if (mediaDiag.packEvents.isNotEmpty()) {
-                    appendLine("Recent Pack / Torrent / Zip Events (${mediaDiag.packEvents.size}):")
-                    mediaDiag.packEvents.forEach { appendLine("  $it") }
-                }
-            }.trimEnd()
-        )
-
-        val sanitizedTimelineSection = LogSanitizer.sanitizeAll(
-            if (appSnap.timelineEvents.isEmpty()) "(No in-memory timeline events yet)"
-            else appSnap.timelineEvents.joinToString("\n")
-        )
-
         val sanitizedLogcatBlock = if (logcatLines.isNotEmpty()) {
             LogSanitizer.sanitizeAll(logcatLines.joinToString("\n") { it.raw })
         } else {
@@ -641,37 +385,18 @@ object AppLogCollector {
             }
             appendLine()
 
-            appendLine("----------------- DEVICE, MEMORY, NETWORK & PERMS ---------------")
+            appendLine("----------------- DEVICE, NETWORK & PERMISSIONS -----------------")
             appendLine("App Name: ${specs.appName}")
             appendLine("Package: ${specs.packageName}")
             appendLine("Version: ${specs.versionName} (${specs.versionCode})")
             appendLine("Android OS: Android ${specs.androidVersion} (API ${specs.sdkInt})")
             appendLine("Device: ${specs.manufacturer} ${specs.model} (${specs.brand} / ${specs.device})")
             appendLine("Supported ABIs: ${specs.supportedAbis.joinToString(", ")}")
-            appendLine("JVM Heap: ${specs.usedHeapMb}MB used / ${specs.maxHeapMb}MB max")
-            appendLine("System RAM: ${specs.freeRamMb}MB free / ${specs.totalRamMb}MB total")
+            appendLine("RAM: ${specs.freeRamMb}MB free / ${specs.totalRamMb}MB total (Max Heap: ${specs.maxHeapMb}MB)")
             appendLine("Free Internal Storage: ${specs.freeInternalStorageMb}MB")
             appendLine("Network: ${specs.networkSummary}")
             appendLine("Permissions: ${specs.mediaPermissionSummary}")
             appendLine()
-
-            appendLine("----------- APP WINDOWS, ROUTES & OPEN DIALOGS ------------------")
-            appendLine(sanitizedWindowSection)
-            appendLine()
-
-            appendLine("----------- API & NETWORK REQUEST / ERROR LOGS ------------------")
-            appendLine(sanitizedApiSection)
-            appendLine()
-
-            appendLine("----------- CAPTURED APP ERRORS & WARNINGS ----------------------")
-            appendLine(sanitizedErrorsSection)
-            appendLine()
-
-            if (crashSummary.isNotBlank()) {
-                appendLine("----------- LATEST PERSISTED CRASH / ANR REPORT -----------------")
-                appendLine(crashSummary)
-                appendLine()
-            }
 
             appendLine("----------- MPV PLAYER, VIDEO/AUDIO & SURFACE DIAGNOSTICS -------")
             appendLine(sanitizedMediaSection)
@@ -681,23 +406,9 @@ object AppLogCollector {
             appendLine(sanitizedTdlibSection)
             appendLine()
 
-            appendLine("------------- TORRENT, ZIP & PAYLOAD ROUTER ---------------------")
-            appendLine(sanitizedPackSection)
-            appendLine()
-
             appendLine("------------- APP ACTIVITY & USER BREADCRUMBS -------------------")
             appendLine(sanitizedBreadcrumbs)
             appendLine()
-
-            appendLine("------------- UNIFIED APP RUNTIME TIMELINE ----------------------")
-            appendLine(sanitizedTimelineSection)
-            appendLine()
-
-            if (persistentJournal.isNotBlank()) {
-                appendLine("------------- PERSISTENT CROSS-SESSION JOURNAL ------------------")
-                appendLine(persistentJournal)
-                appendLine()
-            }
 
             appendLine("------------------- SANITIZED SYSTEM LOGCAT ---------------------")
             appendLine(sanitizedLogcatBlock)

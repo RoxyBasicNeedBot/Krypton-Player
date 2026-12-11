@@ -1,8 +1,6 @@
 package dev.roxy.kryptonplayer.core.data.reporting
 
 import android.content.Context
-import dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub
-import dev.roxy.kryptonplayer.core.common.AppDiagnosticsSnapshot
 import dev.roxy.kryptonplayer.core.common.CrashBreadcrumbs
 import dev.roxy.kryptonplayer.core.data.network.NetworkConfig
 import kotlinx.coroutines.CancellationException
@@ -30,7 +28,6 @@ data class DumpLogBundle(
     val fullPlainTextDump: String,
     val logEntries: List<LogcatEntry> = emptyList(),
     val diagnostics: MediaDiagnosticInfo = MediaDiagnosticsTracker.getDiagnostics(),
-    val appSnapshot: AppDiagnosticsSnapshot = AppDiagnosticsHub.getSnapshot(),
 )
 
 sealed interface DumpLogSubmitResult {
@@ -58,7 +55,7 @@ object DumpLogIssueReporter {
     private const val DUMP_LOG_RELAY_URL = "https://agni-core.agni-dev-core.workers.dev/issues/dump-log"
     private const val GITHUB_NEW_ISSUE_URL = "https://github.com/RoxyBasicNeedBot/Krypton-Player/issues/new"
     private const val CLIENT_HEADER_VALUE = "krypton-player-android"
-    private const val LOGCAT_PREVIEW_LIMIT = 2500
+    private const val LOGCAT_PREVIEW_LIMIT = 1500
     private const val MAX_TITLE_CHARS = 180
     private const val MAX_PREFILLED_URL_CHARS = 7800
     private const val MAX_CACHED_EXPORT_FILES = 5
@@ -69,7 +66,6 @@ object DumpLogIssueReporter {
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
-            .addInterceptor(dev.roxy.kryptonplayer.core.data.network.ApiDiagnosticInterceptor("IssueRelay"))
             .build()
     }
 
@@ -78,10 +74,8 @@ object DumpLogIssueReporter {
         category: String = "Bug Report",
         description: String = "",
     ): DumpLogBundle = withContext(Dispatchers.IO) {
-        AppDiagnosticsHub.init(context, sanitizer = LogSanitizer::sanitize)
         val specs = AppLogCollector.collectDeviceSpecs(context)
         val diag = MediaDiagnosticsTracker.getDiagnostics()
-        val appSnap = AppDiagnosticsHub.getSnapshot()
         val logEntries = LogcatDumper.dumpLogcat(limit = LOGCAT_PREVIEW_LIMIT)
         val sanitizedLogcat = LogSanitizer.sanitizeAll(
             logEntries.joinToString("\n") { it.raw }
@@ -108,7 +102,6 @@ object DumpLogIssueReporter {
             fullPlainTextDump = fullPlainTextDump,
             logEntries = logEntries,
             diagnostics = diag,
-            appSnapshot = appSnap,
         )
     }
 
@@ -160,7 +153,6 @@ object DumpLogIssueReporter {
             specs = bundle.specs,
             logEntries = bundle.logEntries,
             diag = bundle.diagnostics,
-            appSnapshot = bundle.appSnapshot,
             fullReportChars = bundle.markdownReport.length,
         )
 
@@ -315,7 +307,6 @@ object DumpLogIssueReporter {
         specs: DeviceSpecs,
         logEntries: List<LogcatEntry>,
         diag: MediaDiagnosticInfo,
-        appSnapshot: AppDiagnosticsSnapshot,
         fullReportChars: Int,
     ): String {
         val sanitizedDiagnostics = LogSanitizer.sanitizeAll(
@@ -324,12 +315,6 @@ object DumpLogIssueReporter {
         val sanitizedBreadcrumbs = LogSanitizer.sanitizeAll(
             CrashBreadcrumbs.dump()
         ).trim()
-        val sanitizedApiErrors = LogSanitizer.sanitizeAll(
-            appSnapshot.apiStats.recentErrors.takeLast(8).joinToString("\n")
-        ).trim()
-        val sanitizedCapturedErrors = LogSanitizer.sanitizeAll(
-            appSnapshot.capturedErrors.takeLast(10).joinToString("\n")
-        ).trim()
 
         val primaryKeyLogs = logEntries
             .filter { entry ->
@@ -337,87 +322,56 @@ object DumpLogIssueReporter {
                 val isAppTag = entry.tag.contains("Tdlib", ignoreCase = true) ||
                     entry.tag.contains("Telegram", ignoreCase = true) ||
                     entry.tag.contains("SmartTelegram", ignoreCase = true) ||
-                    entry.tag.contains("Torrent", ignoreCase = true) ||
-                    entry.tag.contains("SafeZip", ignoreCase = true) ||
-                    entry.tag.contains("Network", ignoreCase = true) ||
-                    entry.tag.contains("Api", ignoreCase = true) ||
-                    entry.tag.contains("Coil", ignoreCase = true) ||
-                    entry.tag.contains("ImageLoader", ignoreCase = true) ||
-                    entry.tag.contains("LocalStorageMedia", ignoreCase = true) ||
                     entry.tag.contains("MPV", ignoreCase = true) ||
                     entry.tag.contains("Playback", ignoreCase = true) ||
                     entry.tag.contains("LocalMedia", ignoreCase = true) ||
-                    entry.tag.contains("DumpLog", ignoreCase = true) ||
-                    entry.tag.contains("AppLog", ignoreCase = true) ||
-                    entry.tag.contains("OkHttp", ignoreCase = true) ||
-                    entry.tag.contains("GlobalException", ignoreCase = true) ||
                     entry.tag.contains("AndroidRuntime", ignoreCase = true)
                 val isFrameworkNoise = raw.contains("WindowOnBackDispatcher") ||
                     raw.contains("Unable to match the desired swap behavior") ||
                     raw.contains("Missing inline cache")
                 isAppTag || (entry.level.ordinal >= LogLevel.WARN.ordinal && !isFrameworkNoise)
             }
-        val selectedLogs = if (primaryKeyLogs.isNotEmpty()) {
-            primaryKeyLogs
-        } else {
-            logEntries.filter { it.level.ordinal >= LogLevel.WARN.ordinal }
-        }
-        val keyLogLines = selectCompactKeyLogsWithHeaders(selectedLogs, maxLines = 28)
+        val keyLogLines = (if (primaryKeyLogs.isNotEmpty()) primaryKeyLogs else logEntries.filter { it.level.ordinal >= LogLevel.WARN.ordinal })
+            .takeLast(12)
+            .joinToString("\n") { it.raw }
             .let { LogSanitizer.sanitizeAll(it).trim() }
 
         val fullKb = (fullReportChars / 1024).coerceAtLeast(1)
         val compactBody = buildString {
             appendLine("> Full ~${fullKb}KB sanitized dump was copied to your clipboard. Paste below or attach the exported `.txt` if more log lines are needed.")
             appendLine()
-            appendLine("### Device, Window & API Summary")
+            appendLine("### Device & Network")
             appendLine(AppLogCollector.formatDeviceSpecsMarkdown(specs))
-            appendLine("- **Window / Route**: `${appSnapshot.activeActivity}` · `${appSnapshot.activeRoute}` (PiP=${appSnapshot.isInPictureInPicture})")
-            val apiErrCount = appSnapshot.apiStats.httpErrorCount + appSnapshot.apiStats.networkErrorCount
-            appendLine("- **API Stats**: ${appSnapshot.apiStats.totalRequests} requests · $apiErrCount errors")
             appendLine()
             appendLine("### Summary")
             appendLine("- **Category**: $category")
             if (description.isNotBlank()) {
-                appendLine("- **Description**: ${description.take(650)}")
+                appendLine("- **Description**: ${description.take(700)}")
             } else {
                 appendLine("- **Description**: Please describe what happened and steps to reproduce.")
             }
-            if (sanitizedApiErrors.isNotBlank()) {
-                appendLine()
-                appendLine("### Recent API Failures")
-                appendLine("```text")
-                appendLine(trimTrailingCompleteLines(sanitizedApiErrors, 900))
-                appendLine("```")
-            }
-            if (sanitizedCapturedErrors.isNotBlank()) {
-                appendLine()
-                appendLine("### Captured App Errors")
-                appendLine("```text")
-                appendLine(trimTrailingCompleteLines(sanitizedCapturedErrors, 900))
-                appendLine("```")
-            }
             appendLine()
             appendLine("### MPV & TDLib Engine Health")
-            appendLine(sanitizedDiagnostics.take(1800))
+            appendLine(sanitizedDiagnostics.take(2400))
             if (sanitizedBreadcrumbs.isNotBlank() && sanitizedBreadcrumbs != "No recent actions recorded.") {
                 appendLine()
                 appendLine("### Recent Activity & Breadcrumbs")
                 appendLine("```text")
-                appendLine(sanitizedBreadcrumbs.lines().takeLast(12).joinToString("\n").take(850))
+                appendLine(sanitizedBreadcrumbs.lines().takeLast(12).joinToString("\n").take(950))
                 appendLine("```")
             }
             if (keyLogLines.isNotBlank()) {
                 appendLine()
-                appendLine("### Key Playback / Torrent / TDLib / Error Logs")
+                appendLine("### Key Playback / TDLib / Error Logs")
                 appendLine("```text")
-                appendLine(trimTrailingCompleteLines(keyLogLines, 1500))
+                appendLine(keyLogLines.take(1000))
                 appendLine("```")
             }
             if (diag.mpvLogs.isNotEmpty()) {
                 appendLine()
                 appendLine("### Recent MPV Native Logs")
                 appendLine("```text")
-                appendLine(LogSanitizer.sanitizeAll(diag.mpvLogs.takeLast(8).joinToString("\n")).take(650))
+                appendLine(LogSanitizer.sanitizeAll(diag.mpvLogs.takeLast(8).joinToString("\n")).take(750))
                 appendLine("```")
             }
         }.trim()
@@ -433,7 +387,7 @@ object DumpLogIssueReporter {
             return fullCandidate
         }
 
-        val truncationNote = "\n...(compact summary truncated — paste full clipboard dump here)"
+        val truncationNote = "\n```\n...(compact summary truncated — paste full clipboard dump here)"
         var low = 0
         var high = compactBody.length
         var bestBody = ""
@@ -441,14 +395,7 @@ object DumpLogIssueReporter {
         while (low <= high) {
             val mid = (low + high) ushr 1
             val safeEnd = adjustForSurrogatePair(compactBody, mid)
-            val lineSnapEnd = compactBody.lastIndexOf('\n', startIndex = (safeEnd - 1).coerceAtLeast(0))
-                .takeIf { it > safeEnd / 2 } ?: safeEnd
-            var snippet = compactBody.substring(0, lineSnapEnd).trimEnd()
-            val openFenceCount = Regex("```").findAll(snippet).count()
-            if (openFenceCount % 2 == 1) {
-                snippet += "\n```"
-            }
-            val candidateBody = snippet + truncationNote
+            val candidateBody = compactBody.substring(0, safeEnd) + truncationNote
             val encodedCandidate = basePrefix + urlEncode(candidateBody)
             if (encodedCandidate.length <= MAX_PREFILLED_URL_CHARS) {
                 bestBody = candidateBody
@@ -476,49 +423,5 @@ object DumpLogIssueReporter {
 
     private fun urlEncode(value: String): String {
         return URLEncoder.encode(value, StandardCharsets.UTF_8.name()).replace("+", "%20")
-    }
-
-    /**
-     * Picks the tail of relevant logcat lines while ensuring stack-trace headers (`Exception:` / `Caused by:`)
-     * are not dropped when a trace exceeds [maxLines].
-     */
-    private fun selectCompactKeyLogsWithHeaders(
-        entries: List<LogcatEntry>,
-        maxLines: Int,
-    ): String {
-        if (entries.isEmpty()) return ""
-        val tail = entries.takeLast(maxLines).toMutableList()
-        val firstSelectedIdx = entries.size - tail.size
-        // If the slice starts on indented `\tat` stack frames, prepend its exception header line(s)
-        if (firstSelectedIdx > 0 && isStackFrameLine(tail.first())) {
-            var idx = firstSelectedIdx - 1
-            val headerPrepends = ArrayList<LogcatEntry>(4)
-            while (idx >= 0 && headerPrepends.size < 4) {
-                val candidate = entries[idx]
-                headerPrepends.add(candidate)
-                if (!isStackFrameLine(candidate) && candidate.message.isNotBlank()) {
-                    break
-                }
-                idx--
-            }
-            tail.addAll(0, headerPrepends.asReversed())
-        }
-        return tail.joinToString("\n") { it.raw }
-    }
-
-    private fun isStackFrameLine(entry: LogcatEntry): Boolean {
-        val msg = entry.message.trimStart()
-        return msg.startsWith("at ") || entry.raw.contains("\tat ")
-    }
-
-    private fun trimTrailingCompleteLines(text: String, maxChars: Int): String {
-        if (text.length <= maxChars) return text
-        val cut = text.takeLast(maxChars)
-        val firstNewline = cut.indexOf('\n')
-        return if (firstNewline in 1 until cut.length - 1) {
-            "...\n" + cut.substring(firstNewline + 1)
-        } else {
-            cut
-        }
     }
 }

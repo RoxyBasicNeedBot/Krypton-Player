@@ -42,8 +42,7 @@ class MpvFrameExtractor @Inject constructor(
             val targetPath = proxyUrl ?: resolvePathForThumbnailer(uri) ?: return@withContext null
             extractWithMpvOrRetriever(targetPath, uri, posSec, positionMs, maxDim)
         } finally {
-            // Keep torrent:// proxy registrations alive since HTTP range streams self-close and active playback may share the URI.
-            if (proxyUrl != null && !uri.scheme.equals("torrent", ignoreCase = true)) {
+            if (proxyUrl != null) {
                 runCatching { telegramStreamingProxy.unregisterUrl(proxyUrl) }
             }
         }

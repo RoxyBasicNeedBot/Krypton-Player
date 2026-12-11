@@ -1005,8 +1005,9 @@ fun MochySettingsView(
             onPlayStream = { trimmed ->
                 showNetworkStreamDialog = false
                 try {
-                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(trimmed)).apply {
-                        setClassName(context.packageName, "dev.roxy.kryptonplayer.feature.player.PlayerActivity")
+                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(Uri.parse(trimmed), "video/*")
+                        setPackage(context.packageName)
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
                     context.startActivity(intent)

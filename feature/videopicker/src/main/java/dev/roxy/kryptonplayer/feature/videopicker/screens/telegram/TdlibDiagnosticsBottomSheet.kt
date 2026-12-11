@@ -93,12 +93,6 @@ fun TdlibDiagnosticsBottomSheet(
     onDismissRequest: () -> Unit
 ) {
     val context = LocalContext.current
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordOverlay("TdlibDiagnosticsBottomSheet", true, "TelegramCloud")
-        onDispose {
-            dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub.recordOverlay("TdlibDiagnosticsBottomSheet", false, "TelegramCloud")
-        }
-    }
     val authState by viewModel.tdlibAuthState.collectAsState()
     val logs by viewModel.tdlibLiveLogs.collectAsState()
     val streamingStats by viewModel.tdlibStreamingStats.collectAsState()

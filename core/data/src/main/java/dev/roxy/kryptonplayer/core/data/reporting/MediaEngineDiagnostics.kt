@@ -1,6 +1,5 @@
 package dev.roxy.kryptonplayer.core.data.reporting
 
-import dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -61,10 +60,6 @@ data class MediaDiagnosticInfo(
     val tdlibStreamingStatus: String = "Idle",
     val tdlibLastError: String = "",
     val tdlibEvents: List<String> = emptyList(),
-    // Torrent, Zip & Payload Router Diagnostics
-    val packStatus: String = "Idle",
-    val packLastError: String = "",
-    val packEvents: List<String> = emptyList(),
 )
 
 /**
@@ -75,11 +70,9 @@ object MediaDiagnosticsTracker {
 
     private const val MAX_EVENTS = 80
     private const val MAX_TDLIB_EVENTS = 120
-    private const val MAX_PACK_EVENTS = 80
     private const val MAX_MPV_LOGS = 100
     private val eventQueue = ConcurrentLinkedQueue<String>()
     private val tdlibEventQueue = ConcurrentLinkedQueue<String>()
-    private val packEventQueue = ConcurrentLinkedQueue<String>()
     private val mpvLogQueue = ConcurrentLinkedQueue<String>()
     private val timeFormatter = object : ThreadLocal<SimpleDateFormat>() {
         override fun initialValue(): SimpleDateFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
@@ -222,36 +215,6 @@ object MediaDiagnosticsTracker {
     @Volatile
     private var tdlibLastError: String = ""
 
-    @Volatile
-    private var packStatus: String = "Idle"
-
-    @Volatile
-    private var packLastError: String = ""
-
-    fun updatePackStatus(status: String, error: String? = null) {
-        packStatus = LogSanitizer.sanitize(status)
-        if (!error.isNullOrBlank()) {
-            packLastError = LogSanitizer.sanitize(error)
-            AppDiagnosticsHub.recordError("PackRouter", packLastError, category = "TORRENT")
-        } else if (status == "Ready" || status == "Idle") {
-            packLastError = ""
-        }
-    }
-
-    fun recordPackEvent(level: String, tag: String, message: String) {
-        val cleanMsg = LogSanitizer.sanitize(message)
-        val entry = "[${nowTime()}] [$level/$tag] $cleanMsg"
-        packEventQueue.offer(entry)
-        while (packEventQueue.size > MAX_PACK_EVENTS) {
-            packEventQueue.poll()
-        }
-        when (level.uppercase(Locale.US)) {
-            "ERROR", "FATAL" -> AppDiagnosticsHub.recordError(tag, cleanMsg, category = "TORRENT")
-            "WARN" -> AppDiagnosticsHub.recordWarning(tag, cleanMsg, category = "TORRENT")
-            else -> AppDiagnosticsHub.recordEvent("TORRENT", tag, cleanMsg)
-        }
-    }
-
     fun updateTdlibState(
         authState: String,
         credentialsConfigured: Boolean,
@@ -290,21 +253,14 @@ object MediaDiagnosticsTracker {
         tdlibStreamingStatus = LogSanitizer.sanitize(status)
         if (errorMessage.isNotBlank()) {
             tdlibLastError = LogSanitizer.sanitize(errorMessage)
-            AppDiagnosticsHub.recordError("TDLib", "$tdlibStreamingStatus: $tdlibLastError", category = "TDLIB")
         }
     }
 
     fun recordTdlibEvent(level: String, tag: String, message: String) {
-        val cleanMsg = LogSanitizer.sanitize(message)
-        val entry = "[${nowTime()}] [$level/$tag] $cleanMsg"
+        val entry = "[${nowTime()}] [$level/$tag] ${LogSanitizer.sanitize(message)}"
         tdlibEventQueue.offer(entry)
         while (tdlibEventQueue.size > MAX_TDLIB_EVENTS) {
             tdlibEventQueue.poll()
-        }
-        when (level.uppercase(Locale.US)) {
-            "ERROR", "FATAL" -> AppDiagnosticsHub.recordError(tag, cleanMsg, category = "TDLIB")
-            "WARN" -> AppDiagnosticsHub.recordWarning(tag, cleanMsg, category = "TDLIB")
-            "SUCCESS", "STREAM" -> AppDiagnosticsHub.recordEvent("TDLIB", tag, cleanMsg)
         }
     }
 
@@ -344,7 +300,6 @@ object MediaDiagnosticsTracker {
         mpvAudioOnlyAnomaly = LogSanitizer.sanitize(reason)
         if (reason.isNotBlank()) {
             recordEvent("AUDIO_ONLY_ANOMALY: $mpvAudioOnlyAnomaly")
-            AppDiagnosticsHub.recordWarning("MPV", "Audio-only anomaly: $mpvAudioOnlyAnomaly", category = "MPV")
         }
     }
 
@@ -355,10 +310,6 @@ object MediaDiagnosticsTracker {
         mpvLogQueue.offer(entry)
         while (mpvLogQueue.size > MAX_MPV_LOGS) {
             mpvLogQueue.poll()
-        }
-        when (levelLabel.lowercase(Locale.US)) {
-            "fatal", "error" -> AppDiagnosticsHub.recordError("MPV/$prefix", cleanMsg, category = "MPV")
-            "warn" -> AppDiagnosticsHub.recordWarning("MPV/$prefix", cleanMsg, category = "MPV")
         }
     }
 
@@ -398,7 +349,6 @@ object MediaDiagnosticsTracker {
         videoResolution = "N/A"
         frameRate = 0f
         recordEvent("START: '$title' (Scheme: $uriScheme, Local: $isLocal)")
-        AppDiagnosticsHub.recordEvent("MEDIA", "Player", "Start: $currentTitle (scheme=$uriScheme, local=$isLocal)")
     }
 
     fun onVideoFormatChanged(
@@ -450,12 +400,6 @@ object MediaDiagnosticsTracker {
         lastErrorCause = cause?.let { "${it.javaClass.simpleName}: ${it.message}" } ?: "None"
         httpResponseCode = httpCode
         recordEvent("ERROR: code=$errorCodeName ($errorCode), http=$httpCode, msg=$lastErrorMessage")
-        AppDiagnosticsHub.recordError(
-            "Playback",
-            "code=$errorCodeName ($errorCode) http=$httpCode msg=$lastErrorMessage",
-            cause,
-            category = "MEDIA",
-        )
     }
 
     fun getDiagnostics(): MediaDiagnosticInfo {
@@ -508,9 +452,6 @@ object MediaDiagnosticsTracker {
             tdlibStreamingStatus = tdlibStreamingStatus,
             tdlibLastError = tdlibLastError,
             tdlibEvents = tdlibEventQueue.toList(),
-            packStatus = packStatus,
-            packLastError = packLastError,
-            packEvents = packEventQueue.toList(),
         )
     }
 
@@ -557,16 +498,6 @@ object MediaDiagnosticsTracker {
             if (info.tdlibEvents.isNotEmpty()) {
                 appendLine("- **Recent TDLib Events**:")
                 info.tdlibEvents.takeLast(maxEvents).forEach { appendLine("  - `$it`") }
-            }
-            if (info.packStatus != "Idle" || info.packLastError.isNotBlank() || info.packEvents.isNotEmpty()) {
-                appendLine("- **Torrent / Zip / Payload Status**: ${info.packStatus}")
-                if (info.packLastError.isNotBlank()) {
-                    appendLine("- **Last Pack Error**: ${info.packLastError}")
-                }
-                if (info.packEvents.isNotEmpty()) {
-                    appendLine("- **Recent Pack / Torrent / Zip Events**:")
-                    info.packEvents.takeLast(maxEvents).forEach { appendLine("  - `$it`") }
-                }
             }
         }.trimEnd()
     }

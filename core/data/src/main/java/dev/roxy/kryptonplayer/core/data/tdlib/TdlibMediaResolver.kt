@@ -198,13 +198,8 @@ class TdlibMediaResolver @Inject constructor(
         messageId: Long? = null,
         thumbFileId: String? = null
     ): String? = withTimeoutOrNull(THUMB_TIMEOUT_MS) {
-        val validThumbFileId = thumbFileId
-            ?.takeIf { it.isNotBlank() && !it.contains("://") && !it.startsWith("/") }
-        if (chatId == null && messageId == null && validThumbFileId == null) {
-            return@withTimeoutOrNull null
-        }
         val msgKey = if (chatId != null && messageId != null) "thumb_${chatId}_$messageId" else null
-        val fileKey = if (validThumbFileId != null) "thumb_$validThumbFileId" else null
+        val fileKey = if (!thumbFileId.isNullOrEmpty()) "thumb_$thumbFileId" else null
 
         // 1. Fast local disk cache hit (0ms)
         val cached = (msgKey?.let { imageDiskCache.getCachedFile(it) })
@@ -249,9 +244,9 @@ class TdlibMediaResolver @Inject constructor(
             }
         }
 
-        // 3. Fallback: Direct MTProto remote file lookup (only if validThumbFileId is a small downloadable thumbnail)
-        if (validThumbFileId != null) {
-            val remoteFile = getRemoteFileWithTimeout(validThumbFileId)
+        // 3. Fallback: Direct MTProto remote file lookup (only if thumbFileId is a small downloadable thumbnail)
+        if (!thumbFileId.isNullOrEmpty()) {
+            val remoteFile = getRemoteFileWithTimeout(thumbFileId)
             val canDownload = remoteFile != null && (remoteFile.local.canBeDownloaded || remoteFile.local.isDownloadingCompleted)
             // Safety guard: only treat as thumbnail if size is within reasonable thumbnail bounds (< 2MB)
             if (canDownload && remoteFile != null && remoteFile.size in 1..(2 * 1024 * 1024L)) {
