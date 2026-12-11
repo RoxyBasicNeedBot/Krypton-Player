@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `█████████████░░░░░░░` **64%** (16 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 11, 2026 • 14:37 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 11, 2026 • 15:24 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -406,11 +406,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`18c19cf`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/18c19cf862755b8fdbd3a333ec830654a6eb6dac) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 11, 2026 |
 | [`4109ce3`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/4109ce39cb96a12d65e8845c5fc33b00b49727ed) | linux: use pure monochrome black-and-white brand icon for app and Snap | `@RoxyBasicNeedBot` | Dec 11, 2026 |
 | [`c839c72`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c839c72960ede7a9cc6956cf8199ea0cbd3ab798) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 11, 2026 |
 | [`3118b18`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/3118b1852908177b66e28bcc568e7292e78dc130) | snap: add 512px store icon, title, and draft-first manual store relea... | `@RoxyBasicNeedBot` | Dec 11, 2026 |
 | [`b21c41c`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/b21c41c7ffa76d538cc2cca87d0830876da8cd02) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 11, 2026 |
-| [`b2dcadc`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/b2dcadc635b8a7ba2e6057436ca6fd2f3c4724cc) | snap: target core26 with gnome-core26 for libadwaita 1.8 and blueprin... | `@RoxyBasicNeedBot` | Dec 11, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
