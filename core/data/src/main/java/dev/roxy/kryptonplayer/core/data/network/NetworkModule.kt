@@ -231,6 +231,12 @@ object NetworkModule {
 
     @Provides
     @Singleton
+    fun provideTorrentSearchApi(retrofit: Retrofit): TorrentSearchApi {
+        return retrofit.create(TorrentSearchApi::class.java)
+    }
+
+    @Provides
+    @Singleton
     @Named("tmdb")
     fun provideTmdbRetrofit(okHttpClient: OkHttpClient): Retrofit {
         val gson = GsonBuilder()

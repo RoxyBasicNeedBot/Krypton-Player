@@ -9,7 +9,10 @@ import dev.roxy.kryptonplayer.core.common.di.ApplicationScope
 import dev.roxy.kryptonplayer.core.torrent.service.TorrentExtractService
 import java.io.File
 import java.io.IOException
+import java.net.URI
+import java.net.URLDecoder
 import java.net.URLEncoder
+import java.security.SecureRandom
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -82,8 +85,10 @@ class TorrentSessionManager @Inject constructor(
         private const val HANDLE_READY_MAX_ATTEMPTS = 40
         private const val DOWNLOAD_TICK_MS = 500L
         private const val PREFETCH_STALL_TIMEOUT_MS = 90_000L
+        private const val PEER_ID_PREFIX = "-LT2000-"
+        private const val PEER_ID_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 
-        private val CURATED_PUBLIC_TRACKERS = listOf(
+        internal val CURATED_PUBLIC_TRACKERS = listOf(
             "udp://tracker.opentrackr.org:1337/announce",
             "udp://open.stealth.si:80/announce",
             "udp://tracker.torrent.eu.org:451/announce",
@@ -146,6 +151,12 @@ class TorrentSessionManager @Inject constructor(
     @Volatile
     private var maxUploadRateBytesPerSec: Int = DEFAULT_LOW_UPLOAD_LIMIT_BYTES_PER_SEC
 
+    @Volatile
+    private var privacyConfig: TorrentPrivacyConfig = TorrentPrivacyConfig()
+
+    @Volatile
+    private var sessionPeerFingerprint: ByteArray = generateRandomPeerFingerprint()
+
     private val metadataCache = ConcurrentHashMap<String, TorrentPackMetadata>()
     private val torrentInfoCache = ConcurrentHashMap<String, TorrentInfo>()
     private val pendingMetadataDeferreds =
@@ -206,6 +217,32 @@ class TorrentSessionManager @Inject constructor(
         }
         maxUploadRateBytesPerSec = effectiveLimit
         sessionManager?.takeIf { it.isRunning }?.uploadRateLimit(effectiveLimit)
+    }
+
+    /**
+     * Updates the session privacy configuration and reapplies settings immediately when running.
+     */
+    override fun configurePrivacy(config: TorrentPrivacyConfig) {
+        val changed = privacyConfig != config
+        privacyConfig = config
+        if (changed && config.randomizePeerIdentity) {
+            sessionPeerFingerprint = generateRandomPeerFingerprint()
+        }
+        val sm = sessionManager?.takeIf { it.isRunning } ?: return
+        runCatching {
+            sm.applySettings(buildSettingsPack())
+        }.onFailure { err ->
+            Logger.logError(TAG, "Failed to apply torrent privacy settings: ${err.message}")
+        }
+    }
+
+    override fun getPrivacyConfig(): TorrentPrivacyConfig = privacyConfig
+
+    override fun releaseHandle(infoHash: String, deleteFiles: Boolean) {
+        val normalized = normalizeInfoHash(infoHash)
+        if (activeEntries[normalized]?.totalRefCount() == 0) {
+            pauseOrCancel(normalized, deleteFiles)
+        }
     }
 
     override suspend fun resolveMetadataFromMagnet(
@@ -727,6 +764,9 @@ class TorrentSessionManager @Inject constructor(
             }
         }
         sessionManager = null
+        if (privacyConfig.randomizePeerIdentity) {
+            sessionPeerFingerprint = generateRandomPeerFingerprint()
+        }
 
         val remainingBytes = if (torrentRootDir.exists()) {
             torrentRootDir.deleteRecursively()
@@ -778,18 +818,51 @@ class TorrentSessionManager @Inject constructor(
             val sm = SessionManager()
             sm.addListener(alertListener)
             sm.start(params)
-            sm.applySettings(settings)
+            sm.applySettings(buildSettingsPack())
             sessionManager = sm
             sm
         }
     }
 
     private fun buildSettingsPack(): SettingsPack {
+        val config = privacyConfig
+        val sandbox = config.sandboxEnabled
+        val strictAnon = config.strictAnonymousMode
+
         val sp = SettingsPack()
-        sp.setBoolean(settings_pack.bool_types.enable_dht.swigValue(), true)
-        sp.setBoolean(settings_pack.bool_types.enable_lsd.swigValue(), true)
-        sp.setBoolean(settings_pack.bool_types.enable_upnp.swigValue(), true)
-        sp.setBoolean(settings_pack.bool_types.enable_natpmp.swigValue(), true)
+        // Always enable libtorrent SSRF mitigation, HTTPS tracker validation, and DHT privacy.
+        sp.setBoolean(settings_pack.bool_types.ssrf_mitigation.swigValue(), true)
+        sp.setBoolean(settings_pack.bool_types.validate_https_trackers.swigValue(), true)
+        sp.setBoolean(settings_pack.bool_types.always_send_user_agent.swigValue(), false)
+        sp.setBoolean(settings_pack.bool_types.dht_privacy_lookups.swigValue(), true)
+        sp.setBoolean(settings_pack.bool_types.dht_ignore_dark_internet.swigValue(), true)
+
+        // Sandbox blocks LAN/router multicast and port-mapping leaks; strict anonymous disables DHT too.
+        sp.setBoolean(settings_pack.bool_types.enable_lsd.swigValue(), !sandbox)
+        sp.setBoolean(settings_pack.bool_types.enable_upnp.swigValue(), !sandbox)
+        sp.setBoolean(settings_pack.bool_types.enable_natpmp.swigValue(), !sandbox)
+        sp.setBoolean(settings_pack.bool_types.enable_dht.swigValue(), !strictAnon)
+        sp.setBoolean(settings_pack.bool_types.anonymous_mode.swigValue(), strictAnon)
+
+        val encPolicy = if (strictAnon) {
+            settings_pack.enc_policy.pe_forced.swigValue()
+        } else {
+            settings_pack.enc_policy.pe_enabled.swigValue()
+        }
+        sp.setInteger(settings_pack.int_types.out_enc_policy.swigValue(), encPolicy)
+        sp.setInteger(settings_pack.int_types.in_enc_policy.swigValue(), encPolicy)
+
+        if (sandbox || strictAnon) {
+            sp.setString(
+                settings_pack.string_types.user_agent.swigValue(),
+                if (strictAnon) "" else "libtorrent",
+            )
+            sp.setString(settings_pack.string_types.handshake_client_version.swigValue(), "")
+        }
+        if (config.randomizePeerIdentity) {
+            sp.setPeerFingerprint(sessionPeerFingerprint)
+        }
+
         sp.setBoolean(settings_pack.bool_types.announce_to_all_trackers.swigValue(), true)
         sp.setBoolean(settings_pack.bool_types.announce_to_all_tiers.swigValue(), true)
         sp.setInteger(settings_pack.int_types.connections_limit.swigValue(), CONNECTIONS_LIMIT)
@@ -797,14 +870,27 @@ class TorrentSessionManager @Inject constructor(
         sp.setInteger(settings_pack.int_types.max_metadata_size.swigValue(), MAX_METADATA_BYTES)
         sp.uploadRateLimit(maxUploadRateBytesPerSec)
 
-        val bootstrapNodes = buildDhtBootstrapList()
-        if (bootstrapNodes.isNotEmpty()) {
-            sp.setString(
-                settings_pack.string_types.dht_bootstrap_nodes.swigValue(),
-                bootstrapNodes.joinToString(","),
-            )
+        if (!strictAnon) {
+            val bootstrapNodes = buildDhtBootstrapList()
+            if (bootstrapNodes.isNotEmpty()) {
+                sp.setString(
+                    settings_pack.string_types.dht_bootstrap_nodes.swigValue(),
+                    bootstrapNodes.joinToString(","),
+                )
+            }
         }
         return sp
+    }
+
+    private fun generateRandomPeerFingerprint(): ByteArray {
+        val prefix = PEER_ID_PREFIX.toByteArray(Charsets.US_ASCII)
+        val result = ByteArray(20)
+        prefix.copyInto(result)
+        val random = SecureRandom()
+        for (i in prefix.size until result.size) {
+            result[i] = PEER_ID_ALPHABET[random.nextInt(PEER_ID_ALPHABET.length)].code.toByte()
+        }
+        return result
     }
 
     private fun buildDhtBootstrapList(): List<String> {
@@ -852,10 +938,14 @@ class TorrentSessionManager @Inject constructor(
     }
 
     private fun ensureDirectories() {
-        torrentRootDir.mkdirs()
-        metaDir.mkdirs()
-        tempMetaDir.mkdirs()
-        dataDir.mkdirs()
+        listOf(torrentRootDir, metaDir, tempMetaDir, dataDir).forEach { it.mkdirs() }
+        listOf(torrentRootDir, dataDir).forEach(::ensureNoMediaMarker)
+    }
+
+    private fun ensureNoMediaMarker(dir: File) {
+        runCatching {
+            File(dir, ".nomedia").takeIf { !it.exists() }?.createNewFile()
+        }
     }
 
     private fun persistSessionState() {
@@ -976,13 +1066,13 @@ class TorrentSessionManager @Inject constructor(
             return null
         }
 
-        if (!ti.isPrivate) {
-            hydrateHandleTrackers(activeHandle)
-        }
+        hydrateHandleTrackers(activeHandle, isPrivate = ti.isPrivate)
         if (newlyAdded) {
             runCatching {
                 activeHandle.forceReannounce()
-                activeHandle.forceDHTAnnounce()
+                if (!privacyConfig.strictAnonymousMode) {
+                    activeHandle.forceDHTAnnounce()
+                }
             }
         }
         trackedHandles[infoHash] = activeHandle
@@ -1304,13 +1394,32 @@ class TorrentSessionManager @Inject constructor(
         return v1?.takeIf { it.isNotBlank() }?.let(::normalizeInfoHash)
     }
 
-    private fun hydrateHandleTrackers(handle: TorrentHandle) {
+    private fun hydrateHandleTrackers(
+        handle: TorrentHandle,
+        isPrivate: Boolean = runCatching { handle.torrentFile()?.isPrivate == true }.getOrDefault(false),
+    ) {
         if (!handle.isValid) return
-        val existingUrls = runCatching {
-            handle.trackers()?.mapNotNull { it.url()?.trim()?.lowercase(Locale.US) }.orEmpty()
-        }.getOrDefault(emptyList()).toSet()
-        CURATED_PUBLIC_TRACKERS.forEach { trackerUrl ->
-            if (trackerUrl.lowercase(Locale.US) !in existingUrls) {
+        val currentTrackers = runCatching { handle.trackers() }.getOrDefault(emptyList())
+        val safeExisting = currentTrackers.filter { isSafePublicTrackerUrl(it.url().orEmpty()) }
+        val removedUnsafe = safeExisting.size != currentTrackers.size
+
+        if (isPrivate) {
+            if (removedUnsafe) {
+                runCatching { handle.replaceTrackers(safeExisting) }
+            }
+            return
+        }
+
+        val existingUrls = safeExisting.mapNotNull { it.url()?.trim()?.lowercase(Locale.US) }.toSet()
+        val missingCurated = CURATED_PUBLIC_TRACKERS
+            .filter(::isSafePublicTrackerUrl)
+            .filter { it.lowercase(Locale.US) !in existingUrls }
+
+        if (removedUnsafe) {
+            val sanitizedTrackers = safeExisting + missingCurated.map(::AnnounceEntry)
+            runCatching { handle.replaceTrackers(sanitizedTrackers) }
+        } else {
+            missingCurated.forEach { trackerUrl ->
                 runCatching { handle.addTracker(AnnounceEntry(trackerUrl)) }
             }
         }
@@ -1372,37 +1481,289 @@ internal fun hexToSha1Hash(hex: String): Sha1Hash? {
     return Sha1Hash.fromBytes(bytes)
 }
 
-internal fun hydrateMagnetTrackers(magnetUri: String): String {
-    val query = magnetUri.substringAfter('?', "")
-    val existingTrackers = query.split('&')
-        .mapNotNull { param ->
-            val idx = param.indexOf('=')
-            if (idx <= 0) return@mapNotNull null
-            val key = param.substring(0, idx).lowercase(Locale.US)
-            if (key == "tr") param.substring(idx + 1).lowercase(Locale.US) else null
+private val ALLOWED_TRACKER_SCHEMES = setOf("udp", "http", "https", "ws", "wss")
+private val BLOCKED_TRACKER_EXACT_HOSTS = setOf(
+    "localhost",
+    "local",
+    "internal",
+    "localdomain",
+    "ip6-localhost",
+    "ip6-loopback",
+)
+private val BLOCKED_TRACKER_SUFFIXES = listOf(".localhost", ".local", ".internal", ".localdomain")
+
+/**
+ * Validates that [rawUrl] uses an allowed tracker scheme and targets a public, non-local host/IP
+ * so malicious `.torrent` or magnet trackers cannot trigger SSRF against loopback or LAN peers.
+ */
+internal fun isSafePublicTrackerUrl(rawUrl: String): Boolean {
+    val trimmed = rawUrl.trim()
+    if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() || it.isISOControl() }) return false
+
+    val uri = runCatching { URI(trimmed) }.getOrNull() ?: return false
+    val scheme = uri.scheme?.lowercase(Locale.US) ?: return false
+    if (scheme !in ALLOWED_TRACKER_SCHEMES) return false
+
+    val rawHost = uri.host?.trim()?.lowercase(Locale.US)?.trimEnd('.') ?: return false
+    if (rawHost.isEmpty()) return false
+
+    val isBracketedIpv6 = rawHost.startsWith("[") && rawHost.endsWith("]")
+    val host = if (isBracketedIpv6) {
+        rawHost.substring(1, rawHost.length - 1).substringBefore('%')
+    } else {
+        rawHost
+    }
+    if (host.isEmpty()) return false
+
+    if (isBracketedIpv6 || ':' in host) {
+        val ipv6Bytes = parseIpv6Bytes(host) ?: return false
+        return !isUnsafeIpv6Bytes(ipv6Bytes)
+    }
+
+    if (host in BLOCKED_TRACKER_EXACT_HOSTS || BLOCKED_TRACKER_SUFFIXES.any { host.endsWith(it) }) {
+        return false
+    }
+
+    if (looksLikeNumericIpv4Host(host)) {
+        val octets = parseIpv4Octets(host) ?: return false
+        return !isUnsafeIpv4Octets(octets[0], octets[1], octets[2], octets[3])
+    }
+
+    return true
+}
+
+private fun looksLikeNumericIpv4Host(host: String): Boolean {
+    val parts = host.split('.')
+    if (parts.size !in 1..4) return false
+    return parts.all { part ->
+        part.isNotEmpty() && (
+            part.all { it in '0'..'9' } ||
+                (part.startsWith("0x") && part.length > 2 && part.drop(2).all { it in '0'..'9' || it in 'a'..'f' })
+            )
+    }
+}
+
+private fun parseIpv4Octets(host: String): IntArray? {
+    val parts = host.split('.')
+    if (parts.size !in 1..4) return null
+    val values = LongArray(parts.size)
+    for (i in parts.indices) {
+        val p = parts[i]
+        val parsed = when {
+            p.startsWith("0x") -> p.drop(2).toLongOrNull(16)
+            p.length > 1 && p.startsWith('0') -> {
+                if (p.all { it in '0'..'7' }) p.toLongOrNull(8) else null
+            }
+            else -> p.toLongOrNull(10)
+        } ?: return null
+        if (parsed < 0L) return null
+        values[i] = parsed
+    }
+
+    val lastIdx = values.lastIndex
+    for (i in 0 until lastIdx) {
+        if (values[i] > 255L) return null
+    }
+    val tailLimit = when (values.size) {
+        1 -> 0xFFFFFFFFL
+        2 -> 0xFFFFFFL
+        3 -> 0xFFFFL
+        else -> 0xFFL
+    }
+    if (values[lastIdx] > tailLimit) return null
+
+    val tail = values[lastIdx]
+    return when (values.size) {
+        1 -> intArrayOf(
+            ((tail shr 24) and 0xFFL).toInt(),
+            ((tail shr 16) and 0xFFL).toInt(),
+            ((tail shr 8) and 0xFFL).toInt(),
+            (tail and 0xFFL).toInt(),
+        )
+        2 -> intArrayOf(
+            values[0].toInt(),
+            ((tail shr 16) and 0xFFL).toInt(),
+            ((tail shr 8) and 0xFFL).toInt(),
+            (tail and 0xFFL).toInt(),
+        )
+        3 -> intArrayOf(
+            values[0].toInt(),
+            values[1].toInt(),
+            ((tail shr 8) and 0xFFL).toInt(),
+            (tail and 0xFFL).toInt(),
+        )
+        else -> intArrayOf(values[0].toInt(), values[1].toInt(), values[2].toInt(), values[3].toInt())
+    }
+}
+
+private fun isUnsafeIpv4Octets(a: Int, b: Int, c: Int, d: Int): Boolean {
+    return a == 0 ||
+        a == 10 ||
+        (a == 100 && b in 64..127) ||
+        a == 127 ||
+        (a == 169 && b == 254) ||
+        (a == 172 && b in 16..31) ||
+        (a == 192 && b == 168) ||
+        (a == 192 && b == 0 && c == 0) ||
+        a >= 224 ||
+        (a == 255 && b == 255 && c == 255 && d == 255)
+}
+
+private fun parseIpv6Bytes(ip: String): ByteArray? {
+    var working = ip
+    var ipv4Tail: IntArray? = null
+    val lastColon = working.lastIndexOf(':')
+    if (lastColon >= 0 && '.' in working.substring(lastColon + 1)) {
+        val tail = working.substring(lastColon + 1)
+        val parts = tail.split('.')
+        if (parts.size != 4 || parts.any { it.isEmpty() || !it.all { ch -> ch in '0'..'9' } }) {
+            return null
         }
-        .toSet()
+        val octets = IntArray(4)
+        for (i in 0 until 4) {
+            val v = parts[i].toIntOrNull() ?: return null
+            if (v !in 0..255) return null
+            octets[i] = v
+        }
+        ipv4Tail = octets
+        working = working.substring(0, lastColon + 1) + "0:0"
+    }
 
-    if (existingTrackers.size >= 3) return magnetUri
+    val doubleColonIdx = working.indexOf("::")
+    if (doubleColonIdx != -1 && working.indexOf("::", doubleColonIdx + 2) != -1) return null
 
-    val extraTrackers = listOf(
-        "udp://tracker.opentrackr.org:1337/announce",
-        "udp://open.stealth.si:80/announce",
-        "udp://tracker.torrent.eu.org:451/announce",
-        "udp://exodus.desync.com:6969/announce",
-        "udp://tracker.dler.org:6969/announce",
-        "udp://open.demonii.com:1337/announce",
-        "udp://explodie.org:6969/announce",
-        "https://tracker.tamersunion.org:443/announce",
-    )
+    val groups = ArrayList<Int>(8)
+    if (doubleColonIdx == -1) {
+        val rawGroups = working.split(':')
+        if (rawGroups.size != 8) return null
+        for (g in rawGroups) {
+            groups.add(parseHex16(g) ?: return null)
+        }
+    } else {
+        val leftStr = working.substring(0, doubleColonIdx)
+        val rightStr = working.substring(doubleColonIdx + 2)
+        val left = if (leftStr.isEmpty()) emptyList() else leftStr.split(':')
+        val right = if (rightStr.isEmpty()) emptyList() else rightStr.split(':')
+        val missingZeros = 8 - (left.size + right.size)
+        if (missingZeros < 1) return null
+        for (g in left) groups.add(parseHex16(g) ?: return null)
+        repeat(missingZeros) { groups.add(0) }
+        for (g in right) groups.add(parseHex16(g) ?: return null)
+    }
 
-    val builder = StringBuilder(magnetUri)
-    for (tracker in extraTrackers) {
+    if (groups.size != 8) return null
+    val bytes = ByteArray(16)
+    for (i in 0 until 8) {
+        bytes[i * 2] = ((groups[i] ushr 8) and 0xFF).toByte()
+        bytes[i * 2 + 1] = (groups[i] and 0xFF).toByte()
+    }
+    if (ipv4Tail != null) {
+        for (i in 0 until 4) {
+            bytes[12 + i] = ipv4Tail[i].toByte()
+        }
+    }
+    return bytes
+}
+
+private fun parseHex16(group: String): Int? {
+    if (group.length !in 1..4) return null
+    if (!group.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
+    return group.toIntOrNull(16)
+}
+
+private fun isUnsafeIpv6Bytes(bytes: ByteArray): Boolean {
+    val allZeroPrefix10 = (0 until 10).all { bytes[it] == 0.toByte() }
+    val allZeroPrefix12 = allZeroPrefix10 && bytes[10] == 0.toByte() && bytes[11] == 0.toByte()
+    // Unspecified (::) and loopback (::1)
+    if (allZeroPrefix12 && bytes[12] == 0.toByte() && bytes[13] == 0.toByte() && bytes[14] == 0.toByte()) {
+        val last = bytes[15].toInt() and 0xFF
+        if (last == 0 || last == 1) return true
+    }
+
+    val b0 = bytes[0].toInt() and 0xFF
+    val b1 = bytes[1].toInt() and 0xFF
+    // Unique local (fc00::/7 -> fc00:, fd00:), link-local (fe80::/10), site-local (fec0::/10), multicast (ff00::/8)
+    if ((b0 and 0xFE) == 0xFC) return true
+    if (b0 == 0xFE && (b1 and 0xC0) == 0x80) return true
+    if (b0 == 0xFE && (b1 and 0xC0) == 0xC0) return true
+    if (b0 == 0xFF) return true
+
+    // IPv4-mapped (::ffff:0:0/96), IPv4-compatible (::0:0/96), and NAT64 (64:ff9b::/96)
+    val isIpv4Mapped = allZeroPrefix10 && bytes[10] == 0xFF.toByte() && bytes[11] == 0xFF.toByte()
+    val isNat64 = b0 == 0x00 && b1 == 0x64 &&
+        (bytes[2].toInt() and 0xFF) == 0xFF && (bytes[3].toInt() and 0xFF) == 0x9B &&
+        (4 until 12).all { bytes[it] == 0.toByte() }
+    if (isIpv4Mapped || allZeroPrefix12 || isNat64) {
+        return isUnsafeIpv4Octets(
+            bytes[12].toInt() and 0xFF,
+            bytes[13].toInt() and 0xFF,
+            bytes[14].toInt() and 0xFF,
+            bytes[15].toInt() and 0xFF,
+        )
+    }
+
+    return false
+}
+
+internal fun hydrateMagnetTrackers(magnetUri: String): String {
+    val questionIdx = magnetUri.indexOf('?')
+    val base = if (questionIdx >= 0) magnetUri.substring(0, questionIdx) else magnetUri
+    val query = if (questionIdx >= 0) magnetUri.substring(questionIdx + 1) else ""
+
+    val keptParams = ArrayList<String>()
+    val existingTrackerKeys = HashSet<String>()
+    val uniqueSafeTrackers = HashSet<String>()
+    var strippedUnsafeTracker = false
+
+    if (query.isNotEmpty()) {
+        for (param in query.split('&')) {
+            if (param.isEmpty()) continue
+            val eqIdx = param.indexOf('=')
+            if (eqIdx > 0 && param.substring(0, eqIdx).equals("tr", ignoreCase = true)) {
+                val rawValue = param.substring(eqIdx + 1)
+                val decoded = runCatching {
+                    URLDecoder.decode(rawValue.replace("+", "%2B"), "UTF-8")
+                }.getOrNull()
+                if (decoded != null && isSafePublicTrackerUrl(decoded)) {
+                    keptParams.add(param)
+                    val lowerDecoded = decoded.trim().lowercase(Locale.US)
+                    existingTrackerKeys.add(rawValue.lowercase(Locale.US))
+                    existingTrackerKeys.add(lowerDecoded)
+                    uniqueSafeTrackers.add(lowerDecoded)
+                } else {
+                    strippedUnsafeTracker = true
+                }
+            } else {
+                keptParams.add(param)
+            }
+        }
+    }
+
+    if (uniqueSafeTrackers.size >= 3) {
+        return if (!strippedUnsafeTracker) {
+            magnetUri
+        } else if (keptParams.isEmpty()) {
+            base
+        } else {
+            "$base?${keptParams.joinToString("&")}"
+        }
+    }
+
+    val safeExtras = TorrentSessionManager.CURATED_PUBLIC_TRACKERS.filter(::isSafePublicTrackerUrl)
+    val builder = StringBuilder(base)
+    var hasQuery = false
+    if (keptParams.isNotEmpty()) {
+        builder.append('?').append(keptParams.joinToString("&"))
+        hasQuery = true
+    }
+
+    for (tracker in safeExtras) {
         val encoded = URLEncoder.encode(tracker, "UTF-8")
-        if (encoded.lowercase(Locale.US) !in existingTrackers &&
-            tracker.lowercase(Locale.US) !in existingTrackers
+        if (encoded.lowercase(Locale.US) !in existingTrackerKeys &&
+            tracker.lowercase(Locale.US) !in existingTrackerKeys
         ) {
-            builder.append("&tr=").append(encoded)
+            builder.append(if (hasQuery) "&tr=" else "?tr=").append(encoded)
+            hasQuery = true
         }
     }
     return builder.toString()

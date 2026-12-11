@@ -13,6 +13,7 @@ import dev.roxy.kryptonplayer.core.common.CrashBreadcrumbs
 import dev.roxy.kryptonplayer.core.common.di.ApplicationScope
 import dev.roxy.kryptonplayer.core.data.reporting.LogSanitizer
 import dev.roxy.kryptonplayer.core.data.repository.PreferencesRepository
+import dev.roxy.kryptonplayer.core.data.sandbox.TorrentSandbox
 import dev.roxy.kryptonplayer.crash.CrashStorage
 
 import javax.inject.Inject
@@ -27,23 +28,24 @@ import kotlinx.coroutines.flow.first
 class KryptonPlayerApplication : Application(), SingletonImageLoader.Factory {
 
     @Inject
-    lateinit var preferencesRepository: PreferencesRepository
+    lateinit var preferencesRepository: dagger.Lazy<PreferencesRepository>
 
     @Inject
-    lateinit var imageLoader: ImageLoader
+    lateinit var imageLoader: dagger.Lazy<ImageLoader>
 
     @Inject
     @ApplicationScope
     lateinit var applicationScope: CoroutineScope
 
     @Inject
-    lateinit var tdlibManager: dev.roxy.kryptonplayer.core.data.tdlib.TdlibManager
+    lateinit var tdlibManager: dagger.Lazy<dev.roxy.kryptonplayer.core.data.tdlib.TdlibManager>
 
     @Inject
-    lateinit var networkTorrentBridge: dev.roxy.kryptonplayer.core.data.torrent.NetworkTorrentBridge
+    lateinit var networkTorrentBridge: dagger.Lazy<dev.roxy.kryptonplayer.core.data.torrent.NetworkTorrentBridge>
 
     override fun onCreate() {
         super.onCreate()
+        if (TorrentSandbox.isSandboxProcess()) return
 
         val processName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             getProcessName().orEmpty()
@@ -212,15 +214,16 @@ class KryptonPlayerApplication : Application(), SingletonImageLoader.Factory {
 
         // Immediately restore any cached TDLib session on background IO thread without waiting for DataStore
         applicationScope.launch(Dispatchers.IO) {
-            runCatching { tdlibManager.initializeFromCachedSession() }
+            runCatching { networkTorrentBridge.get() }
+            runCatching { tdlibManager.get().initializeFromCachedSession() }
             try {
-                val prefs = preferencesRepository.playerPreferences.first()
+                val prefs = preferencesRepository.get().playerPreferences.first()
                 val botToken = prefs.telegramBotToken.ifBlank { "" }
                 val apiId = if (prefs.telegramApiId != 0) prefs.telegramApiId else 0
                 val apiHash = prefs.telegramApiHash.ifBlank { "" }
 
                 if (botToken.isNotBlank() && apiId != 0 && apiHash.isNotBlank()) {
-                    tdlibManager.initialize(
+                    tdlibManager.get().initialize(
                         botToken = botToken,
                         apiId = apiId,
                         apiHash = apiHash
@@ -232,10 +235,11 @@ class KryptonPlayerApplication : Application(), SingletonImageLoader.Factory {
         }
     }
 
-    override fun newImageLoader(context: PlatformContext): ImageLoader = imageLoader
+    override fun newImageLoader(context: PlatformContext): ImageLoader = imageLoader.get()
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        if (TorrentSandbox.isSandboxProcess()) return
         val label = when (level) {
             ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE -> "RUNNING_MODERATE"
             ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> "RUNNING_LOW"
@@ -248,13 +252,14 @@ class KryptonPlayerApplication : Application(), SingletonImageLoader.Factory {
         }
         AppDiagnosticsHub.recordTrimMemory(level, label)
         if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
-            imageLoader.memoryCache?.clear()
+            imageLoader.get().memoryCache?.clear()
         }
     }
 
     override fun onLowMemory() {
         super.onLowMemory()
+        if (TorrentSandbox.isSandboxProcess()) return
         AppDiagnosticsHub.recordWarning("Memory", "Application.onLowMemory() invoked", category = "SYS")
-        imageLoader.memoryCache?.clear()
+        imageLoader.get().memoryCache?.clear()
     }
 }

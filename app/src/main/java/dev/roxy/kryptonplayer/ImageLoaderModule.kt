@@ -26,6 +26,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.roxy.kryptonplayer.core.common.AppDiagnosticsHub
 import dev.roxy.kryptonplayer.core.common.playback.FrameThumbnailExtractor
+import dev.roxy.kryptonplayer.core.data.archive.SafeArchiveRules
 import dev.roxy.kryptonplayer.core.data.archive.SafeZipExtractor
 import dev.roxy.kryptonplayer.core.data.repository.PreferencesRepository
 import dev.roxy.kryptonplayer.core.data.telegram.TelegramBotPayloadRouter
@@ -214,7 +215,7 @@ private class TorrentStreamImageFetcher(
                 infoHash = parsed.hash,
                 fileIndex = parsed.fileIndex,
                 offset = 0L,
-                length = parsed.fileSize.coerceAtLeast(0L),
+                length = parsed.fileSize.takeIf { it > 0L } ?: -1L,
             )
         } catch (t: Throwable) {
             AppDiagnosticsHub.recordError("TorrentImageFetcher", "Open stream failed for ${parsed.fileName}", t, category = "IMAGE")
@@ -226,13 +227,40 @@ private class TorrentStreamImageFetcher(
         }
 
         return runInterruptible(Dispatchers.IO) {
+            val blockingStream = TorrentBlockingInputStream(byteStream)
             try {
-                val inputStream = TorrentBlockingInputStream(byteStream)
-                val mime = SafeZipExtractor.mimeTypeFor(parsed.fileName)
-                    .takeUnless { it == "application/octet-stream" }
+                val headerBuf = ByteArray(SafeArchiveRules.HEADER_INSPECT_BYTES)
+                var headerRead = 0
+                while (headerRead < headerBuf.size) {
+                    val read = blockingStream.read(headerBuf, headerRead, headerBuf.size - headerRead)
+                    if (read < 0) break
+                    headerRead += read
+                }
+                if (headerRead <= 0) {
+                    throw IOException("Empty torrent image stream: ${parsed.fileName}")
+                }
+                val headerSlice = if (headerRead == headerBuf.size) headerBuf else headerBuf.copyOf(headerRead)
+
+                SafeArchiveRules.detectDangerousMagic(headerSlice)?.let { dangerReason ->
+                    throw SecurityException("Blocked unsafe torrent image payload (${parsed.fileName}): $dangerReason")
+                }
+                if (SafeArchiveRules.isZipMagic(headerSlice) || SafeArchiveRules.isTorrentMagic(headerSlice)) {
+                    throw IOException("Non-image payload in torrent image stream: ${parsed.fileName}")
+                }
+
+                val sniffedMime = SafeArchiveRules.sniffImageMimeType(headerSlice)
+                if (sniffedMime == null && !isIcoHeader(headerSlice)) {
+                    throw IOException("Invalid or unsupported image header: ${parsed.fileName}")
+                }
+
+                val fallbackMime = SafeZipExtractor.mimeTypeFor(parsed.fileName)
+                    .takeUnless { it == "application/octet-stream" || it.equals("image/svg+xml", ignoreCase = true) }
+                val mime = sniffedMime ?: fallbackMime
+                val prefixedStream = PrefixedInputStream(headerSlice, blockingStream)
+
                 SourceFetchResult(
                     source = ImageSource(
-                        source = inputStream.source().buffer(),
+                        source = prefixedStream.source().buffer(),
                         fileSystem = FileSystem.SYSTEM,
                     ),
                     mimeType = mime,
@@ -240,10 +268,47 @@ private class TorrentStreamImageFetcher(
                 )
             } catch (t: Throwable) {
                 AppDiagnosticsHub.recordError("TorrentImageFetcher", "Decode/read failed for ${parsed.fileName}", t, category = "IMAGE")
-                runCatching { byteStream.close() }
+                runCatching { blockingStream.close() }
                 throw t
             }
         }
+    }
+
+    private fun isIcoHeader(bytes: ByteArray): Boolean {
+        if (bytes.size < 4) return false
+        return bytes[0] == 0.toByte() &&
+            bytes[1] == 0.toByte() &&
+            (bytes[2] == 1.toByte() || bytes[2] == 2.toByte()) &&
+            bytes[3] == 0.toByte()
+    }
+}
+
+private class PrefixedInputStream(
+    private val prefix: ByteArray,
+    private val delegate: InputStream,
+) : InputStream() {
+    private var offset = 0
+
+    override fun read(): Int {
+        if (offset < prefix.size) {
+            return prefix[offset++].toInt() and 0xFF
+        }
+        return delegate.read()
+    }
+
+    override fun read(b: ByteArray, off: Int, len: Int): Int {
+        if (len == 0) return 0
+        if (offset < prefix.size) {
+            val copyCount = minOf(len, prefix.size - offset)
+            System.arraycopy(prefix, offset, b, off, copyCount)
+            offset += copyCount
+            return copyCount
+        }
+        return delegate.read(b, off, len)
+    }
+
+    override fun close() {
+        delegate.close()
     }
 }
 

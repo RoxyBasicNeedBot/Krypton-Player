@@ -125,6 +125,12 @@
             tools:node="merge" />
 
         <service
+            android:name="dev.roxy.kryptonplayer.core.data.sandbox.TorrentSandboxService"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":torrent_sandbox" />
+
+        <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"
             tools:node="merge" />

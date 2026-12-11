@@ -149,6 +149,15 @@ interface TorrentByteStream : Closeable {
 }
 
 /**
+ * Privacy and sandboxing policy applied to the embedded BitTorrent session.
+ */
+data class TorrentPrivacyConfig(
+    val sandboxEnabled: Boolean = true,
+    val strictAnonymousMode: Boolean = false,
+    val randomizePeerIdentity: Boolean = true,
+)
+
+/**
  * Engine contract for torrent metadata resolution, range streaming, and selective downloads.
  */
 interface TorrentStreamProvider {
@@ -206,4 +215,10 @@ interface TorrentStreamProvider {
     fun pauseOrCancel(infoHash: String, deleteFiles: Boolean = false)
 
     fun purgeAllCache(): Long
+
+    fun configurePrivacy(config: TorrentPrivacyConfig) {}
+
+    fun getPrivacyConfig(): TorrentPrivacyConfig = TorrentPrivacyConfig()
+
+    fun releaseHandle(infoHash: String, deleteFiles: Boolean = false) {}
 }
