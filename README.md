@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `██████████████░░░░░░` **68%** (17 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 12, 2026 • 06:39 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 12, 2026 • 09:08 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -406,11 +406,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`04b7ee2`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/04b7ee2fb346d0c5e8081e4e97801e4b7965ffd6) | fix(linux,sentry): add sentry-sdk v3 options compat, env sample rates... | `@RoxyBasicNeedBot` | Dec 12, 2026 |
+| [`18c65c5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/18c65c5977a782592909781218a29725817da4b3) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 12, 2026 |
 | [`0fbb605`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/0fbb60570367eaa8afb4fbfb4708edefaf85b8e0) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 12, 2026 |
 | [`c802543`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c802543bdbd9cf23b7f85fc7e036f889293c392f) | ci(release): bundle Snap inside unified APK+Flatpak release and auto-... | `@RoxyBasicNeedBot` | Dec 12, 2026 |
 | [`19aaf70`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/19aaf70ee5f79670a1b1c0d4689fd93f83664a65) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 12, 2026 |
-| [`551aec0`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/551aec056ebae449f5861615a63e5468320dea16) | chore(snap,ci): add root snapcraft.yaml for snapcraft.io and Telegram... | `@RoxyBasicNeedBot` | Dec 12, 2026 |
-| [`2b9f6bb`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/2b9f6bba997fb0461d5e8aa1fb98c518339a8a96) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 12, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
@@ -435,7 +435,7 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>68 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>70 commits</sub></td>
   </tr>
 </table>
 </div>
