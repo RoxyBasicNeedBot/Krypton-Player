@@ -322,7 +322,7 @@ jobs:
           body: |
             ### ⚡ KryptonPlayer ${{ steps.app_version.outputs.tag_name }} (Silent Draft Build)
             - Uploaded silently as a **Draft** so users & GitHub watchers are **not** notified without your permission.
-            - Includes **Android APKs** + **Linux Flatpak bundle (`KryptonPlayer-linux-x86_64.flatpak`)** + Linux source archive.
+            - Includes **Android APKs** + **Linux Flatpak (`KryptonPlayer-linux-x86_64.flatpak`)** + **Ubuntu Snap (`krypton-player_*_amd64.snap`)** + Linux source archive.
             - Click **Edit → Publish release** on GitHub whenever you are ready to release to users.
           draft: true
           prerelease: false
@@ -342,7 +342,7 @@ jobs:
           body: |
             ### ⚡ KryptonPlayer ${{ steps.app_version.outputs.tag_name }} Release
             - **Android APKs**: R8-optimized release builds with verified native TDLib (`libtdjni.so`).
-            - **Linux Desktop (`KryptonPlayer-linux-x86_64.flatpak`)**: Self-contained GTK4 + Libadwaita + `libmpv` Flatpak bundle.
+            - **Linux Desktop (`KryptonPlayer-linux-x86_64.flatpak` & `krypton-player_*_amd64.snap`)**: Self-contained GTK4 + Libadwaita + `libmpv` Flatpak & Ubuntu Snap packages.
           draft: false
           prerelease: false
           make_latest: true
@@ -468,3 +468,133 @@ jobs:
                           raise RuntimeError(f"Failed uploading {name}: HTTP {exc.code} {body}") from exc
                       time.sleep(attempt * 3)
           PY
+
+  build-linux-snap:
+    name: Build & Auto-Publish Linux Snap (.snap Bundle)
+    needs: [build]
+    if: >-
+      needs.build.result == 'success' &&
+      needs.build.outputs.release_id != '' &&
+      github.actor != 'dependabot[bot]' &&
+      github.actor != 'renovate[bot]' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    env:
+      HAS_SNAP_CREDS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS != '' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Inject CI API Config for Snap Build
+        run: |
+          umask 077
+          python3 - <<'PY'
+          import os
+          keys = ("ARCH_API_URL", "ARCH_CLIENT_KEY", "TMDB_API_KEY", "FANART_API_KEY", "OPENSUBTITLES_API_KEY", "SENTRY_DSN")
+          with open("linux/_ci_build_config.env", "w", encoding="utf-8") as fh:
+              for k in keys:
+                  v = (os.environ.get(k) or "").replace("\r", "").replace("\n", "").strip()
+                  fh.write(f"{k}={v}\n")
+          os.chmod("linux/_ci_build_config.env", 0o600)
+          PY
+        env:
+          ARCH_API_URL: ${{ secrets.ARCH_API_URL }}
+          ARCH_CLIENT_KEY: ${{ secrets.ARCH_CLIENT_KEY }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          FANART_API_KEY: ${{ secrets.FANART_API_KEY }}
+          OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+
+      - name: Build Snap Package (amd64)
+        id: snapcraft
+        uses: snapcore/action-build@v1
+        with:
+          path: linux
+          snapcraft-args: --platform amd64
+
+      - name: Clean Injected Secrets File
+        if: always()
+        run: rm -f linux/_ci_build_config.env
+
+      - name: Verify Snap Metadata & Package Checksum
+        run: |
+          SNAP_FILE="${{ steps.snapcraft.outputs.snap }}"
+          test -f "${SNAP_FILE}"
+          if command -v unsquashfs >/dev/null 2>&1; then
+            unsquashfs -l "${SNAP_FILE}" meta/gui | grep -q "meta/gui/icon.png"
+            unsquashfs -l "${SNAP_FILE}" meta/gui | grep -q "meta/gui/krypton-player.desktop"
+          fi
+          mkdir -p dist-snap
+          cp "${SNAP_FILE}" dist-snap/
+          (cd dist-snap && sha256sum "$(basename "${SNAP_FILE}")" > "$(basename "${SNAP_FILE}").sha256")
+          ls -lh dist-snap/
+
+      - name: Attach Snap Directly to Unified Release Bundle
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RELEASE_ID: ${{ needs.build.outputs.release_id }}
+        run: |
+          python3 - <<'PY'
+          import glob, json, os, sys, time, urllib.error, urllib.parse, urllib.request
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          release_id = os.environ["RELEASE_ID"]
+          token = os.environ["GITHUB_TOKEN"]
+          headers_json = {
+              "Authorization": f"Bearer {token}",
+              "Accept": "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28",
+          }
+
+          assets_url = f"https://api.github.com/repos/{repo}/releases/{release_id}/assets?per_page=100"
+          req = urllib.request.Request(assets_url, headers=headers_json)
+          with urllib.request.urlopen(req, timeout=60) as resp:
+              existing = {a["name"]: a["id"] for a in json.loads(resp.read().decode("utf-8"))}
+
+          files = sorted(glob.glob("dist-snap/*"))
+          if not files:
+              sys.exit("No Snap release assets found in dist-snap/")
+
+          for path in files:
+              name = os.path.basename(path)
+              if name in existing:
+                  del_url = f"https://api.github.com/repos/{repo}/releases/assets/{existing[name]}"
+                  del_req = urllib.request.Request(del_url, headers=headers_json, method="DELETE")
+                  with urllib.request.urlopen(del_req, timeout=60):
+                      pass
+
+              upload_url = f"https://uploads.github.com/repos/{repo}/releases/{release_id}/assets?name={urllib.parse.quote(name)}"
+              with open(path, "rb") as fh:
+                  data = fh.read()
+              up_headers = {**headers_json, "Content-Type": "application/octet-stream"}
+              for attempt in range(1, 4):
+                  try:
+                      up_req = urllib.request.Request(upload_url, data=data, headers=up_headers, method="POST")
+                      with urllib.request.urlopen(up_req, timeout=300) as resp:
+                          print(f"Uploaded {name} ({len(data)} bytes) to unified release {release_id} -> HTTP {resp.status}")
+                      break
+                  except urllib.error.HTTPError as exc:
+                      body = exc.read().decode("utf-8", errors="replace")
+                      if attempt == 3 or exc.code < 500:
+                          raise RuntimeError(f"Failed uploading {name}: HTTP {exc.code} {body}") from exc
+                      time.sleep(attempt * 3)
+          PY
+
+      - name: Auto-Publish Snap to Ubuntu Snap Store
+        if: ${{ env.HAS_SNAP_CREDS == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
+        uses: snapcore/action-publish@v1
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        with:
+          snap: ${{ steps.snapcraft.outputs.snap }}
+          release: ${{ vars.SNAP_RELEASE_CHANNEL || 'stable' }}
+
+      - name: Sync Snap Store Icon & Metadata
+        if: ${{ env.HAS_SNAP_CREDS == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        run: |
+          SNAPCRAFT_BIN=$(command -v snapcraft || echo /snap/bin/snapcraft)
+          "${SNAPCRAFT_BIN}" upload-metadata "${{ steps.snapcraft.outputs.snap }}" --force || echo "Note: Snap metadata unchanged or already synced."

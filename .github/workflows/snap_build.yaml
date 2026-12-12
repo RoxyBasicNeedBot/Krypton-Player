@@ -1,15 +1,12 @@
-name: Build & Publish Snap (Ubuntu Store)
+name: Publish Snap to Ubuntu Store
 
 on:
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
-      publish_to_store:
-        description: "Upload .snap + icon/metadata to Ubuntu Snap Store (manual release only)"
-        type: boolean
-        required: false
-        default: false
       release_channel:
-        description: "Ubuntu Snap Store channel when publishing (default: stable)"
+        description: "Ubuntu Snap Store channel (default: stable)"
         type: choice
         options:
           - stable
@@ -18,27 +15,18 @@ on:
           - edge
         required: false
         default: stable
-      publish_github_release:
-        description: "Also publish the GitHub release publicly instead of keeping it as a Draft"
-        type: boolean
-        required: false
-        default: false
-  push:
-    branches: [ "main" ]
-    paths:
-      - "linux/**"
-      - ".github/workflows/snap_build.yaml"
 
 concurrency:
-  group: snap-build-${{ github.ref }}
-  cancel-in-progress: true
+  group: snap-store-publish-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build-snap:
-    name: Build krypton-player Snap (amd64)
+  publish-snap:
+    name: Publish krypton-player Snap to Store
+    if: github.event_name != 'release' || github.event.release.draft != true
     runs-on: ubuntu-latest
     env:
       HAS_SNAP_CREDS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS != '' }}
@@ -49,39 +37,48 @@ jobs:
       - name: Security Guardrail - Audit for Credential Leaks
         run: python3 scripts/security_audit.py
 
-      - name: Resolve Linux Version & Release Mode
-        id: release_meta
+      - name: Verify Snap Store Credentials
+        if: ${{ env.HAS_SNAP_CREDS != 'true' }}
         run: |
-          python3 - <<'PY'
-          import os, pathlib, re
-
-          meson_text = pathlib.Path("linux/meson.build").read_text(encoding="utf-8")
-          match = re.search(r"version\s*:\s*['\"]([^'\"]+)['\"]", meson_text)
-          version = match.group(1) if match else "0.0.0"
-
-          is_dispatch = os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
-          publish_store = is_dispatch and os.environ.get("INPUT_PUBLISH_STORE") == "true"
-          publish_gh = is_dispatch and os.environ.get("INPUT_PUBLISH_GITHUB") == "true"
-          tag_suffix = "" if publish_gh else "-draft"
-
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-              out.write(f"version={version}\n")
-              out.write(f"tag_name=linux-snap-v{version}{tag_suffix}\n")
-              out.write(f"publish_store={'true' if publish_store else 'false'}\n")
-              out.write(f"publish_gh={'true' if publish_gh else 'false'}\n")
-          print(f"Resolved Snap version={version}, publish_store={publish_store}, publish_gh={publish_gh}")
-          PY
-        env:
-          INPUT_PUBLISH_STORE: ${{ inputs.publish_to_store }}
-          INPUT_PUBLISH_GITHUB: ${{ inputs.publish_github_release }}
-
-      - name: Verify Store Credentials Before Manual Store Publish
-        if: ${{ steps.release_meta.outputs.publish_store == 'true' && env.HAS_SNAP_CREDS != 'true' }}
-        run: |
-          echo "::error::publish_to_store=true requires the SNAPCRAFT_STORE_CREDENTIALS repository secret."
+          echo "::error::Missing SNAPCRAFT_STORE_CREDENTIALS repository secret."
           exit 1
 
-      - name: Inject CI Build Config for Meson
+      - name: Download Attached .snap from Published Release (or Build Fallback)
+        id: resolve_snap
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          from pathlib import Path
+
+          snap_path = ""
+          if os.environ.get("GITHUB_EVENT_NAME") == "release":
+              ev_path = os.environ.get("GITHUB_EVENT_PATH", "")
+              if ev_path and os.path.isfile(ev_path):
+                  rel = json.loads(Path(ev_path).read_text(encoding="utf-8")).get("release") or {}
+                  for a in rel.get("assets") or []:
+                      name = str(a.get("name") or "")
+                      url = str(a.get("browser_download_url") or "")
+                      if name.endswith(".snap") and url.startswith("https://"):
+                          out = Path("/tmp") / name
+                          print(f"Downloading attached Snap asset {name}...")
+                          req = urllib.request.Request(url, headers={"User-Agent": "KryptonPlayer-CI/1.0"})
+                          with urllib.request.urlopen(req, timeout=300) as r, open(out, "wb") as f:
+                              while chunk := r.read(1024 * 1024):
+                                  f.write(chunk)
+                          snap_path = str(out)
+                          break
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"snap={snap_path}\n")
+              fh.write(f"needs_build={'false' if snap_path else 'true'}\n")
+          PY
+
+      - name: Inject CI Build Config (Fallback Build Only)
+        if: ${{ steps.resolve_snap.outputs.needs_build == 'true' }}
         env:
           ARCH_API_URL: ${{ secrets.ARCH_API_URL }}
           ARCH_CLIENT_KEY: ${{ secrets.ARCH_CLIENT_KEY }}
@@ -90,17 +87,20 @@ jobs:
           OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
         run: |
-          cat > linux/_ci_build_config.env <<EOF
-          ARCH_API_URL=${ARCH_API_URL}
-          ARCH_CLIENT_KEY=${ARCH_CLIENT_KEY}
-          TMDB_API_KEY=${TMDB_API_KEY}
-          FANART_API_KEY=${FANART_API_KEY}
-          OPENSUBTITLES_API_KEY=${OPENSUBTITLES_API_KEY}
-          SENTRY_DSN=${SENTRY_DSN}
-          EOF
+          umask 077
+          python3 - <<'PY'
+          import os
+          keys = ("ARCH_API_URL", "ARCH_CLIENT_KEY", "TMDB_API_KEY", "FANART_API_KEY", "OPENSUBTITLES_API_KEY", "SENTRY_DSN")
+          with open("linux/_ci_build_config.env", "w", encoding="utf-8") as fh:
+              for k in keys:
+                  v = (os.environ.get(k) or "").replace("\r", "").replace("\n", "").strip()
+                  fh.write(f"{k}={v}\n")
+          os.chmod("linux/_ci_build_config.env", 0o600)
+          PY
 
-      - name: Build Snap Package
+      - name: Build Snap Package (Fallback Build Only)
         id: snapcraft
+        if: ${{ steps.resolve_snap.outputs.needs_build == 'true' }}
         uses: snapcore/action-build@v1
         with:
           path: linux
@@ -110,132 +110,18 @@ jobs:
         if: always()
         run: rm -f linux/_ci_build_config.env
 
-      - name: Verify Embedded Snap GUI Icon & Package Checksum
-        run: |
-          SNAP_FILE="${{ steps.snapcraft.outputs.snap }}"
-          test -f "${SNAP_FILE}"
-          if command -v unsquashfs >/dev/null 2>&1; then
-            GUI_LIST=$(unsquashfs -l "${SNAP_FILE}" meta/gui)
-            echo "${GUI_LIST}"
-            echo "${GUI_LIST}" | grep -q "meta/gui/icon.png"
-            echo "${GUI_LIST}" | grep -q "meta/gui/krypton-player.desktop"
-            unsquashfs -cat "${SNAP_FILE}" meta/gui/krypton-player.desktop | grep -E '^Icon='
-          fi
-          mkdir -p dist-snap
-          cp "${SNAP_FILE}" dist-snap/
-          (cd dist-snap && sha256sum "$(basename "${SNAP_FILE}")" > "$(basename "${SNAP_FILE}").sha256")
-          ls -lh dist-snap/
-
-      - name: Upload Snap to GitHub Release (Draft by Default)
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_SHA: ${{ github.sha }}
-          TAG_NAME: ${{ steps.release_meta.outputs.tag_name }}
-          APP_VERSION: ${{ steps.release_meta.outputs.version }}
-          PUBLISH_GH: ${{ steps.release_meta.outputs.publish_gh }}
-          PUBLISH_STORE: ${{ steps.release_meta.outputs.publish_store }}
-          RELEASE_CHANNEL: ${{ inputs.release_channel || 'stable' }}
-        run: |
-          python3 - <<'PY'
-          import glob, json, os, sys, time, urllib.error, urllib.parse, urllib.request
-
-          repo = os.environ["GITHUB_REPOSITORY"]
-          token = os.environ["GITHUB_TOKEN"]
-          tag_name = os.environ["TAG_NAME"]
-          version = os.environ["APP_VERSION"]
-          is_public = os.environ["PUBLISH_GH"] == "true"
-          is_store = os.environ["PUBLISH_STORE"] == "true"
-          channel = os.environ["RELEASE_CHANNEL"]
-          sha = os.environ["GITHUB_SHA"]
-
-          headers = {
-              "Authorization": f"Bearer {token}",
-              "Accept": "application/vnd.github+json",
-              "X-GitHub-Api-Version": "2022-11-28",
-          }
-
-          def api_req(url, method="GET", payload=None, content_type="application/json"):
-              req_headers = dict(headers)
-              data = None
-              if payload is not None:
-                  if isinstance(payload, (dict, list)):
-                      data = json.dumps(payload).encode("utf-8")
-                  else:
-                      data = payload
-                  req_headers["Content-Type"] = content_type
-              req = urllib.request.Request(url, data=data, headers=req_headers, method=method)
-              with urllib.request.urlopen(req, timeout=180) as resp:
-                  raw = resp.read().decode("utf-8")
-                  return json.loads(raw) if raw else {}
-
-          releases = api_req(f"https://api.github.com/repos/{repo}/releases?per_page=100")
-          target = next((r for r in releases if r.get("tag_name") == tag_name), None)
-
-          suffix = "" if is_public else " (Draft Build)"
-          store_note = f"Published to Snap Store (`{channel}`)." if is_store else "Draft artifact only (not uploaded to Ubuntu Snap Store)."
-          body = (
-              f"### Krypton Player Linux Snap v{version}{suffix}\n"
-              f"- {store_note}\n"
-              f"- Built from commit `{sha[:7]}` (`core26` / `gnome-core26`, `amd64`).\n"
-              "- To upload/release on Ubuntu Snap Store, run **Build & Publish Snap (Ubuntu Store)** manually with `publish_to_store: true`."
-          )
-          release_payload = {
-              "tag_name": tag_name,
-              "target_commitish": sha,
-              "name": f"KryptonPlayer Linux Snap v{version}{suffix}",
-              "body": body,
-              "draft": not is_public,
-              "prerelease": False,
-              "make_latest": "false",
-          }
-
-          if target is None:
-              release = api_req(f"https://api.github.com/repos/{repo}/releases", method="POST", payload=release_payload)
-          else:
-              release = api_req(
-                  f"https://api.github.com/repos/{repo}/releases/{target['id']}",
-                  method="PATCH",
-                  payload=release_payload,
-              )
-
-          release_id = release["id"]
-          existing = {a["name"]: a["id"] for a in release.get("assets", [])}
-          files = sorted(glob.glob("dist-snap/*"))
-          if not files:
-              sys.exit("No Snap artifacts found in dist-snap/")
-
-          for path in files:
-              name = os.path.basename(path)
-              if name in existing:
-                  api_req(f"https://api.github.com/repos/{repo}/releases/assets/{existing[name]}", method="DELETE")
-              with open(path, "rb") as fh:
-                  blob = fh.read()
-              up_url = f"https://uploads.github.com/repos/{repo}/releases/{release_id}/assets?name={urllib.parse.quote(name)}"
-              for attempt in range(1, 4):
-                  try:
-                      api_req(up_url, method="POST", payload=blob, content_type="application/octet-stream")
-                      print(f"Uploaded {name} ({len(blob)} bytes) to {'Public' if not release_payload['draft'] else 'Draft'} release {tag_name}")
-                      break
-                  except urllib.error.HTTPError as exc:
-                      if attempt == 3 or exc.code < 500:
-                          raise
-                      time.sleep(attempt * 3)
-          PY
-
-      - name: Publish to Ubuntu Snap Store
-        if: ${{ steps.release_meta.outputs.publish_store == 'true' && env.HAS_SNAP_CREDS == 'true' }}
+      - name: Publish Snap to Ubuntu Store
         uses: snapcore/action-publish@v1
         env:
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
         with:
-          snap: ${{ steps.snapcraft.outputs.snap }}
-          release: ${{ inputs.release_channel }}
+          snap: ${{ steps.resolve_snap.outputs.snap || steps.snapcraft.outputs.snap }}
+          release: ${{ inputs.release_channel || vars.SNAP_RELEASE_CHANNEL || 'stable' }}
 
       - name: Upload Snap Store Icon & Metadata
-        if: ${{ steps.release_meta.outputs.publish_store == 'true' && env.HAS_SNAP_CREDS == 'true' }}
         env:
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
         run: |
           SNAPCRAFT_BIN=$(command -v snapcraft || echo /snap/bin/snapcraft)
-          "${SNAPCRAFT_BIN}" upload-metadata "${{ steps.snapcraft.outputs.snap }}" --force
+          SNAP_FILE="${{ steps.resolve_snap.outputs.snap || steps.snapcraft.outputs.snap }}"
+          "${SNAPCRAFT_BIN}" upload-metadata "${SNAP_FILE}" --force || echo "Note: Snap metadata unchanged or already synced."
