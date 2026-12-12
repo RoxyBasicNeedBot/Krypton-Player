@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `██████████████░░░░░░` **68%** (17 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 12, 2026 • 09:08 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 12, 2026 • 09:18 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -406,11 +406,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`5263f74`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/5263f740403bbbe1b1626858f26fec583348e521) | fix(snap,version): use non-unique GApplication in Snap and unify dyna... | `@RoxyBasicNeedBot` | Dec 12, 2026 |
+| [`98adada`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/98adada284df6d877b1f0c44aea9b85819fe79fb) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 12, 2026 |
 | [`04b7ee2`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/04b7ee2fb346d0c5e8081e4e97801e4b7965ffd6) | fix(linux,sentry): add sentry-sdk v3 options compat, env sample rates... | `@RoxyBasicNeedBot` | Dec 12, 2026 |
 | [`18c65c5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/18c65c5977a782592909781218a29725817da4b3) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 12, 2026 |
 | [`0fbb605`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/0fbb60570367eaa8afb4fbfb4708edefaf85b8e0) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 12, 2026 |
-| [`c802543`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c802543bdbd9cf23b7f85fc7e036f889293c392f) | ci(release): bundle Snap inside unified APK+Flatpak release and auto-... | `@RoxyBasicNeedBot` | Dec 12, 2026 |
-| [`19aaf70`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/19aaf70ee5f79670a1b1c0d4689fd93f83664a65) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 12, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
