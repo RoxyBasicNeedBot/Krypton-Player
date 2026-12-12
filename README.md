@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `██████████████░░░░░░` **68%** (17 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 12, 2026 • 09:51 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 12, 2026 • 11:08 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -406,11 +406,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`b2df473`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/b2df473579f10d704f809e7e6b5df4fe90ba1936) | fix(linux): decode Bot API v4 file_id for MTProto streaming & add red... | `@RoxyBasicNeedBot` | Dec 12, 2026 |
+| [`3a2885b`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/3a2885bb3083c8298c0e942f054eb89d394ec896) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 12, 2026 |
 | [`8284b7b`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8284b7b6656d824364d7a277098f8a22dfba36ce) | fix(linux,snap): remove manual API UI, add gateway IMDb/TMDB fallback... | `@RoxyBasicNeedBot` | Dec 12, 2026 |
 | [`bbf7217`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/bbf72177813eca6edb4ac9695c2dc58129a5191a) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 12, 2026 |
 | [`5263f74`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/5263f740403bbbe1b1626858f26fec583348e521) | fix(snap,version): use non-unique GApplication in Snap and unify dyna... | `@RoxyBasicNeedBot` | Dec 12, 2026 |
-| [`98adada`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/98adada284df6d877b1f0c44aea9b85819fe79fb) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 12, 2026 |
-| [`04b7ee2`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/04b7ee2fb346d0c5e8081e4e97801e4b7965ffd6) | fix(linux,sentry): add sentry-sdk v3 options compat, env sample rates... | `@RoxyBasicNeedBot` | Dec 12, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
@@ -435,7 +435,7 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>73 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>74 commits</sub></td>
   </tr>
 </table>
 </div>
