@@ -38,9 +38,11 @@ _RE_HOME_USER = re.compile(r"/home/([^/\s'\"`]+)/")
 try:
     import sentry_sdk  # type: ignore[import-not-found]
     from sentry_sdk.integrations.excepthook import ExcepthookIntegration  # type: ignore[import-not-found]
+    from sentry_sdk.integrations.logging import LoggingIntegration  # type: ignore[import-not-found]
 except ImportError:
     sentry_sdk = None
     ExcepthookIntegration = None
+    LoggingIntegration = None
 
 _fault_file_handle: Any = None
 _enabled_check: Callable[[], bool] | None = None
@@ -80,7 +82,10 @@ def resolve_sentry_dsn() -> str:
 def detect_packaging_runtime() -> str:
     """Return runtime packaging channel ('snap', 'flatpak', or 'linux')."""
     if os.environ.get("SNAP"):
-        return "snap"
+        snap_name = (os.environ.get("SNAP_NAME") or "").strip().lower()
+        # Only report 'snap' when actually inside Krypton's own snap (not an IDE/editor snap host)
+        if not snap_name or "krypton" in snap_name:
+            return "snap"
     if os.environ.get("container") == "flatpak" or os.path.exists("/.flatpak-info"):
         return "flatpak"
     return "linux"
@@ -145,6 +150,32 @@ def _before_breadcrumb(crumb: dict[str, Any], _hint: dict[str, Any]) -> dict[str
     if not _is_reporting_enabled():
         return None
     return _scrub_value(crumb)
+
+
+def _before_send_log(log_record: dict[str, Any], _hint: dict[str, Any]) -> dict[str, Any] | None:
+    if not _is_reporting_enabled():
+        return None
+    return _scrub_value(log_record)
+
+
+def _resolve_environment_and_rates() -> tuple[str, float]:
+    """Select environment name and tracing/profiling sample rate (1.0 dev, 0.1 prod)."""
+    runtime = detect_packaging_runtime()
+    env_override = (os.environ.get("SENTRY_ENVIRONMENT") or os.environ.get("KRYPTON_ENV") or "").strip().lower()
+    if env_override:
+        environment = env_override
+    elif runtime in ("snap", "flatpak") or os.environ.get("KRYPTON_PRODUCTION") == "1":
+        environment = runtime if runtime != "linux" else "production"
+    else:
+        environment = "development"
+    sample_rate = 1.0 if environment == "development" else 0.1
+    return environment, sample_rate
+
+
+def _supported_sdk_options(sdk: Any) -> set[str] | None:
+    consts = getattr(sdk, "consts", None)
+    opts = getattr(consts, "DEFAULT_OPTIONS", None)
+    return set(opts.keys()) if isinstance(opts, dict) else None
 
 
 def _pop_previous_native_fault(fault_path: str) -> str:
@@ -223,19 +254,37 @@ def init_crash_reporting(
     integrations = []
     if ExcepthookIntegration is not None:
         integrations.append(ExcepthookIntegration(always_run=True))
+    if LoggingIntegration is not None:
+        integrations.append(LoggingIntegration(level=logging.INFO, event_level=logging.ERROR))
 
-    environment = detect_packaging_runtime()
-    sentry_sdk.init(
-        dsn=dsn,
-        release=f"krypton-player@{version}",
-        environment=environment,
-        send_default_pii=False,
-        attach_stacktrace=True,
-        traces_sample_rate=0.0,
-        integrations=integrations,
-        before_send=_before_send,
-        before_breadcrumb=_before_breadcrumb,
-    )
+    environment, sample_rate = _resolve_environment_and_rates()
+    supported_opts = _supported_sdk_options(sentry_sdk)
+    init_kwargs: dict[str, Any] = {
+        "dsn": dsn,
+        "release": f"krypton-player@{version}",
+        "environment": environment,
+        "attach_stacktrace": True,
+        "traces_sample_rate": sample_rate,
+        "integrations": integrations,
+        "before_send": _before_send,
+        "before_breadcrumb": _before_breadcrumb,
+    }
+    if supported_opts is None or "in_app_include" in supported_opts:
+        init_kwargs["in_app_include"] = ["krypton_player"]
+    if supported_opts is None or "send_default_pii" in supported_opts:
+        init_kwargs["send_default_pii"] = False
+    if supported_opts is not None and "data_collection" in supported_opts:
+        init_kwargs["data_collection"] = {"user_info": False}
+    if supported_opts is None or "profile_session_sample_rate" in supported_opts:
+        init_kwargs["profile_session_sample_rate"] = sample_rate
+    if supported_opts is None or "profile_lifecycle" in supported_opts:
+        init_kwargs["profile_lifecycle"] = "trace"
+    if supported_opts is not None and "before_send_log" in supported_opts:
+        init_kwargs["before_send_log"] = _before_send_log
+    if supported_opts is not None:
+        init_kwargs = {k: v for k, v in init_kwargs.items() if k in supported_opts}
+
+    sentry_sdk.init(**init_kwargs)
     _apply_runtime_tags(sentry_sdk)
     _initialized = True
 

@@ -215,7 +215,7 @@ class KryptonApplication(Adw.Application):
     def _on_shutdown(self, *args):
         for win in self.get_windows():
             win.close()
-        flush_crash_reporting(timeout=2.0)
+        flush_crash_reporting(timeout=5.0)
 
 
 def main(version):

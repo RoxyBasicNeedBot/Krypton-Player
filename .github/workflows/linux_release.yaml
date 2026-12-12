@@ -35,6 +35,7 @@ jobs:
       TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
       FANART_API_KEY: ${{ secrets.FANART_API_KEY }}
       OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
+      SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
     outputs:
       version: ${{ steps.resolve_version.outputs.version }}
       tag_name: ${{ steps.resolve_version.outputs.tag_name }}

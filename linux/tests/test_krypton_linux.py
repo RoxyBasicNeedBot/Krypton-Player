@@ -500,9 +500,48 @@ class KryptonLinuxTests(unittest.TestCase):
                 self.assertTrue(ok)
                 self.assertEqual(captured_init["release"], "krypton-player@1.9.3")
                 self.assertFalse(captured_init["send_default_pii"])
+                self.assertEqual(captured_init["in_app_include"], ["krypton_player"])
                 self.assertIn("runtime.packaging", captured_tags)
                 self.assertEqual(len(captured_messages), 1)
                 self.assertIn("/home/[user]/libmpv.so", captured_messages[0][2]["native_fault_traceback"])
+
+                # Verify SDK v3 options (data_collection instead of send_default_pii) & prod sample rate
+                class _FakeConsts:
+                    DEFAULT_OPTIONS = {
+                        "dsn": None,
+                        "release": None,
+                        "environment": None,
+                        "data_collection": {},
+                        "attach_stacktrace": True,
+                        "traces_sample_rate": None,
+                        "profile_session_sample_rate": None,
+                        "profile_lifecycle": "manual",
+                        "in_app_include": [],
+                        "integrations": [],
+                        "before_send": None,
+                        "before_breadcrumb": None,
+                        "before_send_log": None,
+                    }
+
+                class _FakeSentryV3(_FakeSentry):
+                    consts = _FakeConsts
+
+                captured_init.clear()
+                crash_reporting.sentry_sdk = _FakeSentryV3()
+                os.environ["KRYPTON_PRODUCTION"] = "1"
+                try:
+                    ok_v3 = crash_reporting.init_crash_reporting(
+                        "1.9.3",
+                        is_enabled_fn=lambda: True,
+                        state_dir=tmp,
+                    )
+                    self.assertTrue(ok_v3)
+                    self.assertNotIn("send_default_pii", captured_init)
+                    self.assertEqual(captured_init["data_collection"], {"user_info": False})
+                    self.assertEqual(captured_init["environment"], "production")
+                    self.assertEqual(captured_init["traces_sample_rate"], 0.1)
+                finally:
+                    os.environ.pop("KRYPTON_PRODUCTION", None)
 
                 # Opt-out filter must drop outgoing events dynamically
                 ev = {"message": "Crash in /home/vipxx/file?token=secret99"}
