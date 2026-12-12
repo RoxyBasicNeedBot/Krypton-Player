@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `██████████████░░░░░░` **68%** (17 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 12, 2026 • 11:08 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 12, 2026 • 12:56 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -406,11 +406,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`373bc78`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/373bc78afab3d7a239f90f33151e13dc7d3bbfec) | feat(linux): redesign Explore tab with Netflix hero, API logos, TMDb... | `@RoxyBasicNeedBot` | Dec 12, 2026 |
+| [`c5a0fec`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c5a0fecdc9963d13c34d83908fb6e953b8c9f91e) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 12, 2026 |
 | [`b2df473`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/b2df473579f10d704f809e7e6b5df4fe90ba1936) | fix(linux): decode Bot API v4 file_id for MTProto streaming & add red... | `@RoxyBasicNeedBot` | Dec 12, 2026 |
 | [`3a2885b`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/3a2885bb3083c8298c0e942f054eb89d394ec896) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 12, 2026 |
 | [`8284b7b`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8284b7b6656d824364d7a277098f8a22dfba36ce) | fix(linux,snap): remove manual API UI, add gateway IMDb/TMDB fallback... | `@RoxyBasicNeedBot` | Dec 12, 2026 |
-| [`bbf7217`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/bbf72177813eca6edb4ac9695c2dc58129a5191a) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 12, 2026 |
-| [`5263f74`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/5263f740403bbbe1b1626858f26fec583348e521) | fix(snap,version): use non-unique GApplication in Snap and unify dyna... | `@RoxyBasicNeedBot` | Dec 12, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
