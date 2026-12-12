@@ -37,7 +37,11 @@ gi.require_version("Pango", "1.0")
 
 from gi.repository import Adw, Gio, GLib, Gtk
 
-from .crash_reporting import flush_crash_reporting, init_crash_reporting
+from .crash_reporting import (
+    detect_packaging_runtime,
+    flush_crash_reporting,
+    init_crash_reporting,
+)
 from .mpris import MPRIS
 from .preferences import Preferences, settings
 from .save_session import is_same_playlist
@@ -55,9 +59,14 @@ class KryptonApplication(Adw.Application):
     """The main application singleton class."""
 
     def __init__(self):
+        flags = Gio.ApplicationFlags.HANDLES_OPEN
+        if detect_packaging_runtime() == "snap":
+            # Strict Snap confinement denies custom D-Bus well-known name ownership
+            # without a store-reviewed dbus slot; non-unique preserves app_id & icon.
+            flags |= Gio.ApplicationFlags.NON_UNIQUE
         super().__init__(
             application_id="io.github.roxybasicneedbot.Krypton-Player",
-            flags=Gio.ApplicationFlags.HANDLES_OPEN,
+            flags=flags,
             resource_base_path="/io/github/roxybasicneedbot/Krypton-Player",
         )
 
@@ -142,7 +151,18 @@ class KryptonApplication(Adw.Application):
     def do_handle_local_options(self, options: GLib.VariantDict):
         # Copied from showtime: https://gitlab.gnome.org/GNOME/showtime/-/blob/25066ad0ca1c20bd8b9f6f776f5be75b31277039/showtime/main.py#L211-224
         """Handle local command line arguments."""
-        self.register()  # This is so props.is_remote works
+        flags = self.get_flags()
+        try:
+            self.register()  # This is so props.is_remote works
+        except GLib.Error as exc:
+            if flags & Gio.ApplicationFlags.NON_UNIQUE:
+                raise
+            logger.warning(
+                "Unique D-Bus registration denied (%s); continuing in non-unique mode",
+                exc.message,
+            )
+            self.set_flags(flags | Gio.ApplicationFlags.NON_UNIQUE)
+            self.register()
 
         if self.props.is_remote:
             if options.contains("new-window"):

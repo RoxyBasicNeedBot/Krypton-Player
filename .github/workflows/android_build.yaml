@@ -239,23 +239,11 @@ jobs:
         id: app_version
         shell: bash
         run: |
-          BASE_VERSION="0.16"
-          RUN_NUM="${{ github.run_number }}"
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            TAG_VER="${GITHUB_REF#refs/tags/v}"
-            VERSION_NAME="${TAG_VER}"
-            TAG_NAME="${GITHUB_REF#refs/tags/}"
-          else
-            VERSION_NAME="${BASE_VERSION}.${RUN_NUM}"
-            TAG_NAME="v${VERSION_NAME}"
-          fi
-          VERSION_CODE=$((100 + RUN_NUM))
-          echo "APP_VERSION_NAME=${VERSION_NAME}" >> $GITHUB_ENV
-          echo "APP_VERSION_CODE=${VERSION_CODE}" >> $GITHUB_ENV
-          echo "version=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
-          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
-          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
-          echo "Dynamic Version Assigned: ${VERSION_NAME} (Code: ${VERSION_CODE}, Tag: ${TAG_NAME})"
+          python3 scripts/version_sync.py \
+            --run-number "${{ github.run_number }}" \
+            --ref "${{ github.ref }}" \
+            --github-env \
+            --github-output
 
       - name: Build Project with gradle (Release with R8 Minify & ShrinkResources)
         run: ./gradlew :app:assembleRelease -Dandroid.enableR8.fullMode=false -x test -x lint
@@ -368,6 +356,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Apply Unified Dynamic Version to Linux Build
+        run: python3 scripts/version_sync.py --apply-linux --version "${{ needs.build.outputs.version }}"
 
       - name: Inject CI API Config for Flatpak Build
         run: |
@@ -485,6 +476,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Apply Unified Dynamic Version to Linux Build
+        run: python3 scripts/version_sync.py --apply-linux --version "${{ needs.build.outputs.version }}"
 
       - name: Inject CI API Config for Snap Build
         run: |

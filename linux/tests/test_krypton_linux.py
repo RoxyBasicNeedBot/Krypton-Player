@@ -561,6 +561,197 @@ class KryptonLinuxTests(unittest.TestCase):
                 else:
                     os.environ["KRYPTON_SENTRY_DSN"] = prev_dsn
 
+    def test_snap_non_unique_flags_and_dbus_fallback(self):
+        import unittest.mock as mock
+
+        class _FakeAdwApp(Gio.Application):
+            def do_startup(self):
+                Gio.Application.do_startup(self)
+
+            def set_accels_for_action(self, detailed_action_name, accels):
+                return None
+
+        adw_stub = types.ModuleType("Adw")
+        adw_stub.Application = _FakeAdwApp
+        adw_stub.ColorScheme = types.SimpleNamespace(FORCE_DARK=1)
+        adw_stub.StyleManager = types.SimpleNamespace(
+            get_default=lambda: types.SimpleNamespace(
+                props=types.SimpleNamespace(color_scheme=0)
+            )
+        )
+        gi_repo = sys.modules["gi.repository"]
+
+        class _DummyMPRIS:
+            def __init__(self, app):
+                self.app = app
+
+        stubs = {
+            "krypton_player.mpris": types.SimpleNamespace(MPRIS=_DummyMPRIS),
+            "krypton_player.preferences": types.SimpleNamespace(
+                Preferences=object, settings=object()
+            ),
+            "krypton_player.save_session": types.SimpleNamespace(
+                is_same_playlist=lambda *a, **k: False
+            ),
+            "krypton_player.window": types.SimpleNamespace(KryptonWindow=object),
+        }
+
+        main_path = os.path.join(PKG_DIR, "main.py")
+        spec = importlib.util.spec_from_file_location("krypton_player._test_main", main_path)
+        self.assertIsNotNone(spec)
+        self.assertIsNotNone(spec.loader)
+        mod = importlib.util.module_from_spec(spec)
+
+        saved_env = {
+            k: os.environ.get(k)
+            for k in ("SNAP", "SNAP_NAME", "GSK_RENDERER", "PIPEWIRE_PROPS")
+        }
+        try:
+            with (
+                mock.patch.object(sys.modules["gi"], "require_version", return_value=None),
+                mock.patch.object(gi_repo, "Adw", adw_stub, create=True),
+                mock.patch.dict(sys.modules, stubs),
+            ):
+                mod.__package__ = "krypton_player"
+                spec.loader.exec_module(mod)
+
+            # Snap runtime -> NON_UNIQUE must be added while preserving HANDLES_OPEN
+            os.environ["SNAP"] = "/snap/krypton-player/3"
+            os.environ["SNAP_NAME"] = "krypton-player"
+            snap_app = mod.KryptonApplication()
+            self.assertTrue(snap_app.get_flags() & Gio.ApplicationFlags.HANDLES_OPEN)
+            self.assertTrue(snap_app.get_flags() & Gio.ApplicationFlags.NON_UNIQUE)
+
+            # Host linux (or unrelated editor snap) -> stays unique for --new-window IPC
+            os.environ.pop("SNAP", None)
+            os.environ.pop("SNAP_NAME", None)
+            desktop_app = mod.KryptonApplication()
+            self.assertTrue(desktop_app.get_flags() & Gio.ApplicationFlags.HANDLES_OPEN)
+            self.assertFalse(desktop_app.get_flags() & Gio.ApplicationFlags.NON_UNIQUE)
+
+            # Fallback when strict confinement denies unique D-Bus name ownership
+            opts = GLib.VariantDict.new(None)
+            calls = []
+            orig_register = Gio.Application.register
+
+            def _fake_register():
+                calls.append(bool(desktop_app.get_flags() & Gio.ApplicationFlags.NON_UNIQUE))
+                if len(calls) == 1:
+                    raise GLib.Error("AccessDenied due to AppArmor policy")
+                return orig_register(desktop_app)
+
+            with (
+                mock.patch.object(desktop_app, "register", side_effect=_fake_register),
+                self.assertLogs(mod.logger, level="WARNING") as logs,
+            ):
+                rc = desktop_app.do_handle_local_options(opts)
+            self.assertEqual(rc, -1)
+            self.assertEqual(calls, [False, True])
+            self.assertTrue(desktop_app.get_flags() & Gio.ApplicationFlags.NON_UNIQUE)
+            self.assertFalse(desktop_app.props.is_remote)
+            self.assertTrue(any("non-unique" in line for line in logs.output))
+
+            # Must not mask unrelated GLib.Error once NON_UNIQUE is already enabled
+            with mock.patch.object(
+                snap_app, "register", side_effect=GLib.Error("Other registration failure")
+            ):
+                with self.assertRaises(GLib.Error):
+                    snap_app.do_handle_local_options(opts)
+        finally:
+            for k, val in saved_env.items():
+                if val is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = val
+
+    def test_api_client_dynamic_user_agent_and_version_sync(self):
+        from krypton_player import api_client
+
+        main_mod = sys.modules["__main__"]
+        has_prev = hasattr(main_mod, "VERSION")
+        prev_ver = getattr(main_mod, "VERSION", None)
+        try:
+            setattr(main_mod, "VERSION", "0.16.78")
+            self.assertEqual(api_client._user_agent(), "KryptonPlayer/0.16.78 (Linux)")
+            setattr(main_mod, "VERSION", "@VERSION@")
+            self.assertEqual(api_client._user_agent(), "KryptonPlayer/0.16.4 (Linux)")
+        finally:
+            if has_prev:
+                setattr(main_mod, "VERSION", prev_ver)
+            elif hasattr(main_mod, "VERSION"):
+                delattr(main_mod, "VERSION")
+
+        repo_root = os.path.dirname(SRC_PARENT)
+        vs_path = os.path.join(repo_root, "scripts", "version_sync.py")
+        if not os.path.isfile(vs_path):
+            self.skipTest("scripts/version_sync.py not present outside repo checkout")
+
+        spec = importlib.util.spec_from_file_location("krypton_version_sync", vs_path)
+        self.assertIsNotNone(spec)
+        self.assertIsNotNone(spec.loader)
+        vs = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(vs)
+
+        # Push on main/dev generates 0.16.<run_number> matching Android
+        self.assertEqual(
+            vs.resolve_version(78, "refs/heads/main"),
+            {"version": "0.16.78", "version_code": "178", "tag_name": "v0.16.78"},
+        )
+        # Explicit v-tag and linux-v tag preserve tag versions
+        self.assertEqual(
+            vs.resolve_version(78, "refs/tags/v0.17.0"),
+            {"version": "0.17.0", "version_code": "178", "tag_name": "v0.17.0"},
+        )
+        self.assertEqual(
+            vs.resolve_version(78, "refs/tags/linux-v0.17.1"),
+            {"version": "0.17.1", "version_code": "178", "tag_name": "linux-v0.17.1"},
+        )
+
+        # Verify apply_linux_version + apply_android_version cleanly in isolated temp copy
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, "linux", "data"), exist_ok=True)
+            os.makedirs(os.path.join(tmp, "app"), exist_ok=True)
+            shutil.copy2(
+                os.path.join(SRC_PARENT, "meson.build"),
+                os.path.join(tmp, "linux", "meson.build"),
+            )
+            shutil.copy2(
+                os.path.join(
+                    SRC_PARENT, "data", "io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in"
+                ),
+                os.path.join(
+                    tmp, "linux", "data", "io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in"
+                ),
+            )
+            gradle_dst = os.path.join(tmp, "app", "build.gradle.kts")
+            with open(gradle_dst, "w", encoding="utf-8") as fh:
+                fh.write('versionCode = envVersionCode ?: 57\nversionName = envVersionName ?: "0.16.4"\n')
+
+            vs.apply_linux_version("0.16.78", tmp, release_date="2026-12-12")
+            vs.apply_android_version("0.16.78", 178, tmp)
+
+            with open(os.path.join(tmp, "linux", "meson.build"), encoding="utf-8") as fh:
+                self.assertIn("version: '0.16.78',", fh.read())
+            with open(gradle_dst, encoding="utf-8") as fh:
+                gradle_out = fh.read()
+                self.assertIn("versionCode = envVersionCode ?: 178", gradle_out)
+                self.assertIn('versionName = envVersionName ?: "0.16.78"', gradle_out)
+
+            metainfo_out = os.path.join(
+                tmp, "linux", "data", "io.github.roxybasicneedbot.Krypton-Player.metainfo.xml.in"
+            )
+            with open(metainfo_out, encoding="utf-8") as fh:
+                xml_out = fh.read()
+            self.assertIn('<release version="0.16.78" date="2026-12-12">', xml_out)
+            self.assertIn('<release version="0.16.4" date="2026-12-12">', xml_out)
+            if shutil.which("appstreamcli"):
+                res = subprocess.run(
+                    ["appstreamcli", "validate", "--no-net", "--explain", metainfo_out],
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(res.returncode, 0, msg=res.stdout + res.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -4,18 +4,20 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: "Override version (e.g. 1.9.3)"
+        description: "Override version (e.g. 0.16.78)"
         required: false
         default: ""
   push:
     branches: [ "main", "dev" ]
     paths:
       - "linux/**"
+      - "scripts/version_sync.py"
       - ".github/workflows/linux_release.yaml"
   pull_request:
     branches: [ "main", "dev" ]
     paths:
       - "linux/**"
+      - "scripts/version_sync.py"
       - ".github/workflows/linux_release.yaml"
 
 concurrency:
@@ -46,23 +48,16 @@ jobs:
       - name: Security Guardrail - Audit for Credential Leaks
         run: python3 scripts/security_audit.py
 
-      - name: Resolve Linux Version
+      - name: Resolve Dynamic Linux Version
         id: resolve_version
         shell: bash
         run: |
-          set -euo pipefail
-          VERSION="${{ inputs.release_version || '' }}"
-          if [[ -z "${VERSION}" ]] && [[ "${GITHUB_REF}" == refs/tags/linux-v* ]]; then
-            VERSION="${GITHUB_REF#refs/tags/linux-v}"
-          elif [[ -z "${VERSION}" ]] && [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            VERSION="${GITHUB_REF#refs/tags/v}"
-          elif [[ -z "${VERSION}" ]] && [[ -f "linux/meson.build" ]]; then
-            VERSION="$(sed -nE "s/^[[:space:]]*version:[[:space:]]*'([^']+)'.*/\1/p" linux/meson.build | head -n1)"
-          fi
-          VERSION="${VERSION:-1.9.3}"
-          echo "version=${VERSION#v}" >> "$GITHUB_OUTPUT"
-          echo "tag_name=linux-v${VERSION#v}" >> "$GITHUB_OUTPUT"
-          echo "Resolved Krypton Player Linux version: ${VERSION#v}"
+          python3 scripts/version_sync.py \
+            --run-number "${{ github.run_number }}" \
+            --ref "${{ github.ref }}" \
+            --override "${{ inputs.release_version || '' }}" \
+            --github-output \
+            --apply-linux
 
       - name: Install Linux Validation & Runtime Test Dependencies
         run: |

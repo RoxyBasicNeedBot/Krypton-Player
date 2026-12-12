@@ -1,4 +1,4 @@
-name: Android Version Bump Automation
+name: Unified Version Bump Automation
 on:
   push:
     branches:
@@ -11,32 +11,26 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Extract and prepare version information
+      - name: Extract and sync Android & Linux versions
         run: |
-          # Extract version name from branch (removing 'bump/v' prefix)
-          version_name=${GITHUB_REF#refs/heads/bump/v}
-
-          # Extract current version code from build.gradle.kts
-          version_code=$(grep "versionCode =" app/build.gradle.kts | awk '{print $3}' | tr -d '\n')
-
-          # Increment version code by 1
+          version_name="${GITHUB_REF#refs/heads/bump/v}"
+          version_code=$(grep -E 'versionCode[[:space:]]*=' app/build.gradle.kts | grep -oE '[0-9]+' | tail -n1)
           version_code=$((version_code + 1))
 
-          # Store values as environment variables
-          echo "VERSION_NAME=$version_name" >> $GITHUB_ENV
-          echo "VERSION_CODE=$version_code" >> $GITHUB_ENV
+          python3 scripts/version_sync.py \
+            --version "${version_name}" \
+            --version-code "${version_code}" \
+            --apply-android \
+            --apply-linux
 
-      - name: Update version in build file
-        run: |
-          # Update version code and name in build.gradle.kts
-          sed -i "s/versionCode = [0-9]\+/versionCode = ${{ env.VERSION_CODE }}/g" app/build.gradle.kts
-          sed -i "s/versionName = \"[^\"]*\"/versionName = \"${{ env.VERSION_NAME }}\"/g" app/build.gradle.kts
+          echo "VERSION_NAME=${version_name}" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=${version_code}" >> "$GITHUB_ENV"
 
       - name: Create pull request
         uses: peter-evans/create-pull-request@v8
         with:
-          commit-message: "Bump Android version to ${{ env.VERSION_NAME }} (code: ${{ env.VERSION_CODE }})"
+          commit-message: "Bump app version (Android + Linux) to ${{ env.VERSION_NAME }} (code: ${{ env.VERSION_CODE }})"
           branch: "${{ github.ref_name }}"
           title: "Version bump: ${{ env.VERSION_NAME }} (code: ${{ env.VERSION_CODE }})"
-          body: "Automated version update for Android app to version ${{ env.VERSION_NAME }} with version code ${{ env.VERSION_CODE }}"
+          body: "Automated version update for Android and Linux apps to version ${{ env.VERSION_NAME }} (code: ${{ env.VERSION_CODE }})"
           base: "main"

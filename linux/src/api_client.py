@@ -13,6 +13,7 @@ import hashlib
 import json
 import logging
 import os
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -26,7 +27,19 @@ logger = logging.getLogger(__name__)
 IMDB_API_BASE = "https://api.imdbapi.dev"
 TMDB_DIRECT_BASE = "https://api.themoviedb.org/3"
 TMDB_DIRECT_IMG_BASE = "https://image.tmdb.org/t/p"
-USER_AGENT = "KryptonPlayer/1.9.3 (Linux)"
+def _resolve_app_version() -> str:
+    main_mod = sys.modules.get("__main__")
+    ver = str(getattr(main_mod, "VERSION", "") or "").strip()
+    if ver and ver != "@VERSION@":
+        return ver
+    return "0.16.4"
+
+
+def _user_agent() -> str:
+    return f"KryptonPlayer/{_resolve_app_version()} (Linux)"
+
+
+USER_AGENT = _user_agent()
 REQUEST_TIMEOUT = 15
 
 
@@ -118,7 +131,7 @@ def _http_json(
     timeout: int = REQUEST_TIMEOUT,
 ) -> Any:
     req_headers = {
-        "User-Agent": USER_AGENT,
+        "User-Agent": _user_agent(),
         "Accept": "application/json",
     }
     if headers:
@@ -170,7 +183,7 @@ def fetch_cached_image(
     if os.path.exists(dest) and os.path.getsize(dest) > 128:
         return dest
 
-    req_headers = {"User-Agent": USER_AGENT}
+    req_headers = {"User-Agent": _user_agent()}
     if headers:
         req_headers.update(headers)
     req = urllib.request.Request(url, headers=req_headers)
@@ -189,7 +202,7 @@ def fetch_cached_image(
 
 
 def _gateway_headers(client_key: str = "") -> dict[str, str]:
-    headers = {"User-Agent": USER_AGENT}
+    headers = {"User-Agent": _user_agent()}
     if client_key.strip():
         headers["X-Arch-Client-Key"] = client_key.strip()
     return headers

@@ -77,6 +77,22 @@ jobs:
               fh.write(f"needs_build={'false' if snap_path else 'true'}\n")
           PY
 
+      - name: Apply Dynamic Version (Fallback Build Only)
+        if: ${{ steps.resolve_snap.outputs.needs_build == 'true' }}
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+        run: |
+          OVERRIDE_VER=""
+          if [[ "${GITHUB_EVENT_NAME}" == "release" ]] && [[ -f "${GITHUB_EVENT_PATH}" ]]; then
+            OVERRIDE_VER="$(python3 -c 'import json, os; d = json.load(open(os.environ["GITHUB_EVENT_PATH"])); print((d.get("release") or {}).get("tag_name") or "")')"
+          fi
+          python3 scripts/version_sync.py \
+            --run-number "${{ github.run_number }}" \
+            --ref "${{ github.ref }}" \
+            --override "${OVERRIDE_VER}" \
+            --apply-linux
+
       - name: Inject CI Build Config (Fallback Build Only)
         if: ${{ steps.resolve_snap.outputs.needs_build == 'true' }}
         env:
