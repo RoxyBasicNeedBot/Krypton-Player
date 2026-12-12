@@ -9,6 +9,7 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from gettext import gettext as _
@@ -197,10 +198,18 @@ class ExplorePage(Gtk.Box):
         def worker() -> None:
             try:
                 items = client.search(query) if query else client.fetch_category(category)
+                logging.getLogger(__name__).info(
+                    "Explore loaded %d items (category=%s query=%r)",
+                    len(items),
+                    category,
+                    query,
+                )
                 GLib.idle_add(self._apply_items, gen, items, None)
             except ApiError as err:
+                logging.getLogger(__name__).warning("Explore API error: %s", err)
                 GLib.idle_add(self._apply_items, gen, [], str(err))
             except Exception as err:
+                logging.getLogger(__name__).warning("Explore error: %s", err)
                 GLib.idle_add(self._apply_items, gen, [], str(err))
 
         threading.Thread(target=worker, daemon=True, name="krypton-explore-fetch").start()

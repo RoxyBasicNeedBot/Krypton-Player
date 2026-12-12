@@ -20,7 +20,12 @@ from .storage import (
     clear_telegram_token,
     load_auth_secrets,
 )
-from .ui_helpers import make_layout_option_card, make_page_header, pick_folder_dialog
+from .ui_helpers import (
+    make_layout_option_card,
+    make_page_header,
+    pick_folder_dialog,
+    show_diagnostic_logs_dialog,
+)
 from .utils import WATCH_HISTORY_JSONL
 
 
@@ -228,6 +233,18 @@ class SettingsPage(Gtk.Box):
         clr_btn.connect("clicked", self._handle_clear_history)
         clear_hist_row.add_suffix(clr_btn)
         priv_group.add(clear_hist_row)
+
+        logs_row = Adw.ActionRow(
+            title=_("Diagnostic &amp; API logs"),
+            subtitle=_("Inspect API calls, MTProto proxy status, and player errors (tokens scrubbed)."),
+        )
+        logs_btn = Gtk.Button(label=_("View Logs"), valign=Gtk.Align.CENTER)
+        logs_btn.connect(
+            "clicked",
+            lambda *_: show_diagnostic_logs_dialog(self._get_window(), self._on_toast),
+        )
+        logs_row.add_suffix(logs_btn)
+        priv_group.add(logs_row)
 
         about_row = Adw.ActionRow(
             title=_("Krypton Player for Linux"),

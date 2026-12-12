@@ -35,7 +35,10 @@ for _ns, _ver in (("Gdk", "4.0"), ("GdkWayland", "4.0"), ("GdkX11", "4.0"), ("GL
 
 from gi.repository import Gdk, GdkWayland, GdkX11, GLib
 
-logging.basicConfig(format="%(levelname)s: [%(filename)s:%(lineno)d] %(message)s")
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(levelname)s: [%(filename)s:%(lineno)d] %(message)s",
+)
 logger = logging.getLogger(__name__)
 
 gtk = ctypes.CDLL("libgtk-4.so.1")

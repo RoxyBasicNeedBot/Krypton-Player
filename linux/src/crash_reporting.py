@@ -13,8 +13,11 @@
 
 import faulthandler
 import logging
+import logging.handlers
 import os
 import re
+import threading
+from collections import deque
 from typing import Any, Callable
 from urllib.parse import urlparse
 
@@ -27,11 +30,14 @@ _PLACEHOLDER_HOSTS = (
     "example.com",
 )
 _FAULT_LOG_NAME = "native_fault.log"
+_APP_LOG_NAME = "krypton.log"
 _MAX_FAULT_CHARS = 8192
+_MAX_RING_LINES = 500
 
 _RE_TELEGRAM_BOT_TOKEN = re.compile(r"\b\d{8,10}:[A-Za-z0-9_-]{35}\b")
+_RE_BEARER = re.compile(r"(?i)\b(authorization\s*[:=]\s*bearer|bearer)\s+([^\s&\"',;}\n]+)")
 _RE_SECRET_KV = re.compile(
-    r"(?i)\b(token|api[_-]?key|client[_-]?key|x-client-key|authorization|bearer|secret|password)['\"]?\s*([:=])\s*['\"]?([^\s&\"',;}\n]+)"
+    r"(?i)\b(token|tg_token|api[_-]?key|api[_-]?hash|client[_-]?key|x-arch-client-key|x-client-key|authorization|secret|password)['\"]?\s*([:=])\s*['\"]?(?!bearer\b)([^\s&\"',;}\n]+)"
 )
 _RE_HOME_USER = re.compile(r"/home/([^/\s'\"`]+)/")
 
@@ -47,6 +53,10 @@ except ImportError:
 _fault_file_handle: Any = None
 _enabled_check: Callable[[], bool] | None = None
 _initialized = False
+_log_lock = threading.Lock()
+_ring_handler: logging.Handler | None = None
+_file_handler: logging.Handler | None = None
+_active_log_path: str = ""
 
 
 def normalize_sentry_dsn(raw: str) -> str:
@@ -113,9 +123,158 @@ def scrub_sensitive_text(text: str) -> str:
     if not text:
         return text
     cleaned = _RE_TELEGRAM_BOT_TOKEN.sub("[REDACTED_BOT_TOKEN]", text)
+    cleaned = _RE_BEARER.sub(r"\1 [REDACTED]", cleaned)
     cleaned = _RE_SECRET_KV.sub(r"\1\2[REDACTED]", cleaned)
     cleaned = _RE_HOME_USER.sub("/home/[user]/", cleaned)
     return cleaned
+
+
+class _ScrubbingFormatter(logging.Formatter):
+    def format(self, record: logging.LogRecord) -> str:
+        return scrub_sensitive_text(super().format(record))
+
+
+class _WrappedScrubbingFormatter(logging.Formatter):
+    def __init__(self, inner: logging.Formatter) -> None:
+        super().__init__()
+        self._inner = inner
+
+    def format(self, record: logging.LogRecord) -> str:
+        return scrub_sensitive_text(self._inner.format(record))
+
+
+class _RingBufferHandler(logging.Handler):
+    def __init__(self, maxlen: int = _MAX_RING_LINES) -> None:
+        super().__init__(level=logging.INFO)
+        self._buf: deque[str] = deque(maxlen=maxlen)
+        self._buf_lock = threading.Lock()
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            line = self.format(record)
+            with self._buf_lock:
+                self._buf.append(line)
+        except Exception:
+            pass
+
+    def lines(self, max_lines: int = 400) -> list[str]:
+        with self._buf_lock:
+            items = list(self._buf)
+        if max_lines > 0 and len(items) > max_lines:
+            return items[-max_lines:]
+        return items
+
+    def clear(self) -> None:
+        with self._buf_lock:
+            self._buf.clear()
+
+
+def get_app_log_path(state_dir: str | None = None) -> str:
+    """Return persistent rotating log file path inside Krypton's state directory."""
+    state_root = os.path.dirname(_resolve_crash_dir(state_dir))
+    return os.path.join(state_root, _APP_LOG_NAME)
+
+
+def configure_app_logging(
+    state_dir: str | None = None,
+    level: int = logging.INFO,
+) -> str:
+    """Enable redacted INFO-level ring buffer and rotating file logging."""
+    global _ring_handler, _file_handler, _active_log_path
+    log_path = get_app_log_path(state_dir)
+    os.makedirs(os.path.dirname(log_path), exist_ok=True)
+    formatter = _ScrubbingFormatter(
+        "%(asctime)s %(levelname)s [%(name)s:%(lineno)d] %(message)s",
+        "%H:%M:%S",
+    )
+
+    with _log_lock:
+        root = logging.getLogger()
+        if root.level == logging.NOTSET or root.level > level:
+            root.setLevel(level)
+        for existing_h in root.handlers:
+            if not isinstance(
+                existing_h.formatter, (_ScrubbingFormatter, _WrappedScrubbingFormatter)
+            ):
+                base_fmt = existing_h.formatter or formatter
+                existing_h.setFormatter(_WrappedScrubbingFormatter(base_fmt))
+
+        if _ring_handler is None:
+            rh = _RingBufferHandler()
+            rh.setFormatter(formatter)
+            root.addHandler(rh)
+            _ring_handler = rh
+
+        if _file_handler is None or _active_log_path != log_path:
+            if _file_handler is not None:
+                root.removeHandler(_file_handler)
+                try:
+                    _file_handler.close()
+                except Exception:
+                    pass
+                _file_handler = None
+            try:
+                fh = logging.handlers.RotatingFileHandler(
+                    log_path,
+                    maxBytes=1_048_576,
+                    backupCount=2,
+                    encoding="utf-8",
+                )
+                fh.setLevel(level)
+                fh.setFormatter(formatter)
+                root.addHandler(fh)
+                _file_handler = fh
+                _active_log_path = log_path
+            except OSError as exc:
+                logger.warning("Could not open log file %s: %s", log_path, exc)
+
+    return log_path
+
+
+def get_recent_logs(max_lines: int = 400, state_dir: str | None = None) -> str:
+    """Return scrubbed recent application & API logs from memory or rotating file."""
+    with _log_lock:
+        rh = _ring_handler
+    if isinstance(rh, _RingBufferHandler):
+        mem_lines = rh.lines(max_lines)
+        if mem_lines:
+            return "\n".join(mem_lines)
+
+    log_path = get_app_log_path(state_dir)
+    if not os.path.isfile(log_path):
+        return ""
+    try:
+        with open(log_path, "r", encoding="utf-8", errors="replace") as fh:
+            lines = fh.read().splitlines()
+        if max_lines > 0 and len(lines) > max_lines:
+            lines = lines[-max_lines:]
+        return scrub_sensitive_text("\n".join(lines))
+    except OSError:
+        return ""
+
+
+def clear_recent_logs(state_dir: str | None = None) -> None:
+    """Clear in-memory diagnostic log buffer and truncate rotating log file."""
+    with _log_lock:
+        rh = _ring_handler
+        fh = _file_handler
+    if isinstance(rh, _RingBufferHandler):
+        rh.clear()
+    log_path = get_app_log_path(state_dir)
+    try:
+        if fh is not None:
+            fh.acquire()
+            try:
+                if os.path.exists(log_path):
+                    with open(log_path, "w", encoding="utf-8"):
+                        pass
+            finally:
+                fh.release()
+        elif os.path.exists(log_path):
+            with open(log_path, "w", encoding="utf-8"):
+                pass
+    except OSError:
+        pass
 
 
 def _scrub_value(value: Any) -> Any:
@@ -243,6 +402,7 @@ def init_crash_reporting(
     global _enabled_check, _initialized
     _enabled_check = is_enabled_fn
 
+    configure_app_logging(state_dir)
     previous_fault = _enable_native_faulthandler(state_dir)
     if not _is_reporting_enabled():
         return False

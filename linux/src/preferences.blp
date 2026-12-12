@@ -316,6 +316,12 @@ template $Preferences: Adw.Dialog {
 			}
 
 			Adw.PreferencesGroup {
+				Adw.ButtonRow view_logs_row {
+					title: _("View Diagnostic &amp; API Logs");
+					end-icon-name: "krypton-forward-symbolic";
+					activated => $_on_view_logs();
+				}
+
 				Adw.ButtonRow open_config_row {
 					title: _("Open Config Folder");
 					end-icon-name: "krypton-forward-symbolic";

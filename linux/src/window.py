@@ -26,6 +26,8 @@ from urllib.parse import urlparse
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango
 
+from .api_client import _user_agent
+from .crash_reporting import scrub_sensitive_text
 from .explore_page import ExplorePage
 from .history import HistoryDialog
 from .home_page import HomePage
@@ -913,10 +915,17 @@ class KryptonWindow(Adw.ApplicationWindow):
         self._browse_mode = not enter_full_player
         self.mpv.stop()
         self.shuffle_toggle_btn.set_active(False)
+        logger.info(
+            "Player loading stream title=%r url=%s",
+            title,
+            scrub_sensitive_text(stream_url),
+        )
         try:
             api_base = resolve_api_base_url()
             secrets = load_auth_secrets()
             client_key = secrets.get("api_client_key", "").strip()
+            if stream_url.startswith(("http://", "https://")):
+                self.mpv.user_agent = _user_agent()
             if api_base and client_key and stream_url.startswith(api_base):
                 self.mpv.http_header_fields = f"X-Arch-Client-Key: {client_key}"
             else:
@@ -2545,8 +2554,12 @@ class KryptonWindow(Adw.ApplicationWindow):
                         self.mpv.playlist_pos = 0
 
                     self._error_count += 1
-                    logger.warning(f"File error path: {self._video_path}")
-                    error = info["file_error"].decode("utf-8")
+                    error = info["file_error"].decode("utf-8", errors="replace")
+                    logger.warning(
+                        "File error: %s (path=%s)",
+                        error,
+                        scrub_sensitive_text(str(self._video_path or "")),
+                    )
                     idle_add_once(self.show_toast, _("File Error") + f": {error}")
 
                     if self._error_count == 20:

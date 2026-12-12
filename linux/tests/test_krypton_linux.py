@@ -1,8 +1,11 @@
+import base64
 import http.server
 import json
+import logging
 import os
 import shutil
 import socketserver
+import struct
 import subprocess
 import sys
 import tempfile
@@ -861,6 +864,106 @@ class KryptonLinuxTests(unittest.TestCase):
                 self.assertEqual(body, payload[5000:9006])
                 self.assertEqual(fake_client.last_offset, 4096)
         proxy.reset()
+
+    def test_mtproto_bot_file_id_v4_unpack_and_http_fallback_ua(self):
+        from unittest import mock
+        import urllib.request
+        from krypton_player import telegram_mtproto
+        from krypton_player.api_client import TelegramVideoItem
+
+        # Build synthetic Bot API v4 video file_id with zero-byte run (RLE-encoded)
+        file_ref = b"\x01\x00\x00\x00\xaa\xbb\xcc\xdd"
+        header = struct.pack("<ii", 4 | (1 << 25), 4)
+        ref_blk = bytes([len(file_ref)]) + file_ref
+        pad_len = (4 - (len(ref_blk) % 4)) % 4
+        doc_id = 5961669259753950008
+        access_hash = -123456789012345678
+        raw = header + ref_blk + (b"\x00" * pad_len) + struct.pack("<qqBB", doc_id, access_hash, 30, 4)
+
+        rle = bytearray()
+        i = 0
+        while i < len(raw):
+            if raw[i] == 0:
+                cnt = 0
+                while i + cnt < len(raw) and raw[i + cnt] == 0 and cnt < 255:
+                    cnt += 1
+                rle.extend((0, cnt))
+                i += cnt
+            else:
+                rle.append(raw[i])
+                i += 1
+        encoded = base64.urlsafe_b64encode(bytes(rle)).decode("ascii").rstrip("=")
+
+        unpacked = telegram_mtproto._unpack_bot_file_id_v4(encoded)
+        self.assertEqual(unpacked, (4, 4, doc_id, access_hash, file_ref))
+
+        seen_uas: list[str] = []
+
+        class _UaEnforcingHandler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, format, *args):
+                return
+
+            def do_GET(self):
+                ua = self.headers.get("User-Agent", "")
+                seen_uas.append(ua)
+                if not ua.startswith("KryptonPlayer/"):
+                    self.send_error(403, "Bot UA blocked")
+                    return
+                body = b"FTYP_OK_PAYLOAD"
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        srv = socketserver.ThreadingTCPServer(("127.0.0.1", 0), _UaEnforcingHandler)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        proxy = telegram_mtproto.TelegramMtprotoProxy()
+        proxy.configure("123456:fake", 99999, "fakehash")
+        vid = TelegramVideoItem(
+            file_id=encoded,
+            title="Switzerland.mp4",
+            file_size=15,
+            mime_type="video/mp4",
+            chat_id=1234,
+            message_id=508,
+            stream_url=f"http://127.0.0.1:{srv.server_address[1]}/stream?token=secret123",
+        )
+        try:
+            with (
+                mock.patch.object(telegram_mtproto, "TelegramClient", object),
+                mock.patch.object(proxy, "_ensure_resolved", side_effect=RuntimeError("no session")),
+            ):
+                local_url = proxy.resolve_stream_url(vid)
+                with urllib.request.urlopen(local_url, timeout=5) as resp:
+                    self.assertEqual(resp.status, 200)
+                    self.assertEqual(resp.read(), b"FTYP_OK_PAYLOAD")
+            self.assertTrue(any(ua.startswith("KryptonPlayer/") for ua in seen_uas))
+        finally:
+            proxy.reset()
+            srv.shutdown()
+            srv.server_close()
+
+    def test_redacted_api_and_diagnostic_logging(self):
+        tmpdir = tempfile.mkdtemp(prefix="krypton_log_test_")
+        try:
+            log_path = crash_reporting.configure_app_logging(state_dir=tmpdir, level=logging.INFO)
+            logging.getLogger("krypton_player.api_client").info(
+                "API GET https://arch-core.invalid/stream?token=supersecret123 Authorization: Bearer bearer999 /home/vipxx/video.mp4"
+            )
+            recent = crash_reporting.get_recent_logs(200, state_dir=tmpdir)
+            self.assertIn("API GET https://arch-core.invalid/stream?token=[REDACTED]", recent)
+            self.assertIn("Bearer [REDACTED]", recent)
+            self.assertIn("/home/[user]/video.mp4", recent)
+            self.assertNotIn("supersecret123", recent)
+            self.assertNotIn("bearer999", recent)
+            self.assertNotIn("/home/vipxx/", recent)
+            self.assertTrue(os.path.isfile(log_path))
+
+            crash_reporting.clear_recent_logs(state_dir=tmpdir)
+            self.assertEqual(crash_reporting.get_recent_logs(200, state_dir=tmpdir), "")
+        finally:
+            shutil.rmtree(tmpdir, ignore_errors=True)
 
     def test_no_manual_api_override_inputs_in_ui_sources(self):
         forbidden = (

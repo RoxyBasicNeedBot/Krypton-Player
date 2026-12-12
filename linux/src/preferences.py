@@ -24,6 +24,7 @@ from gettext import gettext as _
 
 from gi.repository import Adw, Gdk, Gio, Gtk
 
+from .ui_helpers import show_diagnostic_logs_dialog
 from .utils import CONFIG_DIR, display, has_host_permission, is_flatpak
 
 logger = logging.getLogger(__name__)
@@ -338,6 +339,10 @@ class Preferences(Adw.Dialog):
         default_font = "Adwaita Sans SemiBold"
         settings.set_string("subtitle-font", default_font)
         self.font_label.set_label(default_font)
+
+    @Gtk.Template.Callback()
+    def _on_view_logs(self, _button):
+        show_diagnostic_logs_dialog(self)
 
     @Gtk.Template.Callback()
     def _on_open_config_dir(self, _button):

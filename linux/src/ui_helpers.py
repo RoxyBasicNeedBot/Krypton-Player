@@ -13,7 +13,14 @@ import os
 from gettext import gettext as _
 from typing import Callable
 
-from gi.repository import Gdk, GdkPixbuf, Gio, Gtk, Pango
+from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
+
+from .crash_reporting import (
+    clear_recent_logs,
+    get_app_log_path,
+    get_recent_logs,
+    scrub_sensitive_text,
+)
 
 
 def load_scaled_texture(path: str, width: int, height: int) -> Gdk.Texture | None:
@@ -389,3 +396,100 @@ def update_screenbox_card(
     sub_lbl = getattr(pic, "_sub_lbl", None)
     if sub_lbl is not None and sub_lbl.get_parent() is not None and subtitle:
         sub_lbl.set_label(subtitle)
+
+
+def show_diagnostic_logs_dialog(
+    parent_widget: Gtk.Widget | None,
+    on_toast: Callable[[str], None] | None = None,
+) -> None:
+    """Present redacted in-app diagnostic, API, and playback logs dialog."""
+    dlg = Adw.Dialog(
+        title=_("Diagnostic & API Logs"),
+        content_width=760,
+        content_height=520,
+    )
+    toolbar = Adw.ToolbarView()
+    header = Adw.HeaderBar()
+
+    refresh_btn = Gtk.Button(label=_("Refresh"))
+    clear_btn = Gtk.Button(label=_("Clear"))
+    copy_btn = Gtk.Button(label=_("Copy Logs"))
+    copy_btn.add_css_class("suggested-action")
+
+    header.pack_start(refresh_btn)
+    header.pack_start(clear_btn)
+    header.pack_end(copy_btn)
+    toolbar.add_top_bar(header)
+
+    body = Gtk.Box(
+        orientation=Gtk.Orientation.VERTICAL,
+        spacing=8,
+        margin_top=10,
+        margin_bottom=12,
+        margin_start=12,
+        margin_end=12,
+    )
+    path_lbl = Gtk.Label(
+        label=_("Log file: {path}").format(path=scrub_sensitive_text(get_app_log_path())),
+        xalign=0,
+        ellipsize=Pango.EllipsizeMode.MIDDLE,
+    )
+    path_lbl.add_css_class("dim-label")
+    path_lbl.add_css_class("caption")
+    body.append(path_lbl)
+
+    scrolled = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
+    text_view = Gtk.TextView(
+        editable=False,
+        cursor_visible=False,
+        monospace=True,
+        wrap_mode=Gtk.WrapMode.WORD_CHAR,
+        top_margin=8,
+        bottom_margin=8,
+        left_margin=10,
+        right_margin=10,
+    )
+    buf = text_view.get_buffer()
+    scrolled.set_child(text_view)
+    frame = Gtk.Frame(vexpand=True, hexpand=True)
+    frame.set_child(scrolled)
+    body.append(frame)
+
+    def _populate() -> None:
+        content = get_recent_logs(400) or _(
+            "No diagnostic or API logs recorded yet. Open Explore or Telegram Cloud to record requests."
+        )
+        buf.set_text(content)
+        end_iter = buf.get_end_iter()
+        text_view.scroll_to_iter(end_iter, 0.0, False, 0.0, 1.0)
+
+    def _on_copy(_btn: Gtk.Button) -> None:
+        start_it, end_it = buf.get_bounds()
+        txt = buf.get_text(start_it, end_it, False)
+        disp = Gdk.Display.get_default()
+        if disp is not None:
+            disp.get_clipboard().set(txt)
+        copy_btn.set_label(_("Copied"))
+        GLib.timeout_add_seconds(
+            2,
+            lambda: (copy_btn.set_label(_("Copy Logs")), False)[1]
+            if copy_btn.get_parent() is not None
+            else False,
+        )
+        if on_toast is not None:
+            on_toast(_("Diagnostic logs copied"))
+
+    def _on_clear(_btn: Gtk.Button) -> None:
+        clear_recent_logs()
+        _populate()
+        if on_toast is not None:
+            on_toast(_("Diagnostic logs cleared"))
+
+    refresh_btn.connect("clicked", lambda *_: _populate())
+    clear_btn.connect("clicked", _on_clear)
+    copy_btn.connect("clicked", _on_copy)
+
+    _populate()
+    toolbar.set_content(body)
+    dlg.set_child(toolbar)
+    dlg.present(parent_widget)

@@ -14,12 +14,14 @@ import json
 import logging
 import os
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from .crash_reporting import scrub_sensitive_text
 from .storage import IMAGE_CACHE_DIR, normalize_api_base_url
 
 logger = logging.getLogger(__name__)
@@ -151,10 +153,21 @@ def _http_json(
         payload = json.dumps(body).encode("utf-8")
         req_headers["Content-Type"] = "application/json"
 
+    safe_url = scrub_sensitive_text(url)
+    t0 = time.monotonic()
     req = urllib.request.Request(url, data=payload, headers=req_headers, method=method)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             raw = resp.read().decode("utf-8")
+            elapsed_ms = int((time.monotonic() - t0) * 1000)
+            logger.info(
+                "API %s %s -> %d (%d ms, %d bytes)",
+                method,
+                safe_url,
+                resp.status,
+                elapsed_ms,
+                len(raw),
+            )
             return json.loads(raw) if raw.strip() else {}
     except urllib.error.HTTPError as err:
         detail = ""
@@ -172,10 +185,35 @@ def _http_json(
                 err.close()
             except Exception:
                 pass
+        elapsed_ms = int((time.monotonic() - t0) * 1000)
+        logger.warning(
+            "API %s %s -> HTTP %d (%d ms): %s",
+            method,
+            safe_url,
+            err.code,
+            elapsed_ms,
+            scrub_sensitive_text(detail),
+        )
         raise ApiError(f"HTTP {err.code}: {detail}") from err
     except urllib.error.URLError as err:
+        elapsed_ms = int((time.monotonic() - t0) * 1000)
+        logger.warning(
+            "API %s %s -> network error (%d ms): %s",
+            method,
+            safe_url,
+            elapsed_ms,
+            err.reason,
+        )
         raise ApiError(f"Network unreachable: {err.reason}") from err
     except Exception as err:
+        elapsed_ms = int((time.monotonic() - t0) * 1000)
+        logger.warning(
+            "API %s %s -> error (%d ms): %s",
+            method,
+            safe_url,
+            elapsed_ms,
+            scrub_sensitive_text(str(err)),
+        )
         raise ApiError(str(err)) from err
 
 
@@ -745,19 +783,26 @@ def download_to_file(
 ) -> str:
     """Download a remote stream URL to dest_path atomically."""
     os.makedirs(os.path.dirname(dest_path), exist_ok=True)
+    safe_url = scrub_sensitive_text(url)
+    logger.info("Download start %s -> %s", safe_url, os.path.basename(dest_path))
     req = urllib.request.Request(url, headers=_gateway_headers(client_key))
     tmp = f"{dest_path}.part"
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        total = int(resp.headers.get("Content-Length") or 0)
-        done = 0
-        with open(tmp, "wb") as fh:
-            while True:
-                chunk = resp.read(65536)
-                if not chunk:
-                    break
-                fh.write(chunk)
-                done += len(chunk)
-                if progress_cb:
-                    progress_cb(done, total)
-    os.replace(tmp, dest_path)
-    return dest_path
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            total = int(resp.headers.get("Content-Length") or 0)
+            done = 0
+            with open(tmp, "wb") as fh:
+                while True:
+                    chunk = resp.read(65536)
+                    if not chunk:
+                        break
+                    fh.write(chunk)
+                    done += len(chunk)
+                    if progress_cb:
+                        progress_cb(done, total)
+        os.replace(tmp, dest_path)
+        logger.info("Download complete %s (%d bytes)", os.path.basename(dest_path), done)
+        return dest_path
+    except Exception as err:
+        logger.warning("Download failed %s: %s", safe_url, scrub_sensitive_text(str(err)))
+        raise

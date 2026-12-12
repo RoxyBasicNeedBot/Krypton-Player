@@ -9,6 +9,7 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import logging
 import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -26,7 +27,10 @@ from .api_client import (
     download_to_file,
     fetch_cached_image,
 )
+from .crash_reporting import scrub_sensitive_text
 from .media_scanner import format_duration, format_size
+
+logger = logging.getLogger(__name__)
 from .preferences import settings
 from .storage import (
     clean_telegram_token,
@@ -381,6 +385,16 @@ class TelegramPage(Gtk.Box):
         if profile.stream_config is not None:
             sc = profile.stream_config
             get_mtproto_proxy().configure(sc.bot_token, sc.api_id, sc.api_hash)
+            logger.info(
+                "Telegram session verified (@%s); MTProto stream_config active (api_id=%d)",
+                profile.username or profile.first_name or "user",
+                sc.api_id,
+            )
+        else:
+            logger.warning(
+                "Telegram session verified (@%s) without MTProto stream_config; HTTP fallback only",
+                profile.username or profile.first_name or "user",
+            )
         label = profile.first_name or (f"@{profile.username}" if profile.username else _("Telegram Cloud"))
         self._profile_label.set_text(label)
         self._outer_stack.set_visible_child_name("cloud")
@@ -388,6 +402,7 @@ class TelegramPage(Gtk.Box):
         return False
 
     def _on_session_failed(self, err_msg: str) -> bool:
+        logger.warning("Telegram session check failed: %s", scrub_sensitive_text(err_msg))
         self._authenticated = False
         self._outer_stack.set_visible_child_name("connect")
         self._show_gate_error(err_msg)
@@ -430,14 +445,22 @@ class TelegramPage(Gtk.Box):
                         sel_chan.channel_id,
                         channel_username=sel_chan.username,
                     )
+                    logger.info(
+                        "Telegram channel %s loaded %d videos",
+                        sel_chan.username or sel_chan.channel_id,
+                        len(vids),
+                    )
                     GLib.idle_add(self._apply_videos, vids, None)
                 elif mode == "channels":
                     chans = client.get_channels()
+                    logger.info("Telegram Cloud loaded %d channels", len(chans))
                     GLib.idle_add(self._apply_channels, chans, None)
                 else:
                     vids = client.get_videos()
+                    logger.info("Telegram Cloud loaded %d items", len(vids))
                     GLib.idle_add(self._apply_videos, vids, None)
             except Exception as err:
+                logger.warning("Telegram Cloud fetch failed: %s", scrub_sensitive_text(str(err)))
                 GLib.idle_add(self._apply_fetch_error, str(err))
 
         threading.Thread(target=worker, daemon=True, name="krypton-tg-fetch").start()
@@ -669,7 +692,15 @@ class TelegramPage(Gtk.Box):
         return get_mtproto_proxy().resolve_stream_url(video, headers=headers)
 
     def _play_video(self, video: TelegramVideoItem) -> None:
-        self._on_play_stream(self._resolve_playable_url(video), video.title)
+        url = self._resolve_playable_url(video)
+        logger.info(
+            "Telegram play title=%r msg_id=%d size=%d url=%s",
+            video.title,
+            video.message_id,
+            video.file_size,
+            scrub_sensitive_text(url),
+        )
+        self._on_play_stream(url, video.title)
 
     def _prompt_add_channel(self) -> None:
         dialog = Adw.AlertDialog(
