@@ -31,12 +31,11 @@ from .preferences import settings
 from .storage import (
     clean_telegram_token,
     clear_telegram_token,
-    get_builtin_api_base_url,
     load_auth_secrets,
-    normalize_api_base_url,
     resolve_api_base_url,
     save_auth_secrets,
 )
+from .telegram_mtproto import get_mtproto_proxy
 from .ui_helpers import make_page_header
 
 
@@ -128,7 +127,6 @@ class TelegramPage(Gtk.Box):
         title.add_css_class("title-2")
         card.append(title)
 
-        has_builtin = bool(get_builtin_api_base_url())
         desc = Gtk.Label(
             label=_("Paste your personal Telegram linking token below to unlock your cloud videos and channels."),
             wrap=True,
@@ -136,14 +134,6 @@ class TelegramPage(Gtk.Box):
         )
         desc.add_css_class("dim-label")
         card.append(desc)
-
-        if has_builtin:
-            pre_pill = Gtk.Label(
-                label=_("Krypton Backend configured automatically"),
-                halign=Gtk.Align.CENTER,
-            )
-            pre_pill.add_css_class("krypton-backend-badge")
-            card.append(pre_pill)
 
         # 3-step instructions (mirrors Android TelegramConnectScreen)
         steps_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -177,23 +167,6 @@ class TelegramPage(Gtk.Box):
         self._token_row = Adw.PasswordEntryRow(title=_("Telegram Linking Token"))
         self._token_row.connect("entry-activated", lambda *_: self._on_link_clicked())
         group.add(self._token_row)
-
-        secrets = load_auth_secrets()
-        self._api_url_row = Adw.EntryRow(title=_("Custom Backend URL (Optional)"))
-        self._api_url_row.set_text(settings.get_string("api-base-url"))
-        self._client_key_row = Adw.PasswordEntryRow(title=_("Custom Client Key (Optional)"))
-        if settings.get_string("api-base-url"):
-            self._client_key_row.set_text(secrets.get("api_client_key", ""))
-
-        adv_exp = Adw.ExpanderRow(
-            title=_("Custom Backend Override (Optional)"),
-            subtitle=_("Using pre-configured Krypton backend automatically")
-            if has_builtin
-            else _("Only needed for self-hosted backend instances"),
-        )
-        adv_exp.add_row(self._api_url_row)
-        adv_exp.add_row(self._client_key_row)
-        group.add(adv_exp)
         card.append(group)
 
         self._gate_error_lbl = Gtk.Label(label="", wrap=True, xalign=0, visible=False)
@@ -327,13 +300,10 @@ class TelegramPage(Gtk.Box):
         return box
 
     def sync_auth_state(self) -> None:
-        """Keep Telegram strictly locked until a valid token & API URL verify."""
+        """Keep Telegram strictly locked until a valid token verifies against built-in backend."""
         secrets = load_auth_secrets()
         token = secrets.get("telegram_token", "").strip()
-        api_url = resolve_api_base_url(settings.get_string("api-base-url"))
-        self._api_url_row.set_text(settings.get_string("api-base-url"))
-        if settings.get_string("api-base-url"):
-            self._client_key_row.set_text(secrets.get("api_client_key", ""))
+        api_url = resolve_api_base_url()
 
         if not token or not api_url:
             self._authenticated = False
@@ -353,14 +323,13 @@ class TelegramPage(Gtk.Box):
         threading.Thread(target=worker, daemon=True, name="krypton-tg-verify").start()
 
     def _on_link_clicked(self) -> None:
-        raw_url = self._api_url_row.get_text().strip()
-        api_url = normalize_api_base_url(raw_url) or resolve_api_base_url()
+        api_url = resolve_api_base_url()
         secrets = load_auth_secrets()
-        client_key = self._client_key_row.get_text().strip() or secrets.get("api_client_key", "")
+        client_key = secrets.get("api_client_key", "")
         token = clean_telegram_token(self._token_row.get_text())
 
         if not api_url:
-            self._show_gate_error(_("Built-in backend URL is not bundled in this local build. Open Custom Backend Override below or install the GitHub Actions Flatpak build."))
+            self._show_gate_error(_("Built-in backend URL is not bundled in this local build. Install the official Snap/Flatpak release build."))
             return
         if not token:
             self._show_gate_error(_("Paste your Telegram linking token from @kryptonplayerbot."))
@@ -375,7 +344,7 @@ class TelegramPage(Gtk.Box):
         def worker() -> None:
             try:
                 profile = client.verify_token()
-                GLib.idle_add(self._complete_linking, raw_url, self._client_key_row.get_text().strip(), token, profile)
+                GLib.idle_add(self._complete_linking, token, profile)
             except Exception as err:
                 GLib.idle_add(self._fail_linking, str(err))
 
@@ -387,19 +356,12 @@ class TelegramPage(Gtk.Box):
 
     def _complete_linking(
         self,
-        custom_url: str,
-        custom_key: str,
         token: str,
         profile: TelegramProfile,
     ) -> bool:
-        if custom_url:
-            settings.set_string("api-base-url", normalize_api_base_url(custom_url) or custom_url)
         settings.set_string("telegram-username", profile.username)
         settings.set_string("telegram-first-name", profile.first_name)
-        updates = {"telegram_token": token}
-        if custom_key:
-            updates["api_client_key"] = custom_key
-        save_auth_secrets(updates)
+        save_auth_secrets({"telegram_token": token})
         self._token_row.set_text("")
         self._link_btn.set_sensitive(True)
         self._link_btn.set_label(_("Link Account"))
@@ -416,6 +378,9 @@ class TelegramPage(Gtk.Box):
     def _on_session_verified(self, profile: TelegramProfile) -> bool:
         self._authenticated = True
         self._profile = profile
+        if profile.stream_config is not None:
+            sc = profile.stream_config
+            get_mtproto_proxy().configure(sc.bot_token, sc.api_id, sc.api_hash)
         label = profile.first_name or (f"@{profile.username}" if profile.username else _("Telegram Cloud"))
         self._profile_label.set_text(label)
         self._outer_stack.set_visible_child_name("cloud")
@@ -430,6 +395,7 @@ class TelegramPage(Gtk.Box):
 
     def _disconnect_account(self) -> None:
         clear_telegram_token()
+        get_mtproto_proxy().reset()
         settings.set_string("telegram-username", "")
         settings.set_string("telegram-first-name", "")
         self._authenticated = False
@@ -442,7 +408,7 @@ class TelegramPage(Gtk.Box):
 
     def _active_client(self) -> TelegramApiClient | None:
         secrets = load_auth_secrets()
-        api_url = resolve_api_base_url(settings.get_string("api-base-url"))
+        api_url = resolve_api_base_url()
         token = secrets.get("telegram_token", "").strip()
         if not api_url or not token:
             return None
@@ -460,7 +426,10 @@ class TelegramPage(Gtk.Box):
         def worker() -> None:
             try:
                 if sel_chan is not None:
-                    vids = client.get_channel_videos(sel_chan.channel_id)
+                    vids = client.get_channel_videos(
+                        sel_chan.channel_id,
+                        channel_username=sel_chan.username,
+                    )
                     GLib.idle_add(self._apply_videos, vids, None)
                 elif mode == "channels":
                     chans = client.get_channels()
@@ -658,7 +627,7 @@ class TelegramPage(Gtk.Box):
         play_btn = Gtk.Button(icon_name="krypton-playback-start-symbolic", tooltip_text=_("Stream Video"))
         play_btn.add_css_class("circular")
         play_btn.add_css_class("suggested-action")
-        play_btn.connect("clicked", lambda *_, vid=v: self._on_play_stream(vid.stream_url, vid.title))
+        play_btn.connect("clicked", lambda *_, vid=v: self._play_video(vid))
         box.append(play_btn)
 
         row.set_child(box)
@@ -688,7 +657,19 @@ class TelegramPage(Gtk.Box):
             return
         v = getattr(row, "_tg_video", None)
         if v is not None:
-            self._on_play_stream(v.stream_url, v.title)
+            self._play_video(v)
+
+    def _resolve_playable_url(self, video: TelegramVideoItem) -> str:
+        client = self._active_client()
+        headers = (
+            {"X-Arch-Client-Key": client.client_key}
+            if client and client.client_key
+            else None
+        )
+        return get_mtproto_proxy().resolve_stream_url(video, headers=headers)
+
+    def _play_video(self, video: TelegramVideoItem) -> None:
+        self._on_play_stream(self._resolve_playable_url(video), video.title)
 
     def _prompt_add_channel(self) -> None:
         dialog = Adw.AlertDialog(
@@ -741,11 +722,12 @@ class TelegramPage(Gtk.Box):
             return
         dl_dir = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD) or os.path.expanduser("~/Downloads")
         dest = os.path.join(dl_dir, "Krypton Player", os.path.basename(video.title) or f"{video.file_id}.mp4")
+        source_url = self._resolve_playable_url(video)
         self._on_toast(_("Downloading {name}…").format(name=video.title))
 
         def work():
             try:
-                download_to_file(video.stream_url, dest, client_key=client.client_key)
+                download_to_file(source_url, dest, client_key=client.client_key)
                 GLib.idle_add(self._on_toast, _("Saved to {path}").format(path=dest))
             except Exception as err:
                 GLib.idle_add(self._on_toast, _("Download failed: {err}").format(err=err))

@@ -24,12 +24,6 @@ from gettext import gettext as _
 
 from gi.repository import Adw, Gdk, Gio, Gtk
 
-from .storage import (
-    get_builtin_api_base_url,
-    load_auth_secrets,
-    normalize_api_base_url,
-    save_auth_secrets,
-)
 from .utils import CONFIG_DIR, display, has_host_permission, is_flatpak
 
 logger = logging.getLogger(__name__)
@@ -109,10 +103,6 @@ class Preferences(Adw.Dialog):
     audio_lang_row: Adw.EntryRow = Gtk.Template.Child()
     scan_all_folders_row: Adw.SwitchRow = Gtk.Template.Child()
     crash_reporting_row: Adw.SwitchRow = Gtk.Template.Child()
-    explore_provider_row: Adw.ComboRow = Gtk.Template.Child()
-    api_base_url_row: Adw.EntryRow = Gtk.Template.Child()
-    api_client_key_row: Adw.PasswordEntryRow = Gtk.Template.Child()
-    tmdb_api_key_row: Adw.PasswordEntryRow = Gtk.Template.Child()
 
     def __init__(self, window, **kwargs):
         super().__init__(**kwargs)
@@ -138,7 +128,6 @@ class Preferences(Adw.Dialog):
         self.sub_bg_color_btn.connect("notify::rgba", self._on_sub_bg_color_selected)
         self.sub_bg_color_btn.set_rgba(self.sub_bg_color)
 
-        self._init_api_prefs()
         self.connect("closed", self._disconnect_settings)
 
     def _sync_back_setts(self, mpv):
@@ -197,31 +186,7 @@ class Preferences(Adw.Dialog):
             for key, callback in handlers.items()
         ]
 
-    def _init_api_prefs(self):
-        providers = ["imdb", "gateway", "tmdb"]
-        user_prov = settings.get_user_value("explore-provider")
-        curr = (user_prov.get_string() if user_prov is not None else None) or (
-            "gateway" if get_builtin_api_base_url() else (settings.get_string("explore-provider") or "imdb")
-        )
-        self.explore_provider_row.set_selected(providers.index(curr) if curr in providers else 0)
-        self.explore_provider_row.connect(
-            "notify::selected",
-            lambda dd, _gp: settings.set_string("explore-provider", providers[dd.get_selected()]),
-        )
-
-        self.api_base_url_row.set_text(settings.get_string("api-base-url"))
-        secrets = load_auth_secrets(include_builtin=False)
-        self.api_client_key_row.set_text(secrets.get("api_client_key", ""))
-        self.tmdb_api_key_row.set_text(secrets.get("tmdb_api_key", ""))
-
     def _disconnect_settings(self, *a):
-        raw_url = self.api_base_url_row.get_text().strip()
-        norm_url = normalize_api_base_url(raw_url)
-        settings.set_string("api-base-url", norm_url or raw_url)
-        save_auth_secrets({
-            "api_client_key": self.api_client_key_row.get_text().strip(),
-            "tmdb_api_key": self.tmdb_api_key_row.get_text().strip(),
-        })
         for connection_id in self._setting_ids:
             settings.disconnect(connection_id)
 

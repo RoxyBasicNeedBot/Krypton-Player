@@ -302,7 +302,7 @@ template $Preferences: Adw.Dialog {
 			}
 
 			Adw.PreferencesGroup {
-				title: _("Library &amp; API Integration");
+				title: _("Libraries &amp; Diagnostics");
 
 				Adw.SwitchRow scan_all_folders_row {
 					title: _("Scan All Home Video Folders");
@@ -312,35 +312,6 @@ template $Preferences: Adw.Dialog {
 				Adw.SwitchRow crash_reporting_row {
 					title: _("Automatic Crash Reporting");
 					subtitle: _("Send anonymized crash traces to Sentry without file paths or tokens");
-				}
-
-				Adw.ComboRow explore_provider_row {
-					title: _("Explore Metadata API");
-
-					model: StringList {
-						strings [
-							_("IMDb Live API (api.imdbapi.dev)"),
-							_("Krypton Worker Gateway"),
-							_("Direct TMDB API"),
-						]
-					};
-				}
-
-				Adw.ExpanderRow {
-					title: _("Custom Backend &amp; API Keys (Optional)");
-					subtitle: _("Built-in Krypton backend and IMDb APIs work automatically");
-
-					Adw.EntryRow api_base_url_row {
-						title: _("Custom Backend URL");
-					}
-
-					Adw.PasswordEntryRow api_client_key_row {
-						title: _("API Client Key");
-					}
-
-					Adw.PasswordEntryRow tmdb_api_key_row {
-						title: _("TMDB API Key");
-					}
 				}
 			}
 

@@ -18,9 +18,7 @@ from gi.repository import Adw, Gtk, Pango
 from .preferences import settings
 from .storage import (
     clean_telegram_token,
-    get_builtin_api_base_url,
     load_auth_secrets,
-    normalize_api_base_url,
     save_auth_secrets,
 )
 from .ui_helpers import pick_folder_dialog
@@ -181,10 +179,10 @@ class OnboardingView(Gtk.Box):
 
     def _build_step_cloud(self) -> Gtk.Widget:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        heading = Gtk.Label(label=_("Explore & Telegram Cloud (Optional)"), xalign=0)
+        heading = Gtk.Label(label=_("Telegram Cloud (Optional)"), xalign=0)
         heading.add_css_class("title-2")
         sub = Gtk.Label(
-            label=_("Explore loads live IMDb listings directly. Connect a Worker URL or Telegram token whenever ready."),
+            label=_("Backend services and Explore are pre-configured. Optionally paste your personal Telegram linking token to access cloud videos."),
             xalign=0,
             wrap=True,
         )
@@ -193,19 +191,9 @@ class OnboardingView(Gtk.Box):
         box.append(sub)
 
         secrets = load_auth_secrets()
-        has_builtin = bool(get_builtin_api_base_url())
-
-        if has_builtin:
-            pre_lbl = Gtk.Label(
-                label=_("Krypton Backend &amp; Explore APIs are configured automatically"),
-                xalign=0,
-                wrap=True,
-            )
-            pre_lbl.add_css_class("krypton-backend-badge")
-            box.append(pre_lbl)
 
         self._token_entry = Gtk.PasswordEntry(
-            placeholder_text=_("Paste /start token for Telegram Cloud (optional)"),
+            placeholder_text=_("Paste /start token from @kryptonplayerbot (optional)"),
             show_peek_icon=True,
         )
         if secrets.get("telegram_token"):
@@ -214,7 +202,7 @@ class OnboardingView(Gtk.Box):
         box.append(self._token_entry)
 
         note = Gtk.Label(
-            label=_("All tokens stay private inside ~/.config/krypton-player/auth.json (0600 permissions)."),
+            label=_("Your session stays private inside ~/.config/krypton-player/auth.json (0600 permissions)."),
             xalign=0,
             wrap=True,
             ellipsize=Pango.EllipsizeMode.NONE,

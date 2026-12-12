@@ -75,6 +75,11 @@ class _MockApiHandler(http.server.BaseHTTPRequestHandler):
                         "user_id": 4242,
                         "username": "roxy_tester",
                         "first_name": "Roxy",
+                        "stream_config": {
+                            "bot_token": "999999:TEST_BOT_TOKEN_PLACEHOLDER",
+                            "api_id": 123456,
+                            "api_hash": "0123456789abcdef0123456789abcdef",
+                        },
                     },
                 )
             else:
@@ -137,6 +142,24 @@ class _MockApiHandler(http.server.BaseHTTPRequestHandler):
                             "channel_title": "Krypton Demo",
                             "member_count": 500,
                             "video_count": 1,
+                        }
+                    ]
+                },
+            )
+            return
+
+        if self.path.startswith("/imdb/titles"):
+            self._send_json(
+                200,
+                {
+                    "titles": [
+                        {
+                            "id": "tt0133093",
+                            "type": "MOVIE",
+                            "primaryTitle": "Gateway IMDb Movie",
+                            "startYear": 1999,
+                            "rating": {"aggregateRating": 8.7},
+                            "primaryImage": {"url": "https://m.media-amazon.com/images/M/demo.jpg"},
                         }
                     ]
                 },
@@ -751,6 +774,116 @@ class KryptonLinuxTests(unittest.TestCase):
                     text=True,
                 )
                 self.assertEqual(res.returncode, 0, msg=res.stdout + res.stderr)
+
+    def test_explore_gateway_imdb_fallback_and_mtproto_range_proxy(self):
+        import unittest.mock as mock
+        import urllib.request
+        from krypton_player import telegram_mtproto
+
+        # 1. Verify stream_config parsed on verify_token
+        good = TelegramApiClient(self.base_url, "VALID-TOKEN-123")
+        prof = good.verify_token()
+        self.assertIsNotNone(prof.stream_config)
+        self.assertEqual(prof.stream_config.api_id, 123456)
+
+        # 2. Verify Explore gateway falls back from broken /tmdb/ -> /imdb/ cleanly
+        with mock.patch.object(
+            ExploreApiClient,
+            "_fetch_tmdb_category",
+            side_effect=ApiError("HTTP 502"),
+        ):
+            gw_fallback = ExploreApiClient(provider="gateway", api_base_url=self.base_url)
+            items = gw_fallback.fetch_category("popular_movies")
+            self.assertEqual(len(items), 1)
+            self.assertEqual(items[0].title, "Gateway IMDb Movie")
+            self.assertIn(f"{self.base_url}imdb/image/M/demo.jpg", items[0].poster_url)
+
+        # 3. Verify Range parser and local MTProto HTTP Byte-Range proxy
+        self.assertEqual(telegram_mtproto.parse_range_header("bytes=0-", 100), (0, 99))
+        self.assertEqual(telegram_mtproto.parse_range_header("bytes=10-19", 100), (10, 19))
+        self.assertEqual(telegram_mtproto.parse_range_header("bytes=-5", 100), (95, 99))
+        self.assertIsNone(telegram_mtproto.parse_range_header("bytes=500-600", 100))
+
+        payload = bytes((i % 251) for i in range(12000))
+
+        class _FakeClient:
+            def is_connected(self):
+                return True
+
+            async def get_messages(self, entity, ids):
+                return types.SimpleNamespace(
+                    document=types.SimpleNamespace(size=len(payload), mime_type="video/mp4"),
+                    photo=None,
+                    media=True,
+                )
+
+            async def iter_download(self, media, offset=0, request_size=524288):
+                # Emulate MTProto 4KB aligned offset chunking
+                self.last_offset = offset
+                pos = offset
+                while pos < len(payload):
+                    nxt = min(len(payload), pos + 4096)
+                    yield payload[pos:nxt]
+                    pos = nxt
+
+            async def disconnect(self):
+                return None
+
+        fake_client = _FakeClient()
+        proxy = telegram_mtproto.TelegramMtprotoProxy()
+        proxy._creds = ("fake-bot", 12345, "fakehash")
+        proxy._client = fake_client
+
+        from krypton_player.api_client import TelegramVideoItem
+
+        vid = TelegramVideoItem(
+            file_id="mt_1",
+            title="Large Movie 2GB.mp4",
+            file_size=len(payload),
+            mime_type="video/mp4",
+            chat_id=-100123456,
+            message_id=77,
+            stream_url="https://example.invalid/api/stream/mt_1",
+        )
+        with (
+            mock.patch.object(telegram_mtproto, "TelegramClient", object),
+            mock.patch.object(proxy, "_get_connected_client", new=mock.AsyncMock(return_value=fake_client)),
+        ):
+            local_url = proxy.resolve_stream_url(vid)
+            self.assertTrue(local_url.startswith("http://127.0.0.1:"))
+
+            # Request an unaligned mid-stream Byte-Range across 4KB boundary (5000..9005)
+            req = urllib.request.Request(local_url, headers={"Range": "bytes=5000-9005"})
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                self.assertEqual(resp.status, 206)
+                self.assertEqual(resp.headers.get("Content-Range"), f"bytes 5000-9005/{len(payload)}")
+                body = resp.read()
+                self.assertEqual(body, payload[5000:9006])
+                self.assertEqual(fake_client.last_offset, 4096)
+        proxy.reset()
+
+    def test_no_manual_api_override_inputs_in_ui_sources(self):
+        forbidden = (
+            "Custom Backend URL",
+            "Custom Backend Override",
+            "Custom Client Key",
+            "API Settings",
+            "Connect a Worker URL",
+            "tmdb_api_key_row",
+            "api_base_url_row",
+        )
+        for fname in (
+            "explore_page.py",
+            "telegram_page.py",
+            "settings_page.py",
+            "preferences.py",
+            "preferences.blp",
+            "onboarding_view.py",
+        ):
+            with open(os.path.join(PKG_DIR, fname), encoding="utf-8") as fh:
+                txt = fh.read()
+            for marker in forbidden:
+                self.assertNotIn(marker, txt, msg=f"Manual API UI '{marker}' found in {fname}")
 
 
 if __name__ == "__main__":

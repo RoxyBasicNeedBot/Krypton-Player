@@ -18,9 +18,7 @@ from gi.repository import Adw, Gio, Gtk
 from .preferences import settings
 from .storage import (
     clear_telegram_token,
-    get_builtin_api_base_url,
     load_auth_secrets,
-    normalize_api_base_url,
 )
 from .ui_helpers import make_layout_option_card, make_page_header, pick_folder_dialog
 from .utils import WATCH_HISTORY_JSONL
@@ -202,43 +200,8 @@ class SettingsPage(Gtk.Box):
         player_group.add(adv_row)
         prefs.add(player_group)
 
-        # 4. Explore & Telegram Cloud
-        cloud_group = Adw.PreferencesGroup(title=_("Explore API &amp; Telegram Cloud"))
-
-        provider_row = Adw.ComboRow(
-            title=_("Explore data provider"),
-            subtitle=_("Source for live movies and series metadata."),
-        )
-        provider_row.set_model(Gtk.StringList.new([
-            _("IMDb Live API"),
-            _("Krypton Backend Gateway"),
-            _("TMDB Direct API"),
-        ]))
-        p_map = ["imdb", "gateway", "tmdb"]
-        builtin_url = get_builtin_api_base_url()
-        user_prov = settings.get_user_value("explore-provider")
-        curr_p = (user_prov.get_string() if user_prov is not None else None) or ("gateway" if builtin_url else (settings.get_string("explore-provider") or "imdb"))
-        provider_row.set_selected(p_map.index(curr_p) if curr_p in p_map else 0)
-        provider_row.connect(
-            "notify::selected",
-            lambda r, *_: settings.set_string("explore-provider", p_map[r.get_selected()]),
-        )
-        cloud_group.add(provider_row)
-
-        override_exp = Adw.ExpanderRow(
-            title=_("Custom Backend Override (Optional)"),
-            subtitle=_("Using built-in Krypton backend automatically")
-            if builtin_url
-            else _("Only needed if pointing to a self-hosted gateway"),
-        )
-        self._worker_row = Adw.EntryRow(
-            title=_("Custom Backend URL")
-        )
-        self._worker_row.set_text(settings.get_string("api-base-url"))
-        self._worker_row.connect("apply", self._on_worker_apply)
-        self._worker_row.set_show_apply_button(True)
-        override_exp.add_row(self._worker_row)
-        cloud_group.add(override_exp)
+        # 4. Telegram Cloud Session
+        cloud_group = Adw.PreferencesGroup(title=_("Telegram Cloud"))
 
         self._tg_row = Adw.ActionRow(title=_("Telegram Cloud session"), subtitle=_("Checking..."))
         self._tg_clear_btn = Gtk.Button(label=_("Disconnect"), valign=Gtk.Align.CENTER)
@@ -290,7 +253,6 @@ class SettingsPage(Gtk.Box):
                 card.add_css_class("krypton-layout-card-active")
             else:
                 card.remove_css_class("krypton-layout-card-active")
-        self._worker_row.set_text(settings.get_string("api-base-url"))
         self._refresh_folder_list("library-folders", self._video_expander)
         self._refresh_folder_list("music-folders", self._music_expander)
 
@@ -338,13 +300,6 @@ class SettingsPage(Gtk.Box):
         settings.set_strv(key, curr)
         self.sync_state()
         self._on_libraries_changed()
-
-    def _on_worker_apply(self, row: Adw.EntryRow) -> None:
-        norm = normalize_api_base_url(row.get_text())
-        settings.set_string("api-base-url", norm)
-        row.set_text(norm)
-        self._on_auth_changed()
-        self._on_toast(_("Worker API URL updated"))
 
     def _on_tg_disconnect(self, _btn) -> None:
         clear_telegram_token()

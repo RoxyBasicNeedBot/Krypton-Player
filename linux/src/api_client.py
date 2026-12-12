@@ -88,11 +88,19 @@ class ExploreMediaDetail:
 
 
 @dataclass
+class StreamConfig:
+    bot_token: str = ""
+    api_id: int = 0
+    api_hash: str = ""
+
+
+@dataclass
 class TelegramProfile:
     user_id: int
     username: str = ""
     first_name: str = ""
     profile_photo: str = ""
+    stream_config: StreamConfig | None = None
 
 
 @dataclass
@@ -121,6 +129,7 @@ class TelegramVideoItem:
     thumb_url: str = ""
     added_at: str = ""
     is_image: bool = False
+    channel_username: str = ""
 
 
 def _http_json(
@@ -227,7 +236,7 @@ class ExploreApiClient:
         client_key: str = "",
         tmdb_api_key: str = "",
     ):
-        self.provider = provider if provider in ("imdb", "gateway", "tmdb") else "imdb"
+        self.provider = provider if provider in ("imdb", "gateway", "tmdb", "auto") else "auto"
         self.api_base_url = normalize_api_base_url(api_base_url)
         self.client_key = client_key.strip()
         self.tmdb_api_key = tmdb_api_key.strip()
@@ -238,108 +247,199 @@ class ExploreApiClient:
                 return "gateway"
             if self.tmdb_api_key:
                 return "tmdb"
-            raise ApiError("Worker Gateway URL is not configured. Open Preferences -> API Settings.")
+            raise ApiError("Backend gateway URL is not configured in this build.")
         if self.provider == "tmdb":
             if self.tmdb_api_key:
                 return "tmdb"
             if self.api_base_url:
                 return "gateway"
-            raise ApiError("TMDB API key is not configured. Set a key or switch to IMDb Live API.")
+            raise ApiError("TMDB API key is not configured.")
+        if self.provider == "auto":
+            if self.api_base_url:
+                return "gateway"
+            if self.tmdb_api_key:
+                return "tmdb"
         return "imdb"
 
+    def _provider_chain(self) -> list[str]:
+        """Build ordered non-duplicate fallback chain starting from resolved provider."""
+        primary = self._effective_provider()
+        candidates = [primary]
+        if self.api_base_url:
+            candidates.extend(["gateway", "gateway_imdb"])
+        if self.tmdb_api_key:
+            candidates.append("tmdb")
+        # Only fall back to direct imdbapi.dev when no explicit missing-gateway error case
+        candidates.append("imdb")
+        seen: list[str] = []
+        for mode in candidates:
+            if mode not in seen:
+                seen.append(mode)
+        return seen
+
+    def _run_with_fallback(self, fn: Callable[[str], Any]) -> Any:
+        last_err: ApiError | None = None
+        for mode in self._provider_chain():
+            try:
+                return fn(mode)
+            except ApiError as err:
+                last_err = err
+                logger.warning("Explore mode %s failed (%s); trying next source", mode, err)
+        if last_err is not None:
+            raise last_err
+        raise ApiError("No Explore API provider available.")
+
+    def _imdb_request(self, path_and_query: str, use_gateway: bool = False) -> Any:
+        clean = path_and_query.lstrip("/")
+        if use_gateway and self.api_base_url:
+            return _http_json(
+                f"{self.api_base_url}imdb/{clean}",
+                headers=_gateway_headers(self.client_key),
+            )
+        return _http_json(f"{IMDB_API_BASE}/{clean}")
+
+    def _imdb_image(self, url: str) -> str:
+        raw = str(url or "").strip()
+        if not raw:
+            return ""
+        prefix = "https://m.media-amazon.com/images/"
+        if self.api_base_url and raw.startswith(prefix):
+            return f"{self.api_base_url}imdb/image/{raw[len(prefix):]}"
+        return raw
+
     def fetch_category(self, category_id: str) -> list[ExploreMediaItem]:
-        mode = self._effective_provider()
-        if mode == "imdb":
-            return self._fetch_imdb_category(category_id)
-        return self._fetch_tmdb_category(category_id, use_gateway=(mode == "gateway"))
+        def _run(mode: str) -> list[ExploreMediaItem]:
+            if mode == "imdb":
+                return self._fetch_imdb_category(category_id, use_gateway=False)
+            if mode == "gateway_imdb":
+                return self._fetch_imdb_category(category_id, use_gateway=True)
+            return self._fetch_tmdb_category(category_id, use_gateway=(mode == "gateway"))
+
+        return self._run_with_fallback(_run)
 
     def search(self, query: str) -> list[ExploreMediaItem]:
         clean_q = (query or "").strip()
         if not clean_q:
             return []
-        mode = self._effective_provider()
-        if mode == "imdb":
-            q = urllib.parse.quote(clean_q)
-            data = _http_json(f"{IMDB_API_BASE}/search/titles?query={q}&limit=24")
-            return [self._map_imdb_title(t) for t in data.get("titles", []) if t.get("id")]
-
         q = urllib.parse.quote(clean_q)
-        data = self._tmdb_request(f"search/multi?query={q}&language=en-US&page=1", use_gateway=(mode == "gateway"))
-        items: list[ExploreMediaItem] = []
-        for raw in data.get("results", []):
-            mtype = raw.get("media_type", "movie")
-            if mtype == "person":
-                img = self._tmdb_image(raw.get("profile_path"), use_gateway=(mode == "gateway"))
-                items.append(
-                    ExploreMediaItem(
-                        item_id=str(raw.get("id", "")),
-                        title=str(raw.get("name") or ""),
-                        media_type="person",
-                        poster_url=img,
-                        overview=str(raw.get("known_for_department") or ""),
-                        provider=mode,
-                    )
+
+        def _run(mode: str) -> list[ExploreMediaItem]:
+            if mode in ("imdb", "gateway_imdb"):
+                data = self._imdb_request(
+                    f"search/titles?query={q}&limit=24",
+                    use_gateway=(mode == "gateway_imdb"),
                 )
-            elif mtype in ("movie", "tv"):
-                items.append(self._map_tmdb_entry(raw, mtype, use_gateway=(mode == "gateway")))
-        return [it for it in items if it.item_id and it.title]
+                return [
+                    self._map_imdb_title(t, use_gateway=(mode == "gateway_imdb"))
+                    for t in data.get("titles", [])
+                    if t.get("id")
+                ]
+
+            data = self._tmdb_request(
+                f"search/multi?query={q}&language=en-US&page=1",
+                use_gateway=(mode == "gateway"),
+            )
+            items: list[ExploreMediaItem] = []
+            for raw in data.get("results", []):
+                mtype = raw.get("media_type", "movie")
+                if mtype == "person":
+                    img = self._tmdb_image(raw.get("profile_path"), use_gateway=(mode == "gateway"))
+                    items.append(
+                        ExploreMediaItem(
+                            item_id=str(raw.get("id", "")),
+                            title=str(raw.get("name") or ""),
+                            media_type="person",
+                            poster_url=img,
+                            overview=str(raw.get("known_for_department") or ""),
+                            provider=mode,
+                        )
+                    )
+                elif mtype in ("movie", "tv"):
+                    items.append(self._map_tmdb_entry(raw, mtype, use_gateway=(mode == "gateway")))
+            return [it for it in items if it.item_id and it.title]
+
+        return self._run_with_fallback(_run)
 
     def fetch_detail(self, item_id: str, media_type: str) -> ExploreMediaDetail:
-        mode = self._effective_provider()
-        if mode == "imdb" or item_id.startswith("tt"):
-            t = _http_json(f"{IMDB_API_BASE}/titles/{urllib.parse.quote(item_id)}")
-            credits_list: list[ExploreCredit] = []
+        if item_id.startswith("tt"):
+            modes = ["gateway_imdb", "imdb"] if self.api_base_url else ["imdb"]
+        else:
+            modes = [m for m in self._provider_chain() if m in ("gateway", "tmdb")]
+            if not modes:
+                modes = ["imdb"]
+
+        last_err: ApiError | None = None
+        for mode in modes:
             try:
-                cred_data = _http_json(f"{IMDB_API_BASE}/titles/{urllib.parse.quote(item_id)}/credits?pageSize=12")
-                for c in cred_data.get("credits", []):
-                    person = c.get("name") or {}
-                    chars = c.get("characters") or []
-                    role = ", ".join(chars) if chars else str(c.get("category") or "").title()
-                    p_img = (person.get("primaryImage") or {}).get("url") or ""
-                    if person.get("displayName"):
-                        credits_list.append(
-                            ExploreCredit(
-                                name=str(person["displayName"]),
-                                role=role,
-                                category=str(c.get("category") or ""),
-                                image_url=p_img,
-                            )
+                if mode in ("imdb", "gateway_imdb") or item_id.startswith("tt"):
+                    return self._fetch_imdb_detail(item_id, use_gateway=(mode == "gateway_imdb"))
+                return self._fetch_tmdb_detail(item_id, media_type, use_gateway=(mode == "gateway"))
+            except ApiError as err:
+                last_err = err
+        if last_err is not None:
+            raise last_err
+        raise ApiError("Failed loading title details.")
+
+    def _fetch_imdb_detail(self, item_id: str, use_gateway: bool = False) -> ExploreMediaDetail:
+        t = self._imdb_request(f"titles/{urllib.parse.quote(item_id)}", use_gateway=use_gateway)
+        credits_list: list[ExploreCredit] = []
+        try:
+            cred_data = self._imdb_request(
+                f"titles/{urllib.parse.quote(item_id)}/credits?pageSize=12",
+                use_gateway=use_gateway,
+            )
+            for c in cred_data.get("credits", []):
+                person = c.get("name") or {}
+                chars = c.get("characters") or []
+                role = ", ".join(chars) if chars else str(c.get("category") or "").title()
+                p_img = self._imdb_image((person.get("primaryImage") or {}).get("url") or "")
+                if person.get("displayName"):
+                    credits_list.append(
+                        ExploreCredit(
+                            name=str(person["displayName"]),
+                            role=role,
+                            category=str(c.get("category") or ""),
+                            image_url=p_img,
                         )
+                    )
+        except ApiError:
+            pass
+
+        seasons_count = 0
+        if str(t.get("type", "")).startswith("TV"):
+            try:
+                seasons_data = self._imdb_request(
+                    f"titles/{urllib.parse.quote(item_id)}/seasons",
+                    use_gateway=use_gateway,
+                )
+                seasons_count = len(seasons_data.get("seasons", []))
             except ApiError:
                 pass
 
-            seasons_count = 0
-            if str(t.get("type", "")).startswith("TV"):
-                try:
-                    seasons_data = _http_json(f"{IMDB_API_BASE}/titles/{urllib.parse.quote(item_id)}/seasons")
-                    seasons_count = len(seasons_data.get("seasons", []))
-                except ApiError:
-                    pass
+        rating_obj = t.get("rating") or {}
+        img_obj = t.get("primaryImage") or {}
+        runtime_sec = int(t.get("runtimeSeconds") or 0)
+        return ExploreMediaDetail(
+            item_id=str(t.get("id") or item_id),
+            title=str(t.get("primaryTitle") or t.get("originalTitle") or ""),
+            media_type="tv" if str(t.get("type", "")).startswith("TV") else "movie",
+            poster_url=self._imdb_image(img_obj.get("url") or ""),
+            rating=float(rating_obj.get("aggregateRating") or 0.0),
+            vote_count=int(rating_obj.get("voteCount") or 0),
+            year=str(t.get("startYear") or ""),
+            runtime_min=runtime_sec // 60 if runtime_sec > 0 else 0,
+            genres=[str(g) for g in (t.get("genres") or [])],
+            overview=str(t.get("plot") or ""),
+            credits=credits_list,
+            seasons_count=seasons_count,
+            provider="gateway" if use_gateway else "imdb",
+        )
 
-            rating_obj = t.get("rating") or {}
-            img_obj = t.get("primaryImage") or {}
-            runtime_sec = int(t.get("runtimeSeconds") or 0)
-            return ExploreMediaDetail(
-                item_id=str(t.get("id") or item_id),
-                title=str(t.get("primaryTitle") or t.get("originalTitle") or ""),
-                media_type="tv" if str(t.get("type", "")).startswith("TV") else "movie",
-                poster_url=str(img_obj.get("url") or ""),
-                rating=float(rating_obj.get("aggregateRating") or 0.0),
-                vote_count=int(rating_obj.get("voteCount") or 0),
-                year=str(t.get("startYear") or ""),
-                runtime_min=runtime_sec // 60 if runtime_sec > 0 else 0,
-                genres=[str(g) for g in (t.get("genres") or [])],
-                overview=str(t.get("plot") or ""),
-                credits=credits_list,
-                seasons_count=seasons_count,
-                provider="imdb",
-            )
-
-        use_gw = mode == "gateway"
+    def _fetch_tmdb_detail(self, item_id: str, media_type: str, use_gateway: bool) -> ExploreMediaDetail:
         kind = "tv" if media_type == "tv" else "movie"
         d = self._tmdb_request(
             f"{kind}/{urllib.parse.quote(item_id)}?append_to_response=credits&language=en-US",
-            use_gateway=use_gw,
+            use_gateway=use_gateway,
         )
         credits_list = []
         for cast_item in ((d.get("credits") or {}).get("cast") or [])[:12]:
@@ -348,7 +448,7 @@ class ExploreApiClient:
                     name=str(cast_item.get("name") or ""),
                     role=str(cast_item.get("character") or "Cast"),
                     category="actor",
-                    image_url=self._tmdb_image(cast_item.get("profile_path"), use_gateway=use_gw),
+                    image_url=self._tmdb_image(cast_item.get("profile_path"), use_gateway=use_gateway),
                 )
             )
         runtime_val = d.get("runtime") or (d.get("episode_run_time") or [0])[0] or 0
@@ -357,8 +457,8 @@ class ExploreApiClient:
             item_id=str(d.get("id") or item_id),
             title=str(d.get("title") or d.get("name") or ""),
             media_type=kind,
-            poster_url=self._tmdb_image(d.get("poster_path"), use_gateway=use_gw),
-            backdrop_url=self._tmdb_image(d.get("backdrop_path"), use_gateway=use_gw, size="w780"),
+            poster_url=self._tmdb_image(d.get("poster_path"), use_gateway=use_gateway),
+            backdrop_url=self._tmdb_image(d.get("backdrop_path"), use_gateway=use_gateway, size="w780"),
             rating=float(d.get("vote_average") or 0.0),
             vote_count=int(d.get("vote_count") or 0),
             year=date_val[:4],
@@ -368,10 +468,10 @@ class ExploreApiClient:
             tagline=str(d.get("tagline") or ""),
             credits=credits_list,
             seasons_count=int(d.get("number_of_seasons") or 0),
-            provider=mode,
+            provider="gateway" if use_gateway else "tmdb",
         )
 
-    def _fetch_imdb_category(self, category_id: str) -> list[ExploreMediaItem]:
+    def _fetch_imdb_category(self, category_id: str, use_gateway: bool = False) -> list[ExploreMediaItem]:
         params: dict[str, str] = {
             "sortBy": "SORT_BY_POPULARITY",
             "sortOrder": "DESC",
@@ -397,22 +497,23 @@ class ExploreApiClient:
             params["types"] = "MOVIE"
 
         qs = urllib.parse.urlencode(params)
-        data = _http_json(f"{IMDB_API_BASE}/titles?{qs}")
-        return [self._map_imdb_title(t) for t in data.get("titles", []) if t.get("id")]
+        data = self._imdb_request(f"titles?{qs}", use_gateway=use_gateway)
+        return [self._map_imdb_title(t, use_gateway=use_gateway) for t in data.get("titles", []) if t.get("id")]
 
-    def _map_imdb_title(self, t: dict[str, Any]) -> ExploreMediaItem:
+    def _map_imdb_title(self, t: dict[str, Any], use_gateway: bool = False) -> ExploreMediaItem:
         rating_obj = t.get("rating") or {}
         img_obj = t.get("primaryImage") or {}
         t_type = str(t.get("type") or "")
+        raw_img = str(img_obj.get("url") or "")
         return ExploreMediaItem(
             item_id=str(t.get("id") or ""),
             title=str(t.get("primaryTitle") or t.get("originalTitle") or ""),
             media_type="tv" if t_type.startswith("TV") else "movie",
-            poster_url=str(img_obj.get("url") or ""),
+            poster_url=self._imdb_image(raw_img) if use_gateway else raw_img,
             rating=float(rating_obj.get("aggregateRating") or 0.0),
             year=str(t.get("startYear") or ""),
             overview=str(t.get("plot") or ""),
-            provider="imdb",
+            provider="gateway" if use_gateway else "imdb",
         )
 
     def _tmdb_image(self, path: Any, use_gateway: bool, size: str = "w500") -> str:
@@ -493,11 +594,20 @@ class TelegramApiClient:
         if not isinstance(data, dict) or not data.get("success"):
             msg = data.get("message") if isinstance(data, dict) else None
             raise ApiError(str(msg or "Invalid or expired Telegram linking token."))
+        sc_raw = data.get("stream_config") if isinstance(data, dict) else None
+        stream_cfg = None
+        if isinstance(sc_raw, dict) and sc_raw.get("bot_token") and sc_raw.get("api_id") and sc_raw.get("api_hash"):
+            stream_cfg = StreamConfig(
+                bot_token=str(sc_raw["bot_token"]).strip(),
+                api_id=int(sc_raw["api_id"]),
+                api_hash=str(sc_raw["api_hash"]).strip(),
+            )
         return TelegramProfile(
             user_id=int(data.get("user_id") or 0),
             username=str(data.get("username") or ""),
             first_name=str(data.get("first_name") or ""),
             profile_photo=str(data.get("profile_photo") or ""),
+            stream_config=stream_cfg,
         )
 
     def get_videos(self) -> list[TelegramVideoItem]:
@@ -559,6 +669,7 @@ class TelegramApiClient:
         skip: int = 0,
         limit: int = 50,
         query: str | None = None,
+        channel_username: str = "",
     ) -> list[TelegramVideoItem]:
         self._require_config()
         data = _http_json(
@@ -571,7 +682,11 @@ class TelegramApiClient:
             headers=_gateway_headers(self.client_key),
         )
         raw_list = data.get("videos", []) if isinstance(data, dict) else []
-        return [self._map_video(dto) for dto in raw_list if dto.get("file_id")]
+        return [
+            self._map_video(dto, channel_username=channel_username)
+            for dto in raw_list
+            if dto.get("file_id")
+        ]
 
     def stream_url(self, file_id: str) -> str:
         return f"{self.api_base_url}api/stream/{urllib.parse.quote(file_id)}?token={urllib.parse.quote(self.token)}"
@@ -594,7 +709,7 @@ class TelegramApiClient:
             post_count=int(c.get("post_count") or 0),
         )
 
-    def _map_video(self, dto: dict[str, Any]) -> TelegramVideoItem:
+    def _map_video(self, dto: dict[str, Any], channel_username: str = "") -> TelegramVideoItem:
         file_id = str(dto.get("file_id") or "")
         file_name = str(dto.get("file_name") or "Video")
         mime_type = str(dto.get("mime_type") or "")
@@ -618,6 +733,7 @@ class TelegramApiClient:
             thumb_url=thumb_resolved,
             added_at=str(dto.get("added_at") or ""),
             is_image=is_image,
+            channel_username=str(dto.get("channel_username") or channel_username or ""),
         )
 
 

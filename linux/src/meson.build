@@ -66,6 +66,7 @@ krypton_sources = [
   'settings_page.py',
   'shortcuts.py',
   'storage.py',
+  'telegram_mtproto.py',
   'telegram_page.py',
   'ui_helpers.py',
   'utils.py',

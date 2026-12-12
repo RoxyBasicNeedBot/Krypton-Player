@@ -583,7 +583,7 @@ jobs:
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
         with:
           snap: ${{ steps.snapcraft.outputs.snap }}
-          release: ${{ vars.SNAP_RELEASE_CHANNEL || 'stable' }}
+          release: ${{ vars.SNAP_RELEASE_CHANNEL || 'stable,edge' }}
 
       - name: Sync Snap Store Icon & Metadata
         if: ${{ env.HAS_SNAP_CREDS == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}

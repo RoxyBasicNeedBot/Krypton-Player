@@ -23,13 +23,9 @@ from .api_client import (
     ExploreMediaItem,
     fetch_cached_image,
 )
-from .preferences import settings
 from .storage import (
-    get_builtin_api_base_url,
     load_auth_secrets,
-    normalize_api_base_url,
     resolve_api_base_url,
-    save_auth_secrets,
 )
 from .ui_helpers import make_page_header
 
@@ -55,42 +51,26 @@ class ExplorePage(Gtk.Box):
 
         self._build_ui()
 
-    def _resolved_provider(self) -> str:
-        user_val = settings.get_user_value("explore-provider")
-        if user_val is not None:
-            return user_val.get_string() or "imdb"
-        return "gateway" if get_builtin_api_base_url() else (settings.get_string("explore-provider") or "imdb")
-
     def _build_client(self) -> ExploreApiClient:
         secrets = load_auth_secrets()
+        api_url = resolve_api_base_url()
+        provider = "gateway" if api_url else ("tmdb" if secrets.get("tmdb_api_key") else "imdb")
         return ExploreApiClient(
-            provider=self._resolved_provider(),
-            api_base_url=resolve_api_base_url(settings.get_string("api-base-url")),
+            provider=provider,
+            api_base_url=api_url,
             client_key=secrets.get("api_client_key", ""),
             tmdb_api_key=secrets.get("tmdb_api_key", ""),
         )
 
     def _build_ui(self) -> None:
-        self._search_entry = Gtk.SearchEntry(placeholder_text=_("Search via live API…"))
+        self._search_entry = Gtk.SearchEntry(placeholder_text=_("Search Explore…"))
         self._search_entry.set_width_chars(24)
         self._search_entry.connect("activate", lambda *_: self.load_explore())
         self._search_entry.connect("search-changed", self._on_search_cleared)
 
-        # Inline API Source Config Popover
-        self._api_btn = Gtk.MenuButton(tooltip_text=_("API Source Configuration"))
-        self._api_btn.add_css_class("pill")
-        self._api_label = Gtk.Label(label=self._provider_badge_text())
-        api_btn_box = Gtk.Box(spacing=6)
-        api_btn_box.append(Gtk.Image.new_from_icon_name("krypton-globe-symbolic"))
-        api_btn_box.append(self._api_label)
-        self._api_btn.set_child(api_btn_box)
-        self._api_popover = Gtk.Popover()
-        self._api_btn.set_popover(self._api_popover)
-        self._rebuild_api_popover()
-
         refresh_btn = Gtk.Button(
             icon_name="krypton-refresh-symbolic",
-            tooltip_text=_("Reload from API"),
+            tooltip_text=_("Reload Catalog"),
         )
         refresh_btn.add_css_class("circular")
         refresh_btn.add_css_class("krypton-icon-pill")
@@ -98,8 +78,8 @@ class ExplorePage(Gtk.Box):
 
         top_bar, _hdr = make_page_header(
             _("Explore"),
-            subtitle=_("Discover trending movies and shows via live IMDb & backend APIs."),
-            actions=[self._search_entry, self._api_btn, refresh_btn],
+            subtitle=_("Discover trending movies and shows seamlessly via Krypton Cloud APIs."),
+            actions=[self._search_entry, refresh_btn],
         )
         self.append(top_bar)
 
@@ -166,7 +146,7 @@ class ExplorePage(Gtk.Box):
         self._error_status = Adw.StatusPage(
             icon_name="krypton-warning-symbolic",
             title=_("API Request Failed"),
-            description=_("Check your internet connection or configure your API Base URL."),
+            description=_("Unable to reach Krypton Explore right now. Check your internet connection and try again."),
         )
         self._error_status.add_css_class("krypton-empty-status")
         err_actions = Gtk.Box(
@@ -178,11 +158,7 @@ class ExplorePage(Gtk.Box):
         retry_btn.add_css_class("suggested-action")
         retry_btn.add_css_class("pill")
         retry_btn.connect("clicked", lambda *_: self.load_explore())
-        cfg_btn = Gtk.Button(label=_("API Settings"))
-        cfg_btn.add_css_class("pill")
-        cfg_btn.connect("clicked", lambda *_: self._api_popover.popup())
         err_actions.append(retry_btn)
-        err_actions.append(cfg_btn)
         self._error_status.set_child(err_actions)
         self._stack.add_named(self._error_status, "error")
 
@@ -194,77 +170,6 @@ class ExplorePage(Gtk.Box):
         self._stack.add_named(empty_status, "empty")
 
         self.append(self._stack)
-
-    def _provider_badge_text(self) -> str:
-        p = self._resolved_provider()
-        if p == "gateway":
-            return _("Worker API")
-        if p == "tmdb":
-            return _("TMDB API")
-        return _("IMDb API")
-
-    def _rebuild_api_popover(self) -> None:
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        box.set_margin_top(12)
-        box.set_margin_bottom(12)
-        box.set_margin_start(12)
-        box.set_margin_end(12)
-        box.set_size_request(340, -1)
-
-        title = Gtk.Label(label=_("Explore API Configuration"), xalign=0)
-        title.add_css_class("heading")
-        box.append(title)
-
-        providers = ["imdb", "gateway", "tmdb"]
-        prov_names = Gtk.StringList.new([
-            _("IMDb Live API (No Key Required)"),
-            _("Krypton Backend Gateway"),
-            _("Direct TMDB API"),
-        ])
-        curr = self._resolved_provider()
-        sel_idx = providers.index(curr) if curr in providers else 0
-        prov_dd = Gtk.DropDown(model=prov_names, selected=sel_idx)
-        box.append(prov_dd)
-
-        override_exp = Gtk.Expander(label=_("Custom override (optional)"))
-        override_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        override_box.set_margin_top(6)
-
-        url_entry = Gtk.Entry(
-            text=settings.get_string("api-base-url"),
-            placeholder_text=_("Uses built-in backend automatically"),
-        )
-        override_box.append(Gtk.Label(label=_("Custom Backend URL"), xalign=0, css_classes=["caption", "dim-label"]))
-        override_box.append(url_entry)
-
-        secrets = load_auth_secrets()
-        tmdb_entry = Gtk.PasswordEntry(show_peek_icon=True)
-        tmdb_entry.set_text(secrets.get("tmdb_api_key", ""))
-        tmdb_entry.set_property("placeholder-text", _("TMDB API Key (optional)"))
-        override_box.append(Gtk.Label(label=_("TMDB API Key"), xalign=0, css_classes=["caption", "dim-label"]))
-        override_box.append(tmdb_entry)
-        override_exp.set_child(override_box)
-        box.append(override_exp)
-
-        apply_btn = Gtk.Button(label=_("Save & Reload"))
-        apply_btn.add_css_class("suggested-action")
-        apply_btn.add_css_class("pill")
-
-        def on_apply(*_) -> None:
-            new_prov = providers[prov_dd.get_selected()]
-            raw_url = url_entry.get_text().strip()
-            norm_url = normalize_api_base_url(raw_url)
-            settings.set_string("explore-provider", new_prov)
-            settings.set_string("api-base-url", norm_url or raw_url)
-            save_auth_secrets({"tmdb_api_key": tmdb_entry.get_text().strip()})
-            self._api_label.set_text(self._provider_badge_text())
-            self._api_popover.popdown()
-            self.load_explore()
-
-        apply_btn.connect("clicked", on_apply)
-        box.append(apply_btn)
-
-        self._api_popover.set_child(box)
 
     def _on_category_toggled(self, btn: Gtk.ToggleButton, cat_id: str) -> None:
         if not btn.get_active():
@@ -284,7 +189,6 @@ class ExplorePage(Gtk.Box):
     def load_explore(self) -> None:
         self._generation += 1
         gen = self._generation
-        self._api_label.set_text(self._provider_badge_text())
         query = self._search_entry.get_text().strip()
         category = self._active_category
         client = self._build_client()

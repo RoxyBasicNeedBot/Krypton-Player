@@ -48,7 +48,7 @@ from .save_session import (
 )
 from .settings_page import SettingsPage
 from .shortcuts import INTERNAL_BINDINGS, populate_shortcuts_dialog_mpv
-from .storage import load_auth_secrets
+from .storage import load_auth_secrets, resolve_api_base_url
 from .telegram_page import TelegramPage
 from .utils import (
     CONFIG_DIR,
@@ -913,6 +913,16 @@ class KryptonWindow(Adw.ApplicationWindow):
         self._browse_mode = not enter_full_player
         self.mpv.stop()
         self.shuffle_toggle_btn.set_active(False)
+        try:
+            api_base = resolve_api_base_url()
+            secrets = load_auth_secrets()
+            client_key = secrets.get("api_client_key", "").strip()
+            if api_base and client_key and stream_url.startswith(api_base):
+                self.mpv.http_header_fields = f"X-Arch-Client-Key: {client_key}"
+            else:
+                self.mpv.http_header_fields = ""
+        except Exception:
+            pass
         self.mpv.loadfile(stream_url, "replace")
         self.mpv.pause = False
         if title:

@@ -72,6 +72,7 @@ parts:
       - iso-codes
       - libmpv2
       - python3-sentry-sdk
+      - python3-telethon
       - yt-dlp
     override-build: |
       craftctl default
