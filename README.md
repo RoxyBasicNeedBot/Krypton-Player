@@ -96,13 +96,13 @@ License    : GNU Affero General Public License v3.0
 
 | ⭐ Stars | 🍴 Forks | 📥 Total Downloads | 👀 Watchers | 🏷️ Latest Release | 🐛 Open Issues |
 | :---: | :---: | :---: | :---: | :---: | :---: |
-| **16** | **9** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[1](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
+| **17** | **9** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[1](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
 <p>
-  <b>🏆 Next Star Milestone:</b> `█████████████░░░░░░░` **64%** (16 / 25 ⭐)
+  <b>🏆 Next Star Milestone:</b> `██████████████░░░░░░` **68%** (17 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 11, 2026 • 15:25 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 12, 2026 • 00:38 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -406,11 +406,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`02ba8ba`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/02ba8bacd562c020e87e37699ddb1dbcbbc94f04) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 11, 2026 |
 | [`9cce50f`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/9cce50fa4e99877b67f614c03fa3f8a03f531001) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 11, 2026 |
 | [`18c19cf`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/18c19cf862755b8fdbd3a333ec830654a6eb6dac) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 11, 2026 |
 | [`4109ce3`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/4109ce39cb96a12d65e8845c5fc33b00b49727ed) | linux: use pure monochrome black-and-white brand icon for app and Snap | `@RoxyBasicNeedBot` | Dec 11, 2026 |
 | [`c839c72`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c839c72960ede7a9cc6956cf8199ea0cbd3ab798) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 11, 2026 |
-| [`3118b18`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/3118b1852908177b66e28bcc568e7292e78dc130) | snap: add 512px store icon, title, and draft-first manual store relea... | `@RoxyBasicNeedBot` | Dec 11, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
