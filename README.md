@@ -406,11 +406,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`0fbb605`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/0fbb60570367eaa8afb4fbfb4708edefaf85b8e0) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 12, 2026 |
 | [`c802543`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c802543bdbd9cf23b7f85fc7e036f889293c392f) | ci(release): bundle Snap inside unified APK+Flatpak release and auto-... | `@RoxyBasicNeedBot` | Dec 12, 2026 |
 | [`19aaf70`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/19aaf70ee5f79670a1b1c0d4689fd93f83664a65) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 12, 2026 |
 | [`551aec0`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/551aec056ebae449f5861615a63e5468320dea16) | chore(snap,ci): add root snapcraft.yaml for snapcraft.io and Telegram... | `@RoxyBasicNeedBot` | Dec 12, 2026 |
 | [`2b9f6bb`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/2b9f6bba997fb0461d5e8aa1fb98c518339a8a96) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 12, 2026 |
-| [`1f881bb`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/1f881bba82099056662e8b98e57bff94dd15aee1) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 12, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
