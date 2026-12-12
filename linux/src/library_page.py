@@ -74,11 +74,12 @@ class LibraryPage(Gtk.Box):
 
     def _build_ui(self) -> None:
         self._back_btn = Gtk.Button(
-            icon_name="go-previous-symbolic",
+            icon_name="krypton-back-symbolic",
             tooltip_text=_("Back to Folders"),
             visible=False,
         )
-        self._back_btn.add_css_class("krypton-toolbar-btn")
+        self._back_btn.add_css_class("circular")
+        self._back_btn.add_css_class("krypton-icon-pill")
         self._back_btn.connect("clicked", lambda *_: self.navigate_up())
 
         sort_model = Gtk.StringList.new([
@@ -89,37 +90,42 @@ class LibraryPage(Gtk.Box):
             _("Duration"),
         ])
         self._sort_dropdown = Gtk.DropDown(model=sort_model, tooltip_text=_("Sort Order"))
+        self._sort_dropdown.add_css_class("krypton-pill-dropdown")
         self._sort_dropdown.connect("notify::selected", self._on_sort_changed)
 
         self._view_toggle_btn = Gtk.Button(
-            icon_name="view-list-symbolic" if self._grid_mode else "view-grid-symbolic",
+            icon_name="krypton-view-list-symbolic" if self._grid_mode else "krypton-view-grid-symbolic",
             tooltip_text=_("Switch Grid / List View"),
         )
-        self._view_toggle_btn.add_css_class("krypton-toolbar-btn")
+        self._view_toggle_btn.add_css_class("circular")
+        self._view_toggle_btn.add_css_class("krypton-icon-pill")
         self._view_toggle_btn.connect("clicked", self._on_grid_list_toggled)
 
         self._folder_mgr_btn = Gtk.MenuButton(
             icon_name="krypton-settings-symbolic",
             tooltip_text=_("Manage Library Folders"),
         )
-        self._folder_mgr_btn.add_css_class("krypton-toolbar-btn")
+        self._folder_mgr_btn.add_css_class("circular")
+        self._folder_mgr_btn.add_css_class("krypton-icon-pill")
         self._folder_mgr_popover = Gtk.Popover()
         self._folder_mgr_btn.set_popover(self._folder_mgr_popover)
         self._rebuild_folder_manager_popover()
 
         add_folder_btn = Gtk.Button(tooltip_text=_("Add Folder"))
-        add_folder_btn.add_css_class("krypton-toolbar-btn")
+        add_folder_btn.add_css_class("pill")
+        add_folder_btn.add_css_class("krypton-pill-btn")
         add_btn_box = Gtk.Box(spacing=6)
-        add_btn_box.append(Gtk.Image.new_from_icon_name("folder-new-symbolic"))
+        add_btn_box.append(Gtk.Image.new_from_icon_name("krypton-add-folder-symbolic"))
         add_btn_box.append(Gtk.Label(label=_("Add folder")))
         add_folder_btn.set_child(add_btn_box)
         add_folder_btn.connect("clicked", lambda *_: self._prompt_add_folder())
 
         refresh_btn = Gtk.Button(
-            icon_name="view-refresh-symbolic",
+            icon_name="krypton-refresh-symbolic",
             tooltip_text=_("Rescan Folders"),
         )
-        refresh_btn.add_css_class("krypton-toolbar-btn")
+        refresh_btn.add_css_class("circular")
+        refresh_btn.add_css_class("krypton-icon-pill")
         refresh_btn.connect("clicked", lambda *_: self.refresh_library())
 
         header_bar, self._heading_label = make_page_header(
@@ -313,8 +319,9 @@ class LibraryPage(Gtk.Box):
                     hexpand=True,
                     ellipsize=Pango.EllipsizeMode.MIDDLE,
                 )
-                rm_btn = Gtk.Button(icon_name="user-trash-symbolic", tooltip_text=_("Remove Folder"))
+                rm_btn = Gtk.Button(icon_name="krypton-delete-symbolic", tooltip_text=_("Remove Folder"))
                 rm_btn.add_css_class("flat")
+                rm_btn.add_css_class("circular")
                 rm_btn.connect("clicked", lambda *_, p=folder_path: self._remove_custom_folder(p))
                 row.append(name_lbl)
                 row.append(rm_btn)
@@ -334,7 +341,7 @@ class LibraryPage(Gtk.Box):
         self._grid_mode = not self._grid_mode
         settings.set_boolean("library-grid-mode", self._grid_mode)
         self._view_toggle_btn.set_icon_name(
-            "view-list-symbolic" if self._grid_mode else "view-grid-symbolic"
+            "krypton-view-list-symbolic" if self._grid_mode else "krypton-view-grid-symbolic"
         )
         self._render_current_view()
 
@@ -536,7 +543,7 @@ class LibraryPage(Gtk.Box):
                 meta = Gtk.Label(label=f"{count_txt} · {format_size(folder.total_size)}")
                 meta.add_css_class("krypton-sb-sub")
                 box.append(meta)
-                box.append(Gtk.Image(icon_name="go-next-symbolic"))
+                box.append(Gtk.Image(icon_name="krypton-forward-symbolic"))
                 row.set_child(box)
                 self._list_box.append(row)
 
@@ -617,8 +624,9 @@ class LibraryPage(Gtk.Box):
                 info.append(s_lbl)
                 box.append(info)
 
-                play_btn = Gtk.Button(icon_name="media-playback-start-symbolic", tooltip_text=_("Play"), valign=Gtk.Align.CENTER)
+                play_btn = Gtk.Button(icon_name="krypton-playback-start-symbolic", tooltip_text=_("Play"), valign=Gtk.Align.CENTER)
                 play_btn.add_css_class("circular")
+                play_btn.add_css_class("suggested-action")
                 play_btn.connect("clicked", lambda _b, p=paths, i=idx: self._on_play_paths(p, i))
                 box.append(play_btn)
 

@@ -89,10 +89,11 @@ class ExplorePage(Gtk.Box):
         self._rebuild_api_popover()
 
         refresh_btn = Gtk.Button(
-            icon_name="view-refresh-symbolic",
+            icon_name="krypton-refresh-symbolic",
             tooltip_text=_("Reload from API"),
         )
         refresh_btn.add_css_class("circular")
+        refresh_btn.add_css_class("krypton-icon-pill")
         refresh_btn.connect("clicked", lambda *_: self.load_explore())
 
         top_bar, _hdr = make_page_header(

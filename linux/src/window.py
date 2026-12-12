@@ -419,7 +419,7 @@ class KryptonWindow(Adw.ApplicationWindow):
         top_left.set_margin_start(4)
 
         self._sidebar_open_btn = Gtk.Button(
-            icon_name="open-menu-symbolic",
+            icon_name="krypton-menu-symbolic",
             tooltip_text=_("Show Sidebar"),
             visible=False,
             can_focus=False,
@@ -429,7 +429,7 @@ class KryptonWindow(Adw.ApplicationWindow):
         top_left.append(self._sidebar_open_btn)
 
         self._sb_back_btn = Gtk.Button(
-            icon_name="go-previous-symbolic",
+            icon_name="krypton-back-symbolic",
             tooltip_text=_("Back"),
             sensitive=False,
             can_focus=False,
@@ -452,7 +452,7 @@ class KryptonWindow(Adw.ApplicationWindow):
 
         sb_ctrl_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         self._sidebar_toggle_in = Gtk.Button(
-            icon_name="open-menu-symbolic",
+            icon_name="krypton-menu-symbolic",
             tooltip_text=_("Toggle Sidebar"),
             can_focus=False,
         )
@@ -728,8 +728,8 @@ class KryptonWindow(Adw.ApplicationWindow):
         )
         avatar.add_css_class("krypton-sidebar-avatar")
         av_icon = Gtk.Image(
-            icon_name="krypton-cloud-symbolic",
-            pixel_size=15,
+            icon_name="krypton-telegram-symbolic",
+            pixel_size=16,
             halign=Gtk.Align.CENTER,
             valign=Gtk.Align.CENTER,
         )

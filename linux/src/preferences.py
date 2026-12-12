@@ -108,6 +108,7 @@ class Preferences(Adw.Dialog):
     subtitle_lang_row: Adw.EntryRow = Gtk.Template.Child()
     audio_lang_row: Adw.EntryRow = Gtk.Template.Child()
     scan_all_folders_row: Adw.SwitchRow = Gtk.Template.Child()
+    crash_reporting_row: Adw.SwitchRow = Gtk.Template.Child()
     explore_provider_row: Adw.ComboRow = Gtk.Template.Child()
     api_base_url_row: Adw.EntryRow = Gtk.Template.Child()
     api_client_key_row: Adw.PasswordEntryRow = Gtk.Template.Child()
@@ -169,6 +170,7 @@ class Preferences(Adw.Dialog):
             ("audio-languages", self.audio_lang_row, "text"),
             ("auto-window-resize", self.auto_resize_row, "active"),
             ("scan-all-folders", self.scan_all_folders_row, "active"),
+            ("crash-reporting-enabled", self.crash_reporting_row, "active"),
         ]
 
         for key, widget, property in bindings:

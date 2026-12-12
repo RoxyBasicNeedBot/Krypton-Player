@@ -13,7 +13,7 @@ template $Preferences: Adw.Dialog {
 			MenuButton warning_header_btn {
 				map => $_on_warning_header_btn_map();
 				tooltip-text: _("About Permissions");
-				icon-name: "info-outline-symbolic";
+				icon-name: "krypton-info-symbolic";
 
 				styles [
 					"warning-header-btn",
@@ -112,7 +112,7 @@ template $Preferences: Adw.Dialog {
 					[suffix]
 					MenuButton {
 						map => $_on_btn_warning_map();
-						icon-name: "info-outline-symbolic";
+						icon-name: "krypton-info-symbolic";
 						valign: center;
 
 						styles [
@@ -147,7 +147,7 @@ template $Preferences: Adw.Dialog {
 					[suffix]
 					MenuButton {
 						map => $_on_btn_warning_map();
-						icon-name: "info-outline-symbolic";
+						icon-name: "krypton-info-symbolic";
 						valign: center;
 
 						styles [
@@ -309,6 +309,11 @@ template $Preferences: Adw.Dialog {
 					subtitle: _("Automatically discover video folders in your home directory");
 				}
 
+				Adw.SwitchRow crash_reporting_row {
+					title: _("Automatic Crash Reporting");
+					subtitle: _("Send anonymized crash traces to Sentry without file paths or tokens");
+				}
+
 				Adw.ComboRow explore_provider_row {
 					title: _("Explore Metadata API");
 
@@ -342,7 +347,7 @@ template $Preferences: Adw.Dialog {
 			Adw.PreferencesGroup {
 				Adw.ButtonRow open_config_row {
 					title: _("Open Config Folder");
-					end-icon-name: "pan-end-symbolic";
+					end-icon-name: "krypton-forward-symbolic";
 					activated => $_on_open_config_dir();
 				}
 			}

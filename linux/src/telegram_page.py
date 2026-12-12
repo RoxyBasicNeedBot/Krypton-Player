@@ -115,7 +115,7 @@ class TelegramPage(Gtk.Box):
             valign=Gtk.Align.CENTER,
         )
         tg_badge.add_css_class("krypton-tg-badge")
-        icon = Gtk.Image.new_from_icon_name("krypton-cloud-symbolic")
+        icon = Gtk.Image.new_from_icon_name("krypton-telegram-symbolic")
         icon.set_pixel_size(30)
         icon.set_halign(Gtk.Align.CENTER)
         icon.set_valign(Gtk.Align.CENTER)
@@ -214,11 +214,12 @@ class TelegramPage(Gtk.Box):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
 
         self._chan_back_btn = Gtk.Button(
-            icon_name="go-previous-symbolic",
+            icon_name="krypton-back-symbolic",
             tooltip_text=_("Back to Channels"),
             visible=False,
         )
         self._chan_back_btn.add_css_class("circular")
+        self._chan_back_btn.add_css_class("krypton-icon-pill")
         self._chan_back_btn.connect("clicked", lambda *_: self._exit_channel())
 
         self._search_entry = Gtk.SearchEntry(placeholder_text=_("Search Telegram…"))
@@ -232,21 +233,24 @@ class TelegramPage(Gtk.Box):
             _("Duration"),
         ])
         self._sort_dropdown = Gtk.DropDown(model=sort_model, tooltip_text=_("Sort"))
+        self._sort_dropdown.add_css_class("krypton-pill-dropdown")
         self._sort_dropdown.connect("notify::selected", self._on_sort_changed)
 
         self._add_channel_btn = Gtk.Button(
-            icon_name="list-add-symbolic",
+            icon_name="krypton-list-add-symbolic",
             tooltip_text=_("Add Channel"),
             visible=False,
         )
         self._add_channel_btn.add_css_class("circular")
+        self._add_channel_btn.add_css_class("krypton-icon-pill")
         self._add_channel_btn.connect("clicked", lambda *_: self._prompt_add_channel())
 
         refresh_btn = Gtk.Button(
-            icon_name="view-refresh-symbolic",
+            icon_name="krypton-refresh-symbolic",
             tooltip_text=_("Refresh Telegram"),
         )
         refresh_btn.add_css_class("circular")
+        refresh_btn.add_css_class("krypton-icon-pill")
         refresh_btn.connect("clicked", lambda *_: self._fetch_cloud_data())
 
         disconnect_btn = Gtk.Button(label=_("Disconnect"))
@@ -305,10 +309,8 @@ class TelegramPage(Gtk.Box):
         clamp.set_margin_start(12)
         clamp.set_margin_end(12)
 
-        self._list_box = Gtk.ListBox(
-            selection_mode=Gtk.SelectionMode.NONE,
-            css_name="krypton-list-view",
-        )
+        self._list_box = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        self._list_box.add_css_class("krypton-song-list")
         self._list_box.connect("row-activated", self._on_row_activated)
         clamp.set_child(self._list_box)
         scroll.set_child(clamp)
@@ -569,8 +571,10 @@ class TelegramPage(Gtk.Box):
         row = Gtk.ListBoxRow()
         row._channel = ch  # type: ignore[attr-defined]
         box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
-        box.set_margin_top(4)
-        box.set_margin_bottom(4)
+        box.set_margin_start(12)
+        box.set_margin_end(12)
+        box.set_margin_top(8)
+        box.set_margin_bottom(8)
 
         icon = Gtk.Image.new_from_icon_name("krypton-cloud-symbolic")
         icon.set_pixel_size(24)
@@ -587,12 +591,13 @@ class TelegramPage(Gtk.Box):
         text_box.append(sub)
         box.append(text_box)
 
-        rm_btn = Gtk.Button(icon_name="user-trash-symbolic", tooltip_text=_("Remove Channel"))
+        rm_btn = Gtk.Button(icon_name="krypton-delete-symbolic", tooltip_text=_("Remove Channel"))
         rm_btn.add_css_class("flat")
+        rm_btn.add_css_class("circular")
         rm_btn.connect("clicked", lambda *_, cid=ch.channel_id: self._remove_channel(cid))
         box.append(rm_btn)
 
-        box.append(Gtk.Image.new_from_icon_name("go-next-symbolic"))
+        box.append(Gtk.Image.new_from_icon_name("krypton-forward-symbolic"))
         row.set_child(box)
         return row
 
@@ -600,8 +605,10 @@ class TelegramPage(Gtk.Box):
         row = Gtk.ListBoxRow()
         row._tg_video = v  # type: ignore[attr-defined]
         box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
-        box.set_margin_top(4)
-        box.set_margin_bottom(4)
+        box.set_margin_start(12)
+        box.set_margin_end(12)
+        box.set_margin_top(8)
+        box.set_margin_bottom(8)
 
         t_clamp = Adw.Clamp(
             maximum_size=96,
@@ -642,13 +649,15 @@ class TelegramPage(Gtk.Box):
         text_box.append(sub)
         box.append(text_box)
 
-        dl_btn = Gtk.Button(icon_name="document-save-symbolic", tooltip_text=_("Download"))
+        dl_btn = Gtk.Button(icon_name="krypton-download-symbolic", tooltip_text=_("Download"))
         dl_btn.add_css_class("circular")
+        dl_btn.add_css_class("krypton-icon-pill")
         dl_btn.connect("clicked", lambda *_, vid=v: self._download_video(vid))
         box.append(dl_btn)
 
         play_btn = Gtk.Button(icon_name="krypton-playback-start-symbolic", tooltip_text=_("Stream Video"))
         play_btn.add_css_class("circular")
+        play_btn.add_css_class("suggested-action")
         play_btn.connect("clicked", lambda *_, vid=v: self._on_play_stream(vid.stream_url, vid.title))
         box.append(play_btn)
 

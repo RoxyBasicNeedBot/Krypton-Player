@@ -258,7 +258,7 @@ def make_screenbox_card(
 
     if on_play is not None:
         play_btn = Gtk.Button(
-            icon_name="media-playback-start-symbolic",
+            icon_name="krypton-playback-start-symbolic",
             tooltip_text=_("Play"),
             halign=Gtk.Align.END,
             valign=Gtk.Align.END,
@@ -324,7 +324,7 @@ def make_screenbox_card(
         pop.set_child(menu_box)
 
         more_btn = Gtk.MenuButton(
-            icon_name="view-more-symbolic",
+            icon_name="krypton-more-symbolic",
             popover=pop,
             tooltip_text=_("More options"),
             valign=Gtk.Align.START,

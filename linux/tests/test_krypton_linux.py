@@ -33,6 +33,7 @@ pkg.__path__ = [PKG_DIR]
 sys.modules["krypton_player"] = pkg
 
 from krypton_player.api_client import ApiError, ExploreApiClient, TelegramApiClient  # noqa: E402
+from krypton_player import crash_reporting  # noqa: E402
 from krypton_player.media_scanner import (  # noqa: E402
     format_quality_badge,
     group_music_albums,
@@ -387,19 +388,26 @@ class KryptonLinuxTests(unittest.TestCase):
             shutil.copy2(os.path.join(SRC_PARENT, "gen_build_config.py"), os.path.join(linux_dir, "gen_build_config.py"))
             with open(os.path.join(repo_dir, ".env"), "w", encoding="utf-8") as fh:
                 fh.write("ARCH_API_URL=https://your-worker.domain.workers.dev/\n")
+                fh.write("SENTRY_DSN=https://example.com/99\n")
             with open(os.path.join(linux_dir, "_ci_build_config.env"), "w", encoding="utf-8") as fh:
                 fh.write("ARCH_API_URL=https://ci-gateway.test.example\n")
                 fh.write("ARCH_CLIENT_KEY=ci-client-key\n")
+                fh.write("SENTRY_DSN=https://publickey@o42.ingest.sentry.io/777\n")
             out_ci = os.path.join(tmp2, "out", "build_config.py")
             env = dict(os.environ)
             env.pop("ARCH_API_URL", None)
             env.pop("ARCH_CLIENT_KEY", None)
+            env.pop("SENTRY_DSN", None)
             subprocess.run([sys.executable, os.path.join(linux_dir, "gen_build_config.py"), repo_dir, out_ci], env=env, check=True)
             ns_ci = {}
             with open(out_ci, "r", encoding="utf-8") as fh:
                 exec(fh.read(), ns_ci)
             self.assertEqual(ns_ci["ARCH_API_URL"], "https://ci-gateway.test.example/")
             self.assertEqual(ns_ci["ARCH_CLIENT_KEY"], "ci-client-key")
+            self.assertEqual(ns_ci["SENTRY_DSN"], "https://publickey@o42.ingest.sentry.io/777")
+
+        self.assertEqual(crash_reporting.normalize_sentry_dsn("https://example.com/1"), "")
+        self.assertEqual(crash_reporting.normalize_sentry_dsn("not-a-dsn"), "")
 
         prev_env = os.environ.get("ARCH_API_URL")
         try:
@@ -411,6 +419,108 @@ class KryptonLinuxTests(unittest.TestCase):
                 os.environ.pop("ARCH_API_URL", None)
             else:
                 os.environ["ARCH_API_URL"] = prev_env
+
+    def test_crash_reporting_scrubbing_and_native_fault_replay(self):
+        fake_bot_token = "123456789:" + ("A" * 35)
+        raw = (
+            "GET https://stream.test/play?token=secret-jwt-999&api_key=k123 "
+            f"bot={fake_bot_token} "
+            "X-Client-Key: supersecret "
+            "file=/home/vipxx/Videos/movie.mkv"
+        )
+        scrubbed = crash_reporting.scrub_sensitive_text(raw)
+        self.assertNotIn("secret-jwt-999", scrubbed)
+        self.assertNotIn("k123", scrubbed)
+        self.assertNotIn("A" * 10, scrubbed)
+        self.assertNotIn("supersecret", scrubbed)
+        self.assertNotIn("/home/vipxx/", scrubbed)
+        self.assertIn("/home/[user]/Videos/movie.mkv", scrubbed)
+
+        captured_init = {}
+        captured_messages = []
+        captured_tags = {}
+
+        class _FakeScope:
+            def __init__(self):
+                self.extra = {}
+                self.fingerprint = []
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def set_level(self, level):
+                self.level = level
+
+            def set_extra(self, key, val):
+                self.extra[key] = val
+
+        fake_scope = _FakeScope()
+
+        class _FakeSentry:
+            def init(self, **kwargs):
+                captured_init.update(kwargs)
+
+            def set_tag(self, k, v):
+                captured_tags[k] = v
+
+            def new_scope(self):
+                return fake_scope
+
+            def capture_message(self, msg, level="error"):
+                captured_messages.append((msg, level, dict(fake_scope.extra)))
+
+            def add_breadcrumb(self, **kwargs):
+                captured_init["last_crumb"] = kwargs
+
+            def flush(self, timeout=2.0):
+                captured_init["flushed"] = timeout
+
+        with tempfile.TemporaryDirectory() as tmp:
+            crash_dir = os.path.join(tmp, "crashes")
+            os.makedirs(crash_dir, exist_ok=True)
+            fault_path = os.path.join(crash_dir, "native_fault.log")
+            with open(fault_path, "w", encoding="utf-8") as fh:
+                fh.write("Fatal Python error: Segmentation fault at /home/vipxx/libmpv.so\n")
+
+            prev_sdk = crash_reporting.sentry_sdk
+            prev_dsn = os.environ.get("KRYPTON_SENTRY_DSN")
+            prev_init = crash_reporting._initialized
+            prev_enabled = crash_reporting._enabled_check
+            try:
+                crash_reporting.sentry_sdk = _FakeSentry()
+                os.environ["KRYPTON_SENTRY_DSN"] = "https://abc123@o99.ingest.sentry.io/42"
+                ok = crash_reporting.init_crash_reporting(
+                    "1.9.3",
+                    is_enabled_fn=lambda: True,
+                    state_dir=tmp,
+                )
+                self.assertTrue(ok)
+                self.assertEqual(captured_init["release"], "krypton-player@1.9.3")
+                self.assertFalse(captured_init["send_default_pii"])
+                self.assertIn("runtime.packaging", captured_tags)
+                self.assertEqual(len(captured_messages), 1)
+                self.assertIn("/home/[user]/libmpv.so", captured_messages[0][2]["native_fault_traceback"])
+
+                # Opt-out filter must drop outgoing events dynamically
+                ev = {"message": "Crash in /home/vipxx/file?token=secret99"}
+                sanitized_ev = crash_reporting._before_send(ev, {})
+                self.assertNotIn("/home/vipxx/", sanitized_ev["message"])
+                self.assertNotIn("secret99", sanitized_ev["message"])
+
+                crash_reporting._enabled_check = lambda: False
+                self.assertIsNone(crash_reporting._before_send(ev, {}))
+            finally:
+                crash_reporting.flush_crash_reporting(timeout=0.5)
+                crash_reporting.sentry_sdk = prev_sdk
+                crash_reporting._initialized = prev_init
+                crash_reporting._enabled_check = prev_enabled
+                if prev_dsn is None:
+                    os.environ.pop("KRYPTON_SENTRY_DSN", None)
+                else:
+                    os.environ["KRYPTON_SENTRY_DSN"] = prev_dsn
 
 
 if __name__ == "__main__":

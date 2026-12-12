@@ -100,6 +100,8 @@ class SettingsPage(Gtk.Box):
             icon_name="krypton-video-x-generic-symbolic",
         )
         add_vid_btn = Gtk.Button(label=_("Add folder"), valign=Gtk.Align.CENTER)
+        add_vid_btn.add_css_class("pill")
+        add_vid_btn.add_css_class("krypton-pill-btn")
         add_vid_btn.connect(
             "clicked", lambda *_: self._add_folder("library-folders", _("Add Video Folder"))
         )
@@ -111,6 +113,8 @@ class SettingsPage(Gtk.Box):
             icon_name="krypton-audio-x-generic-symbolic",
         )
         add_mus_btn = Gtk.Button(label=_("Add folder"), valign=Gtk.Align.CENTER)
+        add_mus_btn.add_css_class("pill")
+        add_mus_btn.add_css_class("krypton-pill-btn")
         add_mus_btn.connect(
             "clicked", lambda *_: self._add_folder("music-folders", _("Add Music Folder"))
         )
@@ -130,6 +134,8 @@ class SettingsPage(Gtk.Box):
             subtitle=_("Rescan all configured folders and refresh metadata."),
         )
         ref_btn = Gtk.Button(label=_("Refresh"), valign=Gtk.Align.CENTER)
+        ref_btn.add_css_class("pill")
+        ref_btn.add_css_class("krypton-pill-btn")
         ref_btn.connect("clicked", lambda *_: (self._on_libraries_changed(), self._on_toast(_("Libraries refreshed"))))
         refresh_row.add_suffix(ref_btn)
         self._lib_group.add(refresh_row)
@@ -244,6 +250,13 @@ class SettingsPage(Gtk.Box):
         # 5. Privacy & About (matching Screenbox Privacy & About section)
         priv_group = Adw.PreferencesGroup(title=_("Privacy &amp; About"))
 
+        crash_row = Adw.SwitchRow(
+            title=_("Automatic crash reporting"),
+            subtitle=_("Send anonymized crash traces to Sentry (file paths and tokens are scrubbed)."),
+        )
+        settings.bind("crash-reporting-enabled", crash_row, "active", Gio.SettingsBindFlags.DEFAULT)
+        priv_group.add(crash_row)
+
         clear_hist_row = Adw.ActionRow(
             title=_("Clear recent watch history"),
             subtitle=_("Remove saved local playback timestamps and Recent cards."),
@@ -301,8 +314,9 @@ class SettingsPage(Gtk.Box):
         expander.set_subtitle(f"{len(paths)} {_('custom folder(s) added')}" if paths else _("Using default system directory"))
         for p in paths:
             row = Adw.ActionRow(title=os.path.basename(p) or p, subtitle=p)
-            rm = Gtk.Button(icon_name="window-close-symbolic", tooltip_text=_("Remove folder"), valign=Gtk.Align.CENTER)
+            rm = Gtk.Button(icon_name="krypton-close-symbolic", tooltip_text=_("Remove folder"), valign=Gtk.Align.CENTER)
             rm.add_css_class("flat")
+            rm.add_css_class("circular")
             rm.connect("clicked", lambda _b, k=key, path=p: self._remove_folder(k, path))
             row.add_suffix(rm)
             expander.add_row(row)

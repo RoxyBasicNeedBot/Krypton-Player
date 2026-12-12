@@ -52,19 +52,26 @@ class PlayQueuePage(Gtk.Box):
 
     def _build_ui(self) -> None:
         expand_btn = Gtk.Button(label=_("Now Playing"), tooltip_text=_("Open Full Player"))
+        expand_btn.add_css_class("pill")
+        expand_btn.add_css_class("krypton-pill-btn")
         expand_btn.connect("clicked", lambda *_: self._on_expand_player())
 
         shuffle_btn = Gtk.Button(icon_name="krypton-playlist-shuffle-symbolic", tooltip_text=_("Shuffle Queue"))
+        shuffle_btn.add_css_class("circular")
+        shuffle_btn.add_css_class("krypton-icon-pill")
         shuffle_btn.connect("clicked", lambda *_: self._on_shuffle())
 
-        clear_btn = Gtk.Button(icon_name="user-trash-symbolic", tooltip_text=_("Clear Queue"))
+        clear_btn = Gtk.Button(icon_name="krypton-delete-symbolic", tooltip_text=_("Clear Queue"))
+        clear_btn.add_css_class("circular")
+        clear_btn.add_css_class("krypton-icon-pill")
         clear_btn.connect("clicked", lambda *_: self._on_clear())
 
         add_wrap = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
         add_wrap.add_css_class("linked")
+        add_wrap.add_css_class("krypton-split-pill")
         add_primary = Gtk.Button()
         add_inner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        add_inner.append(Gtk.Image(icon_name="krypton-list-add-symbolic", pixel_size=15))
+        add_inner.append(Gtk.Image(icon_name="krypton-list-add-symbolic", pixel_size=16))
         add_inner.append(Gtk.Label(label=_("Add files")))
         add_primary.set_child(add_inner)
         add_primary.connect("clicked", lambda *_: self._on_add_files())
@@ -81,7 +88,7 @@ class PlayQueuePage(Gtk.Box):
             b.connect("clicked", lambda _b, cb=fn, pp=pop: (pp.popdown(), cb()))
             pbox.append(b)
         pop.set_child(pbox)
-        add_drop = Gtk.MenuButton(popover=pop, icon_name="pan-down-symbolic")
+        add_drop = Gtk.MenuButton(popover=pop, icon_name="krypton-chevron-down-symbolic")
         add_wrap.append(add_primary)
         add_wrap.append(add_drop)
 
@@ -184,8 +191,9 @@ class PlayQueuePage(Gtk.Box):
             info.append(sub_lbl)
             box.append(info)
 
-            rm_btn = Gtk.Button(icon_name="window-close-symbolic", tooltip_text=_("Remove"))
+            rm_btn = Gtk.Button(icon_name="krypton-close-symbolic", tooltip_text=_("Remove"))
             rm_btn.add_css_class("flat")
+            rm_btn.add_css_class("circular")
             rm_btn.add_css_class("circular")
             rm_btn.connect("clicked", lambda _b, i=idx: self._on_remove(i))
             box.append(rm_btn)

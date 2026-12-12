@@ -81,7 +81,7 @@ class MiniPlayerBar(Gtk.Box):
         # Left info + artwork + expand button
         left_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, hexpand=True)
         expand_btn = Gtk.Button(
-            icon_name="go-up-symbolic",
+            icon_name="krypton-chevron-up-symbolic",
             tooltip_text=_("Expand Full Player"),
             valign=Gtk.Align.CENTER,
         )
@@ -128,17 +128,17 @@ class MiniPlayerBar(Gtk.Box):
 
         # Center transport buttons
         transport = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, valign=Gtk.Align.CENTER)
-        self._prev_btn = Gtk.Button(icon_name="media-skip-backward-symbolic", tooltip_text=_("Previous"))
+        self._prev_btn = Gtk.Button(icon_name="krypton-skip-backward-symbolic", tooltip_text=_("Previous"))
         self._prev_btn.add_css_class("flat")
         self._prev_btn.add_css_class("circular")
         self._prev_btn.connect("clicked", lambda *_: on_prev())
 
-        self._play_btn = Gtk.Button(icon_name="media-playback-start-symbolic", tooltip_text=_("Play / Pause"))
+        self._play_btn = Gtk.Button(icon_name="krypton-playback-start-symbolic", tooltip_text=_("Play / Pause"))
         self._play_btn.add_css_class("circular")
         self._play_btn.add_css_class("suggested-action")
         self._play_btn.connect("clicked", lambda *_: on_play_pause())
 
-        self._next_btn = Gtk.Button(icon_name="media-skip-forward-symbolic", tooltip_text=_("Next"))
+        self._next_btn = Gtk.Button(icon_name="krypton-skip-forward-symbolic", tooltip_text=_("Next"))
         self._next_btn.add_css_class("flat")
         self._next_btn.add_css_class("circular")
         self._next_btn.connect("clicked", lambda *_: on_next())
@@ -150,7 +150,7 @@ class MiniPlayerBar(Gtk.Box):
 
         # Right utility controls (Mute + Vol slider + Queue + Stop)
         right_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, valign=Gtk.Align.CENTER)
-        self._mute_btn = Gtk.Button(icon_name="audio-volume-high-symbolic", tooltip_text=_("Mute"))
+        self._mute_btn = Gtk.Button(icon_name="krypton-volume-max-symbolic", tooltip_text=_("Mute"))
         self._mute_btn.add_css_class("flat")
         self._mute_btn.add_css_class("circular")
         self._mute_btn.connect("clicked", lambda *_: on_toggle_mute())
@@ -167,13 +167,13 @@ class MiniPlayerBar(Gtk.Box):
         self._vol_scale.connect("value-changed", self._handle_vol_changed)
         right_box.append(self._vol_scale)
 
-        queue_btn = Gtk.Button(icon_name="view-list-symbolic", tooltip_text=_("Play Queue"))
+        queue_btn = Gtk.Button(icon_name="krypton-queue-symbolic", tooltip_text=_("Play Queue"))
         queue_btn.add_css_class("flat")
         queue_btn.add_css_class("circular")
         queue_btn.connect("clicked", lambda *_: on_open_queue())
         right_box.append(queue_btn)
 
-        stop_btn = Gtk.Button(icon_name="window-close-symbolic", tooltip_text=_("Stop and Close Mini-Player"))
+        stop_btn = Gtk.Button(icon_name="krypton-close-symbolic", tooltip_text=_("Stop and Close Mini-Player"))
         stop_btn.add_css_class("flat")
         stop_btn.add_css_class("circular")
         stop_btn.connect("clicked", lambda *_: on_stop())
@@ -213,7 +213,7 @@ class MiniPlayerBar(Gtk.Box):
 
     def update_playback(self, paused: bool) -> None:
         self._play_btn.set_icon_name(
-            "media-playback-start-symbolic" if paused else "media-playback-pause-symbolic"
+            "krypton-playback-start-symbolic" if paused else "krypton-playback-pause-symbolic"
         )
 
     def update_position(self, pos: float, duration: float) -> None:
@@ -233,9 +233,9 @@ class MiniPlayerBar(Gtk.Box):
         self._syncing_vol = True
         self._vol_adj.set_value(max(0.0, min(100.0, vol)))
         self._syncing_vol = False
-        icon = "audio-volume-muted-symbolic" if (muted or vol <= 0) else (
-            "audio-volume-low-symbolic" if vol < 35 else (
-                "audio-volume-medium-symbolic" if vol < 70 else "audio-volume-high-symbolic"
+        icon = "krypton-volume-mute-symbolic" if (muted or vol <= 0) else (
+            "krypton-volume-low-symbolic" if vol < 35 else (
+                "krypton-volume-mid-symbolic" if vol < 70 else "krypton-volume-max-symbolic"
             )
         )
         self._mute_btn.set_icon_name(icon)

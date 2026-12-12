@@ -45,6 +45,22 @@ def _normalize_url(raw: str) -> str:
     return val if val.endswith("/") else f"{val}/"
 
 
+def _normalize_sentry_dsn(raw: str) -> str:
+    val = (raw or "").replace("\r", "").replace("\n", "").strip()
+    if not val:
+        return ""
+    lowered = val.lower()
+    if "your_sentry_dsn" in lowered or "your-sentry" in lowered:
+        return ""
+    parsed = urlparse(val)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return ""
+    if any(b in host for b in _BLOCKED_HOSTS) or "streamlit.app" in host:
+        return ""
+    return val
+
+
 def main() -> int:
     if len(sys.argv) < 3:
         sys.stderr.write("Usage: gen_build_config.py <repo_root> <out_py>\n")
@@ -75,6 +91,7 @@ def main() -> int:
         "TMDB_API_KEY": get_secret("TMDB_API_KEY"),
         "FANART_API_KEY": get_secret("FANART_API_KEY"),
         "OPENSUBTITLES_API_KEY": get_secret("OPENSUBTITLES_API_KEY"),
+        "SENTRY_DSN": _normalize_sentry_dsn(get_secret("SENTRY_DSN")),
     }
 
     os.makedirs(os.path.dirname(out_py), exist_ok=True)

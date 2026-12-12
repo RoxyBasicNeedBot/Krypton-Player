@@ -90,8 +90,12 @@ template $KryptonWindow: Adw.ApplicationWindow {
               [start]
               Button back_to_library_btn {
                 valign: center;
-                icon-name: "go-previous-symbolic";
+                icon-name: "krypton-back-symbolic";
                 tooltip-text: _("Back to Library");
+
+                styles [
+                  "circular",
+                ]
                 visible: bind start_page.visible inverted;
                 clicked => $_on_back_to_library();
               }
@@ -131,7 +135,7 @@ template $KryptonWindow: Adw.ApplicationWindow {
               MenuButton primary_menu_btn {
                 valign: center;
                 primary: true;
-                icon-name: "open-menu-symbolic";
+                icon-name: "krypton-menu-symbolic";
                 tooltip-text: _("Main Menu");
 
                 menu-model: menu primary_menu {

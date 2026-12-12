@@ -39,6 +39,10 @@ if snap_root:
     snap_loc = os.path.join(snap_root, localedir.lstrip('/'))
     if os.path.isdir(snap_loc):
       localedir = snap_loc
+  for py_rel in ('usr/lib/python3/dist-packages', 'usr/lib/python3/site-packages'):
+    snap_py = os.path.join(snap_root, py_rel)
+    if os.path.isdir(snap_py) and snap_py not in sys.path:
+      sys.path.append(snap_py)
 
 sys.path.insert(1, pkgdatadir)
 signal.signal(signal.SIGINT, signal.SIG_DFL)

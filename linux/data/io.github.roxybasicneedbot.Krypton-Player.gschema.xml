@@ -108,5 +108,8 @@
 		<key name="telegram-first-name" type="s">
 			<default>""</default>
 		</key>
+		<key name="crash-reporting-enabled" type="b">
+			<default>true</default>
+		</key>
 	</schema>
 </schemalist>

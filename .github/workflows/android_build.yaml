@@ -374,7 +374,7 @@ jobs:
           umask 077
           python3 - <<'PY'
           import os
-          keys = ("ARCH_API_URL", "ARCH_CLIENT_KEY", "TMDB_API_KEY", "FANART_API_KEY", "OPENSUBTITLES_API_KEY")
+          keys = ("ARCH_API_URL", "ARCH_CLIENT_KEY", "TMDB_API_KEY", "FANART_API_KEY", "OPENSUBTITLES_API_KEY", "SENTRY_DSN")
           with open("linux/_ci_build_config.env", "w", encoding="utf-8") as fh:
               for k in keys:
                   v = (os.environ.get(k) or "").replace("\r", "").replace("\n", "").strip()
@@ -388,6 +388,7 @@ jobs:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           FANART_API_KEY: ${{ secrets.FANART_API_KEY }}
           OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
 
       - name: Build Self-Contained Krypton Player Flatpak Bundle
         uses: flatpak/flatpak-github-actions/flatpak-builder@v6

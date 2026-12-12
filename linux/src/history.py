@@ -136,7 +136,7 @@ class HistoryDialog(Adw.Dialog):
 
                 rm_btn = Gtk.Button(
                     tooltip_text=_("Remove from History"),
-                    icon_name="edit-delete-symbolic",
+                    icon_name="krypton-delete-symbolic",
                     css_classes=["flat", "circular"],
                     valign=Gtk.Align.CENTER,
                 )

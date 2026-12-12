@@ -71,6 +71,7 @@ parts:
       - ffmpeg
       - iso-codes
       - libmpv2
+      - python3-sentry-sdk
       - yt-dlp
     override-build: |
       craftctl default

@@ -37,6 +37,7 @@ gi.require_version("Pango", "1.0")
 
 from gi.repository import Adw, Gio, GLib, Gtk
 
+from .crash_reporting import flush_crash_reporting, init_crash_reporting
 from .mpris import MPRIS
 from .preferences import Preferences, settings
 from .save_session import is_same_playlist
@@ -214,9 +215,14 @@ class KryptonApplication(Adw.Application):
     def _on_shutdown(self, *args):
         for win in self.get_windows():
             win.close()
+        flush_crash_reporting(timeout=2.0)
 
 
 def main(version):
     """The application's entry point."""
+    init_crash_reporting(
+        version,
+        is_enabled_fn=lambda: settings.get_boolean("crash-reporting-enabled"),
+    )
     app = KryptonApplication()
     return app.run(sys.argv)

@@ -104,17 +104,31 @@ krypton-list-view,
 }
 .start-page button.pill:not(.suggested-action):not(.destructive-action),
 .start-page button.circular:not(.suggested-action):not(.destructive-action) {
-  background: rgba(255, 255, 255, 0.13);
+  background-color: rgba(255, 255, 255, 0.085);
+  border: 1px solid rgba(255, 255, 255, 0.095);
+  color: rgba(244, 244, 246, 0.92);
+  transition: background-color 150ms ease, border-color 150ms ease;
 }
 .start-page button.pill:not(.suggested-action):not(.destructive-action):hover,
 .start-page button.circular:not(.suggested-action):not(.destructive-action):hover {
-  background: rgba(255, 255, 255, 0.2);
+  background-color: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.start-page button.toggle.pill:checked {
+  background-color: #f4f4f6;
+  border-color: #f4f4f6;
+  color: #09090b;
+  font-weight: 700;
+}
+.start-page button.toggle.pill:checked:hover {
+  background-color: #ffffff;
+  border-color: #ffffff;
 }
 .start-page button.flat {
   background: transparent;
 }
 .start-page button.flat:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.11);
 }
 .start-page button.watch-history {
   min-width: 44px;
@@ -130,29 +144,30 @@ krypton-list-view,
   padding-bottom: 4px;
 }
 .krypton-thumb-box {
-  border-radius: 8px;
+  border-radius: 12px;
   background-color: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 .krypton-poster-frame {
-  border-radius: 10px;
+  border-radius: 14px;
   background-color: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
 .krypton-explore-card {
-  padding: 8px;
-  border-radius: 12px;
-  background-color: rgba(60, 60, 62, 0.42);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  transition: background-color 180ms ease;
+  padding: 9px;
+  border-radius: 16px;
+  background-color: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.085);
+  transition: background-color 180ms ease, border-color 180ms ease;
 }
 flowboxchild:hover .krypton-explore-card {
-  background-color: rgba(82, 82, 86, 0.65);
+  background-color: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.16);
 }
 .krypton-auth-card {
-  padding: 28px;
-  border-radius: 18px;
-  background-color: rgba(42, 42, 46, 0.62);
+  padding: 30px;
+  border-radius: 22px;
+  background-color: rgba(255, 255, 255, 0.045);
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
@@ -171,14 +186,15 @@ flowboxchild:hover .krypton-explore-card {
   background: transparent;
   border: none;
   box-shadow: none;
-  border-radius: 7px;
-  min-width: 32px;
-  min-height: 30px;
-  padding: 4px 6px;
+  border-radius: 999px;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 4px;
   color: rgba(229, 229, 229, 0.86);
+  transition: background-color 140ms ease, color 140ms ease;
 }
 .start-page button.krypton-ghost-btn:hover {
-  background-color: rgba(255, 255, 255, 0.08);
+  background-color: rgba(255, 255, 255, 0.1);
   color: #ffffff;
 }
 .krypton-sidebar {
@@ -191,15 +207,18 @@ flowboxchild:hover .krypton-explore-card {
   color: rgba(244, 244, 246, 0.94);
 }
 .krypton-sidebar-search {
-  background-color: #15151b;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 9px;
-  min-height: 32px;
-  margin: 2px 2px 6px 2px;
+  background-color: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 999px;
+  min-height: 36px;
+  padding-left: 6px;
+  padding-right: 6px;
+  margin: 2px 2px 8px 2px;
+  transition: background-color 150ms ease, border-color 150ms ease;
 }
 .krypton-sidebar-search:focus-within {
-  background-color: #181820;
-  border-color: rgba(96, 165, 250, 0.55);
+  background-color: rgba(255, 255, 255, 0.09);
+  border-color: rgba(244, 244, 246, 0.35);
 }
 .krypton-nav-list {
   background: transparent;
@@ -218,27 +237,28 @@ flowboxchild:hover .krypton-explore-card {
   color: rgba(229, 229, 229, 0.40);
 }
 .krypton-nav-list row:not(.krypton-nav-section-row) {
-  border-radius: 8px;
+  border-radius: 14px;
   padding: 0;
-  margin-bottom: 1px;
-  min-height: 32px;
+  margin-bottom: 2px;
+  min-height: 36px;
   border: 1px solid transparent;
   transition: background-color 140ms ease, border-color 140ms ease;
 }
 .krypton-nav-list row:not(.krypton-nav-section-row):hover {
-  background-color: rgba(255, 255, 255, 0.055);
+  background-color: rgba(255, 255, 255, 0.06);
 }
 .krypton-sidebar-profile {
   margin-top: 4px;
-  padding: 7px 10px;
+  padding: 8px 10px;
   min-height: 0;
-  border-radius: 10px;
-  background-color: #131319;
-  border: 1px solid rgba(255, 255, 255, 0.075);
+  border-radius: 16px;
+  background-color: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.085);
+  transition: background-color 150ms ease, border-color 150ms ease;
 }
 .krypton-sidebar-profile:hover {
-  background-color: #191922;
-  border-color: rgba(255, 255, 255, 0.14);
+  background-color: rgba(255, 255, 255, 0.085);
+  border-color: rgba(255, 255, 255, 0.16);
 }
 .krypton-sidebar-avatar {
   min-width: 32px;
@@ -284,10 +304,11 @@ flowboxchild:hover .krypton-explore-card {
   background-color: #09090b;
 }
 .krypton-nav-row-active {
-  background-color: rgba(255, 255, 255, 0.095);
+  background-color: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.10);
 }
 .krypton-nav-row-active:hover {
-  background-color: rgba(255, 255, 255, 0.12);
+  background-color: rgba(255, 255, 255, 0.14);
 }
 .krypton-nav-indicator {
   min-width: 3px;
@@ -296,7 +317,7 @@ flowboxchild:hover .krypton-explore-card {
   background-color: transparent;
 }
 .krypton-nav-row-active .krypton-nav-indicator {
-  background-color: #e5e5e5;
+  background-color: #f4f4f6;
 }
 .krypton-nav-icon {
   color: rgba(229, 229, 229, 0.72);
@@ -316,7 +337,7 @@ flowboxchild:hover .krypton-explore-card {
 
 .krypton-content-surface {
   background-color: #111116;
-  border-top-left-radius: 14px;
+  border-top-left-radius: 20px;
   border-left: 1px solid rgba(255, 255, 255, 0.085);
   border-top: 1px solid rgba(255, 255, 255, 0.085);
 }
@@ -333,30 +354,30 @@ flowboxchild:hover .krypton-explore-card {
   color: rgba(229, 229, 229, 0.58);
 }
 .krypton-layout-card {
-  background-color: #16161c;
+  background-color: rgba(255, 255, 255, 0.042);
   border: 1px solid rgba(255, 255, 255, 0.085);
-  border-radius: 12px;
-  padding: 12px 14px;
+  border-radius: 16px;
+  padding: 13px 15px;
   box-shadow: none;
   transition: background-color 150ms ease, border-color 150ms ease;
 }
 .krypton-layout-card:hover {
-  background-color: #1b1b23;
-  border-color: rgba(255, 255, 255, 0.17);
+  background-color: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.16);
 }
 .krypton-layout-card-active {
-  background-color: rgba(59, 130, 246, 0.11);
-  border-color: rgba(96, 165, 250, 0.55);
+  background-color: rgba(244, 244, 246, 0.11);
+  border-color: rgba(244, 244, 246, 0.42);
 }
 .krypton-layout-card-active:hover {
-  background-color: rgba(59, 130, 246, 0.15);
-  border-color: rgba(96, 165, 250, 0.72);
+  background-color: rgba(244, 244, 246, 0.15);
+  border-color: rgba(244, 244, 246, 0.58);
 }
 .krypton-layout-card-icon {
   color: rgba(244, 244, 246, 0.85);
 }
 .krypton-layout-card-active .krypton-layout-card-icon {
-  color: #93c5fd;
+  color: #ffffff;
 }
 .krypton-layout-card-title {
   font-size: 14px;
@@ -368,68 +389,74 @@ flowboxchild:hover .krypton-explore-card {
   color: rgba(229, 229, 229, 0.56);
 }
 .krypton-segmented-box {
-  background-color: #16161c;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 10px;
-  padding: 3px;
+  background-color: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 999px;
+  padding: 4px;
 }
 .krypton-subnav-tab {
   background: transparent;
   border: none;
   box-shadow: none;
-  border-radius: 7px;
-  padding: 5px 13px;
+  border-radius: 999px;
+  padding: 5px 15px;
   font-weight: 600;
   font-size: 13px;
-  color: rgba(229, 229, 229, 0.6);
+  color: rgba(229, 229, 229, 0.65);
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.krypton-subnav-tab:hover {
+  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.08);
 }
 .krypton-subnav-tab:checked {
-  background-color: rgba(255, 255, 255, 0.11);
-  color: #ffffff;
+  background-color: #f4f4f6;
+  color: #09090b;
+  font-weight: 700;
 }
 .krypton-quick-pill {
-  background-color: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 99px;
-  padding: 6px 14px;
+  background-color: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  padding: 6px 15px;
 }
 .krypton-quick-pill:hover {
-  background-color: rgba(255, 255, 255, 0.14);
+  background-color: rgba(255, 255, 255, 0.15);
 }
 .krypton-breadcrumb-btn {
-  padding: 2px 6px;
-  border-radius: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
   color: rgba(229, 229, 229, 0.72);
 }
 .krypton-breadcrumb-btn:hover {
-  background-color: rgba(255, 255, 255, 0.09);
+  background-color: rgba(255, 255, 255, 0.1);
   color: #ffffff;
 }
 
 .krypton-sb-card {
-  padding: 6px;
-  border-radius: 12px;
+  padding: 7px;
+  border-radius: 16px;
   border: 1px solid transparent;
   transition: background-color 150ms ease, border-color 150ms ease;
 }
 .krypton-sb-card:hover {
   background-color: rgba(255, 255, 255, 0.055);
-  border-color: rgba(255, 255, 255, 0.085);
+  border-color: rgba(255, 255, 255, 0.09);
 }
 .krypton-sb-frame {
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.085);
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
   background-color: #17171d;
 }
 .krypton-sb-thumb-wrap {
-  border-radius: 10px;
+  border-radius: 14px;
 }
 .krypton-sb-thumb-round {
   border-radius: 999px;
 }
 .krypton-sb-placeholder {
   background-color: #17171d;
-  border-radius: 10px;
+  border-radius: 14px;
 }
 .krypton-sb-meta {
   padding: 0 2px;
@@ -452,46 +479,90 @@ flowboxchild:hover .krypton-explore-card {
   font-size: 11px;
   font-weight: 700;
 }
+.start-page button.krypton-icon-pill,
+.start-page menubutton.krypton-icon-pill > button {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.085);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  color: #f4f4f6;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.start-page button.krypton-icon-pill:hover,
+.start-page menubutton.krypton-icon-pill > button:hover {
+  background-color: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+.start-page button.krypton-pill-btn,
+.start-page menubutton.krypton-pill-dropdown > button {
+  border-radius: 999px;
+  min-height: 36px;
+  padding: 4px 14px;
+  background-color: rgba(255, 255, 255, 0.085);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  color: #f4f4f6;
+  font-weight: 600;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.start-page button.krypton-pill-btn:hover,
+.start-page menubutton.krypton-pill-dropdown > button:hover {
+  background-color: rgba(255, 255, 255, 0.15);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+.start-page .krypton-split-pill > button:first-child {
+  border-top-left-radius: 999px;
+  border-bottom-left-radius: 999px;
+  min-height: 36px;
+  padding: 4px 14px;
+}
+.start-page .krypton-split-pill > menubutton:last-child > button {
+  border-top-right-radius: 999px;
+  border-bottom-right-radius: 999px;
+  min-height: 36px;
+  padding: 4px 10px;
+}
 button.krypton-toolbar-btn,
 menubutton.krypton-toolbar-btn > button {
-  background-color: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 8px;
-  min-height: 32px;
-  padding: 4px 10px;
+  background-color: rgba(255, 255, 255, 0.085);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  min-height: 36px;
+  padding: 4px 12px;
 }
 button.krypton-toolbar-btn:hover,
 menubutton.krypton-toolbar-btn > button:hover {
-  background-color: rgba(255, 255, 255, 0.12);
+  background-color: rgba(255, 255, 255, 0.15);
 }
 .krypton-dur-pill {
-  background-color: rgba(8, 8, 10, 0.84);
+  background-color: rgba(8, 8, 10, 0.86);
   color: #f4f4f6;
-  border-radius: 6px;
-  padding: 2px 7px;
+  border-radius: 999px;
+  padding: 3px 9px;
   font-size: 11px;
   font-weight: 600;
 }
 .krypton-card-play {
   opacity: 0;
-  min-width: 36px;
-  min-height: 36px;
-  background-color: #e5e5e5;
+  min-width: 38px;
+  min-height: 38px;
+  background-color: #f4f4f6;
   color: #09090b;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
   transition: opacity 150ms ease;
 }
 .krypton-sb-card:hover .krypton-card-play {
   opacity: 1;
 }
 .krypton-more-btn {
-  min-width: 24px;
-  min-height: 24px;
+  min-width: 28px;
+  min-height: 28px;
   padding: 0;
 }
 .krypton-menu-item {
-  border-radius: 6px;
-  padding: 6px 12px;
+  border-radius: 10px;
+  padding: 7px 12px;
 }
 .krypton-menu-item:hover {
   background-color: rgba(255, 255, 255, 0.1);
@@ -501,49 +572,51 @@ menubutton.krypton-toolbar-btn > button:hover {
   background: transparent;
 }
 .krypton-song-list row {
-  border-radius: 10px;
-  margin-bottom: 4px;
-  background-color: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 16px;
+  margin-bottom: 5px;
+  background-color: rgba(255, 255, 255, 0.042);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  transition: background-color 140ms ease, border-color 140ms ease;
 }
 .krypton-song-list row:hover {
-  background-color: rgba(255, 255, 255, 0.08);
+  background-color: rgba(255, 255, 255, 0.085);
+  border-color: rgba(255, 255, 255, 0.12);
 }
 .krypton-song-list row.krypton-queue-active {
-  background-color: rgba(255, 255, 255, 0.095);
-  border-color: rgba(255, 255, 255, 0.16);
-  box-shadow: inset 3px 0 0 #e5e5e5;
+  background-color: rgba(255, 255, 255, 0.105);
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow: inset 3px 0 0 #f4f4f6;
 }
 
 .krypton-empty-panel {
-  padding: 28px;
-  border-radius: 16px;
-  background-color: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  padding: 30px;
+  border-radius: 22px;
+  background-color: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 .krypton-chip {
   background-color: rgba(255, 255, 255, 0.1);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 99px;
-  padding: 4px 10px;
+  border-radius: 999px;
+  padding: 4px 12px;
   font-size: 12px;
 }
 
 /* Persistent Floating Mini-Player */
 .krypton-mini-shell {
-  padding: 0 16px 14px 16px;
+  padding: 0 18px 16px 18px;
   background: transparent;
 }
 .krypton-mini-card {
-  background-color: rgba(20, 20, 26, 0.96);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  border-radius: 14px;
-  padding: 9px 16px 11px 16px;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.68);
+  background-color: rgba(16, 16, 22, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 24px;
+  padding: 10px 18px 12px 18px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
 }
 .krypton-mini-thumb-wrap {
   background-color: #202025;
-  border-radius: 8px;
+  border-radius: 12px;
 }
 .krypton-mini-time {
   font-size: 11px;
@@ -576,9 +649,9 @@ menubutton.krypton-toolbar-btn > button:hover {
   background: transparent;
 }
 .krypton-settings-page list.boxed-list {
-  background-color: #16161c;
+  background-color: rgba(255, 255, 255, 0.042);
   border: 1px solid rgba(255, 255, 255, 0.085);
-  border-radius: 12px;
+  border-radius: 18px;
 }
 .krypton-settings-page list.boxed-list > row {
   background-color: transparent;
@@ -863,13 +936,13 @@ krypton-list-view row > box:active {
 }
 krypton-list-view row:first-child,
 krypton-list-view row:first-child > box {
-  border-top-left-radius: 12px;
-  border-top-right-radius: 12px;
+  border-top-left-radius: 16px;
+  border-top-right-radius: 16px;
 }
 krypton-list-view row:last-child,
 krypton-list-view row:last-child > box {
-  border-bottom-left-radius: 12px;
-  border-bottom-right-radius: 12px;
+  border-bottom-left-radius: 16px;
+  border-bottom-right-radius: 16px;
 }
 
 .playing-item-playlist {

@@ -73,26 +73,30 @@ class MusicPage(Gtk.Box):
 
     def _build_ui(self) -> None:
         add_btn = Gtk.Button()
+        add_btn.add_css_class("pill")
+        add_btn.add_css_class("krypton-pill-btn")
         add_inner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        add_inner.append(Gtk.Image(icon_name="folder-new-symbolic", pixel_size=15))
+        add_inner.append(Gtk.Image(icon_name="krypton-add-folder-symbolic", pixel_size=16))
         add_inner.append(Gtk.Label(label=_("Add Folder")))
         add_btn.set_child(add_inner)
         add_btn.connect("clicked", lambda *_: self._pick_music_folder())
 
         shuffle_btn = Gtk.Button()
+        shuffle_btn.add_css_class("pill")
         shuffle_btn.add_css_class("suggested-action")
         shuf_inner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        shuf_inner.append(Gtk.Image(icon_name="krypton-playlist-shuffle-symbolic", pixel_size=15))
+        shuf_inner.append(Gtk.Image(icon_name="krypton-playlist-shuffle-symbolic", pixel_size=16))
         shuf_inner.append(Gtk.Label(label=_("Shuffle & Play")))
         shuffle_btn.set_child(shuf_inner)
         shuffle_btn.connect("clicked", lambda *_: self._shuffle_play_all())
 
         self._back_btn = Gtk.Button(
-            icon_name="go-previous-symbolic",
+            icon_name="krypton-back-symbolic",
             tooltip_text=_("Back"),
             visible=False,
         )
         self._back_btn.add_css_class("circular")
+        self._back_btn.add_css_class("krypton-icon-pill")
         self._back_btn.connect("clicked", lambda *_: self.navigate_up())
 
         header_bar, self._header_lbl = make_page_header(
@@ -359,7 +363,7 @@ class MusicPage(Gtk.Box):
                     title=art.name,
                     subtitle=f"{len(art.tracks)} {_('songs')}",
                     thumb_path=art.cover_path,
-                    placeholder_icon="avatar-default-symbolic",
+                    placeholder_icon="krypton-person-symbolic",
                     card_width=172,
                     thumb_height=160,
                     circular_thumb=True,
@@ -426,9 +430,9 @@ class MusicPage(Gtk.Box):
             dur_lbl.add_css_class("krypton-sb-sub")
             box.append(dur_lbl)
 
-            play_btn = Gtk.Button(icon_name="media-playback-start-symbolic", tooltip_text=_("Play"))
-            play_btn.add_css_class("flat")
+            play_btn = Gtk.Button(icon_name="krypton-playback-start-symbolic", tooltip_text=_("Play"))
             play_btn.add_css_class("circular")
+            play_btn.add_css_class("krypton-icon-pill")
             play_btn.connect("clicked", lambda _b, p=all_paths, i=idx: self._on_play_audio(p, i))
             box.append(play_btn)
 
@@ -444,7 +448,7 @@ class MusicPage(Gtk.Box):
                 b.connect("clicked", lambda _b, cb=fn, pp=pop: (pp.popdown(), cb()))
                 pbox.append(b)
             pop.set_child(pbox)
-            more = Gtk.MenuButton(icon_name="view-more-symbolic", popover=pop)
+            more = Gtk.MenuButton(icon_name="krypton-more-symbolic", popover=pop)
             more.add_css_class("flat")
             more.add_css_class("circular")
             box.append(more)

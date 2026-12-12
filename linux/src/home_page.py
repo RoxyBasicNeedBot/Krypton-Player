@@ -160,12 +160,13 @@ class HomePage(Gtk.Box):
     def _build_open_split_button(self, suggested: bool) -> Gtk.Widget:
         wrap = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
         wrap.add_css_class("linked")
+        wrap.add_css_class("krypton-split-pill")
 
         primary = Gtk.Button()
         if suggested:
             primary.add_css_class("suggested-action")
         inner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        inner.append(Gtk.Image(icon_name="krypton-folder-symbolic", pixel_size=15))
+        inner.append(Gtk.Image(icon_name="krypton-folder-symbolic", pixel_size=16))
         inner.append(Gtk.Label(label=_("Open file(s)")))
         primary.set_child(inner)
         primary.connect("clicked", lambda *_: self._on_open_files())
@@ -183,7 +184,7 @@ class HomePage(Gtk.Box):
             pop_box.append(b)
         pop.set_child(pop_box)
 
-        drop = Gtk.MenuButton(popover=pop, icon_name="pan-down-symbolic", tooltip_text=_("More open options"))
+        drop = Gtk.MenuButton(popover=pop, icon_name="krypton-chevron-down-symbolic", tooltip_text=_("More open options"))
         if suggested:
             drop.add_css_class("suggested-action")
 
