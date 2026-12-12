@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `██████████████░░░░░░` **68%** (17 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 12, 2026 • 06:13 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 12, 2026 • 06:39 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -406,11 +406,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`c802543`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c802543bdbd9cf23b7f85fc7e036f889293c392f) | ci(release): bundle Snap inside unified APK+Flatpak release and auto-... | `@RoxyBasicNeedBot` | Dec 12, 2026 |
+| [`19aaf70`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/19aaf70ee5f79670a1b1c0d4689fd93f83664a65) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 12, 2026 |
 | [`551aec0`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/551aec056ebae449f5861615a63e5468320dea16) | chore(snap,ci): add root snapcraft.yaml for snapcraft.io and Telegram... | `@RoxyBasicNeedBot` | Dec 12, 2026 |
 | [`2b9f6bb`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/2b9f6bba997fb0461d5e8aa1fb98c518339a8a96) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 12, 2026 |
 | [`1f881bb`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/1f881bba82099056662e8b98e57bff94dd15aee1) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 12, 2026 |
-| [`39fe1c8`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/39fe1c8b60ba1f7f47e93c9e01bb6c0de98faf6e) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 12, 2026 |
-| [`e8f0276`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/e8f0276c5fc5035d157f2ada3b4a668f07695bd6) | feat(linux): upgrade UI & 67 icons to Material 3 Rounded and add Sent... | `@RoxyBasicNeedBot` | Dec 12, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
