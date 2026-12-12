@@ -406,11 +406,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`1f881bb`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/1f881bba82099056662e8b98e57bff94dd15aee1) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 12, 2026 |
 | [`39fe1c8`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/39fe1c8b60ba1f7f47e93c9e01bb6c0de98faf6e) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 12, 2026 |
 | [`e8f0276`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/e8f0276c5fc5035d157f2ada3b4a668f07695bd6) | feat(linux): upgrade UI & 67 icons to Material 3 Rounded and add Sent... | `@RoxyBasicNeedBot` | Dec 12, 2026 |
 | [`3dd1519`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/3dd15191ce7bd87ebe8552881db175f60630b8ab) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 12, 2026 |
 | [`e4f7a56`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/e4f7a5697f075bf575e0fcb024c6d5812c4eb831) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 12, 2026 |
-| [`86dba36`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/86dba368aca7c8397ce60f749e97410b69a93ab6) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 12, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
