@@ -965,6 +965,158 @@ class KryptonLinuxTests(unittest.TestCase):
         finally:
             shutil.rmtree(tmpdir, ignore_errors=True)
 
+    def test_explore_netflix_tmdb_feed_logos_posters_and_artist(self):
+        class _Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, format, *args):
+                return
+
+            def do_GET(self):
+                if self.path.startswith("/tmdb/trending/all/week"):
+                    payload = {
+                        "results": [
+                            {
+                                "id": 93405,
+                                "media_type": "tv",
+                                "name": "Squid Game",
+                                "poster_path": "/sg.jpg",
+                                "backdrop_path": "/sg_bg.jpg",
+                                "vote_average": 7.9,
+                                "first_air_date": "2021-09-17",
+                                "overview": "Survival drama.",
+                            }
+                        ]
+                    }
+                elif "with_origin_country=KR" in self.path:
+                    payload = {
+                        "results": [
+                            {
+                                "id": 93405,
+                                "name": "Squid Game",
+                                "poster_path": "/sg.jpg",
+                                "backdrop_path": "/sg_bg.jpg",
+                                "vote_average": 7.9,
+                                "first_air_date": "2021-09-17",
+                            }
+                        ]
+                    }
+                elif self.path.startswith("/tmdb/person/popular"):
+                    payload = {
+                        "results": [
+                            {
+                                "id": 73249,
+                                "name": "Lee Jung-jae",
+                                "profile_path": "/ljj.jpg",
+                                "known_for_department": "Acting",
+                            }
+                        ]
+                    }
+                elif "/tmdb/tv/93405/images" in self.path:
+                    payload = {
+                        "logos": [{"file_path": "/sg_logo.png", "iso_639_1": "en"}]
+                    }
+                elif self.path.startswith("/tmdb/tv/93405?"):
+                    payload = {
+                        "id": 93405,
+                        "name": "Squid Game",
+                        "poster_path": "/sg.jpg",
+                        "backdrop_path": "/sg_bg.jpg",
+                        "vote_average": 7.9,
+                        "vote_count": 14000,
+                        "first_air_date": "2021-09-17",
+                        "number_of_seasons": 3,
+                        "genres": [{"name": "Mystery"}, {"name": "Drama"}],
+                        "networks": [{"name": "Netflix"}],
+                        "credits": {
+                            "cast": [
+                                {
+                                    "id": 73249,
+                                    "name": "Lee Jung-jae",
+                                    "character": "Seong Gi-hun",
+                                    "profile_path": "/ljj.jpg",
+                                }
+                            ]
+                        },
+                        "images": {
+                            "logos": [{"file_path": "/sg_logo.png", "iso_639_1": "en"}],
+                            "posters": [
+                                {"file_path": "/sg_p1.jpg", "width": 2000, "height": 3000, "iso_639_1": "en"}
+                            ],
+                            "backdrops": [
+                                {"file_path": "/sg_b1.jpg", "width": 1920, "height": 1080, "iso_639_1": None}
+                            ],
+                        },
+                        "recommendations": {
+                            "results": [
+                                {"id": 99966, "media_type": "tv", "name": "All of Us Are Dead", "poster_path": "/aouad.jpg"}
+                            ]
+                        },
+                        "videos": {"results": [{"site": "YouTube", "type": "Trailer", "key": "oqxAJKy0ii4"}]},
+                    }
+                elif self.path.startswith("/tmdb/person/73249?"):
+                    payload = {
+                        "id": 73249,
+                        "name": "Lee Jung-jae",
+                        "profile_path": "/ljj.jpg",
+                        "known_for_department": "Acting",
+                        "birthday": "1972-12-15",
+                        "place_of_birth": "Seoul, South Korea",
+                        "biography": "South Korean actor.",
+                        "combined_credits": {
+                            "cast": [
+                                {
+                                    "id": 93405,
+                                    "media_type": "tv",
+                                    "name": "Squid Game",
+                                    "poster_path": "/sg.jpg",
+                                    "vote_average": 7.9,
+                                    "popularity": 95.0,
+                                    "vote_count": 14000,
+                                }
+                            ]
+                        },
+                        "images": {"profiles": [{"file_path": "/ljj2.jpg", "width": 600, "height": 900}]},
+                    }
+                else:
+                    payload = {"results": []}
+                raw = json.dumps(payload).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        srv = socketserver.ThreadingTCPServer(("127.0.0.1", 0), _Handler)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            gw = ExploreApiClient(
+                provider="gateway",
+                api_base_url=f"http://127.0.0.1:{srv.server_address[1]}/",
+                client_key="testkey",
+            )
+            feed = gw.fetch_feed()
+            self.assertEqual(feed.hero_items[0].title, "Squid Game")
+            self.assertTrue(feed.hero_items[0].logo_url.endswith("/tmdb/image/w500/sg_logo.png"))
+            row_ids = [rid for rid, _title, _items in feed.rows]
+            self.assertIn("kdrama", row_ids)
+            self.assertIn("popular_actors", row_ids)
+
+            detail = gw.fetch_detail("93405", "tv")
+            self.assertTrue(detail.logo_url.endswith("/tmdb/image/w500/sg_logo.png"))
+            self.assertEqual(detail.posters[0].width, 2000)
+            self.assertEqual(detail.credits[0].person_id, "73249")
+            self.assertEqual(detail.recommendations[0].title, "All of Us Are Dead")
+            self.assertEqual(detail.trailer_key, "oqxAJKy0ii4")
+
+            person = gw.fetch_person_detail("73249")
+            self.assertEqual(person.name, "Lee Jung-jae")
+            self.assertEqual(person.birthday, "1972-12-15")
+            self.assertEqual(person.known_for[0].title, "Squid Game")
+            self.assertEqual(len(person.images), 1)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
     def test_no_manual_api_override_inputs_in_ui_sources(self):
         forbidden = (
             "Custom Backend URL",
@@ -976,6 +1128,7 @@ class KryptonLinuxTests(unittest.TestCase):
             "api_base_url_row",
         )
         for fname in (
+            "explore_detail_view.py",
             "explore_page.py",
             "telegram_page.py",
             "settings_page.py",

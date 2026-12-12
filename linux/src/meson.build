@@ -46,6 +46,7 @@ krypton_sources = [
   '__init__.py',
   'api_client.py',
   'crash_reporting.py',
+  'explore_detail_view.py',
   'explore_page.py',
   'history.py',
   'home_page.py',

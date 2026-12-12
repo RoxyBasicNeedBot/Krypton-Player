@@ -1022,3 +1022,160 @@ krypton-list-view row:last-child > box {
     background-color: rgb(from currentColor r g b / calc(alpha * 0.15));
   }
 }
+
+/* Netflix + TMDb Blended Explore Showcase & Detail Surfaces */
+.krypton-explore-hero {
+  border-radius: 20px;
+  background-color: #0b0d14;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.krypton-explore-hero-scrim {
+  background-image:
+    linear-gradient(90deg, rgba(10, 10, 13, 0.94) 0%, rgba(10, 10, 13, 0.68) 42%, rgba(10, 10, 13, 0.18) 100%),
+    linear-gradient(180deg, rgba(10, 10, 13, 0.28) 0%, rgba(10, 10, 13, 0.10) 45%, rgba(10, 10, 13, 0.92) 100%);
+}
+.krypton-hero-detail-scrim {
+  background-image:
+    linear-gradient(90deg, rgba(10, 10, 13, 0.92) 0%, rgba(10, 10, 13, 0.55) 50%, rgba(10, 10, 13, 0.16) 100%),
+    linear-gradient(180deg, rgba(10, 10, 13, 0.25) 0%, rgba(10, 10, 13, 0.15) 40%, #101014 100%);
+}
+.krypton-hero-trending-pill {
+  background-color: rgba(12, 12, 16, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+.krypton-netflix-dot {
+  min-width: 7px;
+  min-height: 7px;
+  border-radius: 999px;
+  background-color: #e50914;
+}
+.krypton-hero-eyebrow {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.9px;
+  color: rgba(255, 255, 255, 0.94);
+}
+.krypton-tmdb-rating-pill {
+  background-color: rgba(12, 12, 16, 0.74);
+  border: 1px solid rgba(255, 193, 7, 0.42);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffd54f;
+}
+.krypton-hero-title {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.4px;
+  color: #ffffff;
+}
+.krypton-hero-overview {
+  font-size: 13px;
+  color: rgba(235, 237, 242, 0.84);
+}
+.start-page button.krypton-hero-cta {
+  background-color: #ffffff;
+  color: #09090b;
+  border: 1px solid #ffffff;
+  border-radius: 999px;
+  font-weight: 700;
+  padding: 7px 18px;
+}
+.start-page button.krypton-hero-cta:hover {
+  background-color: #e8e8ec;
+}
+.start-page button.krypton-hero-secondary {
+  background-color: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 999px;
+  font-weight: 600;
+  padding: 7px 14px;
+}
+.start-page button.krypton-hero-secondary:hover {
+  background-color: rgba(255, 255, 255, 0.24);
+}
+.krypton-hero-dot {
+  min-width: 7px;
+  min-height: 7px;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.34);
+}
+.krypton-hero-dot-active {
+  min-width: 20px;
+  min-height: 7px;
+  border-radius: 999px;
+  background-color: #ffffff;
+}
+.krypton-shelf-title {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+  color: rgba(250, 250, 252, 0.96);
+}
+.krypton-netflix-card {
+  padding: 6px;
+  border-radius: 15px;
+  background-color: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+.krypton-netflix-card:hover,
+flowboxchild:hover .krypton-netflix-card {
+  background-color: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+.krypton-poster-well {
+  border-radius: 12px;
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+.krypton-score-badge {
+  background-color: rgba(10, 10, 14, 0.82);
+  border: 1px solid rgba(255, 213, 79, 0.35);
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #ffd54f;
+}
+.krypton-kind-badge {
+  background-color: rgba(10, 10, 14, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  color: rgba(244, 244, 246, 0.92);
+}
+.krypton-actor-card {
+  padding: 7px;
+  border-radius: 16px;
+  background-color: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+.krypton-actor-card:hover,
+flowboxchild:hover .krypton-actor-card {
+  background-color: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+.krypton-tmdb-chip {
+  background-color: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(244, 244, 246, 0.92);
+}
+.krypton-tmdb-meta-card {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background-color: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}

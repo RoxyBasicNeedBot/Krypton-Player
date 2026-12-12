@@ -18,6 +18,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -60,6 +61,8 @@ class ExploreMediaItem:
     year: str = ""
     overview: str = ""
     provider: str = "imdb"  # "imdb" | "tmdb"
+    logo_url: str = ""
+    department: str = ""
 
 
 @dataclass
@@ -68,6 +71,17 @@ class ExploreCredit:
     role: str
     category: str
     image_url: str = ""
+    person_id: str = ""
+
+
+@dataclass
+class ExploreImageAsset:
+    url: str
+    full_url: str = ""
+    width: int = 0
+    height: int = 0
+    lang: str = ""
+    kind: str = "poster"
 
 
 @dataclass
@@ -77,6 +91,7 @@ class ExploreMediaDetail:
     media_type: str
     poster_url: str = ""
     backdrop_url: str = ""
+    logo_url: str = ""
     rating: float = 0.0
     vote_count: int = 0
     year: str = ""
@@ -87,6 +102,34 @@ class ExploreMediaDetail:
     credits: list[ExploreCredit] = field(default_factory=list)
     seasons_count: int = 0
     provider: str = "imdb"
+    posters: list[ExploreImageAsset] = field(default_factory=list)
+    backdrops: list[ExploreImageAsset] = field(default_factory=list)
+    recommendations: list[ExploreMediaItem] = field(default_factory=list)
+    trailer_key: str = ""
+    status: str = ""
+    network_names: list[str] = field(default_factory=list)
+
+
+@dataclass
+class ExplorePersonDetail:
+    person_id: str
+    name: str
+    profile_url: str = ""
+    department: str = ""
+    birthday: str = ""
+    place_of_birth: str = ""
+    biography: str = ""
+    credits_count: int = 0
+    also_known_as: list[str] = field(default_factory=list)
+    known_for: list[ExploreMediaItem] = field(default_factory=list)
+    images: list[ExploreImageAsset] = field(default_factory=list)
+    provider: str = "tmdb"
+
+
+@dataclass
+class ExploreFeed:
+    hero_items: list[ExploreMediaItem] = field(default_factory=list)
+    rows: list[tuple[str, str, list[ExploreMediaItem]]] = field(default_factory=list)
 
 
 @dataclass
@@ -259,12 +302,26 @@ class ExploreApiClient:
     """Fetches Explore catalog and details purely from live IMDb or Gateway/TMDB APIs."""
 
     CATEGORIES = [
+        ("all", "For You"),
+        ("trending", "Trending Now"),
+        ("kdrama", "K-Dramas"),
         ("popular_movies", "Popular Movies"),
         ("popular_tv", "TV Series"),
         ("top_rated", "Top Rated"),
         ("action", "Action"),
         ("comedy", "Comedy"),
         ("scifi", "Sci-Fi"),
+        ("popular_actors", "Artists & Cast"),
+    ]
+
+    FEED_SECTIONS = [
+        ("trending", "Trending Now"),
+        ("kdrama", "K-Dramas"),
+        ("popular_movies", "Popular Movies"),
+        ("popular_tv", "Top Rated Series"),
+        ("popular_actors", "Popular Artists & Cast"),
+        ("action", "Action & Adventure"),
+        ("scifi", "Sci-Fi & Thriller"),
     ]
 
     def __init__(
@@ -346,6 +403,9 @@ class ExploreApiClient:
         return raw
 
     def fetch_category(self, category_id: str) -> list[ExploreMediaItem]:
+        if category_id == "all":
+            category_id = "trending"
+
         def _run(mode: str) -> list[ExploreMediaItem]:
             if mode == "imdb":
                 return self._fetch_imdb_category(category_id, use_gateway=False)
@@ -354,6 +414,87 @@ class ExploreApiClient:
             return self._fetch_tmdb_category(category_id, use_gateway=(mode == "gateway"))
 
         return self._run_with_fallback(_run)
+
+    def fetch_title_logo(self, item_id: str, media_type: str) -> str:
+        """Resolve an official transparent title logo (clearlogo PNG) when available."""
+        if not item_id or item_id.startswith("tt") or media_type == "person":
+            return ""
+        kind = "tv" if media_type == "tv" else "movie"
+        modes = [m for m in self._provider_chain() if m in ("gateway", "tmdb")]
+        for mode in modes:
+            try:
+                use_gw = mode == "gateway"
+                data = self._tmdb_request(
+                    f"{kind}/{urllib.parse.quote(item_id)}/images?include_image_language=en,ko,null",
+                    use_gateway=use_gw,
+                )
+                return self._pick_tmdb_logo(data.get("logos"), use_gateway=use_gw)
+            except ApiError:
+                continue
+        return ""
+
+    def fetch_feed(self) -> ExploreFeed:
+        """Fetch Netflix-style curated horizontal shelves + hero titles with official logos."""
+        section_results: dict[str, list[ExploreMediaItem]] = {}
+        first_err: ApiError | None = None
+
+        def _load_section(sec_id: str) -> tuple[str, list[ExploreMediaItem]]:
+            return sec_id, self.fetch_category(sec_id)
+
+        with ThreadPoolExecutor(max_workers=6, thread_name_prefix="krypton-feed") as pool:
+            futs = [pool.submit(_load_section, sec_id) for sec_id, _ in self.FEED_SECTIONS]
+            for fut in futs:
+                try:
+                    sid, items = fut.result()
+                    section_results[sid] = items
+                except ApiError as err:
+                    if first_err is None:
+                        first_err = err
+
+        rows: list[tuple[str, str, list[ExploreMediaItem]]] = []
+        for sec_id, sec_title in self.FEED_SECTIONS:
+            items = section_results.get(sec_id) or []
+            if items:
+                rows.append((sec_id, sec_title, items))
+
+        if not rows and first_err is not None:
+            raise first_err
+
+        hero_pool: list[ExploreMediaItem] = []
+        seen_ids: set[tuple[str, str]] = set()
+        for src in (
+            section_results.get("trending") or [],
+            section_results.get("kdrama") or [],
+            section_results.get("popular_movies") or [],
+        ):
+            for it in src:
+                if it.media_type == "person" or not (it.backdrop_url or it.poster_url):
+                    continue
+                k = (it.media_type, it.item_id)
+                if k in seen_ids:
+                    continue
+                seen_ids.add(k)
+                hero_pool.append(it)
+                if len(hero_pool) >= 6:
+                    break
+            if len(hero_pool) >= 6:
+                break
+
+        if hero_pool:
+            with ThreadPoolExecutor(max_workers=4, thread_name_prefix="krypton-hero-logo") as lpool:
+                logo_futs = [
+                    (it, lpool.submit(self.fetch_title_logo, it.item_id, it.media_type))
+                    for it in hero_pool
+                ]
+                for it, lfut in logo_futs:
+                    try:
+                        logo = lfut.result()
+                        if logo:
+                            it.logo_url = logo
+                    except Exception:
+                        pass
+
+        return ExploreFeed(hero_items=hero_pool, rows=rows)
 
     def search(self, query: str) -> list[ExploreMediaItem]:
         clean_q = (query or "").strip()
@@ -381,7 +522,7 @@ class ExploreApiClient:
             for raw in data.get("results", []):
                 mtype = raw.get("media_type", "movie")
                 if mtype == "person":
-                    img = self._tmdb_image(raw.get("profile_path"), use_gateway=(mode == "gateway"))
+                    img = self._tmdb_image(raw.get("profile_path"), use_gateway=(mode == "gateway"), size="w342")
                     items.append(
                         ExploreMediaItem(
                             item_id=str(raw.get("id", "")),
@@ -389,6 +530,7 @@ class ExploreApiClient:
                             media_type="person",
                             poster_url=img,
                             overview=str(raw.get("known_for_department") or ""),
+                            department=str(raw.get("known_for_department") or ""),
                             provider=mode,
                         )
                     )
@@ -438,6 +580,7 @@ class ExploreApiClient:
                             role=role,
                             category=str(c.get("category") or ""),
                             image_url=p_img,
+                            person_id=str(person.get("id") or ""),
                         )
                     )
         except ApiError:
@@ -473,30 +616,126 @@ class ExploreApiClient:
             provider="gateway" if use_gateway else "imdb",
         )
 
+    def _pick_tmdb_logo(self, logos: Any, use_gateway: bool) -> str:
+        if not isinstance(logos, list) or not logos:
+            return ""
+        chosen = None
+        for lang in ("en", "", None):
+            for entry in logos:
+                if not isinstance(entry, dict) or not entry.get("file_path"):
+                    continue
+                if entry.get("iso_639_1") == lang:
+                    chosen = entry.get("file_path")
+                    break
+            if chosen:
+                break
+        if not chosen:
+            chosen = next(
+                (e.get("file_path") for e in logos if isinstance(e, dict) and e.get("file_path")),
+                None,
+            )
+        return self._tmdb_image(chosen, use_gateway=use_gateway, size="w500") if chosen else ""
+
+    def _map_tmdb_images(
+        self,
+        raw_list: Any,
+        use_gateway: bool,
+        thumb_size: str,
+        full_size: str,
+        kind: str,
+        limit: int = 24,
+    ) -> list[ExploreImageAsset]:
+        out: list[ExploreImageAsset] = []
+        if not isinstance(raw_list, list):
+            return out
+        for entry in raw_list[:limit]:
+            if not isinstance(entry, dict) or not entry.get("file_path"):
+                continue
+            fpath = entry["file_path"]
+            thumb = self._tmdb_image(fpath, use_gateway=use_gateway, size=thumb_size)
+            full = self._tmdb_image(fpath, use_gateway=use_gateway, size=full_size)
+            if not thumb:
+                continue
+            out.append(
+                ExploreImageAsset(
+                    url=thumb,
+                    full_url=full or thumb,
+                    width=int(entry.get("width") or 0),
+                    height=int(entry.get("height") or 0),
+                    lang=str(entry.get("iso_639_1") or ""),
+                    kind=kind,
+                )
+            )
+        return out
+
     def _fetch_tmdb_detail(self, item_id: str, media_type: str, use_gateway: bool) -> ExploreMediaDetail:
         kind = "tv" if media_type == "tv" else "movie"
         d = self._tmdb_request(
-            f"{kind}/{urllib.parse.quote(item_id)}?append_to_response=credits&language=en-US",
+            f"{kind}/{urllib.parse.quote(item_id)}?append_to_response=credits,images,videos,recommendations&include_image_language=en,ko,null&language=en-US",
             use_gateway=use_gateway,
         )
         credits_list = []
-        for cast_item in ((d.get("credits") or {}).get("cast") or [])[:12]:
+        for cast_item in ((d.get("credits") or {}).get("cast") or [])[:16]:
             credits_list.append(
                 ExploreCredit(
                     name=str(cast_item.get("name") or ""),
                     role=str(cast_item.get("character") or "Cast"),
                     category="actor",
-                    image_url=self._tmdb_image(cast_item.get("profile_path"), use_gateway=use_gateway),
+                    image_url=self._tmdb_image(cast_item.get("profile_path"), use_gateway=use_gateway, size="w342"),
+                    person_id=str(cast_item.get("id") or ""),
                 )
             )
+        images_obj = d.get("images") or {}
+        logo_url = self._pick_tmdb_logo(images_obj.get("logos"), use_gateway=use_gateway)
+        posters = self._map_tmdb_images(
+            images_obj.get("posters"),
+            use_gateway=use_gateway,
+            thumb_size="w342",
+            full_size="w780",
+            kind="poster",
+            limit=24,
+        )
+        backdrops = self._map_tmdb_images(
+            images_obj.get("backdrops"),
+            use_gateway=use_gateway,
+            thumb_size="w780",
+            full_size="w1280",
+            kind="backdrop",
+            limit=12,
+        )
+        recs: list[ExploreMediaItem] = []
+        for raw in ((d.get("recommendations") or {}).get("results") or [])[:14]:
+            if isinstance(raw, dict) and raw.get("id"):
+                rec_kind = str(raw.get("media_type") or kind)
+                if rec_kind in ("movie", "tv"):
+                    recs.append(self._map_tmdb_entry(raw, rec_kind, use_gateway=use_gateway))
+
+        trailer_key = ""
+        for vid in ((d.get("videos") or {}).get("results") or []):
+            if (
+                isinstance(vid, dict)
+                and str(vid.get("site") or "").lower() == "youtube"
+                and str(vid.get("type") or "").lower() in ("trailer", "teaser")
+                and vid.get("key")
+            ):
+                trailer_key = str(vid["key"])
+                if str(vid.get("type") or "").lower() == "trailer":
+                    break
+
         runtime_val = d.get("runtime") or (d.get("episode_run_time") or [0])[0] or 0
         date_val = str(d.get("release_date") or d.get("first_air_date") or "")
+        networks = [
+            str(n.get("name"))
+            for n in (d.get("networks") or [])
+            if isinstance(n, dict) and n.get("name")
+        ]
         return ExploreMediaDetail(
             item_id=str(d.get("id") or item_id),
             title=str(d.get("title") or d.get("name") or ""),
             media_type=kind,
-            poster_url=self._tmdb_image(d.get("poster_path"), use_gateway=use_gateway),
-            backdrop_url=self._tmdb_image(d.get("backdrop_path"), use_gateway=use_gateway, size="w780"),
+            poster_url=self._tmdb_image(d.get("poster_path"), use_gateway=use_gateway, size="w500"),
+            backdrop_url=self._tmdb_image(d.get("backdrop_path"), use_gateway=use_gateway, size="w1280"),
+            logo_url=logo_url,
             rating=float(d.get("vote_average") or 0.0),
             vote_count=int(d.get("vote_count") or 0),
             year=date_val[:4],
@@ -507,9 +746,81 @@ class ExploreApiClient:
             credits=credits_list,
             seasons_count=int(d.get("number_of_seasons") or 0),
             provider="gateway" if use_gateway else "tmdb",
+            posters=posters,
+            backdrops=backdrops,
+            recommendations=recs,
+            trailer_key=trailer_key,
+            status=str(d.get("status") or ""),
+            network_names=networks,
         )
 
+    def fetch_person_detail(self, person_id: str) -> ExplorePersonDetail:
+        """Fetch full TMDb Artist / Cast profile, Known For filmography, and portrait images."""
+        modes = [m for m in self._provider_chain() if m in ("gateway", "tmdb")]
+        if not modes:
+            raise ApiError("TMDB artist lookup requires gateway or TMDB API key.")
+
+        last_err: ApiError | None = None
+        for mode in modes:
+            use_gw = mode == "gateway"
+            try:
+                d = self._tmdb_request(
+                    f"person/{urllib.parse.quote(str(person_id))}?append_to_response=combined_credits,images&language=en-US",
+                    use_gateway=use_gw,
+                )
+                cast_raw = (d.get("combined_credits") or {}).get("cast") or []
+                seen_work: set[tuple[str, str]] = set()
+                known_for: list[ExploreMediaItem] = []
+                sorted_cast = sorted(
+                    [c for c in cast_raw if isinstance(c, dict) and c.get("id")],
+                    key=lambda x: (float(x.get("vote_count") or 0) * 0.01 + float(x.get("popularity") or 0)),
+                    reverse=True,
+                )
+                for work in sorted_cast:
+                    mtype = str(work.get("media_type") or "movie")
+                    if mtype not in ("movie", "tv"):
+                        continue
+                    key = (mtype, str(work.get("id")))
+                    if key in seen_work:
+                        continue
+                    seen_work.add(key)
+                    mapped = self._map_tmdb_entry(work, mtype, use_gateway=use_gw)
+                    if mapped.poster_url:
+                        known_for.append(mapped)
+                    if len(known_for) >= 18:
+                        break
+
+                profiles = self._map_tmdb_images(
+                    (d.get("images") or {}).get("profiles"),
+                    use_gateway=use_gw,
+                    thumb_size="w342",
+                    full_size="h632",
+                    kind="profile",
+                    limit=12,
+                )
+                return ExplorePersonDetail(
+                    person_id=str(d.get("id") or person_id),
+                    name=str(d.get("name") or ""),
+                    profile_url=self._tmdb_image(d.get("profile_path"), use_gateway=use_gw, size="h632"),
+                    department=str(d.get("known_for_department") or "Acting"),
+                    birthday=str(d.get("birthday") or ""),
+                    place_of_birth=str(d.get("place_of_birth") or ""),
+                    biography=str(d.get("biography") or ""),
+                    credits_count=len(cast_raw),
+                    also_known_as=[str(a) for a in (d.get("also_known_as") or []) if a][:4],
+                    known_for=known_for,
+                    images=profiles,
+                    provider=mode,
+                )
+            except ApiError as err:
+                last_err = err
+        if last_err is not None:
+            raise last_err
+        raise ApiError("Failed loading artist profile.")
+
     def _fetch_imdb_category(self, category_id: str, use_gateway: bool = False) -> list[ExploreMediaItem]:
+        if category_id == "popular_actors":
+            return []
         params: dict[str, str] = {
             "sortBy": "SORT_BY_POPULARITY",
             "sortOrder": "DESC",
@@ -517,6 +828,9 @@ class ExploreApiClient:
         }
         if category_id == "popular_tv":
             params["types"] = "TV_SERIES"
+        elif category_id == "kdrama":
+            params["types"] = "TV_SERIES"
+            params["countryCodes"] = "KR"
         elif category_id == "top_rated":
             params["types"] = "MOVIE"
             params["minAggregateRating"] = "7.8"
@@ -574,7 +888,29 @@ class ExploreApiClient:
         return _http_json(url)
 
     def _fetch_tmdb_category(self, category_id: str, use_gateway: bool) -> list[ExploreMediaItem]:
+        if category_id == "popular_actors":
+            data = self._tmdb_request("person/popular?language=en-US&page=1", use_gateway=use_gateway)
+            people: list[ExploreMediaItem] = []
+            for raw in data.get("results", []):
+                if not raw.get("id") or not raw.get("name"):
+                    continue
+                img = self._tmdb_image(raw.get("profile_path"), use_gateway=use_gateway, size="w342")
+                people.append(
+                    ExploreMediaItem(
+                        item_id=str(raw["id"]),
+                        title=str(raw["name"]),
+                        media_type="person",
+                        poster_url=img,
+                        overview=str(raw.get("known_for_department") or "Acting"),
+                        department=str(raw.get("known_for_department") or "Acting"),
+                        provider="gateway" if use_gateway else "tmdb",
+                    )
+                )
+            return people
+
         route_map = {
+            "trending": ("trending/all/week?language=en-US", "mixed"),
+            "kdrama": ("discover/tv?with_origin_country=KR&sort_by=popularity.desc&language=en-US&page=1", "tv"),
             "popular_movies": ("trending/movie/week?language=en-US", "movie"),
             "popular_tv": ("trending/tv/week?language=en-US", "tv"),
             "top_rated": ("movie/top_rated?language=en-US&page=1", "movie"),
@@ -584,7 +920,15 @@ class ExploreApiClient:
         }
         endpoint, kind = route_map.get(category_id, route_map["popular_movies"])
         data = self._tmdb_request(endpoint, use_gateway=use_gateway)
-        return [self._map_tmdb_entry(r, kind, use_gateway=use_gateway) for r in data.get("results", []) if r.get("id")]
+        out: list[ExploreMediaItem] = []
+        for r in data.get("results", []):
+            if not r.get("id"):
+                continue
+            item_kind = str(r.get("media_type") or kind) if kind == "mixed" else kind
+            if item_kind == "person":
+                continue
+            out.append(self._map_tmdb_entry(r, item_kind, use_gateway=use_gateway))
+        return out
 
     def _map_tmdb_entry(self, raw: dict[str, Any], media_type: str, use_gateway: bool) -> ExploreMediaItem:
         date_str = str(raw.get("release_date") or raw.get("first_air_date") or "")
@@ -593,7 +937,7 @@ class ExploreApiClient:
             title=str(raw.get("title") or raw.get("name") or ""),
             media_type=media_type,
             poster_url=self._tmdb_image(raw.get("poster_path"), use_gateway=use_gateway),
-            backdrop_url=self._tmdb_image(raw.get("backdrop_path"), use_gateway=use_gateway, size="w780"),
+            backdrop_url=self._tmdb_image(raw.get("backdrop_path"), use_gateway=use_gateway, size="w1280"),
             rating=float(raw.get("vote_average") or 0.0),
             year=date_str[:4],
             overview=str(raw.get("overview") or ""),
