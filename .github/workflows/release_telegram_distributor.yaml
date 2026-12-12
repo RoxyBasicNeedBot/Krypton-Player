@@ -1,0 +1,88 @@
+name: Share Release Artifacts to Telegram Topics
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: "Release tag to distribute (leave blank for latest published release)"
+        type: string
+        required: false
+        default: ""
+      apk_filter:
+        description: "Which APK ABIs to upload to the Android topic"
+        type: choice
+        options:
+          - all
+          - recommended
+        required: false
+        default: all
+      include_prerelease:
+        description: "Also distribute prerelease builds when triggered manually"
+        type: boolean
+        required: false
+        default: false
+      wait_for_assets_seconds:
+        description: "Seconds to wait if release assets are still finalizing"
+        type: string
+        required: false
+        default: "15"
+      dry_run:
+        description: "Preview topic routing without posting to Telegram"
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: release-tg-${{ github.event.release.id || github.run_id }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  distribute-release:
+    name: Post Release Builds to Telegram Topics
+    if: github.event_name != 'release' || github.event.release.draft != true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Security Guardrail & Distributor Self-Tests
+        run: |
+          python3 scripts/security_audit.py
+          python3 -m unittest scripts/test_distribute_release_telegram.py -v
+
+      - name: Set up Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install MTProto 2.0 Uploader Dependencies
+        run: |
+          pip install --quiet --upgrade pip
+          pip install --quiet kurigram tgcrypto requests || pip install --quiet pyrogram tgcrypto requests
+
+      - name: Distribute Release Artifacts to Telegram Topics
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          API_ID: ${{ secrets.API_ID }}
+          API_HASH: ${{ secrets.API_HASH }}
+          TG_RELEASE_CHAT_ID: ${{ secrets.TG_RELEASE_CHAT_ID || vars.TG_RELEASE_CHAT_ID }}
+          CHAT_ID: ${{ secrets.CHAT_ID || vars.CHAT_ID }}
+          OWNER_CHAT_ID: ${{ secrets.OWNER_CHAT_ID }}
+          TG_TOPIC_ANDROID: ${{ secrets.TG_TOPIC_ANDROID || vars.TG_TOPIC_ANDROID }}
+          TG_TOPIC_LINUX: ${{ secrets.TG_TOPIC_LINUX || vars.TG_TOPIC_LINUX }}
+          TG_TOPIC_WINDOWS: ${{ secrets.TG_TOPIC_WINDOWS || vars.TG_TOPIC_WINDOWS }}
+          TG_TOPIC_UPDATES: ${{ secrets.TG_TOPIC_UPDATES || vars.TG_TOPIC_UPDATES }}
+          TG_TOPIC_DEFAULT: ${{ secrets.TG_TOPIC_DEFAULT || vars.TG_TOPIC_DEFAULT }}
+          TG_TOPIC_ROUTES_JSON: ${{ secrets.TG_TOPIC_ROUTES_JSON || vars.TG_TOPIC_ROUTES_JSON }}
+          RELEASE_TAG_NAME: ${{ inputs.tag_name || '' }}
+          TG_APK_FILTER: ${{ inputs.apk_filter || vars.TG_APK_FILTER || 'all' }}
+          INCLUDE_PRERELEASE: ${{ inputs.include_prerelease || false }}
+          WAIT_ASSETS_SEC: ${{ inputs.wait_for_assets_seconds || '15' }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: python3 scripts/distribute_release_telegram.py
