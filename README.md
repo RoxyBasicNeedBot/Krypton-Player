@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `██████████████░░░░░░` **68%** (17 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 14, 2026 • 10:00 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 14, 2026 • 10:01 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -406,11 +406,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`d86fef2`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/d86fef2cc0b32099e6d8d0c319bcc62b7582071f) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 14, 2026 |
 | [`3ae06a5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/3ae06a5f9daf817e09ecd139c6bdbacd63ce95ec) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 14, 2026 |
 | [`1146392`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/1146392ed45eed3fa2862df9634744fa0aeac440) | feat(linux): unify full-screen Explore NavigationView flow, Disney+ d... | `@RoxyBasicNeedBot` | Dec 14, 2026 |
 | [`20304f0`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/20304f0e673e1656d53ac4b26787a197564785a7) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 14, 2026 |
 | [`11adc51`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/11adc51b99c8d05b541250f870219d6caa37be71) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 13, 2026 |
-| [`0f4123b`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/0f4123b4984595fac73f1eb4d94139267d2f6744) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 12, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
