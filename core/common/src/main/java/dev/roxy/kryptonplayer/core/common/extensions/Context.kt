@@ -414,14 +414,17 @@ private fun Context.convertNetworkUriToUTF8(url: URL, sourceCharset: Charset): U
     return Uri.fromFile(file)
 }
 
-fun Context.isDeviceTvBox(): Boolean {
-    val uiModeManager = getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
-    if (uiModeManager.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) {
+fun Context.isTelevisionDevice(): Boolean {
+    val uiModeManager = getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+    if (uiModeManager?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) {
         return true
     }
+    return packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
+        packageManager.hasSystemFeature("amazon.hardware.fire_tv")
+}
 
-    // Fire tv
-    if (packageManager.hasSystemFeature("amazon.hardware.fire_tv")) {
+fun Context.isDeviceTvBox(): Boolean {
+    if (isTelevisionDevice()) {
         return true
     }
 

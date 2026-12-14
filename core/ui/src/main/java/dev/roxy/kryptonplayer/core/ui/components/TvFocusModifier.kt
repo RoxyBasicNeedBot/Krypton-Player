@@ -1,5 +1,9 @@
 package dev.roxy.kryptonplayer.core.ui.components
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.widget.Toast
+import androidx.activity.result.ActivityResultLauncher
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -57,4 +61,25 @@ fun Modifier.tvFocusable(
                 Modifier
             }
         )
+}
+
+/**
+ * Launches a document/file picker [ActivityResultLauncher] safely on Android TV boxes or stripped
+ * firmware where DocumentsUI may be absent, avoiding unhandled [ActivityNotFoundException].
+ */
+fun <I> ActivityResultLauncher<I>.launchSafely(
+    context: Context,
+    input: I,
+    unavailableMessage: String = "System file picker is unavailable on this TV device.",
+): Boolean {
+    return try {
+        launch(input)
+        true
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, unavailableMessage, Toast.LENGTH_SHORT).show()
+        false
+    } catch (_: SecurityException) {
+        Toast.makeText(context, unavailableMessage, Toast.LENGTH_SHORT).show()
+        false
+    }
 }

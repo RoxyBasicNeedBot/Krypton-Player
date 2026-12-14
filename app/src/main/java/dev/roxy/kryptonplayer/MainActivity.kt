@@ -17,6 +17,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -72,6 +73,7 @@ import dev.roxy.kryptonplayer.core.ui.components.AppPermissionBottomSheet
 import dev.roxy.kryptonplayer.core.ui.components.AppPermissionType
 import dev.roxy.kryptonplayer.core.ui.components.AppUpdateSheet
 import dev.roxy.kryptonplayer.core.ui.components.MochyMotion
+import dev.roxy.kryptonplayer.core.ui.components.WhatsNewUpdateOverlay
 import dev.roxy.kryptonplayer.core.ui.theme.KryptonPlayerTheme
 import dev.roxy.kryptonplayer.core.ui.theme.LocalPlaybackController
 import dev.roxy.kryptonplayer.crash.CrashBreadcrumbs
@@ -163,6 +165,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val appUiState by viewModel.uiState.collectAsStateWithLifecycle()
             val isOnboardingCompleted by viewModel.isOnboardingCompleted.collectAsStateWithLifecycle()
+            val whatsNewState by viewModel.whatsNewState.collectAsStateWithLifecycle()
             val shouldUseDarkTheme = shouldUseDarkTheme(uiState = appUiState)
 
             val updateState by viewModel.updateState.collectAsStateWithLifecycle()
@@ -171,12 +174,13 @@ class MainActivity : ComponentActivity() {
             var dismissedVersion by rememberSaveable { mutableStateOf<String?>(null) }
             var activePermissionSheetType by remember { mutableStateOf<AppPermissionType?>(null) }
 
-            LaunchedEffect(updateState, isOnboardingCompleted, activePermissionSheetType) {
+            LaunchedEffect(updateState, isOnboardingCompleted, activePermissionSheetType, whatsNewState) {
                 when (val state = updateState) {
                     is UpdateState.Available -> {
                         pendingStartupUpdateInfo = state.info
                         val versionKey = state.info.tagName.ifBlank { state.info.versionName }
                         if (isOnboardingCompleted &&
+                            whatsNewState == null &&
                             activePermissionSheetType == null &&
                             !viewModel.isUpdatePromptSnoozed(versionKey) &&
                             dismissedVersion != state.info.versionName
@@ -188,21 +192,29 @@ class MainActivity : ComponentActivity() {
                         if (state.info != null) {
                             pendingStartupUpdateInfo = state.info
                         }
-                        showStartupUpdateDialog = true
+                        if (whatsNewState == null) {
+                            showStartupUpdateDialog = true
+                        }
                     }
                     is UpdateState.ReadyToInstall -> {
                         if (state.info != null) {
                             pendingStartupUpdateInfo = state.info
                         }
-                        showStartupUpdateDialog = true
+                        if (whatsNewState == null) {
+                            showStartupUpdateDialog = true
+                        }
                     }
                     is UpdateState.Verifying -> {
-                        showStartupUpdateDialog = true
+                        if (whatsNewState == null) {
+                            showStartupUpdateDialog = true
+                        }
                     }
                     is UpdateState.Error -> {
                         if (state.info != null) {
                             pendingStartupUpdateInfo = state.info
-                            showStartupUpdateDialog = true
+                            if (whatsNewState == null) {
+                                showStartupUpdateDialog = true
+                            }
                         }
                     }
                     is UpdateState.Idle, is UpdateState.UpToDate, is UpdateState.Checking -> {
@@ -236,7 +248,7 @@ class MainActivity : ComponentActivity() {
                 enableMeshBackground = shouldEnableMeshBackground(uiState = appUiState),
             ) {
                 // Expressive Material 3 update bottom sheet
-                if (showStartupUpdateDialog && pendingStartupUpdateInfo != null) {
+                if (showStartupUpdateDialog && pendingStartupUpdateInfo != null && whatsNewState == null) {
                     val info = pendingStartupUpdateInfo!!
                     val apkUri = (updateState as? UpdateState.ReadyToInstall)?.apkUri
 
@@ -388,7 +400,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
-                        if (isOnboardingCompleted) {
+                        if (isOnboardingCompleted && whatsNewState == null) {
                             activePermissionSheetType?.let { sheetType ->
                                 AppPermissionBottomSheet(
                                     type = sheetType,
@@ -497,6 +509,7 @@ class MainActivity : ComponentActivity() {
 
                         val playerPrefs = (appUiState as? MainActivityUiState.Success)?.playerPreferences
 
+                        Box(modifier = Modifier.fillMaxSize()) {
                         KryptonOnboardingSheetShell(
                             showOnboarding = !isOnboardingCompleted,
                             onboardingContent = {
@@ -644,6 +657,27 @@ class MainActivity : ComponentActivity() {
                                         .align(Alignment.BottomCenter)
                                         .navigationBarsPadding()
                                         .padding(bottom = if (isBottomNavVisible) 88.dp else 12.dp),
+                                )
+                            }
+                        }
+                        }
+
+                        val activeWhatsNew = whatsNewState
+                        AnimatedVisibility(
+                            visible = isOnboardingCompleted && activeWhatsNew != null,
+                            enter = fadeIn(tween(durationMillis = 280)) +
+                                scaleIn(initialScale = 0.98f, animationSpec = tween(durationMillis = 280)),
+                            exit = fadeOut(tween(durationMillis = 220)) +
+                                scaleOut(targetScale = 0.98f, animationSpec = tween(durationMillis = 220)),
+                        ) {
+                            if (activeWhatsNew != null) {
+                                LaunchedEffect(activeWhatsNew.versionCode, activeWhatsNew.versionName) {
+                                    viewModel.markPostUpdateWhatsNewShown()
+                                }
+                                WhatsNewUpdateOverlay(
+                                    state = activeWhatsNew,
+                                    onDismiss = { viewModel.dismissPostUpdateWhatsNew() },
+                                    modifier = Modifier.fillMaxSize(),
                                 )
                             }
                         }

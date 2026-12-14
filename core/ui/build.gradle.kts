@@ -60,6 +60,8 @@ dependencies {
 
     api(libs.liquid.glass)
     api(libs.liquid.glass.shape)
+    api(libs.androidx.tv.material)
+    api(libs.androidx.tv.foundation)
 
     implementation("com.google.zxing:core:3.5.3")
 

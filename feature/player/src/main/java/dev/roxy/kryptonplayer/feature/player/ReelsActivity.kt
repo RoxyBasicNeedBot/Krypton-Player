@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dagger.hilt.android.AndroidEntryPoint
+import dev.roxy.kryptonplayer.core.common.extensions.isTelevisionDevice
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackController
 import dev.roxy.kryptonplayer.core.ui.theme.KryptonPlayerTheme
 import dev.roxy.kryptonplayer.feature.player.model.ReelItem
@@ -101,10 +102,12 @@ class ReelsActivity : ComponentActivity() {
                             telegramLikedRepository = telegramLikedRepository,
                             onBackClick = { finish() },
                             onRotateClick = {
-                                requestedOrientation = if (requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) {
-                                    ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                                } else {
-                                    ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                if (!isTelevisionDevice()) {
+                                    requestedOrientation = if (requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) {
+                                        ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                                    } else {
+                                        ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                    }
                                 }
                             }
                         )

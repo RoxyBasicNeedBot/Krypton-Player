@@ -232,6 +232,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtimeCompose)
 
     implementation(libs.google.android.material)
+    implementation(libs.androidx.leanback)
     implementation(libs.play.services.auth)
     implementation(libs.play.services.wearable)
     implementation(libs.androidx.core.splashscreen)

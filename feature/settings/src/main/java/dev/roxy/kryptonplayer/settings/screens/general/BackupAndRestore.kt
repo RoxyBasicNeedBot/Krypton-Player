@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import dev.roxy.kryptonplayer.core.ui.components.launchSafely
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -344,7 +345,7 @@ fun BackupAndRestoreScreen(
                         onClick = {
                             val sdf = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
                             val fileName = "KryptonPlayer_Backup_${sdf.format(Date())}.npbackup"
-                            createBackupLauncher.launch(fileName)
+                            createBackupLauncher.launchSafely(context, fileName)
                         },
                         modifier = Modifier
                             .weight(1f)
@@ -362,7 +363,7 @@ fun BackupAndRestoreScreen(
 
                     Button(
                         onClick = {
-                            restoreBackupLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                            restoreBackupLauncher.launchSafely(context, arrayOf("application/zip", "application/octet-stream", "*/*"))
                         },
                         modifier = Modifier
                             .weight(1f)

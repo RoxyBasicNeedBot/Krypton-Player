@@ -3,6 +3,7 @@ package dev.roxy.kryptonplayer.settings.screens.appearance
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import dev.roxy.kryptonplayer.core.ui.components.launchSafely
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -311,7 +312,7 @@ fun ThemeCreatorScreen(
                 ExtendedFloatingActionButton(
                     text = { Text("Import") },
                     icon = { Icon(imageVector = Icons.Default.Restore, contentDescription = null) },
-                    onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                    onClick = { importLauncher.launchSafely(context, arrayOf("application/json", "text/plain", "*/*")) },
                     shape = RoundedCornerShape(16.dp),
                     containerColor = MochiSettingsColors.CardElevated,
                     contentColor = MochiSettingsColors.TextPrimary,
@@ -324,7 +325,7 @@ fun ThemeCreatorScreen(
                             .ifBlank { "Krypton Player Theme" }
                             .replace(Regex("[^a-zA-Z0-9 _\\-]"), "_")
                             .take(64)
-                        exportLauncher.launch("$safeName.json")
+                        exportLauncher.launchSafely(context, "$safeName.json")
                     },
                     text = { Text("Export") },
                     icon = { Icon(imageVector = Icons.Default.Share, contentDescription = null) },

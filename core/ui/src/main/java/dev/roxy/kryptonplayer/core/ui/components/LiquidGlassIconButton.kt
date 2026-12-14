@@ -92,6 +92,7 @@ fun LiquidGlassIconButton(
                 brush = resolvedBorderBrush,
                 shape = CircleShape,
             )
+            .tvFocusable(shape = CircleShape, enabled = enabled)
             .bouncyPress()
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,

@@ -227,6 +227,7 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import dev.roxy.kryptonplayer.core.ui.liquidglass.rememberGlassLuminance
 import dev.roxy.kryptonplayer.core.ui.liquidglass.rememberGlassInteraction
 import dev.roxy.kryptonplayer.core.ui.components.bouncyPress
+import dev.roxy.kryptonplayer.core.ui.components.launchSafely
 import dev.roxy.kryptonplayer.core.ui.liquidglass.drawInteractiveGlass
 import dev.roxy.kryptonplayer.core.ui.liquidglass.liquidGlassBorderLaser
 import java.io.IOException
@@ -1299,11 +1300,15 @@ internal fun MediaPickerScreen(
                             },
                             onCopyAction = {
                                 pendingFileOperation = FileOperationType.COPY
-                                copyMoveFolderPickerLauncher.launch(null)
+                                if (!copyMoveFolderPickerLauncher.launchSafely(context, null)) {
+                                    pendingFileOperation = null
+                                }
                             },
                             onMoveAction = {
                                 pendingFileOperation = FileOperationType.MOVE
-                                copyMoveFolderPickerLauncher.launch(null)
+                                if (!copyMoveFolderPickerLauncher.launchSafely(context, null)) {
+                                    pendingFileOperation = null
+                                }
                             },
                             onRenameAction = {
                                 val selectedVideo = selectionManager.selectedVideos.firstOrNull() ?: return@FloatingSelectionBar

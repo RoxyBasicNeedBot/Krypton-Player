@@ -79,6 +79,7 @@ import dev.roxy.kryptonplayer.core.ui.components.MochiActionSheetHeader
 import dev.roxy.kryptonplayer.core.ui.components.MochiActionSheetRow
 import dev.roxy.kryptonplayer.core.ui.components.MochiDownloadActionControl
 import dev.roxy.kryptonplayer.core.ui.components.MochiQuickActionTile
+import dev.roxy.kryptonplayer.core.ui.components.tvFocusable
 import dev.roxy.kryptonplayer.core.ui.components.MochiTokens
 import dev.roxy.kryptonplayer.core.ui.components.NextTopAppBar
 import dev.roxy.kryptonplayer.core.ui.components.LottieVerifiedBadge
@@ -1793,10 +1794,22 @@ internal fun TelegramScreen(
                 continueWatchingCloudVideo ?: currentVideos2.firstOrNull()
             }
 
+            val navScreenWidthDp = LocalConfiguration.current.screenWidthDp
+            val isCompactNavWidth = navScreenWidthDp < 410
+            val navFabSize = if (navScreenWidthDp < 370) 46.dp else if (isCompactNavWidth) 50.dp else 56.dp
+            val navHorizontalPad = if (navScreenWidthDp < 370) 10.dp else if (isCompactNavWidth) 12.dp else 16.dp
+            val navGap = if (isCompactNavWidth) 8.dp else 10.dp
+            val navIconSize = if (isCompactNavWidth) 18.dp else 20.dp
+            val navLabelFontSize = if (navScreenWidthDp < 370) 8.5.sp else 9.sp
+            val navPillShape = RoundedCornerShape(navFabSize / 2)
+            val navTabShape = RoundedCornerShape(((navFabSize - 8.dp) / 2).coerceAtLeast(16.dp))
+
             Row(
                 modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = navHorizontalPad)
                     .padding(bottom = 16.dp + if (isMiniPlayerVisible) 80.dp else 0.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(navGap, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Left circle: Continue Watching in Mochi Obsidian Glass
@@ -1804,7 +1817,7 @@ internal fun TelegramScreen(
                 if (continueWatchingVideo2 != null) {
                     Box(
                         modifier = Modifier
-                            .size(56.dp)
+                            .size(navFabSize)
                             .shadow(
                                 elevation = 8.dp,
                                 shape = CircleShape,
@@ -1832,6 +1845,7 @@ internal fun TelegramScreen(
                                 color = Color.White.copy(alpha = 0.18f),
                                 shape = CircleShape,
                             )
+                            .tvFocusable(shape = CircleShape)
                             .bouncyPress()
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
@@ -1852,21 +1866,28 @@ internal fun TelegramScreen(
                             modifier = Modifier.size(22.dp)
                         )
                     }
-                } else {
-                    Spacer(modifier = Modifier.size(56.dp))
+                } else if (!isCompactNavWidth && hasVideos2) {
+                    Spacer(modifier = Modifier.size(navFabSize))
                 }
 
                 // Centre: My Cloud | Channels | Library nav pill (Mochi Monochrome Pill)
-                BoxWithConstraints(
+                Box(
                     modifier = Modifier
-                        .width(296.dp)
-                        .height(56.dp)
+                        .weight(1f)
+                        .height(navFabSize),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .widthIn(max = 308.dp)
+                            .fillMaxWidth()
+                            .fillMaxHeight()
                         .drawInteractiveGlass(
                             isDark = true,
                             backdrop = backdrop,
                             layer = null,
                             luminance = { 0.5f },
-                            shape = RoundedCornerShape(28.dp),
+                            shape = navPillShape,
                             interaction = pillInteraction,
                         )
                         .border(
@@ -1877,7 +1898,7 @@ internal fun TelegramScreen(
                                     Color.White.copy(alpha = 0.08f),
                                 ),
                             ),
-                            shape = RoundedCornerShape(28.dp),
+                            shape = navPillShape,
                         )
                         .padding(horizontal = 6.dp, vertical = 4.dp),
                     contentAlignment = Alignment.CenterStart
@@ -1899,12 +1920,12 @@ internal fun TelegramScreen(
                             .graphicsLayer {
                                 translationX = indicatorOffset.toPx()
                             }
-                            .clip(RoundedCornerShape(22.dp))
+                            .clip(navTabShape)
                             .background(Color.White.copy(alpha = 0.14f))
                             .border(
                                 width = 0.7.dp,
                                 color = Color.White.copy(alpha = 0.22f),
-                                shape = RoundedCornerShape(22.dp),
+                                shape = navTabShape,
                             ),
                     )
 
@@ -1923,7 +1944,8 @@ internal fun TelegramScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(22.dp))
+                                .clip(navTabShape)
+                                .tvFocusable(shape = navTabShape)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
@@ -1939,7 +1961,7 @@ internal fun TelegramScreen(
                                     imageVector = Icons.Rounded.Cloud,
                                     contentDescription = "My Cloud",
                                     tint = cloudColor,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(navIconSize)
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
@@ -1947,7 +1969,10 @@ internal fun TelegramScreen(
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (selectedTabIndex == 0) FontWeight.Bold else FontWeight.Medium,
                                     color = cloudColor,
-                                    fontSize = 9.sp
+                                    fontSize = navLabelFontSize,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
@@ -1970,7 +1995,8 @@ internal fun TelegramScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(22.dp))
+                                .clip(navTabShape)
+                                .tvFocusable(shape = navTabShape)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
@@ -1999,7 +2025,7 @@ internal fun TelegramScreen(
                                     imageVector = Icons.Rounded.ChatBubbleOutline,
                                     contentDescription = "Channels",
                                     tint = channelsColor,
-                                    modifier = Modifier.size(19.dp)
+                                    modifier = Modifier.size((navIconSize - 1.dp).coerceAtLeast(16.dp))
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
@@ -2007,7 +2033,10 @@ internal fun TelegramScreen(
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (selectedTabIndex == 1) FontWeight.Bold else FontWeight.Medium,
                                     color = channelsColor,
-                                    fontSize = 9.sp
+                                    fontSize = navLabelFontSize,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
@@ -2030,7 +2059,8 @@ internal fun TelegramScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(22.dp))
+                                .clip(navTabShape)
+                                .tvFocusable(shape = navTabShape)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
@@ -2046,7 +2076,7 @@ internal fun TelegramScreen(
                                     imageVector = Icons.Rounded.VideoLibrary,
                                     contentDescription = "Library",
                                     tint = libraryColor,
-                                    modifier = Modifier.size(19.dp)
+                                    modifier = Modifier.size((navIconSize - 1.dp).coerceAtLeast(16.dp))
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
@@ -2054,10 +2084,14 @@ internal fun TelegramScreen(
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (selectedTabIndex == 2) FontWeight.Bold else FontWeight.Medium,
                                     color = libraryColor,
-                                    fontSize = 9.sp
+                                    fontSize = navLabelFontSize,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
+                    }
                     }
                 }
 
@@ -2065,7 +2099,7 @@ internal fun TelegramScreen(
                 if (hasVideos2) {
                     Box(
                         modifier = Modifier
-                            .size(56.dp)
+                            .size(navFabSize)
                             .shadow(
                                 elevation = 8.dp,
                                 shape = CircleShape,
@@ -2093,6 +2127,7 @@ internal fun TelegramScreen(
                                 color = Color.White.copy(alpha = 0.18f),
                                 shape = CircleShape,
                             )
+                            .tvFocusable(shape = CircleShape)
                             .bouncyPress()
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
@@ -2114,11 +2149,11 @@ internal fun TelegramScreen(
                             painter = painterResource(id = NextIcons.Reel),
                             contentDescription = "Reels",
                             tint = Color.White,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(if (isCompactNavWidth) 21.dp else 24.dp)
                         )
                     }
-                } else {
-                    Spacer(modifier = Modifier.size(56.dp))
+                } else if (!isCompactNavWidth && continueWatchingVideo2 != null) {
+                    Spacer(modifier = Modifier.size(navFabSize))
                 }
             }
         }
@@ -5132,6 +5167,7 @@ private fun AnimatedAddChannelItem(
         modifier = modifier
             .width(64.dp)
             .clip(RoundedCornerShape(8.dp))
+            .tvFocusable(shape = RoundedCornerShape(8.dp))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -5204,6 +5240,7 @@ private fun MochiTopCircleButton(
                 drawCircle(Color.Black.copy(alpha = 0.34f + 0.14f * morph.coerceIn(0f, 1f)))
             }
             .border(0.6.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+            .tvFocusable(shape = CircleShape)
             .bouncyPress()
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -5227,6 +5264,7 @@ private fun MochiHeroCircleAction(
             .clip(CircleShape)
             .background(Color.White.copy(alpha = if (enabled) 0.68f else 0.24f))
             .then(if (enabled) Modifier.bouncyPress() else Modifier)
+            .tvFocusable(shape = CircleShape, enabled = enabled)
             .clickable(
                 enabled = enabled,
                 interactionSource = remember { MutableInteractionSource() },

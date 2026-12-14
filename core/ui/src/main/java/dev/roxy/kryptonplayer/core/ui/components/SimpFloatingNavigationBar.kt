@@ -25,8 +25,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Home
@@ -177,11 +180,17 @@ fun SimpFloatingNavigationBar(
         dampedDrag.animateToValue(selectedIndex.toFloat())
     }
 
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val isCompactWidth = screenWidthDp < 385
+    val barHorizontalPadding = if (isCompactWidth) 12.dp else 16.dp
+    val searchFabSize = if (isCompactWidth) 48.dp else 56.dp
+    val itemGap = if (isCompactWidth) 8.dp else 12.dp
+
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = barHorizontalPadding, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -193,7 +202,14 @@ fun SimpFloatingNavigationBar(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(BarHeight)
+                    .height(BarHeight),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .widthIn(max = 440.dp)
+                        .fillMaxWidth()
+                        .fillMaxHeight()
                     .then(
                         if (backdrop != null) {
                             Modifier
@@ -475,14 +491,15 @@ fun SimpFloatingNavigationBar(
                         }
                     }
                 }
+                }
             }
 
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(itemGap))
 
             // 4) Right-Anchored Floating Circular Search FAB (SimpMusic Liquid Glass Style)
             Box(
                 modifier = Modifier
-                    .size(56.dp)
+                    .size(searchFabSize)
                     .then(
                         if (backdrop != null) {
                             Modifier.drawInteractiveGlass(
@@ -538,6 +555,7 @@ fun SimpFloatingNavigationBar(
                         ),
                         shape = CircleShape,
                     )
+                    .tvFocusable(shape = CircleShape)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -581,6 +599,7 @@ private fun SimpNavPillItem(
         modifier = modifier
             .fillMaxHeight()
             .clip(RoundedCornerShape(28.dp))
+            .tvFocusable(shape = RoundedCornerShape(28.dp))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -607,6 +626,8 @@ private fun SimpNavPillItem(
                 letterSpacing = 0.3.sp,
                 color = contentColor,
                 maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

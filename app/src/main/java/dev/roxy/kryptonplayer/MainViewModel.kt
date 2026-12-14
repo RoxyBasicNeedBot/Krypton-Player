@@ -12,9 +12,12 @@ import dev.roxy.kryptonplayer.core.data.update.ApkAsset
 import dev.roxy.kryptonplayer.core.data.update.AppUpdateInfo
 import dev.roxy.kryptonplayer.core.data.update.AppUpdateManager
 import dev.roxy.kryptonplayer.core.data.update.GitHubCommitInfo
+import dev.roxy.kryptonplayer.core.data.update.GitHubReleaseHighlights
 import dev.roxy.kryptonplayer.core.data.update.UpdateState
 import dev.roxy.kryptonplayer.core.model.ApplicationPreferences
 import dev.roxy.kryptonplayer.core.model.PlayerPreferences
+import dev.roxy.kryptonplayer.core.ui.components.WhatsNewScreenState
+import dev.roxy.kryptonplayer.core.ui.components.toScreenState
 import javax.inject.Inject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,21 +45,34 @@ class MainViewModel @Inject constructor(
 
     private val onboardingPrefsListener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
         if (key == KEY_ONBOARDING_COMPLETED) {
-            _isOnboardingCompleted.value = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
+            val completed = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
+            _isOnboardingCompleted.value = completed
+            if (completed) {
+                maybeLoadPostUpdateWhatsNew()
+            }
         }
     }
+
+    private val _whatsNewState = MutableStateFlow<WhatsNewScreenState?>(null)
+    val whatsNewState: StateFlow<WhatsNewScreenState?> = _whatsNewState.asStateFlow()
+
+    private var whatsNewCheckedThisSession = false
 
     val updateState: StateFlow<UpdateState> = appUpdateManager.updateState
     val gitHubCommits: StateFlow<List<GitHubCommitInfo>> = appUpdateManager.gitHubCommits
 
     init {
         onboardingPrefs.registerOnSharedPreferenceChangeListener(onboardingPrefsListener)
+        if (_isOnboardingCompleted.value) {
+            maybeLoadPostUpdateWhatsNew()
+        }
 
         viewModelScope.launch {
             preferencesRepository.playerPreferences.collect { prefs ->
                 if (prefs.onboardingCompleted && !_isOnboardingCompleted.value) {
                     onboardingPrefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED, true).apply()
                     _isOnboardingCompleted.value = true
+                    maybeLoadPostUpdateWhatsNew()
                 }
             }
         }
@@ -102,6 +118,10 @@ class MainViewModel @Inject constructor(
     )
 
     fun completeOnboarding() {
+        // Mark seen before toggling prefs so the listener never treats fresh setup as an app update.
+        whatsNewCheckedThisSession = true
+        appUpdateManager.markCurrentVersionWhatsNewSeen()
+        _whatsNewState.value = null
         onboardingPrefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED, true).apply()
         _isOnboardingCompleted.value = true
         viewModelScope.launch {
@@ -109,6 +129,41 @@ class MainViewModel @Inject constructor(
                 it.copy(onboardingCompleted = true)
             }
         }
+    }
+
+    private fun maybeLoadPostUpdateWhatsNew() {
+        if (whatsNewCheckedThisSession) return
+        if (!_isOnboardingCompleted.value) return
+        if (!appUpdateManager.shouldShowPostUpdateWhatsNew(onboardingCompleted = true)) {
+            whatsNewCheckedThisSession = true
+            return
+        }
+        whatsNewCheckedThisSession = true
+
+        val (currentCode, currentName) = appUpdateManager.getInstalledVersionInfo()
+        val initialFallback = GitHubReleaseHighlights.buildFallbackPayload(
+            versionName = currentName,
+            versionCode = currentCode,
+        )
+        _whatsNewState.value = initialFallback.toScreenState(isLoading = true)
+
+        viewModelScope.launch {
+            val resolved = runCatching {
+                appUpdateManager.resolveInstalledWhatsNew(forceRefresh = false)
+            }.getOrDefault(initialFallback)
+            if (_whatsNewState.value != null) {
+                _whatsNewState.value = resolved.toScreenState(isLoading = false)
+            }
+        }
+    }
+
+    fun markPostUpdateWhatsNewShown() {
+        appUpdateManager.markCurrentVersionWhatsNewSeen()
+    }
+
+    fun dismissPostUpdateWhatsNew() {
+        appUpdateManager.markCurrentVersionWhatsNewSeen()
+        _whatsNewState.value = null
     }
 
     fun setGestureControlsEnabled(enabled: Boolean) {

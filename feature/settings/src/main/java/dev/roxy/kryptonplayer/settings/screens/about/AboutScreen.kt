@@ -49,6 +49,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -96,6 +97,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -112,11 +115,15 @@ import coil3.compose.AsyncImage
 import com.airbnb.lottie.compose.LottieConstants
 import dev.roxy.kryptonplayer.core.data.update.AppUpdateInfo
 import dev.roxy.kryptonplayer.core.data.update.GitHubCommitInfo
+import dev.roxy.kryptonplayer.core.data.update.GitHubReleaseHighlights
 import dev.roxy.kryptonplayer.core.data.update.UpdateState
 import dev.roxy.kryptonplayer.core.ui.R
-import dev.roxy.kryptonplayer.core.ui.components.AppUpdateFormattedChangelog
 import dev.roxy.kryptonplayer.core.ui.components.AppUpdateSheet
+import dev.roxy.kryptonplayer.core.ui.components.CleanMarkdownText
 import dev.roxy.kryptonplayer.core.ui.components.LottieStickerImage
+import dev.roxy.kryptonplayer.core.ui.components.WhatsNewScreenState
+import dev.roxy.kryptonplayer.core.ui.components.WhatsNewUpdateOverlay
+import dev.roxy.kryptonplayer.core.ui.components.toScreenState
 import dev.roxy.kryptonplayer.core.ui.components.MochiSectionLabel
 import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsCard
 import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsColors
@@ -182,6 +189,8 @@ fun AboutScreen(
     var showUpdateDialog by remember { mutableStateOf(false) }
     var pendingUpdateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var showChangelogSheet by remember { mutableStateOf(false) }
+    var showWhatsNewPreview by rememberSaveable { mutableStateOf(false) }
+    var whatsNewPreviewState by remember { mutableStateOf<WhatsNewScreenState?>(null) }
     var showContributorsSheet by rememberSaveable { mutableStateOf(false) }
     var showUpToDateDialog by remember { mutableStateOf(false) }
     var showUpdateErrorDialog by remember { mutableStateOf(false) }
@@ -382,6 +391,25 @@ fun AboutScreen(
     }
 
     // Changelog Modal Bottom Sheet
+    // In-App Post-Update "What's New" Visual Tour Preview
+    val activeWhatsNewPreview = whatsNewPreviewState
+    if (showWhatsNewPreview && activeWhatsNewPreview != null) {
+        Dialog(
+            onDismissRequest = { showWhatsNewPreview = false },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            ),
+        ) {
+            WhatsNewUpdateOverlay(
+                state = activeWhatsNewPreview,
+                onDismiss = { showWhatsNewPreview = false },
+                onOpenReleaseUrl = { url -> uriHandler.openUriOrToast(url, context) },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
     if (showChangelogSheet) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
@@ -579,6 +607,30 @@ fun AboutScreen(
                         AboutCardGroup(
                             title = "Updates & Changelog",
                             items = listOf(
+                                AboutRowItem(
+                                    title = "What's New in v$currentVersionName",
+                                    subtitle = "Visual feature highlights & GitHub release images",
+                                    iconVector = Icons.Rounded.AutoAwesome,
+                                    badge = "TOUR",
+                                    testTag = "about_whats_new",
+                                    onClick = {
+                                        val (installedCode, installedName) = viewModel.getInstalledVersionInfo()
+                                        val effectiveCode = installedCode.takeIf { it > 0 } ?: currentVersionCode
+                                        val effectiveName = installedName.ifBlank { currentVersionName }
+                                        val initialPayload = GitHubReleaseHighlights.buildFallbackPayload(
+                                            versionName = effectiveName,
+                                            versionCode = effectiveCode,
+                                        )
+                                        whatsNewPreviewState = initialPayload.toScreenState(isLoading = true)
+                                        showWhatsNewPreview = true
+                                        scope.launch {
+                                            val resolved = runCatching {
+                                                viewModel.loadInstalledWhatsNew(forceRefresh = false)
+                                            }.getOrDefault(initialPayload)
+                                            whatsNewPreviewState = resolved.toScreenState(isLoading = false)
+                                        }
+                                    },
+                                ),
                                 AboutRowItem(
                                     title = "Changelog",
                                     subtitle = "Release history & recent GitHub commits",
@@ -1519,7 +1571,10 @@ private fun ChangelogSheetContent(
 
                                 if (release.changelog.isNotBlank()) {
                                     Spacer(modifier = Modifier.height(10.dp))
-                                    AppUpdateFormattedChangelog(changelog = release.changelog)
+                                    CleanMarkdownText(
+                                        markdown = release.changelog,
+                                        accentColor = MochiSettingsColors.AccentWhite,
+                                    )
                                 }
 
                                 if (release.apkAssets.isNotEmpty()) {

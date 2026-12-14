@@ -9,6 +9,7 @@ import dev.roxy.kryptonplayer.core.data.update.AppUpdateInfo
 import dev.roxy.kryptonplayer.core.data.update.AppUpdateManager
 import dev.roxy.kryptonplayer.core.data.update.GitHubCommitInfo
 import dev.roxy.kryptonplayer.core.data.update.UpdateState
+import dev.roxy.kryptonplayer.core.data.update.WhatsNewPayload
 import dev.roxy.kryptonplayer.settings.contributors.ContributorUiModel
 import dev.roxy.kryptonplayer.settings.contributors.GitHubContributorsRepository
 import kotlinx.coroutines.CancellationException
@@ -127,5 +128,13 @@ open class AboutViewModel @Inject constructor(
 
     fun resetState() {
         appUpdateManager.resetState()
+    }
+
+    fun getInstalledVersionInfo(): Pair<Int, String> {
+        return appUpdateManager.getInstalledVersionInfo()
+    }
+
+    suspend fun loadInstalledWhatsNew(forceRefresh: Boolean = false): WhatsNewPayload {
+        return appUpdateManager.resolveInstalledWhatsNew(forceRefresh = forceRefresh)
     }
 }

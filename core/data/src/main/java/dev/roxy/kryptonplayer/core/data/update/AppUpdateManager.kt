@@ -67,6 +67,7 @@ data class AppUpdateInfo(
     val tagName: String = "",
     val sha256Expected: String? = null,
     val apkAssets: List<ApkAsset> = emptyList(),
+    val imageUrls: List<String> = emptyList(),
 )
 
 @Keep
@@ -98,6 +99,7 @@ data class GitHubAssetDto(
     @SerializedName("browser_download_url") val browserDownloadUrl: String = "",
     @SerializedName("url") val url: String? = null,
     @SerializedName("digest") val digest: String? = null,
+    @SerializedName("content_type") val contentType: String? = null,
 )
 
 typealias GitHubRelease = GitHubReleaseDto
@@ -246,6 +248,10 @@ class AppUpdateManager @Inject constructor(
         private const val KEY_PENDING_APK_PATH = "pending_apk_path"
         private const val KEY_PROMPT_SNOOZE_TIMESTAMP = "update_prompt_snooze_timestamp"
         private const val KEY_PROMPT_SNOOZED_TAG = "update_prompt_snoozed_tag"
+        private const val KEY_LAST_SEEN_WHATS_NEW_CODE = "last_seen_whats_new_version_code"
+        private const val KEY_LAST_SEEN_WHATS_NEW_NAME = "last_seen_whats_new_version_name"
+        private const val KEY_WHATS_NEW_CACHED_VERSION_CODE = "whats_new_cached_version_code"
+        private const val KEY_WHATS_NEW_CACHED_JSON = "whats_new_cached_json"
 
         // Mochi-style 15-minute in-memory check cache so cold app starts always check GitHub
         // (with free ETag 304 revalidation) instead of silently skipping for 6 hours on disk.
@@ -260,6 +266,9 @@ class AppUpdateManager @Inject constructor(
 
     @Volatile
     private var lastCachedReleaseDto: GitHubReleaseDto? = null
+
+    @Volatile
+    private var cachedWhatsNewPayload: WhatsNewPayload? = null
 
     private val prefs: SharedPreferences by lazy {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -680,6 +689,10 @@ class AppUpdateManager @Inject constructor(
 
         val expectedSha = bestAsset?.digest?.removePrefix("sha256:")?.trim()
         val defaultApkName = if (remoteVersionName.isNotBlank()) "Krypton-Player-v$remoteVersionName.apk" else "Krypton-Player.apk"
+        val releaseImages = GitHubReleaseHighlights.extractReleaseImageUrls(
+            markdown = release.body,
+            assets = release.assets,
+        )
 
         return AppUpdateInfo(
             versionName = remoteVersionName,
@@ -695,6 +708,7 @@ class AppUpdateManager @Inject constructor(
             tagName = release.tagName,
             sha256Expected = expectedSha,
             apkAssets = parsedAssets,
+            imageUrls = releaseImages,
         )
     }
 
@@ -756,6 +770,7 @@ class AppUpdateManager @Inject constructor(
                 val memRelease = lastCachedReleaseDto ?: readCachedReleaseDto()
                 if (memRelease != null && memRelease.tagName.isNotBlank()) {
                     val info = buildAppUpdateInfo(memRelease, activeCode, activeName)
+                    maybeAutoCacheUpdateChangelog(info, activeCode, activeName)
                     if (info.isUpdateAvailable && isVersionSkipped(memRelease.tagName)) {
                         _updateState.value = UpdateState.Idle
                         return@withLock null
@@ -885,6 +900,7 @@ class AppUpdateManager @Inject constructor(
             }
 
             val info = buildAppUpdateInfo(release, activeCode, activeName)
+            maybeAutoCacheUpdateChangelog(info, activeCode, activeName)
 
             if (!manual && info.isUpdateAvailable && isVersionSkipped(release.tagName)) {
                 Log.d(TAG, "Release ${release.tagName} was skipped by user. Suppressing update dialog.")
@@ -943,6 +959,7 @@ class AppUpdateManager @Inject constructor(
             fileSize = targetSize,
         )
 
+        cacheUpdateChangelogForNextVersion(updatedInfo)
         startDownload(updatedInfo, targetAsset)
     }
 
@@ -1145,6 +1162,7 @@ class AppUpdateManager @Inject constructor(
                 "${context.packageName}.fileprovider",
                 apkFile,
             )
+            cacheUpdateChangelogForNextVersion(info)
             savePendingInstall(contentUri, apkFile)
             _updateState.value = UpdateState.ReadyToInstall(contentUri, info)
             installApk(contentUri, apkFile)
@@ -1366,58 +1384,7 @@ class AppUpdateManager @Inject constructor(
 
                 for (rel in releases) {
                     if (rel.draft) continue
-                    val ver = VersionComparator.cleanTag(rel.tagName)
-                    val relCode = VersionComparator.extractVersionCode(
-                        tag = rel.tagName,
-                        name = rel.name,
-                        body = rel.body,
-                    )
-                    val isNewer = VersionComparator.isUpdateAvailable(
-                        remoteVersionCode = relCode,
-                        currentVersionCode = activeCode,
-                        remoteVersionName = ver,
-                        currentVersionName = activeName,
-                    )
-                    val best = selectBestAsset(rel.assets)
-                    val parsedAssets = rel.assets.mapNotNull { asset ->
-                        val name = asset.name
-                        if (!name.endsWith(".apk", ignoreCase = true)) return@mapNotNull null
-                        val lowerName = name.lowercase()
-                        val abi = when {
-                            lowerName.contains("arm64-v8a") || lowerName.contains("arm64") || lowerName.contains("aarch64") -> "arm64-v8a"
-                            (lowerName.contains("armeabi-v7a") || lowerName.contains("armv7") || lowerName.contains("armeabi")) &&
-                                !lowerName.contains("arm64") && !lowerName.contains("aarch64") -> "armeabi-v7a"
-                            lowerName.contains("x86_64") -> "x86_64"
-                            lowerName.contains("x86") -> "x86"
-                            else -> "universal"
-                        }
-                        ApkAsset(
-                            name = name,
-                            downloadUrl = asset.browserDownloadUrl.ifBlank { asset.url ?: "" },
-                            size = asset.size,
-                            abi = abi,
-                            isRecommended = (best?.name == name),
-                            sha256Digest = asset.digest,
-                        )
-                    }.sortedWith(compareByDescending<ApkAsset> { it.isRecommended }.thenBy { it.abi })
-                    val defaultApkName = if (ver.isNotBlank()) "Krypton-Player-v$ver.apk" else "Krypton-Player.apk"
-                    list.add(
-                        AppUpdateInfo(
-                            versionName = ver,
-                            versionCode = relCode,
-                            changelog = rel.body ?: "",
-                            downloadUrl = best?.browserDownloadUrl ?: "",
-                            fileName = best?.name ?: defaultApkName,
-                            fileSize = best?.size ?: 0L,
-                            isUpdateAvailable = isNewer,
-                            releaseDate = rel.publishedAt ?: "",
-                            releaseUrl = rel.htmlUrl ?: "https://github.com/$GITHUB_REPO/releases",
-                            source = "GitHub ($GITHUB_REPO)",
-                            tagName = rel.tagName,
-                            sha256Expected = best?.digest?.removePrefix("sha256:")?.trim(),
-                            apkAssets = parsedAssets,
-                        )
-                    )
+                    list.add(buildAppUpdateInfo(rel, activeCode, activeName))
                 }
             }
         } catch (e: Exception) {
@@ -1473,6 +1440,297 @@ class AppUpdateManager @Inject constructor(
 
         _gitHubCommits.value = list
         return@withContext list
+    }
+
+    /**
+     * Returns the installed `(versionCode, versionName)` resolved from [PackageManager] / BuildConfig.
+     */
+    fun getInstalledVersionInfo(): Pair<Int, String> = resolveCurrentVersion(0, "")
+
+    /**
+     * Returns `true` once per installed app version after [onboardingCompleted] is `true`,
+     * until [markCurrentVersionWhatsNewSeen] is called.
+     */
+    fun shouldShowPostUpdateWhatsNew(onboardingCompleted: Boolean): Boolean {
+        if (!onboardingCompleted) return false
+        val (currentCode, currentName) = resolveCurrentVersion(0, "")
+        if (currentCode <= 0 && currentName.isBlank()) return false
+        val lastSeenCode = prefs.getInt(KEY_LAST_SEEN_WHATS_NEW_CODE, 0)
+        val lastSeenName = prefs.getString(KEY_LAST_SEEN_WHATS_NEW_NAME, "")?.trim().orEmpty()
+        return if (lastSeenCode <= 0 && currentCode <= 0) {
+            !lastSeenName.equals(currentName, ignoreCase = true)
+        } else {
+            lastSeenCode != currentCode
+        }
+    }
+
+    /**
+     * Marks the currently installed version as having displayed its post-update "What's New"
+     * experience so it does not reappear until the next app update.
+     */
+    fun markCurrentVersionWhatsNewSeen() {
+        val (currentCode, currentName) = resolveCurrentVersion(0, "")
+        prefs.edit()
+            .putInt(KEY_LAST_SEEN_WHATS_NEW_CODE, currentCode)
+            .putString(KEY_LAST_SEEN_WHATS_NEW_NAME, currentName)
+            .apply()
+        Log.d(TAG, "Marked What's New seen for versionName=$currentName, versionCode=$currentCode")
+    }
+
+    /**
+     * Parses and caches release highlights + image URLs from [info] so the post-install
+     * "What's New" sheet has immediate offline access after the update completes.
+     */
+    fun cacheUpdateChangelogForNextVersion(info: AppUpdateInfo) {
+        if (info.versionName.isBlank() && info.versionCode <= 0) return
+        val payload = GitHubReleaseHighlights.fromUpdateInfo(info)
+        persistWhatsNewPayload(payload)
+    }
+
+    /**
+     * Resolves the structured [WhatsNewPayload] for the currently installed Krypton Player
+     * version, checking in-memory / SharedPreferences caches first, then GitHub releases,
+     * and finally curated offline fallback cards.
+     */
+    suspend fun resolveInstalledWhatsNew(forceRefresh: Boolean = false): WhatsNewPayload = withContext(Dispatchers.IO) {
+        val (currentCode, currentName) = resolveCurrentVersion(0, "")
+        val cleanCurrent = VersionComparator.cleanTag(currentName)
+
+        if (!forceRefresh) {
+            readCachedWhatsNewForVersion(currentCode, cleanCurrent)?.let { return@withContext it }
+            readCachedReleasePayloadIfMatching(currentCode, cleanCurrent)?.let { payload ->
+                persistWhatsNewPayload(payload)
+                return@withContext payload
+            }
+        }
+
+        val releases = runCatching { getChangelogReleases(forceRefresh = forceRefresh) }.getOrDefault(emptyList())
+        val matchedInfo = findMatchingReleaseInfo(releases, currentCode, cleanCurrent)
+        if (matchedInfo != null) {
+            val rawPayload = GitHubReleaseHighlights.fromUpdateInfo(matchedInfo)
+            val normalized = rawPayload.copy(
+                versionName = rawPayload.versionName.ifBlank { cleanCurrent },
+                versionCode = if (rawPayload.versionCode > 0) rawPayload.versionCode else currentCode,
+            )
+            if (normalized.isFromRemote) {
+                persistWhatsNewPayload(normalized)
+            }
+            return@withContext normalized
+        }
+
+        if (cleanCurrent.isNotBlank()) {
+            val tagRelease = fetchReleaseByTag("v$cleanCurrent") ?: fetchReleaseByTag(cleanCurrent)
+            if (tagRelease != null) {
+                val parsed = GitHubReleaseHighlights.parseRelease(
+                    release = tagRelease,
+                    fallbackVersionName = cleanCurrent,
+                    fallbackVersionCode = currentCode,
+                    defaultReleaseUrl = "https://github.com/$GITHUB_REPO/releases",
+                )
+                if (parsed.isFromRemote) {
+                    persistWhatsNewPayload(parsed)
+                }
+                return@withContext parsed
+            }
+        }
+
+        // Offline recovery if forceRefresh failed while a valid cached payload exists
+        readCachedWhatsNewForVersion(currentCode, cleanCurrent)?.let { return@withContext it }
+        readCachedReleasePayloadIfMatching(currentCode, cleanCurrent)?.let { payload ->
+            persistWhatsNewPayload(payload)
+            return@withContext payload
+        }
+
+        GitHubReleaseHighlights.buildFallbackPayload(
+            versionName = cleanCurrent.ifBlank { currentName },
+            versionCode = currentCode,
+            tagName = if (cleanCurrent.isNotBlank()) "v$cleanCurrent" else "",
+            releaseUrl = "https://github.com/$GITHUB_REPO/releases",
+        )
+    }
+
+    private fun maybeAutoCacheUpdateChangelog(
+        info: AppUpdateInfo,
+        currentCode: Int,
+        currentName: String,
+    ) {
+        val cleanCurrent = VersionComparator.cleanTag(currentName)
+        val matchesCurrent = doesUpdateInfoMatchVersion(info, currentCode, cleanCurrent)
+        if (matchesCurrent) {
+            if (readCachedWhatsNewForVersion(currentCode, cleanCurrent) == null) {
+                cacheUpdateChangelogForNextVersion(info)
+            }
+            return
+        }
+        if (info.isUpdateAvailable) {
+            val holdingUnseenCurrentCache = shouldShowPostUpdateWhatsNew(onboardingCompleted = true) &&
+                readCachedWhatsNewForVersion(currentCode, cleanCurrent) != null
+            if (!holdingUnseenCurrentCache) {
+                cacheUpdateChangelogForNextVersion(info)
+            }
+        }
+    }
+
+    private fun persistWhatsNewPayload(payload: WhatsNewPayload) {
+        cachedWhatsNewPayload = payload
+        runCatching {
+            val json = gson.toJson(payload)
+            prefs.edit()
+                .putInt(KEY_WHATS_NEW_CACHED_VERSION_CODE, payload.versionCode)
+                .putString(KEY_WHATS_NEW_CACHED_JSON, json)
+                .apply()
+        }.onFailure { err ->
+            Log.w(TAG, "Failed to cache What's New payload: ${err.message}")
+        }
+    }
+
+    private fun readCachedWhatsNewForVersion(
+        currentCode: Int,
+        cleanCurrentName: String,
+    ): WhatsNewPayload? {
+        val mem = cachedWhatsNewPayload
+        if (mem != null && mem.isFromRemote && mem.highlights.isNotEmpty() &&
+            doesPayloadMatchVersion(mem, currentCode, cleanCurrentName)
+        ) {
+            return mem
+        }
+
+        val cachedCode = prefs.getInt(KEY_WHATS_NEW_CACHED_VERSION_CODE, 0)
+        if (cachedCode > 0 && currentCode > 0 && cachedCode != currentCode) {
+            return null
+        }
+
+        val json = prefs.getString(KEY_WHATS_NEW_CACHED_JSON, null)
+        if (json.isNullOrBlank()) return null
+
+        val parsed = runCatching { gson.fromJson(json, WhatsNewPayload::class.java) }.getOrNull() ?: return null
+        if (!parsed.isFromRemote || parsed.highlights.isEmpty()) return null
+        if (!doesPayloadMatchVersion(parsed, currentCode, cleanCurrentName)) return null
+
+        cachedWhatsNewPayload = parsed
+        return parsed
+    }
+
+    private fun readCachedReleasePayloadIfMatching(
+        currentCode: Int,
+        cleanCurrentName: String,
+    ): WhatsNewPayload? {
+        val cachedDto = readCachedReleaseDto() ?: return null
+        if (cachedDto.draft) return null
+        val dtoVersionName = VersionComparator.cleanTag(cachedDto.tagName)
+        val dtoVersionCode = VersionComparator.extractVersionCode(
+            tag = cachedDto.tagName,
+            name = cachedDto.name,
+            body = cachedDto.body,
+        )
+        val matches = doesVersionMatch(
+            candidateCode = dtoVersionCode,
+            candidateName = dtoVersionName,
+            currentCode = currentCode,
+            cleanCurrentName = cleanCurrentName,
+        )
+        if (!matches) return null
+        val payload = GitHubReleaseHighlights.parseRelease(
+            release = cachedDto,
+            fallbackVersionName = cleanCurrentName,
+            fallbackVersionCode = currentCode,
+            defaultReleaseUrl = "https://github.com/$GITHUB_REPO/releases",
+        )
+        return payload.takeIf { it.isFromRemote }
+    }
+
+    private fun doesPayloadMatchVersion(
+        payload: WhatsNewPayload,
+        currentCode: Int,
+        cleanCurrentName: String,
+    ): Boolean {
+        return doesVersionMatch(
+            candidateCode = payload.versionCode,
+            candidateName = VersionComparator.cleanTag(payload.versionName),
+            currentCode = currentCode,
+            cleanCurrentName = cleanCurrentName,
+        )
+    }
+
+    private fun doesUpdateInfoMatchVersion(
+        info: AppUpdateInfo,
+        currentCode: Int,
+        cleanCurrentName: String,
+    ): Boolean {
+        return doesVersionMatch(
+            candidateCode = info.versionCode,
+            candidateName = VersionComparator.cleanTag(info.versionName.ifBlank { info.tagName }),
+            currentCode = currentCode,
+            cleanCurrentName = cleanCurrentName,
+        )
+    }
+
+    private fun doesVersionMatch(
+        candidateCode: Int,
+        candidateName: String,
+        currentCode: Int,
+        cleanCurrentName: String,
+    ): Boolean {
+        if (currentCode <= 0 && cleanCurrentName.isBlank()) return false
+        if (candidateCode > 0 && currentCode > 0) {
+            return candidateCode == currentCode
+        }
+        return cleanCurrentName.isNotBlank() &&
+            candidateName.isNotBlank() &&
+            VersionComparator.compare(candidateName, cleanCurrentName) == 0
+    }
+
+    private fun findMatchingReleaseInfo(
+        releases: List<AppUpdateInfo>,
+        currentCode: Int,
+        cleanCurrentName: String,
+    ): AppUpdateInfo? {
+        if (releases.isEmpty()) return null
+        if (currentCode > 0) {
+            releases.firstOrNull { it.versionCode == currentCode }?.let { return it }
+        }
+        if (cleanCurrentName.isNotBlank()) {
+            releases.firstOrNull {
+                it.tagName.equals("v$cleanCurrentName", ignoreCase = true) ||
+                    it.tagName.equals(cleanCurrentName, ignoreCase = true) ||
+                    VersionComparator.cleanTag(it.tagName).equals(cleanCurrentName, ignoreCase = true)
+            }?.let { return it }
+
+            releases.firstOrNull {
+                it.versionName.isNotBlank() && VersionComparator.compare(it.versionName, cleanCurrentName) == 0
+            }?.let { return it }
+
+            val currentSegs = VersionComparator.parseSegments(cleanCurrentName)
+            if (currentSegs.size >= 3) {
+                releases.firstOrNull { rel ->
+                    if (rel.isUpdateAvailable) return@firstOrNull false
+                    val relSegs = VersionComparator.parseSegments(rel.versionName)
+                    relSegs.size >= 3 && relSegs.take(3) == currentSegs.take(3)
+                }?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun fetchReleaseByTag(tag: String): GitHubReleaseDto? {
+        if (tag.isBlank()) return null
+        return try {
+            val encodedTag = Uri.encode(tag)
+            val req = Request.Builder()
+                .url("https://api.github.com/repos/$GITHUB_REPO/releases/tags/$encodedTag")
+                .header("Accept", "application/vnd.github+json")
+                .header("X-GitHub-Api-Version", "2022-11-28")
+                .header("User-Agent", USER_AGENT)
+                .build()
+            httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                val jsonStr = resp.body?.string()?.trim() ?: return null
+                gson.fromJson(jsonStr, GitHubReleaseDto::class.java)?.takeIf { !it.draft }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "GitHub release tag lookup failed for '$tag': ${e.message}")
+            null
+        }
     }
 
     fun resetState() {

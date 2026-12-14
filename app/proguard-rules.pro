@@ -257,7 +257,11 @@
 ## GitHub Release Self-Update Models
 -keep class dev.roxy.kryptonplayer.core.data.update.GitHubRelease { *; }
 -keep class dev.roxy.kryptonplayer.core.data.update.GitHubAsset { *; }
+-keep class dev.roxy.kryptonplayer.core.data.update.GitHubReleaseDto { *; }
+-keep class dev.roxy.kryptonplayer.core.data.update.GitHubAssetDto { *; }
 -keep class dev.roxy.kryptonplayer.core.data.update.AppUpdateInfo { *; }
 -keep class dev.roxy.kryptonplayer.core.data.update.ApkAsset { *; }
+-keep class dev.roxy.kryptonplayer.core.data.update.ReleaseHighlightItem { *; }
+-keep class dev.roxy.kryptonplayer.core.data.update.WhatsNewPayload { *; }
 -keep class dev.roxy.kryptonplayer.core.data.update.UpdateState** { *; }
 

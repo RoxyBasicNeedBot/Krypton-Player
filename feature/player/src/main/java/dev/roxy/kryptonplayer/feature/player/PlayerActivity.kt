@@ -394,8 +394,15 @@ class PlayerActivity : ComponentActivity() {
         return when (keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER,
             KeyEvent.KEYCODE_ENTER,
-            KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+            KeyEvent.KEYCODE_NUMPAD_ENTER,
+            KeyEvent.KEYCODE_SPACE -> {
                 playbackController.togglePlayPause()
+                true
+            }
+
+            KeyEvent.KEYCODE_MEDIA_STOP -> {
+                playbackController.pause()
+                finish()
                 true
             }
 

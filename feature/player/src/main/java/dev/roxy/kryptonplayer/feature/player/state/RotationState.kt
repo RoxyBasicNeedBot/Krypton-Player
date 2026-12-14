@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.util.Consumer
+import dev.roxy.kryptonplayer.core.common.extensions.isTelevisionDevice
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackController
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackEvent
 import dev.roxy.kryptonplayer.core.model.ScreenOrientation
@@ -49,6 +50,7 @@ class RotationState(
         private set
 
     fun rotate() {
+        if (activity.isTelevisionDevice()) return
         activity.requestedOrientation = when (activity.resources.configuration.orientation) {
             Configuration.ORIENTATION_LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
             else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -75,6 +77,10 @@ class RotationState(
     }
 
     private fun setOrientation() {
+        if (activity.isTelevisionDevice()) {
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            return
+        }
         if (activity.requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
             val snap = player.state.value
             activity.requestedOrientation = when (screenOrientation) {
@@ -89,6 +95,7 @@ class RotationState(
     }
 
     private fun getVideoBasedOrientation(width: Int, height: Int) = when {
+        activity.isTelevisionDevice() -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         width == 0 || height == 0 -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         height > width -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
         else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE

@@ -14,6 +14,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +37,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BrokenImage
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
@@ -43,6 +45,7 @@ import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,7 +59,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,17 +69,33 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import dev.roxy.kryptonplayer.core.data.update.AppUpdateInfo
 import dev.roxy.kryptonplayer.core.data.update.UpdateState
 import java.util.Locale
@@ -392,7 +413,10 @@ fun UpdateBottomSheet(
                                 )
 
                                 if (info.changelog.isNotBlank()) {
-                                    CleanMarkdownText(markdown = info.changelog)
+                                    CleanMarkdownText(
+                                        markdown = info.changelog,
+                                        accentColor = Color(0xFF38BDF8),
+                                    )
                                 } else {
                                     Text(
                                         text = "No release notes provided for this release.",
@@ -685,125 +709,639 @@ fun UpdateBottomSheet(
     }
 }
 
+private sealed interface CleanMdBlock {
+    data class Heading(val level: Int, val text: String) : CleanMdBlock
+    data class Paragraph(val text: String) : CleanMdBlock
+    data class Bullet(val marker: String, val text: String) : CleanMdBlock
+    data class Quote(val text: String) : CleanMdBlock
+    data class Code(val text: String) : CleanMdBlock
+    data class Image(val url: String, val alt: String) : CleanMdBlock
+    data object Rule : CleanMdBlock
+}
+
+private val LinkedMdImageRegex = Regex(
+    """\[!\[([^\]]*)]\(\s*<?([^)\s>]+)>?(?:\s+"([^"]*)")?\s*\)]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)""",
+)
+private val MdImageRegex = Regex(
+    """!\[([^\]]*)]\(\s*<?([^)\s>]+)>?(?:\s+"([^"]*)")?\s*\)""",
+)
+private val HtmlAnchorRegex = Regex(
+    """<a\b[^>]*?\bhref\s*=\s*["']([^"']+)["'][^>]*>(.*?)</a>""",
+    setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+)
+private val HtmlImgRegex = Regex(
+    """<img\b[^>]*>""",
+    RegexOption.IGNORE_CASE,
+)
+private val HtmlSrcRegex = Regex(
+    """\bsrc\s*=\s*(?:["']([^"']+)["']|([^\s>"']+))""",
+    RegexOption.IGNORE_CASE,
+)
+private val HtmlAltRegex = Regex(
+    """\balt\s*=\s*["']([^"']*)["']""",
+    RegexOption.IGNORE_CASE,
+)
+private val HtmlCommentRegex = Regex("""<!--[\s\S]*?-->""")
+private val HtmlTagRegex = Regex("""</?[a-zA-Z][^>]*>""")
+private val BulletRegex = Regex("""^\s*[-*•]\s+(.*)$""")
+private val NumberedRegex = Regex("""^\s*(\d+[.)])\s+(.*)$""")
+private val RuleRegex = Regex("""^\s*([-*_])(\s*\1){2,}\s*$""")
+private val FenceRegex = Regex("""^\s*(```|~~~)""")
+private val InlineTokenRegex = Regex(
+    """(\*\*|__)(.+?)\1""" +
+        """|~~(.+?)~~""" +
+        """|`([^`]+)`""" +
+        """|\[([^\]]+)]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)""" +
+        """|(?<![\w*])\*(?![\s*])(.+?)(?<![\s*])\*(?![\w*])""" +
+        """|(?<![\w_])_(?![\s_])(.+?)(?<![\s_])_(?![\w_])""" +
+        """|(https?://[^\s<>()]+[^\s<>().,;:!?'"])""",
+)
+
 /**
- * Lightweight, clean Markdown renderer for changelogs.
- * Handles headings (#, ##, ###), bullets (*, -, •), bold (**text**), and inline code (`code`).
+ * Shared clean Markdown renderer for changelogs and GitHub release notes.
+ * Handles headings (#, ##, ###), bullets, numbered lists, quotes, fenced code,
+ * horizontal rules, inline formatting/links, and GitHub release images (`![alt](url)` and `<img src="url">`).
  */
 @Composable
-private fun CleanMarkdownText(
+fun CleanMarkdownText(
     markdown: String,
     modifier: Modifier = Modifier,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    onImageClick: ((String) -> Unit)? = null,
 ) {
-    val lines = markdown.lines()
+    val uriHandler = LocalUriHandler.current
+    val blocks = remember(markdown) { parseCleanMarkdownBlocks(markdown) }
+    var internalPreviewUrl by remember { mutableStateOf<String?>(null) }
+
+    val handleImageTap: (String) -> Unit = { url ->
+        if (onImageClick != null) {
+            onImageClick(url)
+        } else {
+            internalPreviewUrl = url
+        }
+    }
+
+    val effectiveAccent = remember(accentColor) {
+        if (accentColor.luminance() < 0.35f) lerp(accentColor, Color.White, 0.45f) else accentColor
+    }
+    val h3Color = remember(effectiveAccent) { lerp(effectiveAccent, Color.White, 0.35f) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        for (line in lines) {
-            val trimmed = line.trim()
-            if (trimmed.isBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
-                continue
-            }
+        for (block in blocks) {
+            when (block) {
+                is CleanMdBlock.Heading -> {
+                    when (block.level) {
+                        1 -> Text(
+                            text = parseInlineMarkdown(block.text, effectiveAccent, uriHandler),
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White,
+                            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                        )
 
-            when {
-                trimmed.startsWith("### ") -> {
-                    Text(
-                        text = trimmed.removePrefix("### ").trim(),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = Color(0xFF7DD3FC),
-                        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
-                    )
+                        2 -> Text(
+                            text = parseInlineMarkdown(block.text, effectiveAccent, uriHandler),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White,
+                            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+                        )
+
+                        else -> Text(
+                            text = parseInlineMarkdown(block.text, effectiveAccent, uriHandler),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = h3Color,
+                            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+                        )
+                    }
                 }
-                trimmed.startsWith("## ") -> {
-                    Text(
-                        text = trimmed.removePrefix("## ").trim(),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White,
-                        modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
-                    )
-                }
-                trimmed.startsWith("# ") -> {
-                    Text(
-                        text = trimmed.removePrefix("# ").trim(),
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White,
-                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
-                    )
-                }
-                trimmed.startsWith("- ") || trimmed.startsWith("* ") || trimmed.startsWith("• ") -> {
-                    val content = trimmed.substring(2).trim()
+
+                is CleanMdBlock.Bullet -> {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.Top,
                     ) {
                         Text(
-                            text = "•",
+                            text = block.marker,
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                            color = Color(0xFF38BDF8),
+                            color = effectiveAccent,
                             modifier = Modifier.padding(end = 8.dp),
                         )
                         Text(
-                            text = parseInlineMarkdown(content),
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                lineHeight = 20.sp,
-                            ),
+                            text = parseInlineMarkdown(block.text, effectiveAccent, uriHandler),
+                            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
                             color = Color.White.copy(alpha = 0.88f),
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                     }
                 }
-                else -> {
+
+                is CleanMdBlock.Quote -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .heightIn(min = 18.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(effectiveAccent.copy(alpha = 0.85f)),
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = parseInlineMarkdown(block.text, effectiveAccent, uriHandler),
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                lineHeight = 20.sp,
+                                fontStyle = FontStyle.Italic,
+                            ),
+                            color = Color.White.copy(alpha = 0.82f),
+                        )
+                    }
+                }
+
+                is CleanMdBlock.Code -> {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 3.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color.White.copy(alpha = 0.06f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+                    ) {
+                        Text(
+                            text = block.text,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = FontFamily.Monospace,
+                                lineHeight = 18.sp,
+                            ),
+                            color = Color.White.copy(alpha = 0.90f),
+                            modifier = Modifier.padding(10.dp),
+                        )
+                    }
+                }
+
+                is CleanMdBlock.Image -> {
+                    MarkdownReleaseImageBanner(
+                        imageUrl = block.url,
+                        alt = block.alt,
+                        onClick = { handleImageTap(block.url) },
+                    )
+                }
+
+                CleanMdBlock.Rule -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .height(1.dp)
+                            .background(Color.White.copy(alpha = 0.12f)),
+                    )
+                }
+
+                is CleanMdBlock.Paragraph -> {
                     Text(
-                        text = parseInlineMarkdown(trimmed),
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            lineHeight = 20.sp,
-                        ),
-                        color = Color.White.copy(alpha = 0.80f),
+                        text = parseInlineMarkdown(block.text, effectiveAccent, uriHandler),
+                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
+                        color = Color.White.copy(alpha = 0.82f),
                     )
                 }
             }
         }
     }
+
+    internalPreviewUrl?.let { previewUrl ->
+        FullscreenReleaseImageDialog(
+            imageUrl = previewUrl,
+            onDismiss = { internalPreviewUrl = null },
+        )
+    }
+}
+
+@Composable
+private fun MarkdownReleaseImageBanner(
+    imageUrl: String,
+    alt: String,
+    onClick: () -> Unit,
+) {
+    val context = LocalContext.current
+    var painterState by remember(imageUrl) {
+        mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Empty)
+    }
+    val isLoading = painterState is AsyncImagePainter.State.Empty ||
+        painterState is AsyncImagePainter.State.Loading
+    val isError = painterState is AsyncImagePainter.State.Error
+    val descriptiveAlt = remember(alt) { descriptiveAltOrNull(alt) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = if (isLoading) 140.dp else 48.dp, max = 240.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color.White.copy(alpha = 0.05f))
+                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+                .clickable(enabled = !isError, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!isError) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(imageUrl)
+                        .crossfade(true)
+                        .build(),
+                    contentDescription = descriptiveAlt ?: "Release image",
+                    contentScale = ContentScale.Crop,
+                    onState = { painterState = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = if (isLoading) 140.dp else 0.dp, max = 240.dp),
+                )
+            }
+
+            if (isLoading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(140.dp)
+                        .shimmer(
+                            shimmerColor = Color.White.copy(alpha = 0.18f),
+                            backgroundColor = Color.White.copy(alpha = 0.05f),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = Color.White.copy(alpha = 0.75f),
+                    )
+                }
+            } else if (isError) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.BrokenImage,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.50f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = descriptiveAlt ?: "Image unavailable",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White.copy(alpha = 0.55f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.52f))
+                        .padding(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ZoomIn,
+                        contentDescription = "Enlarge image",
+                        tint = Color.White,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+            }
+        }
+
+        if (descriptiveAlt != null && !isError) {
+            Text(
+                text = descriptiveAlt,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.60f),
+                modifier = Modifier.padding(top = 4.dp, start = 2.dp),
+            )
+        }
+    }
+}
+
+private fun parseCleanMarkdownBlocks(markdown: String): List<CleanMdBlock> {
+    if (markdown.isBlank()) return emptyList()
+
+    val normalized = preprocessMarkdownOutsideCodeFences(
+        markdown.replace("\r\n", "\n").replace('\r', '\n'),
+    )
+    val lines = normalized.lines()
+    val blocks = mutableListOf<CleanMdBlock>()
+    var i = 0
+
+    while (i < lines.size) {
+        val raw = lines[i]
+        if (FenceRegex.containsMatchIn(raw)) {
+            val code = StringBuilder()
+            i++
+            while (i < lines.size && !FenceRegex.containsMatchIn(lines[i])) {
+                if (code.isNotEmpty()) code.append('\n')
+                code.append(lines[i])
+                i++
+            }
+            if (code.isNotEmpty()) {
+                blocks += CleanMdBlock.Code(code.toString())
+            }
+            i++
+            continue
+        }
+
+        val (strippedText, extractedImages) = extractImagesFromLine(raw)
+        val trimmed = strippedText
+            .replace(Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE), " ")
+            .replace(HtmlTagRegex, "")
+            .replace("&nbsp;", " ")
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .trim()
+
+        if (trimmed.isNotBlank()) {
+            when {
+                RuleRegex.matches(trimmed) -> blocks += CleanMdBlock.Rule
+                trimmed.startsWith("#### ") -> blocks += CleanMdBlock.Heading(3, trimmed.removePrefix("#### ").trim())
+                trimmed.startsWith("### ") -> blocks += CleanMdBlock.Heading(3, trimmed.removePrefix("### ").trim())
+                trimmed.startsWith("## ") -> blocks += CleanMdBlock.Heading(2, trimmed.removePrefix("## ").trim())
+                trimmed.startsWith("# ") -> blocks += CleanMdBlock.Heading(1, trimmed.removePrefix("# ").trim())
+                BulletRegex.matches(trimmed) -> {
+                    val content = BulletRegex.find(trimmed)!!.groupValues[1].trim()
+                    if (content.isNotEmpty()) blocks += CleanMdBlock.Bullet("•", content)
+                }
+                NumberedRegex.matches(trimmed) -> {
+                    val match = NumberedRegex.find(trimmed)!!
+                    val content = match.groupValues[2].trim()
+                    if (content.isNotEmpty()) blocks += CleanMdBlock.Bullet(match.groupValues[1], content)
+                }
+                trimmed.startsWith(">") -> {
+                    val quote = trimmed.removePrefix(">").trim()
+                    if (quote.isNotEmpty()) blocks += CleanMdBlock.Quote(quote)
+                }
+                else -> blocks += CleanMdBlock.Paragraph(trimmed)
+            }
+        }
+
+        for (img in extractedImages) {
+            if (!isBadgeImageUrl(img.url) && isValidHttpImageUrl(img.url)) {
+                blocks += img
+            }
+        }
+        i++
+    }
+    return blocks
+}
+
+private fun preprocessMarkdownOutsideCodeFences(markdown: String): String {
+    val lines = markdown.lines()
+    val result = StringBuilder()
+    var inFence = false
+    var i = 0
+
+    while (i < lines.size) {
+        val line = lines[i]
+        if (FenceRegex.containsMatchIn(line)) {
+            inFence = !inFence
+            result.append(line).append('\n')
+            i++
+            continue
+        }
+        if (inFence) {
+            result.append(line).append('\n')
+            i++
+            continue
+        }
+
+        val chunk = StringBuilder(line)
+        var lookahead = 0
+        while ((hasUnclosedTag(chunk.toString(), "<img") || hasUnclosedComment(chunk.toString())) &&
+            i + 1 < lines.size &&
+            lookahead < 20
+        ) {
+            i++
+            lookahead++
+            chunk.append(' ').append(lines[i].trim())
+        }
+
+        val cleanedChunk = chunk.toString()
+            .replace(HtmlCommentRegex, " ")
+            .replace(HtmlImgRegex) { match ->
+                match.value.replace(Regex("""\s+"""), " ")
+            }
+            .replace(HtmlAnchorRegex) { match ->
+                val href = match.groupValues[1].trim()
+                val inner = match.groupValues[2].trim()
+                if (HtmlImgRegex.containsMatchIn(inner)) {
+                    inner
+                } else if (inner.isNotBlank() && isValidHttpLinkUrl(href)) {
+                    "[$inner]($href)"
+                } else {
+                    inner
+                }
+            }
+
+        result.append(cleanedChunk).append('\n')
+        i++
+    }
+    return result.toString()
+}
+
+private fun hasUnclosedTag(text: String, tagPrefix: String): Boolean {
+    val idx = text.lastIndexOf(tagPrefix, ignoreCase = true)
+    if (idx == -1) return false
+    return text.indexOf('>', startIndex = idx) == -1
+}
+
+private fun hasUnclosedComment(text: String): Boolean {
+    val idx = text.lastIndexOf("<!--")
+    if (idx == -1) return false
+    return text.indexOf("-->", startIndex = idx + 4) == -1
+}
+
+private fun extractImagesFromLine(line: String): Pair<String, List<CleanMdBlock.Image>> {
+    val images = mutableListOf<Pair<Int, CleanMdBlock.Image>>()
+
+    var working = LinkedMdImageRegex.replace(line) { match ->
+        val alt = match.groupValues[1].ifBlank { match.groupValues[3] }.trim()
+        val imgUrl = match.groupValues[2].trim()
+        if (imgUrl.isNotEmpty()) {
+            images += match.range.first to CleanMdBlock.Image(url = imgUrl, alt = alt)
+        }
+        " "
+    }
+
+    MdImageRegex.findAll(working).forEach { match ->
+        val alt = match.groupValues[1].ifBlank { match.groupValues[3] }.trim()
+        val imgUrl = match.groupValues[2].trim()
+        if (imgUrl.isNotEmpty()) {
+            images += match.range.first to CleanMdBlock.Image(url = imgUrl, alt = alt)
+        }
+    }
+    working = working.replace(MdImageRegex, " ")
+
+    HtmlImgRegex.findAll(working).forEach { match ->
+        val srcMatch = HtmlSrcRegex.find(match.value)
+        val url = (srcMatch?.groupValues?.get(1)?.ifBlank { srcMatch.groupValues[2] }).orEmpty().trim()
+        val alt = HtmlAltRegex.find(match.value)?.groupValues?.get(1).orEmpty().trim()
+        if (url.isNotEmpty()) {
+            images += match.range.first to CleanMdBlock.Image(url = url, alt = alt)
+        }
+    }
+    working = working.replace(HtmlImgRegex, " ")
+
+    return working to images.sortedBy { it.first }.map { it.second }
+}
+
+private fun isBadgeImageUrl(url: String): Boolean {
+    val lower = url.lowercase(Locale.US)
+    return lower.contains("shields.io") ||
+        lower.contains("badgen.net") ||
+        lower.contains("badge.fury.io") ||
+        lower.contains("codecov.io") ||
+        lower.contains("sonarcloud.io") ||
+        lower.contains("visitor-badge") ||
+        (lower.contains("github.com") && lower.contains("/badge.svg"))
+}
+
+private fun isValidHttpImageUrl(url: String): Boolean {
+    val lower = url.trim().lowercase(Locale.US)
+    return lower.startsWith("https://") || lower.startsWith("http://")
+}
+
+private fun isValidHttpLinkUrl(url: String): Boolean {
+    val lower = url.trim().lowercase(Locale.US)
+    return lower.startsWith("https://") || lower.startsWith("http://") || lower.startsWith("mailto:")
+}
+
+private fun descriptiveAltOrNull(alt: String): String? {
+    val cleaned = alt.trim()
+    if (cleaned.isBlank()) return null
+    val lower = cleaned.lowercase(Locale.US)
+    if (lower in setOf("image", "img", "screenshot", "photo", "picture", "unnamed", "preview")) {
+        return null
+    }
+    if (lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") ||
+        lower.endsWith(".webp") || lower.endsWith(".gif")
+    ) {
+        return null
+    }
+    return cleaned
 }
 
 /**
- * Parses bold (**bold**) and inline code (`code`) into an AnnotatedString.
+ * Parses bold, italic, strikethrough, inline code, markdown links, and bare URLs into an [AnnotatedString].
  */
-private fun parseInlineMarkdown(text: String): androidx.compose.ui.text.AnnotatedString {
+private fun parseInlineMarkdown(
+    text: String,
+    accentColor: Color,
+    uriHandler: UriHandler,
+): AnnotatedString {
     return buildAnnotatedString {
-        var i = 0
-        while (i < text.length) {
-            if (i + 1 < text.length && text[i] == '*' && text[i + 1] == '*') {
-                val end = text.indexOf("**", i + 2)
-                if (end != -1) {
-                    val boldContent = text.substring(i + 2, end)
-                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Color.White)) {
-                        append(boldContent)
-                    }
-                    i = end + 2
-                    continue
-                }
-            } else if (text[i] == '`') {
-                val end = text.indexOf('`', i + 1)
-                if (end != -1) {
-                    val codeContent = text.substring(i + 1, end)
-                    withStyle(
-                        SpanStyle(
-                            fontFamily = FontFamily.Monospace,
-                            color = Color(0xFF38BDF8),
-                            background = Color.White.copy(alpha = 0.08f),
-                        ),
-                    ) {
-                        append(" $codeContent ")
-                    }
-                    i = end + 1
-                    continue
+        appendInlineMarkdown(text = text, accentColor = accentColor, uriHandler = uriHandler)
+    }
+}
+
+private fun AnnotatedString.Builder.appendInlineMarkdown(
+    text: String,
+    accentColor: Color,
+    uriHandler: UriHandler,
+) {
+    val linkStyle = TextLinkStyles(
+        style = SpanStyle(
+            color = accentColor,
+            textDecoration = TextDecoration.Underline,
+            fontWeight = FontWeight.Medium,
+        ),
+    )
+    var cursor = 0
+    while (cursor < text.length) {
+        val match = InlineTokenRegex.find(text, cursor)
+        if (match == null) {
+            append(text.substring(cursor))
+            return
+        }
+        append(text.substring(cursor, match.range.first))
+        val g = match.groupValues
+        when {
+            g[2].isNotEmpty() -> {
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Color.White)) {
+                    appendInlineMarkdown(g[2], accentColor, uriHandler)
                 }
             }
-            append(text[i])
-            i++
+
+            g[3].isNotEmpty() -> {
+                withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) {
+                    appendInlineMarkdown(g[3], accentColor, uriHandler)
+                }
+            }
+
+            g[4].isNotEmpty() -> {
+                withStyle(
+                    SpanStyle(
+                        fontFamily = FontFamily.Monospace,
+                        color = accentColor,
+                        background = Color.White.copy(alpha = 0.08f),
+                    ),
+                ) {
+                    append(" ${g[4]} ")
+                }
+            }
+
+            g[5].isNotEmpty() -> {
+                val url = g[6].trim()
+                if (isValidHttpLinkUrl(url)) {
+                    withLink(
+                        LinkAnnotation.Url(
+                            url = url,
+                            styles = linkStyle,
+                            linkInteractionListener = { runCatching { uriHandler.openUri(url) } },
+                        ),
+                    ) {
+                        appendInlineMarkdown(g[5], accentColor, uriHandler)
+                    }
+                } else {
+                    appendInlineMarkdown(g[5], accentColor, uriHandler)
+                }
+            }
+
+            g[7].isNotEmpty() -> {
+                withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
+                    appendInlineMarkdown(g[7], accentColor, uriHandler)
+                }
+            }
+
+            g[8].isNotEmpty() -> {
+                withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
+                    appendInlineMarkdown(g[8], accentColor, uriHandler)
+                }
+            }
+
+            g[9].isNotEmpty() -> {
+                val url = g[9].trim()
+                withLink(
+                    LinkAnnotation.Url(
+                        url = url,
+                        styles = linkStyle,
+                        linkInteractionListener = { runCatching { uriHandler.openUri(url) } },
+                    ),
+                ) {
+                    append(url)
+                }
+            }
         }
+        cursor = match.range.last + 1
     }
 }
 

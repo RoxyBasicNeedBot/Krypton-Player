@@ -50,6 +50,9 @@ firebaseCrashlyticsPlugin = "3.0.3"
 credentials = "1.5.0"
 googleid = "1.1.1"
 androidxWearCompose = "1.4.1"
+androidxTvMaterial = "1.1.0"
+androidxTvFoundation = "1.0.0"
+androidxLeanback = "1.2.0"
 playServicesWearable = "19.0.0"
 [libraries]
 materialkolor = { group = "com.materialkolor", name = "material-kolor", version.ref = "materialkolor" }
@@ -130,6 +133,9 @@ androidx-credentials-play-services-auth = { group = "androidx.credentials", name
 googleid = { group = "com.google.android.libraries.identity.googleid", name = "googleid", version.ref = "googleid" }
 androidx-wear-compose-material3 = { group = "androidx.wear.compose", name = "compose-material3", version.ref = "androidxWearCompose" }
 androidx-wear-compose-foundation = { group = "androidx.wear.compose", name = "compose-foundation", version.ref = "androidxWearCompose" }
+androidx-tv-material = { group = "androidx.tv", name = "tv-material", version.ref = "androidxTvMaterial" }
+androidx-tv-foundation = { group = "androidx.tv", name = "tv-foundation", version.ref = "androidxTvFoundation" }
+androidx-leanback = { group = "androidx.leanback", name = "leanback", version.ref = "androidxLeanback" }
 play-services-wearable = { group = "com.google.android.gms", name = "play-services-wearable", version.ref = "playServicesWearable" }
 [plugins]
 aboutLibraries = { id = "com.mikepenz.aboutlibraries.plugin.android", version.ref = "aboutlibraries" }
