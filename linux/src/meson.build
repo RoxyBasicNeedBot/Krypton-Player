@@ -45,6 +45,7 @@ krypton_sources = [
   'shaders/flip-v.glsl',
   '__init__.py',
   'api_client.py',
+  'appearance.py',
   'crash_reporting.py',
   'explore_detail_view.py',
   'explore_page.py',

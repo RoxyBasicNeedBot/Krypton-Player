@@ -18,6 +18,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import bisect
+import inspect
 import logging
 import os
 from gettext import gettext as _
@@ -27,13 +28,20 @@ from urllib.parse import urlparse
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango
 
 from .api_client import _user_agent
+from .appearance import apply_appearance_settings
 from .crash_reporting import scrub_sensitive_text
 from .explore_page import ExplorePage
 from .history import HistoryDialog
 from .home_page import HomePage
 from .library_page import LibraryPage
-from .media_scanner import AUDIO_EXTENSIONS, format_size
-from .mini_player import MiniPlayerBar
+from .media_scanner import AUDIO_EXTENSIONS, VIDEO_EXTENSIONS, format_size
+from .mini_player import (
+    MiniPlayerBar,
+    ensure_krypton_fallback_css,
+    get_setting_str_safe,
+    has_setting_key,
+    load_image_source_async,
+)
 from .mpris import MPRIS
 from .mpv import MPV, ShutdownError
 from .mpv_gl_area import ThumbPreviewGLArea, VideoGLArea, create_mpv_context
@@ -49,7 +57,13 @@ from .save_session import (
     save_last_playlist_file,
 )
 from .settings_page import SettingsPage
-from .shortcuts import INTERNAL_BINDINGS, populate_shortcuts_dialog_mpv
+from .shortcuts import (
+    INTERNAL_BINDINGS,
+    KryptonShortcutsDialog,
+    apply_shortcuts_to_window,
+    get_shortcut_accel,
+    populate_shortcuts_dialog_mpv,
+)
 from .storage import load_auth_secrets, resolve_api_base_url
 from .telegram_page import TelegramPage
 from .utils import (
@@ -231,6 +245,9 @@ class KryptonWindow(Adw.ApplicationWindow):
         self._double_click_time = cast(int, self.mpv.input_doubleclick_time)
         self._click_delay_id: int = 0
         self._click_holding: bool = False
+        self._left_clk: int = settings.get_int("left-click")
+        self._right_clk: int = settings.get_int("right-click")
+        self._player_pressed_buttons: set[str] = set()
         self._prev_speed: float = 1.0
         self._wheel_accum_x: float = 0.0
         self._wheel_accum_y: float = 0.0
@@ -244,9 +261,18 @@ class KryptonWindow(Adw.ApplicationWindow):
         self._prog_fine_tune: bool = False
         self._error_count: int = 0
         self._pressed_combos: set[str] = set()
+        self._input_bindings: list | dict = []
+        self._nonrepeat_keys: set[str] = set()
+        self._has_enter_binding: bool = False
+        self._has_kp_enter_binding: bool = False
         self._hide_timeout_id: int = 0
         self._is_fullscreen: bool = False
         self._is_inactive: bool = False
+        self._last_stream_url: str = ""
+        self._last_stream_title: str = ""
+        self._last_stream_artwork: str = ""
+        self._header_avatar_gen: int = 0
+        self._header_avatar_src: str = ""
 
         self._video_area = VideoGLArea(self.mpv)
         self.offload = Gtk.GraphicsOffload(child=self._video_area)
@@ -266,16 +292,10 @@ class KryptonWindow(Adw.ApplicationWindow):
         self._setup_widgets()
         self._setup_observers()
 
-        try:
-            self.mpv.command("load-input-conf", f"memory://{INTERNAL_BINDINGS}")
-            self.mpv.command("load-input-conf", INPUT_CONF)
-        except Exception:
-            logger.exception("load-input-conf failed")
-
-        self._input_bindings = cast(dict, self.mpv.input_bindings)
-        self._nonrepeat_keys, self._has_enter_binding, self._has_kp_enter_binding = (
-            parse_bindings(self._input_bindings)
-        )
+        apply_appearance_settings(settings, window=self)
+        self._apply_window_shortcuts()
+        if has_setting_key("custom-shortcuts"):
+            settings.connect("changed::custom-shortcuts", lambda *_: self._apply_window_shortcuts())
 
         sync_mpv_with_settings(self)
 
@@ -336,6 +356,7 @@ class KryptonWindow(Adw.ApplicationWindow):
         self.app.set_accels_for_action("win.focus-search", ["<primary>f"])
 
     def _setup_hub(self):
+        ensure_krypton_fallback_css()
         self._nav_rows: dict[str, tuple[Gtk.ListBoxRow, Gtk.Box]] = {}
         self._active_nav_id = "home"
 
@@ -364,12 +385,21 @@ class KryptonWindow(Adw.ApplicationWindow):
         self.explore_page = ExplorePage(
             on_open_url_in_player=lambda url: self._play_stream_url(url, url, enter_full_player=True),
             get_parent_window=lambda: self,
+            on_nav_changed=self._update_sidebar_back_btn,
         )
-        self.telegram_page = TelegramPage(
-            on_play_stream=lambda url, title="": self._play_stream_url(url, title, enter_full_player=True),
-            on_toast=self.show_toast,
-            get_parent_window=lambda: self,
-        )
+        tg_kwargs: dict = {
+            "on_play_stream": lambda url, title="", artwork="": self._play_stream_url(
+                url, title, enter_full_player=True, artwork_url=artwork
+            ),
+            "on_toast": self.show_toast,
+            "get_parent_window": lambda: self,
+        }
+        try:
+            if "on_profile_updated" in inspect.signature(TelegramPage.__init__).parameters:
+                tg_kwargs["on_profile_updated"] = self._on_tg_profile_updated
+        except Exception:
+            pass
+        self.telegram_page = TelegramPage(**tg_kwargs)
         self.queue_page = PlayQueuePage(
             get_playlist_items=lambda: list(self.mpv.playlist or []),
             on_jump_to_index=self._jump_to_playlist_index,
@@ -430,6 +460,20 @@ class KryptonWindow(Adw.ApplicationWindow):
         self._sidebar_open_btn.connect("clicked", lambda *_: self.shell_split_view.set_show_sidebar(True))
         top_left.append(self._sidebar_open_btn)
 
+        self._top_brand_box = Gtk.Box(
+            orientation=Gtk.Orientation.HORIZONTAL,
+            spacing=8,
+            valign=Gtk.Align.CENTER,
+            visible=False,
+        )
+        top_brand_icon = Gtk.Image(icon_name="krypton-brand-symbolic", pixel_size=20)
+        top_brand_icon.add_css_class("krypton-brand-mark")
+        top_brand_lbl = Gtk.Label(label=_("Krypton Player"), xalign=0)
+        top_brand_lbl.add_css_class("krypton-sidebar-brand")
+        self._top_brand_box.append(top_brand_icon)
+        self._top_brand_box.append(top_brand_lbl)
+        top_left.append(self._top_brand_box)
+
         self._sb_back_btn = Gtk.Button(
             icon_name="krypton-back-symbolic",
             tooltip_text=_("Back"),
@@ -439,23 +483,50 @@ class KryptonWindow(Adw.ApplicationWindow):
         self._sb_back_btn.add_css_class("krypton-ghost-btn")
         self._sb_back_btn.connect("clicked", lambda *_: self._navigate_back_in_page())
         top_left.append(self._sb_back_btn)
-
-        brand_icon = Gtk.Image(icon_name="io.github.roxybasicneedbot.Krypton-Player", pixel_size=20)
-        brand_lbl = Gtk.Label(label=_("Krypton Player"), xalign=0)
-        brand_lbl.add_css_class("krypton-sidebar-brand")
-        top_left.append(brand_icon)
-        top_left.append(brand_lbl)
         shell_top_bar.pack_start(top_left)
+
+        top_right = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, valign=Gtk.Align.CENTER)
+        top_right.set_margin_end(4)
+
+        self._header_stream_btn = Gtk.Button(
+            icon_name="krypton-globe-symbolic",
+            tooltip_text=_("Open Network Stream"),
+            valign=Gtk.Align.CENTER,
+            can_focus=False,
+        )
+        self._header_stream_btn.add_css_class("krypton-ghost-btn")
+        self._header_stream_btn.connect("clicked", lambda *_: self._on_open_url(None, None))
+        top_right.append(self._header_stream_btn)
+
+        self._header_profile_btn = self._build_header_profile_btn()
+        top_right.append(self._header_profile_btn)
+        shell_top_bar.pack_end(top_right)
+        self._update_header_profile()
+
         shell_outer.append(shell_top_bar)
 
-        # Left Panel (Sidebar)
-        sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        # Left Panel (Sidebar — clean BitChord-inspired emblem, wordmark & collapse chevron)
+        sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         sidebar.add_css_class("krypton-sidebar")
 
-        sb_ctrl_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        sb_ctrl_row = Gtk.Box(
+            orientation=Gtk.Orientation.HORIZONTAL,
+            spacing=10,
+            valign=Gtk.Align.CENTER,
+        )
+        sb_ctrl_row.add_css_class("krypton-sidebar-header")
+
+        sb_logo = Gtk.Image(icon_name="krypton-brand-symbolic", pixel_size=24)
+        sb_logo.add_css_class("krypton-brand-mark")
+        sb_ctrl_row.append(sb_logo)
+
+        sb_brand_lbl = Gtk.Label(label=_("Krypton Player"), xalign=0, hexpand=True)
+        sb_brand_lbl.add_css_class("krypton-sidebar-brand")
+        sb_ctrl_row.append(sb_brand_lbl)
+
         self._sidebar_toggle_in = Gtk.Button(
-            icon_name="krypton-menu-symbolic",
-            tooltip_text=_("Toggle Sidebar"),
+            icon_name="krypton-back-symbolic",
+            tooltip_text=_("Hide Sidebar"),
             can_focus=False,
         )
         self._sidebar_toggle_in.add_css_class("krypton-ghost-btn")
@@ -485,7 +556,7 @@ class KryptonWindow(Adw.ApplicationWindow):
             ("videos", _("Videos"), "krypton-video-x-generic-symbolic"),
             ("section", _("ONLINE"), ""),
             ("explore", _("Explore"), "krypton-explore-symbolic"),
-            ("telegram", _("Telegram"), "krypton-cloud-symbolic"),
+            ("telegram", _("Telegram"), "krypton-telegram-symbolic"),
             ("section", _("PLAYBACK"), ""),
             ("queue", _("Play queue"), "krypton-queue-symbolic"),
         ]
@@ -503,7 +574,11 @@ class KryptonWindow(Adw.ApplicationWindow):
         nav_scroll.set_child(self._nav_list)
         sidebar.append(nav_scroll)
 
-        # Bottom-pinned Settings & Cloud Account Status card (Antigravity Settings style)
+        sb_sep = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
+        sb_sep.add_css_class("krypton-sidebar-sep")
+        sidebar.append(sb_sep)
+
+        # Bottom-pinned Settings row
         self._footer_nav_list = Gtk.ListBox(
             selection_mode=Gtk.SelectionMode.NONE,
             vexpand=False,
@@ -514,15 +589,12 @@ class KryptonWindow(Adw.ApplicationWindow):
         self._footer_nav_list.append(self._make_nav_row("settings", _("Settings"), "krypton-settings-symbolic"))
         sidebar.append(self._footer_nav_list)
 
-        self._profile_footer_btn = self._build_cloud_footer_card()
-        sidebar.append(self._profile_footer_btn)
-        self._update_cloud_footer()
-
         self.shell_split_view.set_sidebar(sidebar)
 
-        # Right Content Surface (rounded top-left corner below title strip)
-        content_pane = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0, hexpand=True, vexpand=True)
-        content_pane.add_css_class("krypton-content-surface")
+        # Right Content Surface (rounded top-left corner below title strip + floating overlay mini-player)
+        content_overlay = Gtk.Overlay(hexpand=True, vexpand=True)
+        content_overlay.add_css_class("krypton-content-surface")
+        content_overlay.set_overflow(Gtk.Overflow.HIDDEN)
 
         self.shell_split_view.connect("notify::show-sidebar", self._sync_sidebar_toggle_btn)
         self.shell_split_view.connect("notify::collapsed", self._sync_sidebar_toggle_btn)
@@ -540,9 +612,9 @@ class KryptonWindow(Adw.ApplicationWindow):
         self.hub_content_stack.add_named(self.telegram_page, "telegram")
         self.hub_content_stack.add_named(self.queue_page, "queue")
         self.hub_content_stack.add_named(self.settings_page, "settings")
-        content_pane.append(self.hub_content_stack)
+        content_overlay.set_child(self.hub_content_stack)
 
-        # Screenbox-style Floating Bottom Mini-Player
+        # Floating Glass Overlay Mini-Player Pill
         self.mini_player = MiniPlayerBar(
             on_expand=self._on_expand_player,
             on_play_pause=self._cycle_pause,
@@ -554,8 +626,13 @@ class KryptonWindow(Adw.ApplicationWindow):
             on_open_queue=lambda: self._navigate_to_page("queue"),
             on_stop=self._stop_playback_and_hide_mini,
         )
-        content_pane.append(self.mini_player)
-        self.shell_split_view.set_content(content_pane)
+        self.mini_player.set_valign(Gtk.Align.END)
+        self.mini_player.set_halign(Gtk.Align.FILL)
+        self.mini_player.set_margin_start(20)
+        self.mini_player.set_margin_end(20)
+        self.mini_player.set_margin_bottom(14)
+        content_overlay.add_overlay(self.mini_player)
+        self.shell_split_view.set_content(content_overlay)
 
         shell_outer.append(self.shell_split_view)
 
@@ -580,8 +657,10 @@ class KryptonWindow(Adw.ApplicationWindow):
 
         settings.connect("changed::show-mini-player", lambda *_: self._sync_hub_player_visibility())
         settings.connect("changed::show-recent", lambda *_: self.home_page.refresh_recent())
-        settings.connect("changed::telegram-username", lambda *_: self._update_cloud_footer())
-        settings.connect("changed::telegram-first-name", lambda *_: self._update_cloud_footer())
+        settings.connect("changed::telegram-username", lambda *_: self._update_header_profile())
+        settings.connect("changed::telegram-first-name", lambda *_: self._update_header_profile())
+        if has_setting_key("telegram-profile-photo"):
+            settings.connect("changed::telegram-profile-photo", lambda *_: self._update_header_profile())
 
         startup_pg = settings.get_string("startup-page") or "home"
         if startup_pg not in ("home", "videos", "music"):
@@ -635,7 +714,8 @@ class KryptonWindow(Adw.ApplicationWindow):
         elif page_id == "explore":
             self.explore_page.ensure_loaded()
         elif page_id == "telegram":
-            self.telegram_page.sync_auth_state()
+            if not getattr(self.telegram_page, "_authenticated", False):
+                self.telegram_page.sync_auth_state()
         elif page_id == "queue":
             self.queue_page.refresh_queue()
         elif page_id == "settings":
@@ -648,6 +728,8 @@ class KryptonWindow(Adw.ApplicationWindow):
     def _sync_sidebar_toggle_btn(self, *_args) -> None:
         show_open = not self.shell_split_view.get_show_sidebar()
         self._sidebar_open_btn.set_visible(show_open)
+        if hasattr(self, "_top_brand_box"):
+            self._top_brand_box.set_visible(show_open)
 
     def _update_sidebar_back_btn(self) -> None:
         can_back = False
@@ -655,6 +737,8 @@ class KryptonWindow(Adw.ApplicationWindow):
             can_back = self.library_page.can_go_back()
         elif self._active_nav_id == "music":
             can_back = self.music_page.can_go_back()
+        elif self._active_nav_id == "explore":
+            can_back = self.explore_page.can_go_back()
         elif self._active_nav_id == "telegram":
             can_back = self.telegram_page.can_go_back()
         self._sb_back_btn.set_sensitive(can_back)
@@ -664,6 +748,8 @@ class KryptonWindow(Adw.ApplicationWindow):
             self.library_page.navigate_up()
         elif self._active_nav_id == "music" and self.music_page.can_go_back():
             self.music_page.navigate_up()
+        elif self._active_nav_id == "explore" and self.explore_page.can_go_back():
+            self.explore_page.navigate_up()
         elif self._active_nav_id == "telegram" and self.telegram_page.can_go_back():
             self.telegram_page.navigate_up()
         self._update_sidebar_back_btn()
@@ -700,6 +786,10 @@ class KryptonWindow(Adw.ApplicationWindow):
         if startup_pg not in ("home", "videos", "music"):
             startup_pg = "home"
         self._navigate_to_page(startup_pg)
+        self._update_header_profile()
+        if load_auth_secrets().get("telegram_token") and not getattr(self.telegram_page, "_authenticated", False):
+            self.telegram_page.sync_auth_state()
+        self._sync_hub_player_visibility()
 
     def _show_onboarding(self) -> None:
         self._browse_mode = True
@@ -711,68 +801,134 @@ class KryptonWindow(Adw.ApplicationWindow):
         self.music_page.refresh_music()
         self.home_page.refresh_recent()
 
-    def _build_cloud_footer_card(self) -> Gtk.Button:
-        btn = Gtk.Button(hexpand=False, vexpand=False, valign=Gtk.Align.END)
-        btn.add_css_class("krypton-sidebar-profile")
-        row = Gtk.Box(
-            orientation=Gtk.Orientation.HORIZONTAL,
-            spacing=10,
+    def _build_header_profile_btn(self) -> Gtk.Button:
+        btn = Gtk.Button(
+            tooltip_text=_("Telegram Cloud Profile"),
             valign=Gtk.Align.CENTER,
-            vexpand=False,
+            can_focus=False,
         )
-        avatar = Gtk.Box(
-            width_request=32,
-            height_request=32,
-            halign=Gtk.Align.START,
-            valign=Gtk.Align.CENTER,
-            hexpand=False,
-            vexpand=False,
-        )
-        avatar.add_css_class("krypton-sidebar-avatar")
-        av_icon = Gtk.Image(
-            icon_name="krypton-telegram-symbolic",
+        btn.add_css_class("pill")
+        btn.add_css_class("krypton-header-avatar")
+
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=7, valign=Gtk.Align.CENTER)
+
+        avatar_overlay = Gtk.Overlay(width_request=30, height_request=30, hexpand=False, vexpand=False)
+        self._header_avatar_icon = Gtk.Image(
+            icon_name="krypton-person-symbolic",
             pixel_size=16,
             halign=Gtk.Align.CENTER,
             valign=Gtk.Align.CENTER,
         )
-        av_icon.set_size_request(32, 32)
-        avatar.append(av_icon)
-        row.append(avatar)
+        self._header_avatar_icon.set_size_request(30, 30)
+        avatar_overlay.set_child(self._header_avatar_icon)
 
-        text_col = Gtk.Box(
-            orientation=Gtk.Orientation.VERTICAL,
-            spacing=1,
-            hexpand=True,
-            vexpand=False,
-            valign=Gtk.Align.CENTER,
+        self._header_avatar_pic = Gtk.Picture(
+            can_shrink=True,
+            content_fit=Gtk.ContentFit.COVER,
+            width_request=30,
+            height_request=30,
+            visible=False,
         )
-        self._profile_title_lbl = Gtk.Label(label=_("Telegram Cloud"), xalign=0, ellipsize=Pango.EllipsizeMode.END)
-        self._profile_title_lbl.add_css_class("krypton-sidebar-profile-title")
-        self._profile_sub_lbl = Gtk.Label(label=_("Tap to connect bot"), xalign=0, ellipsize=Pango.EllipsizeMode.END)
-        self._profile_sub_lbl.add_css_class("krypton-sidebar-profile-sub")
-        text_col.append(self._profile_title_lbl)
-        text_col.append(self._profile_sub_lbl)
-        row.append(text_col)
+        avatar_overlay.add_overlay(self._header_avatar_pic)
+
+        avatar_frame = Gtk.Frame(
+            child=avatar_overlay,
+            width_request=30,
+            height_request=30,
+            hexpand=False,
+            vexpand=False,
+            halign=Gtk.Align.CENTER,
+            valign=Gtk.Align.CENTER,
+            overflow=Gtk.Overflow.HIDDEN,
+        )
+        avatar_frame.add_css_class("krypton-header-avatar-frame")
+        avatar_frame.add_css_class("krypton-sb-thumb-round")
+        row.append(avatar_frame)
+
+        self._header_profile_lbl = Gtk.Label(
+            label=_("Sign in"),
+            xalign=0,
+            max_width_chars=16,
+            ellipsize=Pango.EllipsizeMode.END,
+        )
+        self._header_profile_lbl.add_css_class("krypton-header-avatar-label")
+        row.append(self._header_profile_lbl)
+
         btn.set_child(row)
         btn.connect("clicked", lambda *_: self._navigate_to_page("telegram"))
         return btn
 
-    def _update_cloud_footer(self) -> None:
-        if not hasattr(self, "_profile_title_lbl"):
+    def _update_header_profile(self, profile: object = None) -> None:
+        if not hasattr(self, "_header_profile_lbl"):
             return
+
         secrets = load_auth_secrets()
-        if secrets.get("telegram_token"):
-            uname = settings.get_string("telegram-username")
-            fname = settings.get_string("telegram-first-name")
-            who = f"@{uname}" if uname else (fname or _("Cloud Active"))
-            self._profile_title_lbl.set_label(who)
-            self._profile_sub_lbl.set_label(_("Telegram Cloud Connected"))
+        has_token = bool(secrets.get("telegram_token", "").strip())
+
+        if profile is not None:
+            fname = str(getattr(profile, "first_name", "") or "").strip()
+            uname = str(getattr(profile, "username", "") or "").strip()
+            raw_photo = str(getattr(profile, "profile_photo", "") or "").strip()
         else:
-            self._profile_title_lbl.set_label(_("Telegram Cloud"))
-            self._profile_sub_lbl.set_label(_("Not linked · Sign in"))
+            tg_prof = getattr(self.telegram_page, "_profile", None) if hasattr(self, "telegram_page") else None
+            fname = (settings.get_string("telegram-first-name") or "").strip() or (
+                str(getattr(tg_prof, "first_name", "") or "").strip() if tg_prof else ""
+            )
+            uname = (settings.get_string("telegram-username") or "").strip() or (
+                str(getattr(tg_prof, "username", "") or "").strip() if tg_prof else ""
+            )
+            raw_photo = get_setting_str_safe("telegram-profile-photo").strip() or (
+                str(getattr(tg_prof, "profile_photo", "") or "").strip() if tg_prof else ""
+            )
+
+        if not has_token and profile is None:
+            self._header_avatar_gen += 1
+            self._header_avatar_src = ""
+            self._header_avatar_pic.set_paintable(None)
+            self._header_avatar_pic.set_visible(False)
+            self._header_avatar_icon.set_from_icon_name("krypton-person-symbolic")
+            self._header_avatar_icon.set_visible(True)
+            self._header_profile_lbl.set_label(_("Sign in"))
+            self._header_profile_btn.set_tooltip_text(_("Sign in to Telegram Cloud"))
+            return
+
+        display_name = fname or (f"@{uname}" if uname else _("Cloud"))
+        self._header_profile_lbl.set_label(display_name)
+        tip = f"{fname} (@{uname})" if (fname and uname) else display_name
+        self._header_profile_btn.set_tooltip_text(_("Telegram Cloud: {name}").format(name=tip))
+
+        if not raw_photo:
+            self._header_avatar_gen += 1
+            self._header_avatar_src = ""
+            self._header_avatar_pic.set_paintable(None)
+            self._header_avatar_pic.set_visible(False)
+            self._header_avatar_icon.set_from_icon_name("krypton-person-symbolic")
+            self._header_avatar_icon.set_visible(True)
+            return
+
+        if raw_photo == self._header_avatar_src and self._header_avatar_pic.get_paintable() is not None:
+            return
+
+        self._header_avatar_src = raw_photo
+        self._header_avatar_gen += 1
+        gen = self._header_avatar_gen
+        self._header_avatar_pic.set_paintable(None)
+        self._header_avatar_pic.set_visible(False)
+        self._header_avatar_icon.set_from_icon_name("krypton-person-symbolic")
+        self._header_avatar_icon.set_visible(True)
+        load_image_source_async(
+            raw_photo,
+            self._header_avatar_pic,
+            self._header_avatar_icon,
+            60,
+            lambda: gen == self._header_avatar_gen,
+        )
+
+    def _on_tg_profile_updated(self, profile: object = None) -> None:
+        self._update_header_profile(profile)
 
     def _sync_cloud_auth(self) -> None:
-        self._update_cloud_footer()
+        self._update_header_profile()
         if hasattr(self, "telegram_page"):
             self.telegram_page.sync_auth_state()
 
@@ -848,25 +1004,62 @@ class KryptonWindow(Adw.ApplicationWindow):
         if hasattr(self, "mini_player"):
             self.mini_player.set_visible(show_mini)
             if show_mini:
+                self.toast_overlay.add_css_class("krypton-mini-active")
                 self._refresh_mini_player_meta()
+            else:
+                self.toast_overlay.remove_css_class("krypton-mini-active")
 
         self._actions["open-sub-menu"].set_enabled(showing_player)
         self._actions["open-audio-menu"].set_enabled(showing_player)
+        quit_accel = get_shortcut_accel(settings, "win.quit") or "<Control>w"
+        save_close_accel = get_shortcut_accel(settings, "win.save-session-close") or "<Shift>q"
         self.app.set_accels_for_action(
-            "win.quit", ["<primary>w"] if showing_hub else ["q", "<primary>w"]
+            "win.quit",
+            [quit_accel] if showing_hub else list(dict.fromkeys(["q", quit_accel])),
         )
         self.app.set_accels_for_action(
-            "win.save-session-close", [] if showing_hub else ["<shift>q"]
+            "win.save-session-close",
+            [] if showing_hub else [save_close_accel],
         )
 
     def _refresh_mini_player_meta(self) -> None:
         try:
             path = str(self.mpv.path or "")
-            title = str(self.mpv.media_title or os.path.splitext(os.path.basename(path))[0] or _("Playing"))
-            is_video = bool(self.mpv.vid)
+            raw_title = str(self.mpv.media_title or "").strip()
+            is_current_stream = bool(self._last_stream_title and (path == self._last_stream_url or not path))
+            if is_current_stream:
+                title = self._last_stream_title
+            else:
+                title = raw_title or os.path.splitext(os.path.basename(path))[0] or _("Playing")
+
+            ext = os.path.splitext(urlparse(path).path if "://" in path else path)[1].lower()
+            title_ext = os.path.splitext(title)[1].lower() if not ext else ""
+            if ext in AUDIO_EXTENSIONS or (not ext and title_ext in AUDIO_EXTENSIONS):
+                is_video = False
+            elif ext in VIDEO_EXTENSIONS or (not ext and title_ext in VIDEO_EXTENSIONS):
+                is_video = True
+            else:
+                is_video = bool(self.mpv.vid)
+
             paused = bool(self.mpv.pause)
-            sub = _("Video · Paused") if (is_video and paused) else (_("Audio") if not is_video else _("Video"))
-            self.mini_player.update_media_info(path, title, sub, is_video)
+            if is_video:
+                sub = _("Video · Paused") if paused else _("Video")
+            else:
+                artist = ""
+                try:
+                    md = self.mpv.metadata or {}
+                    if isinstance(md, dict):
+                        artist = str(md.get("artist") or md.get("ARTIST") or "").strip()
+                except Exception:
+                    artist = ""
+                if artist:
+                    sub = f"{artist} · {_('Paused')}" if paused else artist
+                else:
+                    sub = _("Audio · Paused") if paused else _("Audio")
+
+            artwork_url = self._last_stream_artwork if is_current_stream else ""
+            self.mini_player.update_media_info(path, title, sub, is_video, artwork_url=artwork_url)
+            self.mini_player.set_prev_next_sensitive(self.can_go_prev, self.can_go_next)
             self.mini_player.update_playback(paused)
             self.mini_player.update_position(float(self.mpv.time_pos or 0), float(self.mpv.duration or 0))
             self.mini_player.update_volume(float(self.mpv.volume or 100), bool(self.mpv.mute))
@@ -896,6 +1089,9 @@ class KryptonWindow(Adw.ApplicationWindow):
         if not paths:
             return
         self._error_count = 0
+        self._last_stream_url = ""
+        self._last_stream_title = ""
+        self._last_stream_artwork = ""
         self._browse_mode = not enter_full_player
         self.mpv.stop()
         self.shuffle_toggle_btn.set_active(False)
@@ -908,10 +1104,19 @@ class KryptonWindow(Adw.ApplicationWindow):
         if enter_full_player:
             self.hide_ui_timeout()
 
-    def _play_stream_url(self, stream_url: str, title: str = "", enter_full_player: bool = True) -> None:
+    def _play_stream_url(
+        self,
+        stream_url: str,
+        title: str = "",
+        enter_full_player: bool = True,
+        artwork_url: str = "",
+    ) -> None:
         if not stream_url:
             return
         self._error_count = 0
+        self._last_stream_url = stream_url
+        self._last_stream_title = (title or "").strip()
+        self._last_stream_artwork = (artwork_url or "").strip()
         self._browse_mode = not enter_full_player
         self.mpv.stop()
         self.shuffle_toggle_btn.set_active(False)
@@ -954,16 +1159,21 @@ class KryptonWindow(Adw.ApplicationWindow):
         self.home_page.refresh_recent()
         self._sync_hub_player_visibility()
 
+    def _apply_window_shortcuts(self) -> None:
+        try:
+            apply_shortcuts_to_window(self.app, self, settings)
+        except Exception:
+            logger.exception("apply_shortcuts_to_window failed")
+
     def _present_shortcuts(self, *args):
-        builder = Gtk.Builder.new_from_resource(
-            "/io/github/roxybasicneedbot/Krypton-Player/shortcuts-dialog.ui"
+        dialog = KryptonShortcutsDialog(
+            settings=settings,
+            on_changed=self._apply_window_shortcuts,
+            on_toast=self.show_toast,
+            parent_window=self,
         )
-        self.shortcuts_dialog = cast(
-            Adw.ShortcutsDialog,
-            builder.get_object("shortcuts_dialog"),
-        )
-        populate_shortcuts_dialog_mpv(self.shortcuts_dialog, self._input_bindings)
-        self.shortcuts_dialog.present(self)
+        self.shortcuts_dialog = dialog
+        dialog.present(self)
 
     def _present_history(self, *args):
         history_dialog = HistoryDialog(self)
@@ -1587,7 +1797,11 @@ class KryptonWindow(Adw.ApplicationWindow):
                 pass
 
         def on_clipboard_read(clipboard: Gdk.Clipboard, result):
-            if not (text := clipboard.read_text_finish(result)):
+            try:
+                text = clipboard.read_text_finish(result)
+            except GLib.Error:
+                return
+            if not text:
                 return
 
             if urlparse(text).scheme in cast(list, self.mpv.protocol_list):
@@ -2033,6 +2247,8 @@ class KryptonWindow(Adw.ApplicationWindow):
 
             self.previous_btn.props.sensitive = self.can_go_prev
             self.next_btn.props.sensitive = self.can_go_next
+            if hasattr(self, "mini_player"):
+                self.mini_player.set_prev_next_sensitive(self.can_go_prev, self.can_go_next)
 
             self._actions["previous"].props.enabled = self.can_go_prev
             self._actions["next"].props.enabled = self.can_go_next
@@ -2233,7 +2449,9 @@ class KryptonWindow(Adw.ApplicationWindow):
 
     def _on_click_pressed(self, _gesture, _n_press, x, y, button):
         if self.start_page.props.visible:
+            self._player_pressed_buttons.discard(button)
             return
+        self._player_pressed_buttons.add(button)
         self.skip_pause_obs_count = 0
 
         if button == "MBTN_LEFT":
@@ -2279,7 +2497,9 @@ class KryptonWindow(Adw.ApplicationWindow):
         self._click_delay_id = 0
 
     def _on_click_released(self, _gesture, n_press, _x, _y, button):
-        if self.start_page.props.visible:
+        from_player = button in self._player_pressed_buttons
+        self._player_pressed_buttons.discard(button)
+        if self.start_page.props.visible or not from_player:
             return
         ignored_btn = button in ("MBTN_BACK", "MBTN_FORWARD")
         ignore_left = (
@@ -2809,6 +3029,11 @@ class KryptonWindow(Adw.ApplicationWindow):
             self.mute_toggle_btn.set_active(muted)
             self.mute_toggle_btn.handler_unblock(self.mute_handler_id)
             self._update_volume_icon()
+            if hasattr(self, "mini_player"):
+                try:
+                    self.mini_player.update_volume(float(self.mpv.volume or 100), bool(muted))
+                except ShutdownError:
+                    pass
             user_data = cast(dict, self.mpv.user_data)
             show_icon = user_data.get("show-icon")
 
@@ -2819,10 +3044,10 @@ class KryptonWindow(Adw.ApplicationWindow):
         @self.mpv.property_observer("mute")
         def on_mute_change(_name, muted):
             idle_add_once(sync_mute, muted)
-            if hasattr(self, "mini_player"):
-                idle_add_once(self._refresh_mini_player_meta)
 
         def update_icon_and_vol_adj(value):
+            if value is None:
+                return
             vol = int(value)
             # block the signal to not trigger value-changed
             self.volume_scale.handler_block(self.volume_handler_id)
@@ -2899,9 +3124,14 @@ class KryptonWindow(Adw.ApplicationWindow):
             if is_idle:
                 self._browse_mode = True
                 self._error_count = 0
+                self._last_stream_url = ""
+                self._last_stream_title = ""
+                self._last_stream_artwork = ""
                 self.revealer_ui.set_reveal_child(True)
                 self.set_title(_("Krypton Player"))
                 self._hide_icon_indicator = True
+                if hasattr(self, "mini_player"):
+                    self.mini_player.reset()
                 if isinstance(self._visible_dialog, Playlist):
                     self._visible_dialog.close()
                 if hasattr(self, "home_page"):
@@ -2928,6 +3158,10 @@ class KryptonWindow(Adw.ApplicationWindow):
 
         def sync_title(title):
             try:
+                path = str(self.mpv.path or "")
+                if self._last_stream_title and (path == self._last_stream_url or not path):
+                    if title == self.mpv.filename or title.startswith("stream") or "entry=" in title or "token=" in title:
+                        title = self._last_stream_title
                 if title == self.mpv.filename:
                     title_no_ext = os.path.splitext(title)[0]
                     self.set_title(title_no_ext)

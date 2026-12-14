@@ -12,6 +12,8 @@
 import json
 import logging
 import os
+import threading
+import uuid
 from urllib.parse import urlparse
 
 from gi.repository import GLib
@@ -19,6 +21,7 @@ from gi.repository import GLib
 from .utils import CONFIG_DIR
 
 logger = logging.getLogger(__name__)
+_DEVICE_ID_LOCK = threading.Lock()
 
 AUTH_FILE = os.path.join(CONFIG_DIR, "auth.json")
 CACHE_ROOT = os.path.join(
@@ -85,6 +88,36 @@ def get_builtin_api_base_url() -> str:
 def resolve_api_base_url(configured_url: str = "") -> str:
     """Resolve user-overridden URL first, then build-time CI/local.properties backend URL."""
     return normalize_api_base_url(configured_url) or get_builtin_api_base_url()
+
+
+def resolve_device_id() -> str:
+    """Return a persistent random UUID stored under CONFIG_DIR/device_id (mode 0600)."""
+    device_file = os.path.join(CONFIG_DIR, "device_id")
+    with _DEVICE_ID_LOCK:
+        try:
+            if os.path.exists(device_file):
+                with open(device_file, "r", encoding="utf-8") as fh:
+                    existing = fh.read().strip()
+                if existing:
+                    return existing
+        except OSError:
+            logger.warning("Failed reading device_id file")
+
+        new_id = str(uuid.uuid4())
+        try:
+            os.makedirs(CONFIG_DIR, exist_ok=True)
+            tmp_path = f"{device_file}.{os.getpid()}.{threading.get_ident()}.tmp"
+            fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(new_id)
+            os.replace(tmp_path, device_file)
+            try:
+                os.chmod(device_file, 0o600)
+            except OSError:
+                pass
+        except OSError:
+            logger.warning("Failed persisting device_id file")
+        return new_id
 
 
 def _read_raw_auth_file() -> dict[str, str]:

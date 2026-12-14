@@ -108,8 +108,40 @@
 		<key name="telegram-first-name" type="s">
 			<default>""</default>
 		</key>
+		<key name="telegram-profile-photo" type="s">
+			<default>''</default>
+			<summary>Telegram profile photo</summary>
+			<description>Cached avatar URL or encoded image for the linked Telegram account.</description>
+		</key>
 		<key name="crash-reporting-enabled" type="b">
 			<default>true</default>
+		</key>
+		<key name="ui-theme" type="s">
+			<default>"dark"</default>
+		</key>
+		<key name="ui-contrast" type="s">
+			<default>"default"</default>
+		</key>
+		<key name="ui-font" type="s">
+			<default>"system"</default>
+		</key>
+		<key name="ui-font-size" type="i">
+			<default>15</default>
+		</key>
+		<key name="dark-theme-preset" type="s">
+			<default>"default"</default>
+		</key>
+		<key name="dark-bg-color" type="s">
+			<default>"#070708"</default>
+		</key>
+		<key name="accent-color" type="s">
+			<default>"#e5484d"</default>
+		</key>
+		<key name="player-pill-controls" type="b">
+			<default>true</default>
+		</key>
+		<key name="custom-shortcuts" type="s">
+			<default>"{}"</default>
 		</key>
 	</schema>
 </schemalist>

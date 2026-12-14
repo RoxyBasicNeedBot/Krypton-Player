@@ -47,7 +47,6 @@ class OnboardingView(Gtk.Box):
         center = Gtk.Box(
             orientation=Gtk.Orientation.VERTICAL,
             spacing=18,
-            halign=Gtk.Align.CENTER,
             valign=Gtk.Align.CENTER,
             vexpand=True,
             hexpand=True,
@@ -57,7 +56,7 @@ class OnboardingView(Gtk.Box):
         center.set_margin_top(24)
         center.set_margin_bottom(24)
 
-        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18, width_request=560)
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18, hexpand=True)
         card.add_css_class("krypton-onboard-card")
 
         # Top step indicator pills + Skip
@@ -72,6 +71,7 @@ class OnboardingView(Gtk.Box):
         top_row.append(self._dots_box)
 
         skip_btn = Gtk.Button(label=_("Skip"), has_frame=False)
+        skip_btn.add_css_class("flat")
         skip_btn.add_css_class("krypton-sb-sub")
         skip_btn.connect("clicked", lambda *_: self._finish())
         top_row.append(skip_btn)
@@ -104,7 +104,7 @@ class OnboardingView(Gtk.Box):
         nav_row.append(self._next_btn)
         card.append(nav_row)
 
-        clamp = Adw.Clamp(maximum_size=600, child=card)
+        clamp = Adw.Clamp(maximum_size=560, tightening_threshold=420, hexpand=True, child=card)
         center.append(clamp)
         self.append(center)
 
@@ -148,12 +148,24 @@ class OnboardingView(Gtk.Box):
         box.append(sub)
 
         btn_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        add_vid_btn = Gtk.Button(label=_("+ Add Video Folder"))
+        add_vid_btn = Gtk.Button()
         add_vid_btn.add_css_class("pill")
+        add_vid_btn.add_css_class("krypton-pill-btn")
+        vid_inner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        vid_inner.append(Gtk.Image(icon_name="krypton-video-x-generic-symbolic", pixel_size=16))
+        vid_inner.append(Gtk.Label(label=_("Add Video Folder")))
+        add_vid_btn.set_child(vid_inner)
         add_vid_btn.connect("clicked", lambda *_: self._pick_library_folder("library-folders", _("Select Video Folder")))
-        add_mus_btn = Gtk.Button(label=_("+ Add Music Folder"))
+
+        add_mus_btn = Gtk.Button()
         add_mus_btn.add_css_class("pill")
+        add_mus_btn.add_css_class("krypton-pill-btn")
+        mus_inner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        mus_inner.append(Gtk.Image(icon_name="krypton-audio-x-generic-symbolic", pixel_size=16))
+        mus_inner.append(Gtk.Label(label=_("Add Music Folder")))
+        add_mus_btn.set_child(mus_inner)
         add_mus_btn.connect("clicked", lambda *_: self._pick_library_folder("music-folders", _("Select Music Folder")))
+
         btn_row.append(add_vid_btn)
         btn_row.append(add_mus_btn)
         box.append(btn_row)
@@ -163,7 +175,13 @@ class OnboardingView(Gtk.Box):
             column_spacing=6,
             row_spacing=6,
         )
-        box.append(self._folders_list)
+        folders_scroll = Gtk.ScrolledWindow(
+            max_content_height=96,
+            propagate_natural_height=True,
+        )
+        folders_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        folders_scroll.set_child(self._folders_list)
+        box.append(folders_scroll)
 
         auto_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         auto_lbl = Gtk.Label(label=_("Include ~/Videos, ~/Music and ~/Downloads automatically"), xalign=0, hexpand=True, wrap=True)
@@ -179,6 +197,24 @@ class OnboardingView(Gtk.Box):
 
     def _build_step_cloud(self) -> Gtk.Widget:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        hdr_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14, valign=Gtk.Align.CENTER)
+        tg_badge = Gtk.Box(
+            width_request=52,
+            height_request=52,
+            halign=Gtk.Align.START,
+            valign=Gtk.Align.CENTER,
+        )
+        tg_badge.add_css_class("krypton-tg-badge")
+        tg_icon = Gtk.Image.new_from_icon_name("krypton-telegram-symbolic")
+        tg_icon.set_pixel_size(24)
+        tg_icon.set_halign(Gtk.Align.CENTER)
+        tg_icon.set_valign(Gtk.Align.CENTER)
+        tg_icon.set_hexpand(True)
+        tg_icon.set_vexpand(True)
+        tg_badge.append(tg_icon)
+        hdr_row.append(tg_badge)
+
+        hdr_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3, hexpand=True, valign=Gtk.Align.CENTER)
         heading = Gtk.Label(label=_("Telegram Cloud (Optional)"), xalign=0)
         heading.add_css_class("title-2")
         sub = Gtk.Label(
@@ -187,8 +223,10 @@ class OnboardingView(Gtk.Box):
             wrap=True,
         )
         sub.add_css_class("krypton-sb-sub")
-        box.append(heading)
-        box.append(sub)
+        hdr_col.append(heading)
+        hdr_col.append(sub)
+        hdr_row.append(hdr_col)
+        box.append(hdr_row)
 
         secrets = load_auth_secrets()
 
@@ -236,6 +274,7 @@ class OnboardingView(Gtk.Box):
                 pill.add_css_class("krypton-chip")
                 lbl = Gtk.Label(label=f"{badge}: {os.path.basename(path) or path}")
                 rm_btn = Gtk.Button(icon_name="krypton-close-symbolic", has_frame=False)
+                rm_btn.add_css_class("flat")
                 rm_btn.add_css_class("circular")
                 rm_btn.connect("clicked", lambda _b, k=key, p=path: self._remove_folder(k, p))
                 pill.append(lbl)

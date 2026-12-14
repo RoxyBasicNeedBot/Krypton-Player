@@ -102,6 +102,10 @@ template $KryptonWindow: Adw.ApplicationWindow {
 
               [start]
               MenuButton open_menu_btn {
+                styles [
+                  "pill",
+                ]
+
                 valign: center;
                 label: _("Open");
                 visible: true;
@@ -133,6 +137,10 @@ template $KryptonWindow: Adw.ApplicationWindow {
 
               [end]
               MenuButton primary_menu_btn {
+                styles [
+                  "circular",
+                ]
+
                 valign: center;
                 primary: true;
                 icon-name: "krypton-menu-symbolic";
@@ -178,7 +186,7 @@ template $KryptonWindow: Adw.ApplicationWindow {
                 valign: center;
                 margin-start: 13;
                 margin-end: 13;
-                child-spacing: 4;
+                child-spacing: 6;
                 wrap-reverse: true;
                 justify: spread;
                 justify-last-line: true;

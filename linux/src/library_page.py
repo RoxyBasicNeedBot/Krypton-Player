@@ -68,6 +68,8 @@ class LibraryPage(Gtk.Box):
         self._scan_generation = 0
         self._thumb_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="krypton-thumb")
         self._thumb_futures: set[str] = set()
+        self._probed_paths: set[str] = set()
+        self._probe_targets: dict[str, tuple[Gtk.Picture, Gtk.Label | None, bool]] = {}
 
         self._build_ui()
         self.refresh_library()
@@ -212,7 +214,6 @@ class LibraryPage(Gtk.Box):
             css_name="krypton-list-view",
             visible=False,
         )
-        self._list_box.add_css_class("krypton-song-list")
         self._list_box.connect("row-activated", self._on_row_activated)
         body.append(self._list_box)
 
@@ -365,6 +366,8 @@ class LibraryPage(Gtk.Box):
     def refresh_library(self) -> None:
         self._scan_generation += 1
         gen = self._scan_generation
+        self._probed_paths.clear()
+        self._probe_targets.clear()
         self._stack.set_visible_child_name("loading")
         custom = list(settings.get_strv("library-folders"))
         scan_all = settings.get_boolean("scan-all-folders")
@@ -522,15 +525,20 @@ class LibraryPage(Gtk.Box):
                 )
                 self._flow_box.append(card)
                 if folder.videos and not folder.preview_thumb_path:
-                    self._schedule_probe(folder.videos[0], pic, None)
+                    self._schedule_probe(folder.videos[0], pic, None, update_meta=False)
             else:
                 row = Gtk.ListBoxRow()
                 row._folder = folder  # type: ignore[attr-defined]
-                box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
-                box.set_margin_start(10)
-                box.set_margin_end(10)
-                box.set_margin_top(6)
-                box.set_margin_bottom(6)
+                outer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+                box = Gtk.Box(
+                    orientation=Gtk.Orientation.HORIZONTAL,
+                    spacing=12,
+                    hexpand=True,
+                    margin_start=12,
+                    margin_end=12,
+                    margin_top=8,
+                    margin_bottom=8,
+                )
                 box.append(Gtk.Image(icon_name="krypton-folder-symbolic", pixel_size=24))
                 text_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
                 t_lbl = Gtk.Label(label=folder.name, xalign=0, ellipsize=Pango.EllipsizeMode.END)
@@ -544,7 +552,8 @@ class LibraryPage(Gtk.Box):
                 meta.add_css_class("krypton-sb-sub")
                 box.append(meta)
                 box.append(Gtk.Image(icon_name="krypton-forward-symbolic"))
-                row.set_child(box)
+                outer.append(box)
+                row.set_child(outer)
                 self._list_box.append(row)
 
     def _open_folder(self, folder: MediaFolderGroup) -> None:
@@ -552,6 +561,48 @@ class LibraryPage(Gtk.Box):
         self._render_current_view()
         if self._on_nav_changed:
             self._on_nav_changed()
+
+    def _video_menu_actions(
+        self,
+        video: LocalVideoItem,
+        paths: list[str],
+        idx: int,
+        *,
+        include_play: bool = True,
+    ) -> list[tuple[str, Callable[[], None]]]:
+        actions: list[tuple[str, Callable[[], None]]] = []
+        if include_play:
+            actions.append((_("Play"), lambda p=paths, i=idx: self._on_play_paths(p, i)))
+        actions.extend([
+            (_("Play Next"), lambda vp=video.path: self._on_queue_add([vp], True)),
+            (_("Add to Queue"), lambda vp=video.path: self._on_queue_add([vp], False)),
+            (_("Show in Folder"), lambda vp=video.path: reveal_in_file_manager(self._get_window(), vp)),
+            (_("Properties"), lambda v=video: self._show_properties_dialog(v)),
+        ])
+        return actions
+
+    def _build_more_menu_button(
+        self,
+        actions: list[tuple[str, Callable[[], None]]],
+    ) -> Gtk.MenuButton:
+        pop = Gtk.Popover()
+        pbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        for label, cb in actions:
+            btn = Gtk.Button(label=label, has_frame=False)
+            btn.add_css_class("krypton-menu-item")
+            btn.connect("clicked", lambda _b, fn=cb, p=pop: (p.popdown(), fn()))
+            pbox.append(btn)
+        pop.set_child(pbox)
+        more_btn = Gtk.MenuButton(
+            icon_name="krypton-more-symbolic",
+            popover=pop,
+            tooltip_text=_("More options"),
+            valign=Gtk.Align.CENTER,
+        )
+        more_btn.add_css_class("flat")
+        more_btn.add_css_class("circular")
+        more_btn.add_css_class("krypton-more-btn")
+        return more_btn
 
     def _render_videos(self, videos: list[LocalVideoItem]) -> None:
         paths = [v.path for v in videos]
@@ -562,6 +613,9 @@ class LibraryPage(Gtk.Box):
             if self._selected_folder is None:
                 meta_parts.append(video.folder_name)
             sub_text = " · ".join(meta_parts)
+            needs_probe = video.path not in self._probed_paths and (
+                not video.thumb_path or video.duration_sec <= 0
+            )
 
             if self._grid_mode:
                 card, pic = make_screenbox_card(
@@ -574,26 +628,25 @@ class LibraryPage(Gtk.Box):
                     thumb_height=130,
                     on_activate=lambda p=paths, i=idx: self._on_play_paths(p, i),
                     on_play=lambda p=paths, i=idx: self._on_play_paths(p, i),
-                    menu_actions=[
-                        (_("Play"), lambda p=paths, i=idx: self._on_play_paths(p, i)),
-                        (_("Play Next"), lambda vp=video.path: self._on_queue_add([vp], True)),
-                        (_("Add to Queue"), lambda vp=video.path: self._on_queue_add([vp], False)),
-                        (_("Show in Folder"), lambda vp=video.path: reveal_in_file_manager(self._get_window(), vp)),
-                        (_("Properties"), lambda v=video: self._show_properties_dialog(v)),
-                    ],
+                    menu_actions=self._video_menu_actions(video, paths, idx, include_play=True),
                 )
                 self._flow_box.append(card)
-                if not video.thumb_path:
-                    self._schedule_probe(video, pic, None)
+                if needs_probe:
+                    self._schedule_probe(video, pic, None, update_meta=True)
             else:
                 row = Gtk.ListBoxRow()
                 row._playlist_paths = paths  # type: ignore[attr-defined]
                 row._start_index = idx  # type: ignore[attr-defined]
-                box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
-                box.set_margin_start(10)
-                box.set_margin_end(10)
-                box.set_margin_top(6)
-                box.set_margin_bottom(6)
+                outer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+                box = Gtk.Box(
+                    orientation=Gtk.Orientation.HORIZONTAL,
+                    spacing=12,
+                    hexpand=True,
+                    margin_start=12,
+                    margin_end=12,
+                    margin_top=8,
+                    margin_bottom=8,
+                )
 
                 thumb_overlay = Gtk.Overlay(width_request=112, height_request=64)
                 thumb_overlay.add_css_class("krypton-sb-thumb-wrap")
@@ -601,10 +654,11 @@ class LibraryPage(Gtk.Box):
                 ph.set_opacity(0.5)
                 thumb_overlay.set_child(ph)
                 pic = Gtk.Picture(can_shrink=True, content_fit=Gtk.ContentFit.COVER, width_request=112, height_request=64)
-                if set_picture_from_path(pic, video.thumb_path, 224, 128):
-                    ph.set_visible(False)
+                pic._ph_icon = ph  # type: ignore[attr-defined]
+                set_picture_from_path(pic, video.thumb_path, 224, 128)
                 thumb_overlay.add_overlay(pic)
                 frame = Gtk.Frame(child=Adw.Clamp(maximum_size=112, child=thumb_overlay))
+                frame.set_overflow(Gtk.Overflow.HIDDEN)
                 frame.add_css_class("krypton-sb-frame")
                 box.append(frame)
 
@@ -630,10 +684,16 @@ class LibraryPage(Gtk.Box):
                 play_btn.connect("clicked", lambda _b, p=paths, i=idx: self._on_play_paths(p, i))
                 box.append(play_btn)
 
-                row.set_child(box)
+                more_btn = self._build_more_menu_button(
+                    self._video_menu_actions(video, paths, idx, include_play=False)
+                )
+                box.append(more_btn)
+
+                outer.append(box)
+                row.set_child(outer)
                 self._list_box.append(row)
-                if not video.thumb_path:
-                    self._schedule_probe(video, pic, s_lbl)
+                if needs_probe:
+                    self._schedule_probe(video, pic, s_lbl, update_meta=True)
 
     def _show_properties_dialog(self, v: LocalVideoItem) -> None:
         win = self._get_window()
@@ -656,7 +716,10 @@ class LibraryPage(Gtk.Box):
         video: LocalVideoItem,
         pic: Gtk.Picture,
         sub_lbl: Gtk.Label | None,
+        *,
+        update_meta: bool = True,
     ) -> None:
+        self._probe_targets[video.path] = (pic, sub_lbl, update_meta)
         if video.path in self._thumb_futures:
             return
         self._thumb_futures.add(video.path)
@@ -670,20 +733,28 @@ class LibraryPage(Gtk.Box):
                 video.thumb_path = thumb
 
                 def _apply() -> bool:
+                    self._probed_paths.add(video.path)
+                    target = self._probe_targets.pop(video.path, (pic, sub_lbl, update_meta))
+                    t_pic, t_sub_lbl, t_update_meta = target
+                    if not t_update_meta:
+                        if thumb and t_pic.get_parent() is not None:
+                            set_picture_from_path(t_pic, thumb, 448, 256)
+                        return False
                     qual = format_quality_badge(h)
                     d = format_duration(dur)
                     meta_parts = [p for p in (qual, video.ext, format_size(video.size)) if p]
                     if self._selected_folder is None:
                         meta_parts.append(video.folder_name)
                     sub_txt = " · ".join(meta_parts)
-                    if sub_lbl is not None and sub_lbl.get_parent() is not None:
-                        if thumb and pic.get_parent() is not None:
-                            set_picture_from_path(pic, thumb, 448, 256)
-                        sub_lbl.set_label(f"{d} · {sub_txt}" if d else sub_txt)
+                    need_pic = thumb and t_pic.get_parent() is not None and t_pic.get_paintable() is None
+                    if t_sub_lbl is not None and t_sub_lbl.get_parent() is not None:
+                        if need_pic:
+                            set_picture_from_path(t_pic, thumb, 448, 256)
+                        t_sub_lbl.set_label(f"{d} · {sub_txt}" if d else sub_txt)
                     else:
                         update_screenbox_card(
-                            pic,
-                            thumb,
+                            t_pic,
+                            thumb if need_pic else "",
                             448,
                             256,
                             badge_text=d,

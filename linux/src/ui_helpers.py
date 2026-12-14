@@ -9,18 +9,23 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import base64
+import hashlib
 import os
+import threading
 from gettext import gettext as _
-from typing import Callable
+from typing import Any, Callable
 
 from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
 
+from .api_client import fetch_cached_image
 from .crash_reporting import (
     clear_recent_logs,
     get_app_log_path,
     get_recent_logs,
     scrub_sensitive_text,
 )
+from .storage import IMAGE_CACHE_DIR
 
 
 def load_scaled_texture(path: str, width: int, height: int) -> Gdk.Texture | None:
@@ -493,3 +498,117 @@ def show_diagnostic_logs_dialog(
     toolbar.set_content(body)
     dlg.set_child(toolbar)
     dlg.present(parent_widget)
+
+
+def _decode_base64_to_cache(raw: str) -> str | None:
+    """Decode a data:image URI or raw base64 string into IMAGE_CACHE_DIR and return its path."""
+    if not raw:
+        return None
+    payload = raw
+    if raw.startswith("data:image"):
+        if "," not in raw:
+            return None
+        payload = raw.split(",", 1)[1].strip()
+    elif raw.startswith(("http://", "https://", "/")):
+        if not (raw.startswith("/9j/") or raw.startswith("iVBOR")):
+            return None
+    if len(payload) < 32:
+        return None
+
+    digest = hashlib.sha256(raw.encode("utf-8", errors="ignore")).hexdigest()[:24]
+    dest = os.path.join(IMAGE_CACHE_DIR, f"{digest}.img")
+    if os.path.isfile(dest) and os.path.getsize(dest) > 32:
+        return dest
+
+    try:
+        padded = payload.strip()
+        rem = len(padded) % 4
+        if rem:
+            padded += "=" * (4 - rem)
+        data = base64.b64decode(padded, validate=False)
+    except Exception:
+        return None
+    if len(data) < 32:
+        return None
+
+    try:
+        os.makedirs(IMAGE_CACHE_DIR, exist_ok=True)
+        tmp = f"{dest}.{threading.get_ident()}.tmp"
+        with open(tmp, "wb") as fh:
+            fh.write(data)
+        os.replace(tmp, dest)
+        return dest
+    except OSError:
+        return None
+
+
+def load_texture_from_file_or_cache(
+    pic: Gtk.Picture,
+    url_or_b64: str,
+    pool: Any,
+    headers: dict[str, str] | None = None,
+    fallback_widget: Gtk.Widget | None = None,
+    show_widget: Gtk.Widget | None = None,
+    on_loaded: Callable[[Gdk.Texture], None] | None = None,
+) -> None:
+    """Asynchronously fetch an HTTP URL, base64 image, or local path and apply Gdk.Texture to pic."""
+    src = (url_or_b64 or "").strip()
+    req_token = object()
+    pic._img_req_token = req_token  # type: ignore[attr-defined]
+    if not src:
+        return
+
+    def _apply(path: str) -> bool:
+        if getattr(pic, "_img_req_token", None) is not req_token:
+            return False
+        if pic.get_parent() is None:
+            return False
+        tex: Gdk.Texture | None = None
+        try:
+            tex = Gdk.Texture.new_from_filename(path)
+        except GLib.Error:
+            try:
+                pb = GdkPixbuf.Pixbuf.new_from_file(path)
+                if pb is not None:
+                    tex = Gdk.Texture.new_for_pixbuf(pb)
+            except Exception:
+                tex = None
+        except Exception:
+            tex = None
+
+        if tex is None:
+            return False
+
+        pic.set_paintable(tex)
+        if show_widget is not None:
+            show_widget.set_visible(True)
+        if fallback_widget is not None:
+            fallback_widget.set_visible(False)
+        if on_loaded is not None:
+            try:
+                on_loaded(tex)
+            except Exception:
+                pass
+        return False
+
+    def _job() -> None:
+        path: str | None = None
+        try:
+            if not src.startswith(("http://", "https://", "data:image")) and os.path.isfile(src):
+                path = src
+            else:
+                path = fetch_cached_image(src, headers=headers)
+                if not path:
+                    path = _decode_base64_to_cache(src)
+        except Exception:
+            path = None
+        if path and os.path.isfile(path):
+            GLib.idle_add(_apply, path)
+
+    if pool is not None:
+        try:
+            pool.submit(_job)
+            return
+        except Exception:
+            pass
+    threading.Thread(target=_job, daemon=True, name="krypton-img-load").start()

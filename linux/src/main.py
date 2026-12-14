@@ -37,6 +37,7 @@ gi.require_version("Pango", "1.0")
 
 from gi.repository import Adw, Gio, GLib, Gtk
 
+from .appearance import install_appearance_manager
 from .crash_reporting import (
     detect_packaging_runtime,
     flush_crash_reporting,
@@ -87,7 +88,7 @@ class KryptonApplication(Adw.Application):
 
     def do_startup(self):
         Adw.Application.do_startup(self)
-        Adw.StyleManager.get_default().props.color_scheme = Adw.ColorScheme.FORCE_DARK
+        install_appearance_manager(settings, get_windows_fn=getattr(self, "get_windows", None))
 
         self._create_action("new-window", lambda *a: self.activate(), ["<primary>n"])
         self._create_action("quit", lambda *a: self.quit(), ["<primary>q"])

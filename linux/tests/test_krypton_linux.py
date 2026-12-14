@@ -18,6 +18,7 @@ os.environ["XDG_CACHE_HOME"] = os.path.join(_TEST_XDG_DIR, "cache")
 
 import gi
 gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
 gi.require_version("Gdk", "4.0")
 gi.require_version("GdkWayland", "4.0")
 gi.require_version("GdkX11", "4.0")
@@ -35,7 +36,14 @@ pkg = types.ModuleType("krypton_player")
 pkg.__path__ = [PKG_DIR]
 sys.modules["krypton_player"] = pkg
 
-from krypton_player.api_client import ApiError, ExploreApiClient, TelegramApiClient  # noqa: E402
+from krypton_player.api_client import (  # noqa: E402
+    ApiError,
+    ExploreApiClient,
+    TelegramApiClient,
+    TelegramChannelPostItem,
+    fetch_cached_image,
+    resolve_telegram_image_src,
+)
 from krypton_player import crash_reporting  # noqa: E402
 from krypton_player.media_scanner import (  # noqa: E402
     format_quality_badge,
@@ -52,6 +60,7 @@ from krypton_player.storage import (  # noqa: E402
     load_auth_secrets,
     normalize_api_base_url,
     resolve_api_base_url,
+    resolve_device_id,
     save_auth_secrets,
 )
 
@@ -1140,6 +1149,947 @@ class KryptonLinuxTests(unittest.TestCase):
                 txt = fh.read()
             for marker in forbidden:
                 self.assertNotIn(marker, txt, msg=f"Manual API UI '{marker}' found in {fname}")
+
+    def test_resolve_device_id_persistence_and_permissions(self):
+        import stat
+        import uuid
+        from unittest import mock
+        from krypton_player import storage
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(storage, "CONFIG_DIR", tmp):
+                first_id = resolve_device_id()
+                parsed = uuid.UUID(first_id)
+                self.assertEqual(str(parsed), first_id)
+
+                id_file = os.path.join(tmp, "device_id")
+                self.assertTrue(os.path.isfile(id_file))
+                mode = stat.S_IMODE(os.stat(id_file).st_mode)
+                self.assertEqual(mode, 0o600)
+
+                second_id = resolve_device_id()
+                self.assertEqual(second_id, first_id)
+
+    def test_resolve_telegram_image_src_variants(self):
+        base = "https://gw.example.org"
+        raw_jpeg_b64 = "/9j/" + ("A" * 64)
+        raw_png_b64 = "iVBOR" + ("B" * 64)
+        raw_webp_b64 = "UklGR" + ("C" * 64)
+        raw_gif_b64 = "R0lG" + ("D" * 64)
+
+        self.assertEqual(
+            resolve_telegram_image_src(raw_jpeg_b64, base),
+            f"data:image/jpeg;base64,{raw_jpeg_b64}",
+        )
+        self.assertEqual(
+            resolve_telegram_image_src(raw_png_b64, base),
+            f"data:image/png;base64,{raw_png_b64}",
+        )
+        self.assertEqual(
+            resolve_telegram_image_src(raw_webp_b64, base),
+            f"data:image/webp;base64,{raw_webp_b64}",
+        )
+        self.assertEqual(
+            resolve_telegram_image_src(raw_gif_b64, base),
+            f"data:image/gif;base64,{raw_gif_b64}",
+        )
+
+        data_png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        self.assertEqual(resolve_telegram_image_src(data_png, base), data_png)
+        self.assertEqual(
+            resolve_telegram_image_src("https://cdn.example.org/poster.jpg", base),
+            "https://cdn.example.org/poster.jpg",
+        )
+        self.assertEqual(
+            resolve_telegram_image_src("/api/thumbnail/AQAD123", base),
+            "https://gw.example.org/api/thumbnail/AQAD123",
+        )
+        self.assertEqual(
+            resolve_telegram_image_src("AAMCAgADGQEAAQABAgMEBQYHCAkKCwwNDg8", base),
+            "https://gw.example.org/api/thumbnail/AAMCAgADGQEAAQABAgMEBQYHCAkKCwwNDg8",
+        )
+        # Leading slash on a thumb_file_id must normalize cleanly without double slash
+        self.assertEqual(
+            resolve_telegram_image_src("/AQAD456", base),
+            "https://gw.example.org/api/thumbnail/AQAD456",
+        )
+        # Bare 24-char MongoDB hex IDs are skipped (falling back to stream_url if is_image)
+        mongo_id = "507f1f77bcf86cd799439011"
+        self.assertEqual(resolve_telegram_image_src(mongo_id, base), "")
+        self.assertEqual(
+            resolve_telegram_image_src(mongo_id, base, is_image=True, stream_url="https://gw.example.org/api/stream/f1"),
+            "https://gw.example.org/api/stream/f1",
+        )
+        self.assertEqual(
+            resolve_telegram_image_src("", base, is_image=True, stream_url="https://gw.example.org/api/stream/f1"),
+            "https://gw.example.org/api/stream/f1",
+        )
+        self.assertEqual(
+            resolve_telegram_image_src("", base, is_image=False, stream_url="https://gw.example.org/api/stream/f1"),
+            "",
+        )
+
+    def test_fetch_cached_image_magic_bytes_base64_and_error_rejection(self):
+        import hashlib
+        from unittest import mock
+        from krypton_player import api_client
+
+        jpeg_bytes = b"\xff\xd8\xff\xe0" + (b"\x01" * 72)
+        png_bytes = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        )
+        webp_bytes = b"RIFF\x24\x00\x00\x00WEBP" + (b"\x00" * 64)
+        html_error = b"<!DOCTYPE html><html><body><h1>502 Bad Gateway</h1></body></html>" + (b" " * 32)
+        json_error = b'{"error":"rate limit exceeded","detail":"retry later","code":429}' + (b" " * 16)
+
+        class _ImageHandler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, format, *args):
+                return
+
+            def do_GET(self):
+                if self.path.startswith("/good.jpg"):
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/jpeg")
+                    self.send_header("Content-Length", str(len(jpeg_bytes)))
+                    self.end_headers()
+                    self.wfile.write(jpeg_bytes)
+                elif self.path.startswith("/good.webp"):
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/webp")
+                    self.send_header("Content-Length", str(len(webp_bytes)))
+                    self.end_headers()
+                    self.wfile.write(webp_bytes)
+                elif self.path.startswith("/bad.html"):
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html")
+                    self.send_header("Content-Length", str(len(html_error)))
+                    self.end_headers()
+                    self.wfile.write(html_error)
+                elif self.path.startswith("/bad.json"):
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(json_error)))
+                    self.end_headers()
+                    self.wfile.write(json_error)
+                else:
+                    self.send_response(404)
+                    self.end_headers()
+
+        srv = socketserver.ThreadingTCPServer(("127.0.0.1", 0), _ImageHandler)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            with tempfile.TemporaryDirectory() as cache_dir:
+                with mock.patch.object(api_client, "IMAGE_CACHE_DIR", cache_dir):
+                    # 1. Valid JPEG data:image URI
+                    jpeg_uri = "data:image/jpeg;base64," + base64.b64encode(jpeg_bytes).decode("ascii")
+                    p_jpeg = fetch_cached_image(jpeg_uri)
+                    self.assertIsNotNone(p_jpeg)
+                    with open(p_jpeg, "rb") as fh:
+                        self.assertEqual(fh.read(), jpeg_bytes)
+
+                    # 2. Valid PNG data:image URI
+                    png_uri = "data:image/png;base64," + base64.b64encode(png_bytes).decode("ascii")
+                    p_png = fetch_cached_image(png_uri)
+                    self.assertIsNotNone(p_png)
+                    with open(p_png, "rb") as fh:
+                        self.assertEqual(fh.read(), png_bytes)
+
+                    # 3. Invalid HTML masquerading as data:image URI must not cache
+                    bad_data_uri = "data:image/jpeg;base64," + base64.b64encode(html_error).decode("ascii")
+                    with self.assertLogs(api_client.logger, level="WARNING"):
+                        self.assertIsNone(fetch_cached_image(bad_data_uri))
+
+                    # 4. HTTP JPEG + WebP cache properly
+                    base_http = f"http://127.0.0.1:{srv.server_address[1]}"
+                    p_http_jpg = fetch_cached_image(f"{base_http}/good.jpg")
+                    self.assertIsNotNone(p_http_jpg)
+                    self.assertTrue(os.path.isfile(p_http_jpg))
+
+                    p_http_webp = fetch_cached_image(f"{base_http}/good.webp")
+                    self.assertIsNotNone(p_http_webp)
+
+                    # 5. HTTP 200 HTML/JSON >= 64 bytes must be rejected and poison file unlinked
+                    html_url = f"{base_http}/bad.html?token=supersecret123"
+                    poison_digest = hashlib.sha256(html_url.encode("utf-8")).hexdigest()[:24]
+                    poison_path = os.path.join(cache_dir, f"{poison_digest}.img")
+                    with open(poison_path, "wb") as fh:
+                        fh.write(html_error)
+                    with self.assertLogs(api_client.logger, level="WARNING") as logs:
+                        res_html = fetch_cached_image(html_url)
+                    self.assertIsNone(res_html)
+                    self.assertFalse(os.path.exists(poison_path))
+                    self.assertFalse(any("supersecret123" in line for line in logs.output))
+
+                    json_url = f"{base_http}/bad.json"
+                    with self.assertLogs(api_client.logger, level="WARNING"):
+                        self.assertIsNone(fetch_cached_image(json_url))
+
+                    # 6. HTTP 404 logs warning with scrubbed token and returns None
+                    with self.assertLogs(api_client.logger, level="WARNING") as logs_404:
+                        self.assertIsNone(fetch_cached_image(f"{base_http}/missing?token=tok_secret_99"))
+                    self.assertFalse(any("tok_secret_99" in line for line in logs_404.output))
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_telegram_api_full_kotlin_parity_and_explore_categories(self):
+        import urllib.parse
+
+        seen_requests: list[tuple[str, str, dict[str, str], str]] = []
+        raw_jpeg_b64 = "/9j/" + ("A" * 64)
+        raw_png_b64 = "iVBOR" + ("B" * 64)
+
+        class _ParityHandler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, format, *args):
+                return
+
+            def _record(self, method: str) -> str:
+                length = int(self.headers.get("Content-Length") or 0)
+                body = self.rfile.read(length).decode("utf-8") if length > 0 else ""
+                hdrs = {k.lower(): v for k, v in self.headers.items()}
+                seen_requests.append((method, self.path, hdrs, body))
+                return body
+
+            def _send_json(self, code: int, payload: dict):
+                raw = json.dumps(payload).encode("utf-8")
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def do_GET(self):
+                self._record("GET")
+                if self.path.startswith("/api/auth/verify"):
+                    self._send_json(
+                        200,
+                        {
+                            "success": True,
+                            "user_id": 77,
+                            "username": "parity_user",
+                            "first_name": "Parity",
+                            "profile_photo": raw_jpeg_b64,
+                        },
+                    )
+                elif self.path.startswith("/api/user/profile"):
+                    self._send_json(
+                        200,
+                        {
+                            "first_name": "Parity",
+                            "username": "parity_user",
+                            "profile_photo": raw_png_b64,
+                        },
+                    )
+                elif self.path.startswith("/api/videos"):
+                    self._send_json(
+                        200,
+                        {
+                            "videos": [
+                                {
+                                    "_id": "65a1b2c3d4e5f60718293041",
+                                    "file_id": "vid_file_1",
+                                    "file_name": "Clip.mp4",
+                                    "file_size": 4096,
+                                    "thumb_file_id": "AAMC_THUMB_1",
+                                    "chat_id": 77,
+                                    "user_id": 77,
+                                },
+                                {
+                                    "id": "alt_id_2",
+                                    "file_id": "img_file_2",
+                                    "file_name": "Poster.png",
+                                    "mime_type": "image/png",
+                                    "thumb_url": "507f1f77bcf86cd799439011",
+                                    "chat_id": 77,
+                                    "user_id": 77,
+                                },
+                            ]
+                        },
+                    )
+                elif self.path.startswith("/api/channels/555/posts"):
+                    self._send_json(
+                        200,
+                        {
+                            "posts": [
+                                {
+                                    "post_id": "555_10",
+                                    "channel_id": 0,
+                                    "message_id": 10,
+                                    "post_type": "album",
+                                    "caption": "Season Pack",
+                                    "date": "2026-12-10T10:00:00Z",
+                                    "media_items": [
+                                        {
+                                            "type": "video",
+                                            "file_id": "alb_v1",
+                                            "file_name": "Ep01.mkv",
+                                            "file_size": 1024,
+                                            "duration": 1800,
+                                            "width": 1920,
+                                            "height": 1080,
+                                            "thumb_file_id": "AQAD_ALB_1",
+                                        },
+                                        {"type": "photo", "file_id": "alb_p2"},
+                                    ],
+                                    "views": 1200,
+                                    "forwards": 45,
+                                }
+                            ]
+                        },
+                    )
+                elif self.path.startswith("/api/channels/555/stats"):
+                    self._send_json(
+                        200,
+                        {
+                            "total": 42,
+                            "video": 20,
+                            "photo": 10,
+                            "album": 5,
+                            "text": 4,
+                            "document": 2,
+                            "audio": 1,
+                        },
+                    )
+                elif self.path.startswith("/api/channels"):
+                    self._send_json(
+                        200,
+                        {
+                            "channels": [
+                                {
+                                    "channel_id": 555,
+                                    "channel_username": "demo_chan",
+                                    "channel_title": "Demo Channel",
+                                    "channel_photo": raw_jpeg_b64,
+                                    "member_count": 100,
+                                    "video_count": 20,
+                                    "post_count": 42,
+                                }
+                            ]
+                        },
+                    )
+                elif self.path.startswith("/tmdb/movie/upcoming"):
+                    self._send_json(200, {"results": [{"id": 301, "title": "Upcoming Film", "release_date": "2027-01-01"}]})
+                elif self.path.startswith("/tmdb/tv/top_rated"):
+                    self._send_json(200, {"results": [{"id": 401, "name": "Top Series", "first_air_date": "2024-02-02"}]})
+                else:
+                    self._send_json(404, {"detail": "Not found"})
+
+            def do_POST(self):
+                body = self._record("POST")
+                if self.path.startswith("/api/share/create"):
+                    parsed_body = json.loads(body or "{}")
+                    self._send_json(
+                        200,
+                        {
+                            "share_url": f"https://share.example.org/{parsed_body.get('file_id')}",
+                            "expires_at": "2026-12-13T18:00:00Z",
+                        },
+                    )
+                elif self.path.startswith("/api/channels/555/refresh"):
+                    self._send_json(200, {"success": True})
+                else:
+                    self._send_json(404, {"detail": "Not found"})
+
+            def do_DELETE(self):
+                self._record("DELETE")
+                if self.path.startswith("/api/videos/"):
+                    self._send_json(200, {"success": True})
+                else:
+                    self._send_json(404, {"detail": "Not found"})
+
+        srv = socketserver.ThreadingTCPServer(("127.0.0.1", 0), _ParityHandler)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            base = f"http://127.0.0.1:{srv.server_address[1]}/"
+            client = TelegramApiClient(base, "TOK-PARITY", client_key="CLIENT-KEY-42")
+            expected_dev_id = resolve_device_id()
+
+            prof = client.verify_token()
+            self.assertEqual(prof.profile_photo, f"data:image/jpeg;base64,{raw_jpeg_b64}")
+
+            user_prof = client.get_user_profile()
+            self.assertEqual(user_prof.username, "parity_user")
+            self.assertEqual(user_prof.profile_photo, f"data:image/png;base64,{raw_png_b64}")
+
+            vids = client.get_videos()
+            self.assertEqual(len(vids), 2)
+            self.assertEqual(vids[0].db_id, "65a1b2c3d4e5f60718293041")
+            self.assertEqual(vids[0].thumb_file_id, "AAMC_THUMB_1")
+            self.assertEqual(vids[0].thumb_url, f"{base}api/thumbnail/AAMC_THUMB_1")
+            self.assertEqual(vids[1].db_id, "alt_id_2")
+            self.assertEqual(vids[1].thumb_url, vids[1].stream_url)
+
+            chans = client.get_channels()
+            self.assertEqual(chans[0].photo, f"data:image/jpeg;base64,{raw_jpeg_b64}")
+
+            self.assertTrue(client.delete_video("65a1b2c3d4e5f60718293041"))
+            self.assertEqual(
+                client.create_share_link("vid_file_1", duration_hours=48),
+                "https://share.example.org/vid_file_1",
+            )
+            self.assertTrue(client.refresh_channel(555))
+
+            posts = client.get_channel_posts(555, skip=10, limit=25, q="season", post_type="album")
+            self.assertEqual(len(posts), 1)
+            self.assertIsInstance(posts[0], TelegramChannelPostItem)
+            self.assertEqual(posts[0].channel_id, 555)
+            self.assertEqual(posts[0].media_count, 2)
+            self.assertEqual(len(posts[0].media_items), 2)
+            self.assertEqual(posts[0].title, "Ep01.mkv")
+            self.assertEqual(posts[0].thumb_url, f"{base}api/thumbnail/AQAD_ALB_1")
+            self.assertEqual(posts[0].views, 1200)
+            self.assertEqual(posts[0].forwards, 45)
+
+            stats = client.get_channel_stats(555)
+            self.assertEqual(stats["total"], 42)
+            self.assertEqual(stats["album"], 5)
+
+            # Verify X-Device-Id, X-Arch-Client-Key, and query parameters sent on wire
+            for _method, _path, hdrs, _body in seen_requests:
+                self.assertEqual(hdrs.get("x-device-id"), expected_dev_id)
+                self.assertEqual(hdrs.get("x-arch-client-key"), "CLIENT-KEY-42")
+                self.assertTrue(hdrs.get("user-agent", "").startswith("KryptonPlayer/"))
+
+            posts_req = [p for m, p, _, _ in seen_requests if m == "GET" and "/posts" in p][0]
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(posts_req).query)
+            self.assertEqual(qs.get("skip"), ["10"])
+            self.assertEqual(qs.get("limit"), ["25"])
+            self.assertEqual(qs.get("q"), ["season"])
+            self.assertEqual(qs.get("type"), ["album"])
+
+            share_req_body = json.loads([b for m, p, _, b in seen_requests if m == "POST" and "/share/create" in p][0])
+            self.assertEqual(share_req_body, {"file_id": "vid_file_1", "duration_hours": 48})
+
+            # ExploreApiClient upcoming & top_rated_tv
+            gw = ExploreApiClient(provider="gateway", api_base_url=base, client_key="CLIENT-KEY-42")
+            self.assertIn("upcoming", [cid for cid, _ in ExploreApiClient.CATEGORIES])
+            self.assertIn("top_rated_tv", [cid for cid, _ in ExploreApiClient.CATEGORIES])
+            self.assertIn("upcoming", [cid for cid, _ in ExploreApiClient.FEED_SECTIONS])
+            self.assertIn("top_rated_tv", [cid for cid, _ in ExploreApiClient.FEED_SECTIONS])
+            self.assertEqual(gw.fetch_category("upcoming")[0].title, "Upcoming Film")
+            self.assertEqual(gw.fetch_category("top_rated_tv")[0].title, "Top Series")
+
+            # Verify GSettings schema contains telegram-profile-photo cleanly
+            schema_path = os.path.join(SRC_PARENT, "data", "io.github.roxybasicneedbot.Krypton-Player.gschema.xml")
+            with open(schema_path, encoding="utf-8") as fh:
+                schema_xml = fh.read()
+            self.assertIn('<key name="telegram-profile-photo" type="s">', schema_xml)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_window_click_gesture_hub_transition_no_left_clk_crash(self):
+        """Regression test for Sentry KRYPTON-PLAYER-LINUX-2 (_left_clk AttributeError)."""
+        import ast
+        from krypton_player.utils import PrimaryClick, SecondaryClick
+
+        win_path = os.path.join(PKG_DIR, "window.py")
+        with open(win_path, encoding="utf-8") as fh:
+            win_src = fh.read()
+        tree = ast.parse(win_src)
+
+        cls_node = next(
+            n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "KryptonWindow"
+        )
+        methods = {
+            n.name: n
+            for n in cls_node.body
+            if isinstance(n, ast.FunctionDef)
+            and n.name in ("__init__", "_on_click_pressed", "_on_click_released")
+        }
+        init_src = ast.get_source_segment(win_src, methods["__init__"]) or ""
+        self.assertIn("self._left_clk", init_src)
+        self.assertIn("self._right_clk", init_src)
+        self.assertIn("self._player_pressed_buttons", init_src)
+
+        # Compile and execute real _on_click_pressed / _on_click_released against a mock window
+        class _FakeSettings:
+            @staticmethod
+            def get_int(key: str) -> int:
+                return 0
+
+        ns = {
+            "settings": _FakeSettings(),
+            "PrimaryClick": PrimaryClick,
+            "SecondaryClick": SecondaryClick,
+            "GLib": GLib,
+            "timeout_add_once": lambda ms, fn: 99,
+        }
+        mod_ast = ast.Module(
+            body=[methods["_on_click_pressed"], methods["_on_click_released"]],
+            type_ignores=[],
+        )
+        ast.fix_missing_locations(mod_ast)
+        exec(compile(mod_ast, win_path, "exec"), ns)
+
+        class _MockWindow:
+            def __init__(self):
+                self.start_page = type("StartPage", (), {"props": type("Props", (), {"visible": True})()})()
+                self._left_clk = 0
+                self._right_clk = 0
+                self._player_pressed_buttons = set()
+                self.skip_pause_obs_count = 0
+                self._is_inactive = False
+                self._click_delay_id = 0
+                self._click_holding = False
+                self._double_click_time = 250
+                self.paused_calls = 0
+                self.ui_shown = 0
+                self.mpv = type("Mpv", (), {"commands": [], "command_async": lambda m, *a: m.commands.append(a)})()
+
+            def _is_hovering_ui(self):
+                return False
+
+            def _cycle_pause(self):
+                self.paused_calls += 1
+
+            def _click_cycle_pause(self):
+                self._cycle_pause()
+
+            def _show_ui(self):
+                self.ui_shown += 1
+
+            def hide_ui_timeout(self):
+                pass
+
+        w = _MockWindow()
+        # 1. Press happens while Hub/Telegram start_page is visible; opening video hides start_page before release
+        ns["_on_click_pressed"](w, None, 1, 100.0, 200.0, "MBTN_LEFT")
+        w.start_page.props.visible = False
+        ns["_on_click_released"](w, None, 1, 100.0, 200.0, "MBTN_LEFT")
+        self.assertEqual(w._click_delay_id, 0)
+        self.assertEqual(w.paused_calls, 0)
+        self.assertEqual(w.mpv.commands, [])
+
+        # 2. Normal press + release inside player arms single-click pause timer
+        ns["_on_click_pressed"](w, None, 1, 100.0, 200.0, "MBTN_LEFT")
+        ns["_on_click_released"](w, None, 1, 100.0, 200.0, "MBTN_LEFT")
+        self.assertEqual(w._click_delay_id, 99)
+
+    def test_appearance_css_presets_fonts_and_schema(self):
+        from gi.repository import Gtk
+        from krypton_player.appearance import (
+            DARK_THEME_PRESETS,
+            build_appearance_css,
+            normalize_hex_color,
+        )
+
+        self.assertEqual(normalize_hex_color("#ABC"), "#aabbcc")
+        self.assertEqual(normalize_hex_color("not-a-color", "#070708"), "#070708")
+
+        class _MockSettings:
+            def __init__(self, vals):
+                self._vals = dict(vals)
+
+            def get_string(self, k):
+                return str(self._vals.get(k, ""))
+
+            def get_int(self, k):
+                return int(self._vals.get(k, 15))
+
+            def get_boolean(self, k):
+                return bool(self._vals.get(k, True))
+
+        for dark_flag, vals in (
+            (
+                True,
+                {
+                    "ui-theme": "dark",
+                    "ui-contrast": "strong",
+                    "ui-font": "Inter; color: red",
+                    "ui-font-size": 16,
+                    "dark-theme-preset": "custom",
+                    "dark-bg-color": "#090b12",
+                    "accent-color": "#e5484d",
+                    "player-pill-controls": True,
+                },
+            ),
+            (
+                False,
+                {
+                    "ui-theme": "light",
+                    "ui-contrast": "default",
+                    "ui-font": "system",
+                    "ui-font-size": 14,
+                    "dark-theme-preset": "oled",
+                    "dark-bg-color": "#000000",
+                    "accent-color": "#3584e4",
+                    "player-pill-controls": False,
+                },
+            ),
+        ):
+            css = build_appearance_css(_MockSettings(vals), effective_dark=dark_flag)
+            self.assertNotIn("; color: red", css)
+            errs = []
+            prov = Gtk.CssProvider()
+            prov.connect("parsing-error", lambda _p, _s, e: errs.append(e.message))
+            prov.load_from_string(css)
+            self.assertEqual(errs, [], f"CSS errors for dark={dark_flag}: {errs}")
+
+        self.assertIn("oled", DARK_THEME_PRESETS)
+        schema_path = os.path.join(SRC_PARENT, "data", "io.github.roxybasicneedbot.Krypton-Player.gschema.xml")
+        with open(schema_path, encoding="utf-8") as fh:
+            schema_xml = fh.read()
+        for key_name in (
+            "ui-theme",
+            "ui-contrast",
+            "ui-font",
+            "ui-font-size",
+            "dark-theme-preset",
+            "dark-bg-color",
+            "accent-color",
+            "player-pill-controls",
+            "custom-shortcuts",
+        ):
+            self.assertIn(f'<key name="{key_name}"', schema_xml)
+
+    def test_shortcuts_prev_next_defaults_custom_persistence_and_mpv_map(self):
+        from krypton_player.shortcuts import (
+            SHORTCUT_DEFINITIONS,
+            build_mpv_override_conf,
+            get_shortcut_accel,
+            gtk_accel_to_mpv,
+            load_custom_shortcuts,
+            reset_all_shortcuts,
+            save_custom_shortcut,
+            translate_mpv_to_gtk,
+        )
+
+        by_id = {d.id: d for d in SHORTCUT_DEFINITIONS}
+        self.assertEqual(by_id["win.previous"].default_accel, "<Shift>p")
+        self.assertEqual(by_id["win.next"].default_accel, "<Shift>n")
+        self.assertEqual(gtk_accel_to_mpv("<Shift>n"), "Shift+n")
+        self.assertEqual(gtk_accel_to_mpv("<Control>Right"), "Ctrl+RIGHT")
+        self.assertEqual(gtk_accel_to_mpv("space"), "SPACE")
+        self.assertEqual(translate_mpv_to_gtk("PGUP"), "Page_Up")
+
+        class _Key:
+            @staticmethod
+            def get_value_type():
+                return type("T", (), {"dup_string": staticmethod(lambda: "s")})()
+
+        class _Schema:
+            @staticmethod
+            def has_key(k):
+                return k == "custom-shortcuts"
+
+            @staticmethod
+            def get_key(k):
+                return _Key()
+
+        class _FakeSettings:
+            def __init__(self):
+                self._v = "{}"
+
+            def get_property(self, name):
+                return _Schema() if name == "settings-schema" else None
+
+            def get_string(self, _k):
+                return self._v
+
+            def set_string(self, _k, v):
+                self._v = v
+
+        st = _FakeSettings()
+        self.assertEqual(get_shortcut_accel(st, "win.next"), "<Shift>n")
+        save_custom_shortcut(st, "win.next", "<Control>Right")
+        self.assertEqual(get_shortcut_accel(st, "win.next"), "<Control>Right")
+        save_custom_shortcut(st, "mpv:fullscreen", "<Control>f")
+        conf = build_mpv_override_conf(st)
+        self.assertIn("f ignore", conf)
+        self.assertIn("Ctrl+f", conf)
+        self.assertIn("cycle fullscreen", conf)
+        reset_all_shortcuts(st)
+        self.assertEqual(load_custom_shortcuts(st), {})
+
+    def test_explore_detail_disney_layout_and_css_valid(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from gi.repository import Gtk
+        from krypton_player.api_client import (
+            ExploreCredit,
+            ExploreImageAsset,
+            ExploreMediaDetail,
+            ExploreMediaItem,
+        )
+        from krypton_player.explore_detail_view import (
+            _build_detail_assets_panel,
+            _build_detail_hero,
+            _build_detail_specs_panel,
+            _build_detail_suggested_panel,
+            _format_duration_or_seasons,
+            open_title_detail_dialog,
+        )
+
+        # 1. Verify entire style.css parses with zero GTK4 CSS errors
+        css_path = os.path.join(PKG_DIR, "style.css")
+        with open(css_path, encoding="utf-8") as fh:
+            css_text = fh.read()
+        for cls_name in (
+            ".krypton-detail-hero-stage",
+            ".krypton-detail-scrim",
+            ".krypton-detail-cta-primary",
+            ".krypton-detail-cta-secondary",
+            ".krypton-detail-tab-bar",
+            ".krypton-studio-pill",
+            ".krypton-cert-badge",
+            ".krypton-video-card",
+            ".krypton-episode-card",
+            ".krypton-company-hero-banner",
+            ".krypton-asset-viewer-stage",
+        ):
+            self.assertIn(cls_name, css_text)
+
+        errs = []
+        prov = Gtk.CssProvider()
+        prov.connect("parsing-error", lambda _p, _s, e: errs.append(e.message))
+        prov.load_from_string(css_text)
+        self.assertEqual(errs, [], f"style.css parsing errors: {errs}")
+
+        # 2. Verify duration/seasons formatter
+        self.assertEqual(
+            _format_duration_or_seasons(
+                ExploreMediaDetail(item_id="1", title="Movie", media_type="movie", runtime_min=141)
+            ),
+            "2h 21m",
+        )
+        self.assertEqual(
+            _format_duration_or_seasons(
+                ExploreMediaDetail(item_id="2", title="Show", media_type="tv", seasons_count=3)
+            ),
+            "3 Seasons",
+        )
+
+        # 3. Verify GTK widget tree assembly + NavigationView in-flow pushing when display available
+        from gi.repository import Adw
+
+        if not Gtk.init_check():
+            return
+        Adw.init()
+
+        from krypton_player.api_client import (
+            ExploreCompany,
+            ExploreReview,
+            ExploreSeasonBrief,
+            ExploreVideoAsset,
+            ExploreWatchProvider,
+        )
+        from krypton_player.explore_detail_view import (
+            open_artist_dialog,
+            open_company_page,
+            open_poster_lightbox,
+        )
+        from krypton_player.explore_page import ExplorePage
+
+        comp = ExploreCompany(
+            company_id="25",
+            name="20th Century Fox",
+            origin_country="US",
+            kind="company",
+        )
+        detail = ExploreMediaDetail(
+            item_id="281338",
+            title="War for the Planet of the Apes",
+            media_type="movie",
+            rating=7.3,
+            vote_count=8900,
+            year="2017",
+            runtime_min=141,
+            genres=["Science Fiction", "Action-Adventure"],
+            overview="Caesar and his apes are forced into a deadly conflict with an army of humans.",
+            tagline="For freedom. For family. For the planet.",
+            credits=[ExploreCredit(name="Andy Serkis", role="Caesar", category="actor", person_id="1333")],
+            crew=[ExploreCredit(name="Matt Reeves", role="Director", category="crew", person_id="32278")],
+            posters=[
+                ExploreImageAsset(url="https://example.com/p.jpg", full_url="https://example.com/p.jpg", width=1000, height=1500, lang="en", kind="poster"),
+                ExploreImageAsset(url="https://example.com/p2.jpg", full_url="https://example.com/p2.jpg", width=2000, height=3000, lang="en", kind="poster"),
+            ],
+            backdrops=[ExploreImageAsset(url="https://example.com/b.jpg", full_url="https://example.com/b.jpg", width=1920, height=1080, lang="en", kind="backdrop")],
+            recommendations=[ExploreMediaItem(item_id="119450", title="Dawn of the Planet of the Apes", media_type="movie")],
+            trailer_key="abc123",
+            status="Released",
+            certification="PG-13",
+            network_names=["20th Century Fox"],
+            companies=[comp],
+            videos=[ExploreVideoAsset(key="abc123", name="Official Trailer", video_type="Trailer", official=True)],
+            watch_providers=[ExploreWatchProvider(provider_id="337", name="Disney Plus", category="stream")],
+            reviews=[ExploreReview(author="FilmCritic", content="A stunning conclusion.", rating=9.0, created_at="2017-07-14")],
+            seasons=[ExploreSeasonBrief(season_number=1, name="Season 1", episode_count=8)],
+            collection_id="173710",
+            collection_name="Planet of the Apes (Reboot) Collection",
+            collection_parts=[ExploreMediaItem(item_id="281338", title="War for the Planet of the Apes", media_type="movie")],
+            budget=150000000,
+            revenue=490700000,
+        )
+
+        def collect_labels(widget):
+            labels = []
+            if isinstance(widget, Gtk.Label):
+                labels.append(widget.get_text())
+            child = widget.get_first_child()
+            while child is not None:
+                labels.extend(collect_labels(child))
+                child = child.get_next_sibling()
+            return labels
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            seen_details = []
+            hero = _build_detail_hero(
+                None,
+                detail,
+                None,
+                pool,
+                on_see_details=lambda: seen_details.append(True),
+                build_client_fn=lambda: None,
+            )
+            self.assertIn("krypton-detail-hero-stage", hero.get_css_classes())
+            hero_texts = collect_labels(hero)
+            self.assertIn("PG-13", hero_texts)
+            self.assertIn("WAR FOR THE PLANET OF THE APES", hero_texts)
+            self.assertIn("WATCH TRAILER", hero_texts)
+            self.assertIn("SEE DETAILS", hero_texts)
+            self.assertTrue(any("2017 • 2h 21m" in t for t in hero_texts))
+
+            assets = _build_detail_assets_panel(None, detail, lambda: None, None, pool)
+            assets_texts = collect_labels(assets)
+            self.assertIn("Studios & Networks", assets_texts)
+            self.assertIn("TMDb Posters", assets_texts)
+            self.assertIn("Scene Backdrops", assets_texts)
+            self.assertIn("Trailers & Featurettes", assets_texts)
+            self.assertIn("Cast & Artists", assets_texts)
+            self.assertIn("Key Crew", assets_texts)
+
+            sugg = _build_detail_suggested_panel(None, detail, lambda: None, None, pool)
+            self.assertIn("More Like This", collect_labels(sugg))
+
+            specs = _build_detail_specs_panel(None, detail, build_client_fn=lambda: None, pool=pool)
+            specs_texts = collect_labels(specs)
+            self.assertIn("Release Year", specs_texts)
+            self.assertIn("2h 21m", specs_texts)
+            self.assertIn("$150.0M", specs_texts)
+            self.assertIn("$490.7M", specs_texts)
+            self.assertIn("Disney Plus", specs_texts)
+            self.assertIn("Reviews", specs_texts)
+
+            # Verify unified Adw.NavigationView pushing & Back navigation (zero modal dialogs)
+            ep_page = ExplorePage(
+                on_open_url_in_player=lambda _u: None,
+                get_parent_window=lambda: None,
+            )
+            self.assertFalse(ep_page.can_go_back())
+            nv = ep_page._nav_view
+
+            class _DeadClient:
+                client_key = ""
+                def fetch_detail(self, *_a):
+                    raise RuntimeError("offline test")
+                def fetch_company_detail(self, *_a):
+                    raise RuntimeError("offline test")
+                def fetch_person_detail(self, *_a):
+                    raise RuntimeError("offline test")
+
+            open_title_detail_dialog(None, ExploreMediaItem(item_id="281338", title=detail.title, media_type="movie"), lambda: _DeadClient(), pool, nav_view=nv)
+            self.assertTrue(ep_page.can_go_back())
+            open_company_page(None, comp, lambda: _DeadClient(), pool, nav_view=nv)
+            open_artist_dialog(None, "1333", "Andy Serkis", lambda: _DeadClient(), pool, nav_view=nv)
+            open_poster_lightbox(None, detail.posters[0], detail.title, None, pool, nav_view=nv, assets=detail.posters, initial_index=1)
+            self.assertEqual(nv.get_navigation_stack().get_n_items(), 5)
+            ep_page.pop_to_root()
+            self.assertEqual(nv.get_navigation_stack().get_n_items(), 1)
+            self.assertFalse(ep_page.can_go_back())
+
+    def test_explore_api_company_season_collection_and_watch_providers(self):
+        class _ParityHandler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                return
+
+            def do_GET(self):
+                if self.path.startswith("/tmdb/movie/281338"):
+                    payload = {
+                        "id": 281338,
+                        "title": "War for the Planet of the Apes",
+                        "overview": "Caesar fights back.",
+                        "tagline": "For freedom.",
+                        "runtime": 141,
+                        "release_date": "2017-07-14",
+                        "vote_average": 7.3,
+                        "vote_count": 8900,
+                        "budget": 150000000,
+                        "revenue": 490700000,
+                        "original_language": "en",
+                        "status": "Released",
+                        "genres": [{"name": "Science Fiction"}],
+                        "production_companies": [{"id": 25, "name": "20th Century Fox", "logo_path": "/fox.png", "origin_country": "US"}],
+                        "belongs_to_collection": {"id": 173710, "name": "Planet of the Apes Collection", "poster_path": "/coll.jpg"},
+                        "release_dates": {"results": [{"iso_3166_1": "US", "release_dates": [{"certification": "PG-13"}]}]},
+                        "credits": {
+                            "cast": [{"id": 1333, "name": "Andy Serkis", "character": "Caesar", "profile_path": "/as.jpg"}],
+                            "crew": [{"id": 32278, "name": "Matt Reeves", "job": "Director", "profile_path": "/mr.jpg"}],
+                        },
+                        "videos": {"results": [{"key": "xyz999", "name": "Main Trailer", "site": "YouTube", "type": "Trailer", "official": True}]},
+                        "images": {
+                            "logos": [{"file_path": "/logo.png", "iso_639_1": "en"}],
+                            "posters": [{"file_path": "/pos.jpg", "width": 1000, "height": 1500, "iso_639_1": "en"}],
+                            "backdrops": [{"file_path": "/bg.jpg", "width": 1920, "height": 1080}],
+                        },
+                        "watch/providers": {"results": {"US": {"flatrate": [{"provider_id": 8, "provider_name": "Netflix", "logo_path": "/nf.png"}]}}},
+                        "reviews": {"results": [{"author": "Alice", "content": "Masterpiece", "created_at": "2020-01-01", "author_details": {"rating": 9.0}}]},
+                        "recommendations": {"results": [{"id": 119450, "title": "Dawn of the Planet of the Apes", "poster_path": "/d.jpg"}]},
+                        "similar": {"results": [{"id": 61791, "title": "Rise of the Planet of the Apes", "poster_path": "/r.jpg"}]},
+                    }
+                elif self.path.startswith("/tmdb/collection/173710"):
+                    payload = {"id": 173710, "name": "Planet of the Apes Collection", "parts": [{"id": 61791, "title": "Rise", "release_date": "2011-08-05", "poster_path": "/r.jpg"}]}
+                elif self.path.startswith("/tmdb/company/25"):
+                    payload = {"id": 25, "name": "20th Century Fox", "logo_path": "/fox.png", "origin_country": "US", "headquarters": "Los Angeles", "homepage": "https://fox.example"}
+                elif self.path.startswith("/tmdb/discover/movie"):
+                    payload = {"results": [{"id": 281338, "title": "War for the Planet of the Apes", "poster_path": "/w.jpg"}]}
+                elif self.path.startswith("/tmdb/discover/tv"):
+                    payload = {"results": [{"id": 999, "name": "Fox Series", "poster_path": "/s.jpg"}]}
+                elif self.path.startswith("/tmdb/network/49"):
+                    payload = {"id": 49, "name": "HBO", "logo_path": "/hbo.png", "origin_country": "US", "headquarters": "New York"}
+                elif self.path.startswith("/tmdb/tv/999/season/1"):
+                    payload = {"episodes": [{"episode_number": 1, "season_number": 1, "name": "Pilot", "runtime": 58, "still_path": "/ep1.jpg", "vote_average": 8.4}]}
+                else:
+                    payload = {"results": []}
+                raw = json.dumps(payload).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        httpd = socketserver.TCPServer(("127.0.0.1", 0), _ParityHandler)
+        t = threading.Thread(target=httpd.serve_forever, daemon=True)
+        t.start()
+        try:
+            base = f"http://127.0.0.1:{httpd.server_address[1]}/"
+            c = ExploreApiClient(provider="gateway", api_base_url=base)
+            d = c.fetch_detail("281338", "movie")
+            self.assertEqual(d.certification, "PG-13")
+            self.assertEqual(d.companies[0].company_id, "25")
+            self.assertEqual(d.crew[0].name, "Matt Reeves")
+            self.assertEqual(d.videos[0].key, "xyz999")
+            self.assertEqual(d.watch_providers[0].name, "Netflix")
+            self.assertEqual(d.reviews[0].author, "Alice")
+            self.assertEqual(d.collection_parts[0].item_id, "61791")
+            self.assertEqual(d.similar[0].item_id, "61791")
+
+            comp_d = c.fetch_company_detail("25", "company")
+            self.assertEqual(comp_d.headquarters, "Los Angeles")
+            self.assertEqual(comp_d.movies[0].item_id, "281338")
+            self.assertEqual(comp_d.shows[0].item_id, "999")
+
+            net_d = c.fetch_company_detail("49", "network")
+            self.assertEqual(net_d.name, "HBO")
+            self.assertEqual(net_d.shows[0].item_id, "999")
+
+            eps = c.fetch_tv_season("999", 1)
+            self.assertEqual(eps[0].name, "Pilot")
+            self.assertEqual(eps[0].runtime_min, 58)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
 
 
 if __name__ == "__main__":

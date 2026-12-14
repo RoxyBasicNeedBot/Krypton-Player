@@ -22,6 +22,8 @@ from .media_scanner import (
     LocalAudioItem,
     LocalVideoItem,
     format_duration,
+    format_quality_badge,
+    format_size,
     probe_and_cover_art,
     probe_and_thumbnail,
     thumbnail_cache_path,
@@ -33,6 +35,7 @@ from .ui_helpers import (
     make_screenbox_card,
     reveal_in_file_manager,
     set_picture_from_path,
+    update_screenbox_card,
 )
 from .utils import WATCH_HISTORY_JSONL
 
@@ -63,6 +66,8 @@ class HomePage(Gtk.Box):
         self._entries: list[dict] = []
         self._thumb_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="krypton-home-thumb")
         self._pending_thumbs: set[str] = set()
+        self._recent_meta: dict[str, dict] = {}
+        self._recent_targets: dict[str, tuple[Gtk.Picture, float]] = {}
 
         self._build_ui()
         self.refresh_recent()
@@ -86,16 +91,20 @@ class HomePage(Gtk.Box):
         body.set_margin_bottom(56)
 
         # Quick Access Bento Cards (Videos, Music, Explore, Telegram)
-        quick_row = Gtk.Box(
-            orientation=Gtk.Orientation.HORIZONTAL,
-            spacing=10,
+        quick_row = Gtk.FlowBox(
+            selection_mode=Gtk.SelectionMode.NONE,
             homogeneous=True,
+            min_children_per_line=2,
+            max_children_per_line=4,
+            column_spacing=10,
+            row_spacing=10,
+            valign=Gtk.Align.START,
         )
         for pid, icon, title, desc in (
             ("videos", "krypton-video-x-generic-symbolic", _("Videos"), _("Local folders & 4K")),
             ("music", "krypton-audio-x-generic-symbolic", _("Music"), _("Songs & albums")),
             ("explore", "krypton-explore-symbolic", _("Explore Live"), _("IMDb & trending")),
-            ("telegram", "krypton-cloud-symbolic", _("Telegram Cloud"), _("Cloud bot streams")),
+            ("telegram", "krypton-telegram-symbolic", _("Telegram Cloud"), _("Cloud bot streams")),
         ):
             card = make_layout_option_card(
                 icon_name=icon,
@@ -105,6 +114,8 @@ class HomePage(Gtk.Box):
                 on_click=lambda name=pid: self._on_navigate_page(name),
             )
             quick_row.append(card)
+            if (fc := card.get_parent()) is not None:
+                fc.set_focusable(False)
         body.append(quick_row)
 
         self._recent_heading = Gtk.Label(label=_("Recent"), xalign=0)
@@ -203,7 +214,9 @@ class HomePage(Gtk.Box):
         low = path.lower()
         if "$recycle.bin" in low or "/$" in low:
             return False
-        if path.startswith(("http://", "https://")):
+        if low.startswith(("http://127.0.0.1:", "https://127.0.0.1:", "http://[::1]:", "https://[::1]:")):
+            return False
+        if low.startswith(("http://", "https://")):
             return True
         return os.path.isfile(path) and os.path.getsize(path) > 0
 
@@ -245,29 +258,81 @@ class HomePage(Gtk.Box):
                 pass
         self.refresh_recent()
 
-    def _schedule_recent_thumb(self, path: str, is_audio: bool, pic: Gtk.Picture) -> None:
-        if not path or not os.path.isfile(path) or path in self._pending_thumbs:
+    @staticmethod
+    def _build_recent_subtitle(
+        path: str,
+        is_audio: bool,
+        seek_pos: float,
+        meta: dict | None = None,
+    ) -> str:
+        pos_txt = format_duration(seek_pos) if seek_pos and seek_pos > 0 else ""
+        if meta:
+            if is_audio:
+                artist = meta.get("artist") or ""
+                if artist == "Unknown Artist":
+                    artist = ""
+                parts = [
+                    pos_txt,
+                    artist,
+                    meta.get("album") or "",
+                    format_size(meta["size"]) if meta.get("size") else "",
+                ]
+            else:
+                parent = os.path.basename(os.path.dirname(path))
+                parts = [
+                    pos_txt,
+                    meta.get("qual") or "",
+                    meta.get("ext") or "",
+                    format_size(meta["size"]) if meta.get("size") else "",
+                    parent,
+                ]
+            joined = " · ".join(p for p in parts if p)
+            if joined:
+                return joined
+
+        parts = [pos_txt]
+        parent = os.path.basename(os.path.dirname(path))
+        if parent and not path.startswith(("http://", "https://")):
+            parts.append(parent)
+        return " · ".join(p for p in parts if p) or (_("Audio") if is_audio else _("Video"))
+
+    def _schedule_recent_thumb(
+        self,
+        path: str,
+        is_audio: bool,
+        pic: Gtk.Picture,
+        seek_pos: float = 0.0,
+    ) -> None:
+        if not path or not os.path.isfile(path):
+            return
+        self._recent_targets[path] = (pic, seek_pos)
+        if path in self._pending_thumbs:
             return
         self._pending_thumbs.add(path)
 
         def job() -> None:
             try:
                 st = os.stat(path)
+                ext = os.path.splitext(path)[1].lstrip(".").upper()
                 thumb = ""
+                dur = 0.0
+                qual = ""
+                artist = ""
+                album = ""
                 if is_audio:
                     item = LocalAudioItem(
                         path=path,
                         title=os.path.basename(path),
-                        artist="",
-                        album="",
+                        artist="Unknown Artist",
+                        album=os.path.basename(os.path.dirname(path)),
                         track_num=0,
                         filename=os.path.basename(path),
                         folder_path=os.path.dirname(path),
-                        ext=os.path.splitext(path)[1].lstrip(".").upper(),
+                        ext=ext,
                         size=st.st_size,
                         mtime=st.st_mtime,
                     )
-                    _d, _t, _ar, _al, _tr, thumb = probe_and_cover_art(item)
+                    dur, _t, artist, album, _tr, thumb = probe_and_cover_art(item)
                 else:
                     vid = LocalVideoItem(
                         path=path,
@@ -275,13 +340,40 @@ class HomePage(Gtk.Box):
                         filename=os.path.basename(path),
                         folder_path=os.path.dirname(path),
                         folder_name=os.path.basename(os.path.dirname(path)),
-                        ext=os.path.splitext(path)[1].lstrip(".").upper(),
+                        ext=ext,
                         size=st.st_size,
                         mtime=st.st_mtime,
                     )
-                    _d, _w, _h, thumb = probe_and_thumbnail(vid)
-                if thumb:
-                    GLib.idle_add(lambda: (pic.get_parent() and set_picture_from_path(pic, thumb, 440, 260)) and False)
+                    dur, _w, h, thumb = probe_and_thumbnail(vid)
+                    qual = format_quality_badge(h)
+
+                meta = {
+                    "thumb": thumb,
+                    "dur": dur,
+                    "qual": qual,
+                    "ext": ext,
+                    "size": st.st_size,
+                    "artist": artist,
+                    "album": album,
+                }
+
+                def _apply() -> bool:
+                    self._recent_meta[path] = meta
+                    t_pic, t_seek = self._recent_targets.pop(path, (pic, seek_pos))
+                    badge = format_duration(dur) if dur > 0 else ""
+                    sub_txt = self._build_recent_subtitle(path, is_audio, t_seek, meta)
+                    need_pic = bool(thumb and t_pic.get_parent() is not None and t_pic.get_paintable() is None)
+                    update_screenbox_card(
+                        t_pic,
+                        thumb if need_pic else "",
+                        440,
+                        260,
+                        badge_text=badge,
+                        subtitle=sub_txt,
+                    )
+                    return False
+
+                GLib.idle_add(_apply)
             except Exception:
                 pass
             finally:
@@ -290,6 +382,7 @@ class HomePage(Gtk.Box):
         self._thumb_pool.submit(job)
 
     def _render(self) -> None:
+        self._recent_targets.clear()
         while child := self._flow.get_first_child():
             self._flow.remove(child)
 
@@ -310,8 +403,11 @@ class HomePage(Gtk.Box):
             raw_title = (str(entry.get("title") or "")).strip() or os.path.splitext(os.path.basename(path))[0] or path
             ext = os.path.splitext(path)[1].lower()
             is_audio = ext in AUDIO_EXTENSIONS
-            thumb_path = ""
-            if os.path.exists(path):
+            seek_pos = float(entry.get("seek_pos") or 0.0)
+            cached = self._recent_meta.get(path)
+
+            thumb_path = (cached or {}).get("thumb", "")
+            if not thumb_path and os.path.exists(path):
                 try:
                     st = os.stat(path)
                     candidate = thumbnail_cache_path(path, st.st_size, st.st_mtime)
@@ -320,15 +416,8 @@ class HomePage(Gtk.Box):
                 except OSError:
                     pass
 
-            sub_parts = []
-            if entry.get("seek_pos"):
-                pos_txt = format_duration(float(entry.get("seek_pos") or 0))
-                if pos_txt:
-                    sub_parts.append(pos_txt)
-            parent = os.path.basename(os.path.dirname(path))
-            if parent and not path.startswith(("http://", "https://")):
-                sub_parts.append(parent)
-            subtitle = " · ".join(sub_parts) or (_("Audio") if is_audio else _("Video"))
+            badge_text = format_duration(cached["dur"]) if cached and cached.get("dur", 0) > 0 else ""
+            subtitle = self._build_recent_subtitle(path, is_audio, seek_pos, cached)
 
             actions = [
                 (_("Play"), lambda p=path, a=is_audio: self._on_play_path(p, not a)),
@@ -342,6 +431,7 @@ class HomePage(Gtk.Box):
                 subtitle=subtitle,
                 thumb_path=thumb_path,
                 placeholder_icon="krypton-audio-x-generic-symbolic" if is_audio else "krypton-video-placeholder-symbolic",
+                badge_text=badge_text,
                 card_width=232,
                 thumb_height=130,
                 on_activate=lambda p=path, a=is_audio: self._on_play_path(p, not a),
@@ -349,5 +439,5 @@ class HomePage(Gtk.Box):
                 menu_actions=actions,
             )
             self._flow.append(card)
-            if not thumb_path:
-                self._schedule_recent_thumb(path, is_audio, pic)
+            if os.path.isfile(path) and (not cached or not thumb_path):
+                self._schedule_recent_thumb(path, is_audio, pic, seek_pos)

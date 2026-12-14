@@ -12,6 +12,7 @@
 import os
 import random
 import threading
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from gettext import gettext as _
 from typing import Callable
@@ -35,6 +36,7 @@ from .ui_helpers import (
     pick_folder_dialog,
     reveal_in_file_manager,
     set_picture_from_path,
+    update_screenbox_card,
 )
 
 
@@ -65,8 +67,14 @@ class MusicPage(Gtk.Box):
         self._selected_tracks: list[LocalAudioItem] | None = None
         self._search_query = ""
         self._scan_gen = 0
-        self._pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="krypton-art")
+        self._pool = ThreadPoolExecutor(max_workers=3, thread_name_prefix="krypton-art")
+        self._probe_queue: deque[tuple[int, LocalAudioItem]] = deque()
+        self._pending_callbacks: dict[str, list[Callable[[LocalAudioItem], None]]] = {}
         self._queued_paths: set[str] = set()
+        self._probed_paths: set[str] = set()
+        self._in_flight = 0
+        self._regroup_source = 0
+        self._row_widgets: dict[str, tuple[Gtk.Picture, Gtk.Label, Gtk.Label, Gtk.Label]] = {}
 
         self._build_ui()
         self.refresh_music()
@@ -134,7 +142,24 @@ class MusicPage(Gtk.Box):
         sub_nav.append(self._breadcrumb_lbl)
         self.append(sub_nav)
 
-        # Body scroll
+        # Body stack: loading | content
+        self._stack = Gtk.Stack(vexpand=True, hexpand=True)
+        self._stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+
+        loading_box = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL,
+            spacing=12,
+            halign=Gtk.Align.CENTER,
+            valign=Gtk.Align.CENTER,
+        )
+        spinner = Adw.Spinner()
+        spinner.set_size_request(40, 40)
+        loading_box.append(spinner)
+        loading_lbl = Gtk.Label(label=_("Scanning music library…"))
+        loading_lbl.add_css_class("dim-label")
+        loading_box.append(loading_lbl)
+        self._stack.add_named(loading_box, "loading")
+
         self._scroll = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
         self._scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
 
@@ -154,6 +179,7 @@ class MusicPage(Gtk.Box):
         )
         self._list_box = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
         self._list_box.add_css_class("krypton-song-list")
+        self._list_box.connect("row-activated", self._on_row_activated)
 
         self._empty_box = Gtk.Box(
             orientation=Gtk.Orientation.VERTICAL,
@@ -187,7 +213,8 @@ class MusicPage(Gtk.Box):
         self._content_box.append(self._flow)
         self._content_box.append(self._empty_box)
         self._scroll.set_child(self._content_box)
-        self.append(self._scroll)
+        self._stack.add_named(self._scroll, "content")
+        self.append(self._stack)
 
     def can_go_back(self) -> bool:
         return self._selected_tracks is not None
@@ -212,6 +239,8 @@ class MusicPage(Gtk.Box):
         self._selected_group_title = None
         self._back_btn.set_visible(False)
         self._render()
+        if self._on_nav_changed:
+            self._on_nav_changed()
 
     def _pick_music_folder(self) -> None:
         def _picked(path: str) -> None:
@@ -226,6 +255,15 @@ class MusicPage(Gtk.Box):
     def refresh_music(self) -> None:
         self._scan_gen += 1
         gen = self._scan_gen
+        self._probe_queue.clear()
+        self._pending_callbacks.clear()
+        self._queued_paths.clear()
+        self._probed_paths.clear()
+        self._row_widgets.clear()
+        if self._regroup_source:
+            GLib.source_remove(self._regroup_source)
+            self._regroup_source = 0
+        self._stack.set_visible_child_name("loading")
         custom = list(settings.get_strv("music-folders"))
         scan_all = settings.get_boolean("scan-music-folders")
 
@@ -233,7 +271,7 @@ class MusicPage(Gtk.Box):
             tracks = scan_music_library(custom_folders=custom, scan_all=scan_all)
             GLib.idle_add(self._apply_scan, gen, tracks)
 
-        threading.Thread(target=_worker, daemon=True).start()
+        threading.Thread(target=_worker, daemon=True, name="krypton-music-scan").start()
 
     def _apply_scan(self, gen: int, tracks: list[LocalAudioItem]) -> bool:
         if gen != self._scan_gen:
@@ -241,6 +279,7 @@ class MusicPage(Gtk.Box):
         self._tracks = tracks
         self._albums = group_music_albums(tracks)
         self._artists = group_music_artists(tracks)
+        self._stack.set_visible_child_name("content")
         self._render()
         return False
 
@@ -251,42 +290,145 @@ class MusicPage(Gtk.Box):
         random.shuffle(pool)
         self._on_play_audio([t.path for t in pool], 0)
 
-    def _queue_cover_probe(self, track: LocalAudioItem, pic: Gtk.Picture | None) -> None:
-        if track.cover_path or track.path in self._queued_paths:
+    def _schedule_regroup(self) -> None:
+        if self._regroup_source:
             return
-        self._queued_paths.add(track.path)
 
-        def _job() -> None:
-            dur, title, artist, album, track_num, cover = probe_and_cover_art(track)
+        def _regroup() -> bool:
+            self._regroup_source = 0
+            self._albums = group_music_albums(self._tracks)
+            self._artists = group_music_artists(self._tracks)
+            if self._selected_tracks is None and self._tracks:
+                self._breadcrumb_lbl.set_label(
+                    f"{len(self._tracks)} {_('songs')} · {len(self._albums)} {_('albums')}"
+                )
+            return False
 
-            def _apply() -> bool:
-                self._queued_paths.discard(track.path)
-                changed = False
-                if dur > 0 and track.duration_sec <= 0:
-                    track.duration_sec = dur
-                    changed = True
-                if title and title != track.title:
-                    track.title = title
-                if artist and artist != track.artist:
-                    track.artist = artist
-                if album and album != track.album:
-                    track.album = album
-                if track_num:
-                    track.track_num = track_num
-                if cover and not track.cover_path:
-                    track.cover_path = cover
-                    if pic is not None and pic.get_parent() is not None:
-                        set_picture_from_path(pic, cover, 320, 320)
-                if changed:
-                    self._albums = group_music_albums(self._tracks)
-                    self._artists = group_music_artists(self._tracks)
-                return False
+        self._regroup_source = GLib.timeout_add(250, _regroup)
 
-            GLib.idle_add(_apply)
+    def _enqueue_track_probe(
+        self,
+        track: LocalAudioItem,
+        on_done: Callable[[LocalAudioItem], None] | None = None,
+    ) -> None:
+        if on_done is not None:
+            self._pending_callbacks.setdefault(track.path, []).append(on_done)
+        if track.path in self._probed_paths:
+            for cb in self._pending_callbacks.pop(track.path, []):
+                cb(track)
+            return
+        if track.path in self._queued_paths:
+            return
+        self._probe_queue.append((self._scan_gen, track))
+        self._pump_probe_queue()
 
-        self._pool.submit(_job)
+    def _pump_probe_queue(self) -> None:
+        while self._in_flight < 3 and self._probe_queue:
+            gen, track = self._probe_queue.popleft()
+            if gen != self._scan_gen or track.path in self._probed_paths or track.path in self._queued_paths:
+                continue
+            self._queued_paths.add(track.path)
+            self._in_flight += 1
+
+            def _job(t: LocalAudioItem = track, g: int = gen) -> None:
+                res = probe_and_cover_art(t)
+                GLib.idle_add(self._finish_track_probe, g, t, res)
+
+            self._pool.submit(_job)
+
+    def _finish_track_probe(
+        self,
+        gen: int,
+        track: LocalAudioItem,
+        res: tuple[float, str, str, str, int, str],
+    ) -> bool:
+        self._in_flight = max(0, self._in_flight - 1)
+        self._queued_paths.discard(track.path)
+        self._probed_paths.add(track.path)
+        callbacks = self._pending_callbacks.pop(track.path, [])
+
+        if gen == self._scan_gen:
+            dur, title, artist, album, track_num, cover = res
+            changed = False
+            if dur > 0 and track.duration_sec <= 0:
+                track.duration_sec = dur
+                changed = True
+            if title and title != track.title:
+                track.title = title
+                changed = True
+            if artist and artist != track.artist:
+                track.artist = artist
+                changed = True
+            if album and album != track.album:
+                track.album = album
+                changed = True
+            if track_num and track_num != track.track_num:
+                track.track_num = track_num
+                changed = True
+            if cover and not track.cover_path:
+                track.cover_path = cover
+                changed = True
+
+            widgets = self._row_widgets.get(track.path)
+            if widgets is not None:
+                pic, t_lbl, s_lbl, dur_lbl = widgets
+                if t_lbl.get_parent() is not None:
+                    t_lbl.set_label(track.title)
+                if s_lbl.get_parent() is not None:
+                    s_lbl.set_label(f"{track.artist} · {track.album}")
+                if dur_lbl.get_parent() is not None:
+                    dur_lbl.set_label(format_duration(track.duration_sec) or track.ext)
+                if cover and pic.get_parent() is not None and pic.get_paintable() is None:
+                    set_picture_from_path(pic, cover, 320, 320)
+
+            for cb in callbacks:
+                cb(track)
+
+            if changed:
+                self._schedule_regroup()
+
+        self._pump_probe_queue()
+        return False
+
+    def _queue_group_cover_probe(
+        self,
+        tracks: list[LocalAudioItem],
+        pic: Gtk.Picture,
+        start_idx: int = 0,
+        *,
+        is_album: bool = False,
+    ) -> None:
+        if pic.get_parent() is None:
+            return
+        for idx in range(start_idx, len(tracks)):
+            candidate = tracks[idx]
+            if candidate.cover_path:
+                update_screenbox_card(pic, candidate.cover_path, 320, 320)
+                return
+            if candidate.path in self._probed_paths:
+                continue
+
+            def _after(probed: LocalAudioItem, next_idx: int = idx + 1) -> None:
+                if pic.get_parent() is None:
+                    return
+                sub = (
+                    f"{probed.artist} · {len(tracks)} {_('tracks')}"
+                    if is_album and probed.artist and probed.artist != "Unknown Artist"
+                    else ""
+                )
+                if probed.cover_path:
+                    update_screenbox_card(pic, probed.cover_path, 320, 320, subtitle=sub)
+                    return
+                if sub:
+                    update_screenbox_card(pic, "", 320, 320, subtitle=sub)
+                self._queue_group_cover_probe(tracks, pic, next_idx, is_album=is_album)
+
+            self._enqueue_track_probe(candidate, on_done=_after)
+            return
 
     def _render(self) -> None:
+        self._row_widgets.clear()
+        self._probe_queue.clear()
         while child := self._list_box.get_first_child():
             self._list_box.remove(child)
         while child := self._flow.get_first_child():
@@ -350,7 +492,7 @@ class MusicPage(Gtk.Box):
                 )
                 self._flow.append(card)
                 if alb.tracks and not alb.cover_path:
-                    self._queue_cover_probe(alb.tracks[0], pic)
+                    self._queue_group_cover_probe(alb.tracks, pic, is_album=True)
         else:
             self._list_box.set_visible(False)
             self._flow.set_visible(True)
@@ -376,7 +518,7 @@ class MusicPage(Gtk.Box):
                 )
                 self._flow.append(card)
                 if art.tracks and not art.cover_path:
-                    self._queue_cover_probe(art.tracks[0], pic)
+                    self._queue_group_cover_probe(art.tracks, pic, is_album=False)
 
     def _open_group(self, title: str, tracks: list[LocalAudioItem]) -> None:
         self._selected_group_title = title
@@ -394,6 +536,8 @@ class MusicPage(Gtk.Box):
 
         for idx, track in enumerate(tracks):
             row = Gtk.ListBoxRow()
+            row._playlist_paths = all_paths  # type: ignore[attr-defined]
+            row._start_index = idx  # type: ignore[attr-defined]
             box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
             box.set_margin_start(10)
             box.set_margin_end(10)
@@ -405,10 +549,11 @@ class MusicPage(Gtk.Box):
             art_icon.set_opacity(0.5)
             art_overlay.set_child(art_icon)
             pic = Gtk.Picture(can_shrink=True, content_fit=Gtk.ContentFit.COVER, width_request=44, height_request=44)
-            if set_picture_from_path(pic, track.cover_path, 96, 96):
-                art_icon.set_visible(False)
+            pic._ph_icon = art_icon  # type: ignore[attr-defined]
+            set_picture_from_path(pic, track.cover_path, 96, 96)
             art_overlay.add_overlay(pic)
             art_frame = Gtk.Frame(child=Adw.Clamp(maximum_size=44, child=art_overlay))
+            art_frame.set_overflow(Gtk.Overflow.HIDDEN)
             art_frame.add_css_class("krypton-sb-frame")
             box.append(art_frame)
 
@@ -451,13 +596,21 @@ class MusicPage(Gtk.Box):
             more = Gtk.MenuButton(icon_name="krypton-more-symbolic", popover=pop)
             more.add_css_class("flat")
             more.add_css_class("circular")
+            more.add_css_class("krypton-more-btn")
             box.append(more)
-
-            tap = Gtk.GestureClick(button=1)
-            tap.connect("released", lambda g, n, x, y, p=all_paths, i=idx: self._on_play_audio(p, i) if n >= 1 else None)
-            info.add_controller(tap)
 
             row.set_child(box)
             self._list_box.append(row)
-            if idx < 24:
-                self._queue_cover_probe(track, pic)
+            self._row_widgets[track.path] = (pic, t_lbl, s_lbl, dur_lbl)
+            if track.path not in self._probed_paths and (
+                not track.cover_path
+                or track.duration_sec <= 0
+                or track.artist == "Unknown Artist"
+            ):
+                self._enqueue_track_probe(track)
+
+    def _on_row_activated(self, _listbox: Gtk.ListBox, row: Gtk.ListBoxRow) -> None:
+        paths = getattr(row, "_playlist_paths", None)
+        idx = getattr(row, "_start_index", 0)
+        if paths:
+            self._on_play_audio(paths, idx)

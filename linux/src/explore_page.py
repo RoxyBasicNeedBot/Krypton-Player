@@ -46,12 +46,14 @@ class ExplorePage(Gtk.Box):
         self,
         on_open_url_in_player: Callable[[str], None],
         get_parent_window: Callable[[], Gtk.Window],
+        on_nav_changed: Callable[[], None] | None = None,
     ):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.add_css_class("krypton-hub-page")
 
         self._on_open_url_in_player = on_open_url_in_player
         self._get_window = get_parent_window
+        self._on_nav_changed = on_nav_changed
 
         self._active_category = "all"
         self._category_buttons: dict[str, Gtk.ToggleButton] = {}
@@ -97,7 +99,8 @@ class ExplorePage(Gtk.Box):
             subtitle=_("Trending shows, K-Dramas, TMDb posters & cast profiles powered by live APIs."),
             actions=[self._search_entry, refresh_btn],
         )
-        self.append(top_bar)
+        root_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0, vexpand=True, hexpand=True)
+        root_box.append(top_bar)
 
         # Category Filter Pills
         cat_scroll = Gtk.ScrolledWindow(hexpand=True)
@@ -121,7 +124,7 @@ class ExplorePage(Gtk.Box):
             cat_box.append(btn)
 
         cat_scroll.set_child(cat_box)
-        self.append(cat_scroll)
+        root_box.append(cat_scroll)
 
         # Stack: loading | feed | grid | error | empty
         self._stack = Gtk.Stack(vexpand=True, hexpand=True)
@@ -199,13 +202,41 @@ class ExplorePage(Gtk.Box):
         )
         self._stack.add_named(empty_status, "empty")
 
-        self.append(self._stack)
+        root_box.append(self._stack)
+
+        self._nav_view = Adw.NavigationView(vexpand=True, hexpand=True)
+        self._nav_view.set_pop_on_escape(True)
+        self._root_page = Adw.NavigationPage(tag="explore-root", title=_("Explore"), child=root_box)
+        self._nav_view.add(self._root_page)
+        self._nav_view.connect("pushed", lambda *_: self._notify_nav_changed())
+        self._nav_view.connect("popped", lambda *_: self._notify_nav_changed())
+        self.append(self._nav_view)
+
+    def _notify_nav_changed(self) -> None:
+        if self._on_nav_changed is not None:
+            try:
+                self._on_nav_changed()
+            except Exception:
+                pass
+
+    def can_go_back(self) -> bool:
+        return self._nav_view.get_navigation_stack().get_n_items() > 1
+
+    def navigate_up(self) -> bool:
+        if self.can_go_back():
+            return bool(self._nav_view.pop())
+        return False
+
+    def pop_to_root(self) -> None:
+        if self.can_go_back():
+            self._nav_view.pop_to_tag("explore-root")
 
     def _on_category_toggled(self, btn: Gtk.ToggleButton, cat_id: str) -> None:
         if not btn.get_active():
             return
         self._active_category = cat_id
         self._search_entry.set_text("")
+        self.pop_to_root()
         self.load_explore()
 
     def _on_search_cleared(self, entry: Gtk.SearchEntry) -> None:
@@ -614,6 +645,7 @@ class ExplorePage(Gtk.Box):
                 item.title,
                 self._build_client,
                 self._img_pool,
+                nav_view=self._nav_view,
             )
             return
         open_title_detail_dialog(
@@ -621,8 +653,10 @@ class ExplorePage(Gtk.Box):
             item,
             self._build_client,
             self._img_pool,
+            nav_view=self._nav_view,
         )
 
     def set_search_query(self, query: str) -> None:
+        self.pop_to_root()
         self._search_entry.set_text(query)
         self.load_explore()
