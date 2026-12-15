@@ -67,6 +67,7 @@ jobs:
             desktop-file-utils \
             ffmpeg \
             gettext \
+            gir1.2-adw-1 \
             gir1.2-gtk-4.0 \
             libglib2.0-dev-bin \
             python3-gi \

@@ -103,6 +103,12 @@ def scan_file(filepath: str) -> list:
     return issues
 
 def main():
+    for _stream in (sys.stdout, sys.stderr):
+        if hasattr(_stream, "reconfigure"):
+            try:
+                _stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
     print("=" * 60)
     print("🛡️  Krypton Player Credential Leak & Security Auditor")
     print("=" * 60)
