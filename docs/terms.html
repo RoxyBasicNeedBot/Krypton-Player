@@ -1,81 +1,101 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Terms of Use &amp; Open-Source License — Krypton Player</title>
+  <title>Terms of Use &amp; License — Krypton Player</title>
   <link rel="icon" type="image/png" href="./assets/favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <header class="site-header">
-    <div class="container nav-inner">
-      <a class="brand-link" href="./index.html">
-        <img class="brand-logo" src="./assets/krypton-logo.png" alt="Krypton Player Logo" width="36" height="36" />
-        <div class="brand-meta">
-          <span class="brand-name">Krypton Player</span>
-          <span class="nav-version-badge">Terms &amp; License</span>
-        </div>
-      </a>
-      <div class="nav-actions">
-        <a class="icon-btn" href="./index.html">&larr; Back to Krypton Player</a>
-        <a class="icon-btn" href="./privacy.html">Privacy Policy</a>
+  <header class="topnav solid">
+    <div class="wrap topnav-inner">
+      <div class="topnav-left">
+        <a class="brand-mark" href="./index.html">
+          <img src="./assets/krypton-logo.png" alt="Krypton Player logo" width="34" height="34" />
+          <span class="brand-word">Krypton Player</span>
+        </a>
+        <span class="nav-sep" aria-hidden="true"></span>
+        <span class="nav-ver-pill">Terms &amp; License</span>
+      </div>
+      <div class="topnav-right">
+        <nav class="topnav-links">
+          <a href="./index.html">&larr; Back Home</a>
+          <span class="link-bar"></span>
+          <a href="./privacy.html">Privacy Policy</a>
+        </nav>
       </div>
     </div>
   </header>
 
   <main class="legal-main">
-    <div class="container">
+    <div class="wrap">
       <article class="legal-card">
-        <h1>Terms of Use &amp; License</h1>
+        <h1>Terms of Use &amp; Open-Source License</h1>
         <p class="legal-meta">GNU Affero General Public License v3.0 (AGPL-3.0) &bull; Developer Roxy (RoxyBasicNeedBot)</p>
 
         <h2>1. Open-Source License (AGPL-3.0)</h2>
         <p>
-          <strong>Krypton Player</strong> is free and open-source software licensed under the
+          <strong>Krypton Player</strong> is free, open-source software licensed under the
           <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">GNU Affero General Public License v3.0 (AGPL-3.0)</a>.
-          You may inspect source code, copy, study, and modify builds in compliance with the AGPL-3.0 license terms.
+          You may inspect, copy, modify, and redistribute builds strictly in compliance with the AGPL-3.0 license.
         </p>
 
-        <h2>2. Verified Official Distributions &amp; Security</h2>
+        <h2>2. Verified Official Distributions</h2>
         <ul>
-          <li>Always obtain official signed APKs, Linux Flatpak/Snap packages, and Windows x64 binaries exclusively from <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a> or our official <a href="https://t.me/KryptonPlayer" target="_blank" rel="noopener noreferrer">@KryptonPlayer</a> forum topics.</li>
-          <li>Verify package authenticity using the SHA-256 checksums displayed next to every release artifact on the Downloads table.</li>
+          <li>Always obtain official signed APKs, Linux Flatpak/Snap packages, and Windows x64 binaries from <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a> or our official <a href="https://t.me/KryptonPlayer" target="_blank" rel="noopener noreferrer">@KryptonPlayer</a> forum topics.</li>
+          <li>Verify package authenticity using the SHA-256 digests listed next to every artifact in the Downloads table.</li>
         </ul>
 
-        <h2>3. User Responsibilities &amp; Third-Party Services</h2>
+        <h2>3. User Responsibility &amp; Third-Party Services</h2>
         <p>
-          Krypton Player is solely a general-purpose local, network, and user-authenticated cloud media player. Users are
-          responsible for ensuring that any local media or third-party streams they access comply with applicable laws
-          and the terms of services they choose to connect (such as Telegram MTProto, SMB shares, or subtitle providers).
+          Krypton Player is a general-purpose local, network, and user-authenticated cloud media player. Users are solely
+          responsible for ensuring that media files and streams accessed within the app comply with applicable laws and the
+          terms of third-party services they connect.
         </p>
 
         <h2>4. Disclaimer of Warranty</h2>
         <p>
           Consistent with Sections 15 and 16 of the GNU Affero General Public License v3.0, Krypton Player is provided
-          <strong>&ldquo;AS IS&rdquo;</strong> without warranty of any kind, express or implied, including implied
-          warranties of merchantability or fitness for a particular purpose.
-        </p>
-
-        <h2>5. Open-Source Acknowledgments</h2>
-        <p>
-          Krypton Player incorporates open-source components including Next Player, AndroidX Media3, libmpv, FFmpeg,
-          libass, Anime4K shaders, and TDLib under their respective open-source licenses.
+          <strong>&ldquo;AS IS&rdquo;</strong> without warranty of any kind, express or implied.
         </p>
       </article>
     </div>
   </main>
 
-  <footer class="site-footer">
-    <div class="container">
-      <div class="footer-bottom" style="padding-top:0;">
-        <span>&copy; 2026 Developer Roxy (RoxyBasicNeedBot)</span>
-        <div class="footer-legal-links">
-          <a href="./index.html">Home</a>
-          <a href="./privacy.html">Privacy</a>
-          <a href="./terms.html">Terms</a>
-          <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">AGPL-3.0 License</a>
-        </div>
+  <footer class="foot">
+    <div class="wrap foot-grid">
+      <div class="foot-brand">
+        <a class="foot-brand-row" href="./index.html">
+          <img src="./assets/krypton-logo.png" alt="Krypton Player logo" width="28" height="28" />
+          <span>Krypton Player</span>
+        </a>
+        <p class="foot-note">not affiliated by google, apple, telegram, or other.</p>
+        <p class="foot-year">&copy; 2026 Developer Roxy (RoxyBasicNeedBot)</p>
+      </div>
+      <div class="foot-col">
+        <h4>Site</h4>
+        <ul>
+          <li><a href="./index.html">Home</a></li>
+          <li><a href="./index.html#download">Downloads</a></li>
+        </ul>
+      </div>
+      <div class="foot-col">
+        <h4>Legal</h4>
+        <ul>
+          <li><a href="./privacy.html">Privacy Policy</a></li>
+          <li><a href="./terms.html">Terms of Use</a></li>
+        </ul>
+      </div>
+      <div class="foot-col">
+        <h4>Community</h4>
+        <ul>
+          <li><a href="https://t.me/KryptonPlayer" target="_blank" rel="noopener noreferrer">Telegram</a></li>
+          <li><a href="https://github.com/RoxyBasicNeedBot/Krypton-Player" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+        </ul>
       </div>
     </div>
   </footer>
