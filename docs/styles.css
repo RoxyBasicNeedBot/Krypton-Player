@@ -445,9 +445,9 @@ input {
   width: 100%;
   height: auto;
   display: block;
-  -webkit-mask-image: radial-gradient(ellipse 88% 84% at 52% 50%, #000 58%, transparent 98%);
-  mask-image: radial-gradient(ellipse 88% 84% at 52% 50%, #000 58%, transparent 98%);
-  filter: drop-shadow(0 30px 60px rgba(0, 0, 0, 0.75));
+  /* Ellipse radii (rx, ry) sit strictly within 50% box half-dimensions so all 4 edges reach 0 alpha cleanly */
+  -webkit-mask-image: radial-gradient(ellipse 48% 48% at 52% 50%, #000 52%, rgba(0, 0, 0, 0.58) 78%, transparent 98%);
+  mask-image: radial-gradient(ellipse 48% 48% at 52% 50%, #000 52%, rgba(0, 0, 0, 0.58) 78%, transparent 98%);
 }
 
 .hero-blend-pill {
