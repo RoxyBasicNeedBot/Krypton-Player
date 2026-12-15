@@ -246,8 +246,9 @@ $VersionHeaderContent = @"
 #define KRYPTON_VER_MINOR $($VerParts[1])
 #define KRYPTON_VER_PATCH $($VerParts[2])
 #define KRYPTON_VER_BUILD $($VerParts[3])
+
 "@
-[System.IO.File]::WriteAllText($VersionHeaderPath, $VersionHeaderContent, $Utf8NoBom)
+[System.IO.File]::WriteAllText($VersionHeaderPath, ($VersionHeaderContent.TrimEnd() + "`r`n"), $Utf8NoBom)
 
 $ResOut = Join-Path $BuildDir "KryptonSetup.res"
 $ObjOut = Join-Path $BuildDir "KryptonSetup.obj"
