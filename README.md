@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `██████████████░░░░░░` **68%** (17 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 15, 2026 • 11:28 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 15, 2026 • 11:41 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -406,11 +406,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`e7a2608`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/e7a26083af25e72d4cd9317620a41b2323170f90) | fix(ci,windows): enforce UTF-8 console in security_audit and fix work... | `@RoxyBasicNeedBot` | Dec 15, 2026 |
+| [`27e299b`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/27e299b3574b7ffd49ba6b3603c8b8fb5cde776c) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 15, 2026 |
 | [`c86648c`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c86648c54727652b4e4c7351513f825d1616994c) | feat(windows,ui): add KMP Windows app, Liquid Glass UI, custom .exe i... | `@RoxyBasicNeedBot` | Dec 15, 2026 |
 | [`57d538c`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/57d538cf983165da8b9ac508aa33da841c1cd42d) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 14, 2026 |
 | [`be65171`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/be6517176c9ae80b0c5ccdbdeede941a5570dfd1) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 14, 2026 |
-| [`6b19bd4`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/6b19bd4ffb06e040b96bb17ad5e2e3b3b565ff19) | feat(android,tv): add Android TV compatibility, post-update WhatsNew... | `@RoxyBasicNeedBot` | Dec 14, 2026 |
-| [`5091521`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/5091521b9539ef0ebc9547956928de5530868ba7) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 14, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
