@@ -103,21 +103,7 @@ jobs:
               --github-env \
               --github-output
             if [ "$IS_STANDALONE_TAGLESS" = "true" ]; then
-              python - <<'PY'
-              import os
-              for env_var in ("GITHUB_OUTPUT", "GITHUB_ENV"):
-                  path = os.environ[env_var]
-                  lines = open(path, "r", encoding="utf-8").read().splitlines()
-                  out = []
-                  for ln in lines:
-                      if env_var == "GITHUB_OUTPUT" and ln.startswith("tag_name="):
-                          out.append("tag_name=windows-" + ln.split("=", 1)[1])
-                      elif env_var == "GITHUB_ENV" and ln.startswith("APP_TAG_NAME="):
-                          out.append("APP_TAG_NAME=windows-" + ln.split("=", 1)[1])
-                      else:
-                          out.append(ln)
-                  open(path, "w", encoding="utf-8").write("\n".join(out) + "\n")
-              PY
+              python -c 'import os; [open(os.environ[k], "w", encoding="utf-8").write("\n".join(("tag_name=windows-" + ln.split("=", 1)[1] if k == "GITHUB_OUTPUT" and ln.startswith("tag_name=") else ("APP_TAG_NAME=windows-" + ln.split("=", 1)[1] if k == "GITHUB_ENV" and ln.startswith("APP_TAG_NAME=") else ln)) for ln in open(os.environ[k], encoding="utf-8").read().splitlines()) + "\n") for k in ("GITHUB_OUTPUT", "GITHUB_ENV")]'
             fi
           fi
 
