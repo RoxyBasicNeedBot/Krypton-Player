@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `██████████████░░░░░░` **68%** (17 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 15, 2026 • 14:03 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 15, 2026 • 14:04 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -406,11 +406,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`24d71d0`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/24d71d002c1cc09bd069947e7a971b8e6f10e992) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 15, 2026 |
 | [`39bc06d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/39bc06d9bcc9835fb0adca6e22cc6b2d69b1da73) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 15, 2026 |
 | [`4d5e3d7`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/4d5e3d7310687609251ae0021ce9a23dd0613def) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 15, 2026 |
 | [`6a962c7`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/6a962c7906c4d6496dc282bf0ceae9735b075b22) | fix(windows-installer): append trailing CRLF in generated krypton_ver... | `@RoxyBasicNeedBot` | Dec 15, 2026 |
 | [`a845a48`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a845a488508bc209822a81344722c5456fc0cdc5) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 15, 2026 |
-| [`c51574f`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c51574fd9c53a2593a1c3d63f456893ddd20c7c7) | fix(desktop,ci): fix Compose Desktop compilation errors and headless... | `@RoxyBasicNeedBot` | Dec 15, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
