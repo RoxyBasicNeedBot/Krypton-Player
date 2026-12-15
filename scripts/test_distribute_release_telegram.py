@@ -26,11 +26,13 @@ class TestDistributeReleaseTelegram(unittest.TestCase):
         self.assertIsNone(dist.parse_topic_id(None))
         self.assertIsNone(dist.parse_topic_id("not_a_topic"))
 
-    def test_route_matching_android_linux_and_custom_json(self) -> None:
+    def test_route_matching_android_linux_windows_macos_ios_and_custom_json(self) -> None:
         env = {
-            "TG_TOPIC_ANDROID": "11",
-            "TG_TOPIC_LINUX": "https://t.me/c/1987654321/22",
-            "TG_TOPIC_WINDOWS": "33",
+            "TG_TOPIC_ANDROID": "17",
+            "TG_TOPIC_LINUX": "https://t.me/KryptonPlayer/497",
+            "TG_TOPIC_WINDOWS": "https://t.me/KryptonPlayer/496",
+            "TG_TOPIC_MACOS": "https://t.me/KryptonPlayer/504",
+            "TG_TOPIC_IOS": "https://t.me/KryptonPlayer/500",
             "TG_TOPIC_DEFAULT": "99",
             "TG_TOPIC_ROUTES_JSON": json.dumps([
                 {"pattern": "*.snap", "topic_id": 55, "label": "Snap Store", "emoji": "🌀"},
@@ -45,16 +47,45 @@ class TestDistributeReleaseTelegram(unittest.TestCase):
         apk_route = dist.match_asset_route("kryptonplayer-v0.16.73-arm64-v8a.apk", routes)
         self.assertIsNotNone(apk_route)
         self.assertEqual(apk_route.key, "android")
-        self.assertEqual(apk_route.topic_id, 11)
+        self.assertEqual(apk_route.topic_id, 17)
 
         flatpak_route = dist.match_asset_route("KryptonPlayer-linux-x86_64.flatpak", routes)
         self.assertIsNotNone(flatpak_route)
         self.assertEqual(flatpak_route.key, "linux")
-        self.assertEqual(flatpak_route.topic_id, 22)
+        self.assertEqual(flatpak_route.topic_id, 497)
 
         src_route = dist.match_asset_route("KryptonPlayer-linux-source.tar.xz", routes)
         self.assertIsNotNone(src_route)
-        self.assertEqual(src_route.topic_id, 22)
+        self.assertEqual(src_route.topic_id, 497)
+
+        win_exe = dist.match_asset_route("KryptonPlayer-Setup-x64.exe", routes)
+        self.assertIsNotNone(win_exe)
+        self.assertEqual(win_exe.key, "windows")
+        self.assertEqual(win_exe.topic_id, 496)
+
+        win_msix = dist.match_asset_route("KryptonPlayer-x64.msix", routes)
+        self.assertIsNotNone(win_msix)
+        self.assertEqual(win_msix.topic_id, 496)
+
+        win_zip = dist.match_asset_route("KryptonPlayer-win-x64-portable.zip", routes)
+        self.assertIsNotNone(win_zip)
+        self.assertEqual(win_zip.key, "windows")
+        self.assertEqual(win_zip.topic_id, 496)
+
+        mac_dmg = dist.match_asset_route("KryptonPlayer-arm64.dmg", routes)
+        self.assertIsNotNone(mac_dmg)
+        self.assertEqual(mac_dmg.key, "macos")
+        self.assertEqual(mac_dmg.topic_id, 504)
+
+        mac_darwin = dist.match_asset_route("KryptonPlayer-darwin-universal.zip", routes)
+        self.assertIsNotNone(mac_darwin)
+        self.assertEqual(mac_darwin.key, "macos")
+        self.assertEqual(mac_darwin.topic_id, 504)
+
+        ios_ipa = dist.match_asset_route("KryptonPlayer-iOS.ipa", routes)
+        self.assertIsNotNone(ios_ipa)
+        self.assertEqual(ios_ipa.key, "ios")
+        self.assertEqual(ios_ipa.topic_id, 500)
 
         misc_route = dist.match_asset_route("extra-bundle.zip", routes)
         self.assertIsNotNone(misc_route)
@@ -115,6 +146,34 @@ class TestDistributeReleaseTelegram(unittest.TestCase):
         self.assertIn("&lt;Stable&gt;", caption)
         self.assertIn("<b>M3 icons</b>", caption)
         self.assertIn("<code>" + "a" * 64 + "</code>", caption)
+
+    def test_markdown_to_telegram_html_strips_raw_html_banners_and_tables(self) -> None:
+        raw_body = (
+            '<div align="center">\n'
+            '  <img src="https://example.com/banner.png" alt="Banner" width="100%" />\n'
+            "</div>\n\n"
+            "# Krypton Player v0.16.88\n"
+            "---\n"
+            "### Windows x64\n"
+            "- **Installer**: Frameless setup + `libmpv-2.dll`\n\n"
+            "![Showcase](https://example.com/showcase.png)\n\n"
+            "| Platform | File |\n"
+            "| --- | --- |\n"
+            "| Windows | `KryptonPlayer-Setup-x64.exe` |\n\n"
+            "**Changelog**: https://github.com/RoxyBasicNeedBot/Krypton-Player\n"
+        )
+        cleaned = dist.markdown_to_telegram_html(raw_body, max_len=500)
+        self.assertNotIn("<img", cleaned)
+        self.assertNotIn("<div", cleaned)
+        self.assertNotIn("Showcase", cleaned)
+        self.assertNotIn("| --- |", cleaned)
+        self.assertIn("<b>Windows x64</b>", cleaned)
+        self.assertIn("• <b>Installer</b>: Frameless setup + <code>libmpv-2.dll</code>", cleaned)
+
+    def test_parse_topic_slug(self) -> None:
+        self.assertEqual(dist.parse_topic_slug("https://t.me/KryptonPlayer/17"), "@KryptonPlayer")
+        self.assertIsNone(dist.parse_topic_slug("https://t.me/c/123456789/17"))
+        self.assertIsNone(dist.parse_topic_slug("17"))
 
     def test_sanitize_log_text_redacts_bot_token(self) -> None:
         fake_tok = "123456789:" + ("A" * 35)

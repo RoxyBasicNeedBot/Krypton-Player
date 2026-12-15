@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any, Mapping
 import uuid
 
-MAX_HTTP_UPLOAD_BYTES = 48 * 1024 * 1024
+MAX_HTTP_UPLOAD_BYTES = 45 * 1024 * 1024
 MAX_CAPTION_LEN = 1024
 MAX_MESSAGE_LEN = 4096
 AUXILIARY_SUFFIXES = (".sha256", ".sha256sum", ".sig", ".asc", ".idsig", ".blockmap")
@@ -123,6 +123,16 @@ def _is_checksum_file(name: str) -> bool:
     return low.endswith((".sha256", ".sha256sum"))
 
 
+def parse_topic_slug(raw_value: str | int | None) -> str | None:
+    """Extract a public `@username` handle if a t.me/<slug>/<topic_id> link was supplied."""
+    if not raw_value or not isinstance(raw_value, str):
+        return None
+    match = re.search(r"https?://(?:t\.me|telegram\.me)/(?!c/)([A-Za-z0-9_]{3,})/\d+", raw_value.strip())
+    if match:
+        return f"@{match.group(1)}"
+    return None
+
+
 def build_topic_routes(env: Mapping[str, str]) -> list[TopicRoute]:
     """Build ordered topic routing rules from custom JSON plus standard platform variables."""
     routes: list[TopicRoute] = []
@@ -161,34 +171,64 @@ def build_topic_routes(env: Mapping[str, str]) -> list[TopicRoute]:
             "android",
             "Android APK",
             "🤖",
-            "TG_TOPIC_ANDROID",
+            ("TG_TOPIC_ANDROID",),
             ("*.apk", "*.aab"),
+        ),
+        (
+            "ios",
+            "iOS App",
+            "📱",
+            ("TG_TOPIC_IOS",),
+            ("*.ipa", "*ios*.zip", "*iphone*.zip"),
         ),
         (
             "linux",
             "Linux Package",
             "🐧",
-            "TG_TOPIC_LINUX",
-            ("*.flatpak", "*.snap", "*.deb", "*.rpm", "*.appimage", "*linux*.tar.*"),
+            ("TG_TOPIC_LINUX",),
+            ("*.flatpak", "*.snap", "*.deb", "*.rpm", "*.appimage", "*linux*.tar.*", "*linux*.zip"),
+        ),
+        (
+            "macos",
+            "macOS Package",
+            "🍎",
+            ("TG_TOPIC_MACOS", "TG_TOPIC_MAC"),
+            ("*.dmg", "*.pkg", "*macos*.zip", "*macos*.tar.*", "*darwin*.zip", "*darwin*.tar.*", "*-mac-*.zip", "*-mac-*.tar.*"),
         ),
         (
             "windows",
             "Windows Package",
             "🪟",
-            "TG_TOPIC_WINDOWS",
-            ("*.exe", "*.msi", "*.msix"),
+            ("TG_TOPIC_WINDOWS",),
+            (
+                "*.exe",
+                "*.msi",
+                "*.msix",
+                "*.msixbundle",
+                "*.appx",
+                "*.appxbundle",
+                "*-win-*.zip",
+                "*-win32-*.zip",
+                "*-win64-*.zip",
+                "*windows*.zip",
+                "*windows*.tar.*",
+            ),
         ),
         (
             "default",
             "Release Asset",
             "📦",
-            "TG_TOPIC_DEFAULT",
+            ("TG_TOPIC_DEFAULT",),
             ("*",),
         ),
     )
 
-    for key, label, emoji, env_key, patterns in built_in_specs:
-        tid = parse_topic_id(env.get(env_key))
+    for key, label, emoji, env_keys, patterns in built_in_specs:
+        tid = None
+        for env_key in env_keys:
+            tid = parse_topic_id(env.get(env_key))
+            if tid is not None:
+                break
         if tid is not None:
             routes.append(
                 TopicRoute(
@@ -251,7 +291,21 @@ def filter_and_sort_assets(
 
     def other_sort_key(a: dict[str, Any]) -> tuple[int, str]:
         low = a["name"].lower()
-        order = (".flatpak", ".snap", ".deb", ".rpm", ".appimage", ".tar.")
+        order = (
+            ".flatpak",
+            ".snap",
+            ".deb",
+            ".rpm",
+            ".appimage",
+            ".exe",
+            ".msix",
+            ".msi",
+            ".dmg",
+            ".pkg",
+            ".ipa",
+            ".zip",
+            ".tar.",
+        )
         for idx, ext in enumerate(order):
             if ext in low:
                 return (idx, low)
@@ -270,6 +324,8 @@ def detect_variant_badge(filename: str) -> str:
         return "Android APK"
     if low.endswith(".aab"):
         return "Android App Bundle"
+    if low.endswith(".ipa"):
+        return "iOS App Package (.ipa)"
     if low.endswith(".flatpak"):
         return "Linux Flatpak Bundle"
     if low.endswith(".snap"):
@@ -282,6 +338,25 @@ def detect_variant_badge(filename: str) -> str:
         return "Linux AppImage"
     if "source" in low and ".tar." in low:
         return "Linux Source Archive"
+    if low.endswith(".exe"):
+        if "setup" in low or "installer" in low:
+            return "Windows Installer (.exe)"
+        return "Windows Executable (.exe)"
+    if low.endswith((".msix", ".msixbundle")):
+        return "Microsoft Store (.msix)"
+    if low.endswith(".msi"):
+        return "Windows Installer (.msi)"
+    if low.endswith(".dmg"):
+        return "macOS Disk Image (.dmg)"
+    if low.endswith(".pkg"):
+        return "macOS Installer (.pkg)"
+    if low.endswith(".zip"):
+        if any(k in low for k in ("-win-", "-win32", "-win64", "windows")):
+            return "Windows Portable (.zip)" if "portable" in low else "Windows Archive (.zip)"
+        if any(k in low for k in ("macos", "darwin", "-mac-")):
+            return "macOS Archive (.zip)"
+        if "ios" in low or "iphone" in low:
+            return "iOS Archive (.zip)"
     return Path(filename).suffix.lstrip(".").upper() or "Release File"
 
 
@@ -306,23 +381,69 @@ def markdown_to_telegram_html(md_text: str, max_len: int = 420) -> str:
         s = raw.strip()
         if not s:
             continue
-        # Strip markdown heading markers cleanly
-        s = re.sub(r"^#{1,6}\s+", "", s)
-        # Convert bullet prefixes to clean dot
+        # Drop HTML wrapper blocks/images (e.g. <div align="center">, <img ... />)
+        if re.fullmatch(r"<[^>]+>", s):
+            continue
+        s = re.sub(r"</?(?:div|p|span|img|br|hr|details|summary)\b[^>]*>", "", s, flags=re.IGNORECASE).strip()
+        if not s:
+            continue
+        # Drop markdown images, horizontal rules, and raw markdown tables
+        if re.fullmatch(r"!\[[^\]]*\]\([^)]+\)", s):
+            continue
+        if re.fullmatch(r"[-*_]{3,}", s):
+            continue
+        if s.startswith("|") and s.endswith("|"):
+            continue
+        # Normalize blockquote prefix since Telegram wraps the section in <blockquote>
+        if s.startswith(">"):
+            s = s.lstrip(">").strip()
+            if not s:
+                continue
+
+        is_heading = bool(re.match(r"^#{1,6}\s+", s))
+        s = re.sub(r"^#{1,6}\s+", "", s).strip()
         s = re.sub(r"^[-*]\s+", "• ", s)
+        if not s:
+            continue
+
+        # Convert markdown links after escaping text safely
+        link_tokens: list[tuple[str, str]] = []
+
+        def _stash_link(match: re.Match[str]) -> str:
+            label = match.group(1).strip()
+            href = match.group(2).strip()
+            if href.startswith(("https://", "http://")):
+                token = f"__TGLINK_{len(link_tokens)}__"
+                link_tokens.append((token, f'<a href="{html.escape(href, quote=True)}">{html.escape(label)}</a>'))
+                return token
+            return label
+
+        s = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", _stash_link, s)
         escaped = html.escape(s)
-        # Convert inline **bold** and `code` after escaping
         escaped = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", escaped)
         escaped = re.sub(r"`([^`]+)`", r"<code>\1</code>", escaped)
+        for token, anchor in link_tokens:
+            escaped = escaped.replace(token, anchor)
+        if is_heading and not escaped.startswith("<b>"):
+            escaped = f"<b>{escaped}</b>"
         lines.append(escaped)
 
     joined = "\n".join(lines)
     if len(joined) <= max_len:
         return joined
+
     clipped = joined[: max_len - 1].rstrip()
     # Avoid cutting mid HTML tag/entity
     if "<" in clipped and clipped.rfind("<") > clipped.rfind(">"):
         clipped = clipped[: clipped.rfind("<")].rstrip()
+    if "&" in clipped and clipped.rfind("&") > clipped.rfind(";"):
+        clipped = clipped[: clipped.rfind("&")].rstrip()
+    # Close any unclosed inline tags so Telegram HTML parser never rejects truncation
+    for tag in ("code", "b", "a"):
+        opens = len(re.findall(rf"<{tag}(?:\s|>)", clipped))
+        closes = len(re.findall(rf"</{tag}>", clipped))
+        if opens > closes:
+            clipped += f"</{tag}>" * (opens - closes)
     return clipped + "…"
 
 
@@ -521,6 +642,17 @@ def _http_bot_post_json(bot_token: str, method: str, payload: dict[str, Any]) ->
     return {"ok": False}
 
 
+def get_chat_info(bot_token: str, chat_id: str) -> dict[str, Any]:
+    """Query Telegram Bot API `getChat` to inspect chat username/forum status safely."""
+    try:
+        res = _http_bot_post_json(bot_token, "getChat", {"chat_id": chat_id})
+        if res.get("ok") and isinstance(res.get("result"), dict):
+            return res["result"]
+    except Exception as exc:
+        print(f"Note: getChat({chat_id}) lookup failed: {sanitize_log_text(str(exc), bot_token)}")
+    return {}
+
+
 def send_http_message(
     bot_token: str,
     chat_id: str,
@@ -535,7 +667,7 @@ def send_http_message(
         "parse_mode": "HTML",
         "disable_web_page_preview": True,
     }
-    if topic_id and (chat_id.startswith("-100") or not chat_id.startswith("@")):
+    if topic_id:
         payload["message_thread_id"] = topic_id
     if release_url:
         payload["reply_markup"] = {
@@ -554,35 +686,40 @@ def send_http_document(
     release_url: str = "",
 ) -> bool:
     """Upload a document (<= 48 MiB) via Telegram HTTP Bot API directly to a forum topic."""
-    boundary = uuid.uuid4().hex
-    parts: list[bytes] = []
 
-    def add_field(k: str, v: str) -> None:
-        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode("utf-8"))
+    def build_multipart(include_thread: bool, include_markup: bool) -> tuple[bytes, str]:
+        boundary = uuid.uuid4().hex
+        parts: list[bytes] = []
 
-    add_field("chat_id", chat_id)
-    add_field("caption", caption[:MAX_CAPTION_LEN])
-    add_field("parse_mode", "HTML")
-    if topic_id and chat_id.startswith("-100"):
-        add_field("message_thread_id", str(topic_id))
-    if release_url:
-        add_field(
-            "reply_markup",
-            json.dumps({"inline_keyboard": [[{"text": "🔗 GitHub Release", "url": release_url}]]}),
+        def add_field(k: str, v: str) -> None:
+            parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode("utf-8"))
+
+        add_field("chat_id", chat_id)
+        add_field("caption", caption[:MAX_CAPTION_LEN])
+        add_field("parse_mode", "HTML")
+        if include_thread and topic_id:
+            add_field("message_thread_id", str(topic_id))
+        if include_markup and release_url:
+            add_field(
+                "reply_markup",
+                json.dumps({"inline_keyboard": [[{"text": "🔗 GitHub Release", "url": release_url}]]}),
+            )
+
+        parts.append(
+            (
+                f'--{boundary}\r\nContent-Disposition: form-data; name="document"; '
+                f'filename="{file_path.name}"\r\nContent-Type: application/octet-stream\r\n\r\n'
+            ).encode("utf-8")
         )
+        parts.append(file_path.read_bytes())
+        parts.append(f"\r\n--{boundary}--\r\n".encode("utf-8"))
+        return b"".join(parts), boundary
 
-    parts.append(
-        (
-            f'--{boundary}\r\nContent-Disposition: form-data; name="document"; '
-            f'filename="{file_path.name}"\r\nContent-Type: application/octet-stream\r\n\r\n'
-        ).encode("utf-8")
-    )
-    parts.append(file_path.read_bytes())
-    parts.append(f"\r\n--{boundary}--\r\n".encode("utf-8"))
-    raw_body = b"".join(parts)
-
+    include_thread = bool(topic_id)
+    include_markup = bool(release_url)
     url = f"https://api.telegram.org/bot{bot_token}/sendDocument"
-    for attempt in range(1, 4):
+    for attempt in range(1, 5):
+        raw_body, boundary = build_multipart(include_thread, include_markup)
         req = urllib.request.Request(
             url,
             data=raw_body,
@@ -595,12 +732,19 @@ def send_http_document(
                 return bool(data.get("ok"))
         except urllib.error.HTTPError as exc:
             err_body = exc.read().decode("utf-8", errors="replace")
-            if exc.code == 429 and attempt < 3:
+            low_err = err_body.lower()
+            if exc.code == 429 and attempt < 4:
                 try:
                     wait = int(json.loads(err_body).get("parameters", {}).get("retry_after", 5))
                 except Exception:
                     wait = 5
                 time.sleep(min(wait + 1, 30))
+                continue
+            if include_thread and "thread" in low_err:
+                include_thread = False
+                continue
+            if include_markup and ("reply_markup" in low_err or "button" in low_err):
+                include_markup = False
                 continue
             raise RuntimeError(f"Telegram sendDocument HTTP {exc.code}: {sanitize_log_text(err_body, bot_token)}") from exc
     return False
@@ -618,11 +762,25 @@ def _topic_kwargs_for_client(func: Any, topic_id: int | None) -> dict[str, Any]:
     return {}
 
 
+def _html_parse_mode_kwargs(func: Any) -> dict[str, Any]:
+    """Return `parse_mode=ParseMode.HTML` if supported by the active Pyrogram/Kurigram client."""
+    params = inspect.signature(func).parameters
+    if "parse_mode" not in params:
+        return {}
+    try:
+        from pyrogram.enums import ParseMode
+
+        return {"parse_mode": ParseMode.HTML}
+    except Exception:
+        return {"parse_mode": "html"}
+
+
 async def upload_batch_mtproto(
     api_id: str,
     api_hash: str,
     bot_token: str,
     tasks: list[tuple[str, int | None, Path, str, str]],
+    peer_aliases: Mapping[str, str] | None = None,
 ) -> dict[int, bool]:
     """Upload multiple artifacts up to 2 GiB using a single MTProto Client session."""
     from pyrogram import Client  # Works for both `kurigram` and `pyrogram` packages
@@ -630,6 +788,7 @@ async def upload_batch_mtproto(
     from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
     results: dict[int, bool] = {}
+    aliases = dict(peer_aliases or {})
     app = Client(
         "krypton_release_distributor",
         api_id=int(api_id),
@@ -641,34 +800,75 @@ async def upload_batch_mtproto(
     async with app:
         me = await app.get_me()
         print(f"Connected MTProto Bot: @{me.username} ({me.id})")
+
+        # Warm peer cache for supergroups (-100...) so fresh in_memory sessions know the access_hash
+        warmed_aliases: set[str] = set()
+        for chat_id_raw, _tid, _fp, _cap, _url in tasks:
+            alias = aliases.get(chat_id_raw)
+            if alias and alias not in warmed_aliases:
+                warmed_aliases.add(alias)
+                try:
+                    resolved = await app.get_chat(alias)
+                    print(f"Warmed MTProto peer cache for {chat_id_raw} via {alias} (id={resolved.id})")
+                except Exception as exc:
+                    print(f"Note: Peer warm for {alias} returned: {sanitize_log_text(str(exc), bot_token)}")
+
+        parse_kwargs = _html_parse_mode_kwargs(app.send_document)
+
         for idx, (chat_id_raw, topic_id, file_path, caption, release_url) in enumerate(tasks):
             target_chat: int | str = int(chat_id_raw) if re.fullmatch(r"-?\d+", chat_id_raw) else chat_id_raw
+            fallback_alias = aliases.get(chat_id_raw)
             markup = (
                 InlineKeyboardMarkup([[InlineKeyboardButton("🔗 GitHub Release", url=release_url)]])
                 if release_url
                 else None
             )
             extra = _topic_kwargs_for_client(app.send_document, topic_id)
-            for attempt in range(1, 4):
+            send_chat = target_chat
+            use_markup = markup
+
+            for attempt in range(1, 5):
                 try:
-                    await app.send_document(
-                        chat_id=target_chat,
+                    sent = await app.send_document(
+                        chat_id=send_chat,
                         document=str(file_path),
                         caption=caption[:MAX_CAPTION_LEN],
                         file_name=file_path.name,
-                        reply_markup=markup,
+                        reply_markup=use_markup,
+                        **parse_kwargs,
                         **extra,
+                    )
+                    print(
+                        f"Uploaded via MTProto: {file_path.name} -> chat={send_chat} "
+                        f"topic={topic_id} msg_id={getattr(sent, 'id', '?')}"
                     )
                     results[idx] = True
                     break
                 except FloodWait as fw:
-                    await asyncio.sleep(min(int(getattr(fw, "value", 5)) + 1, 45))
+                    wait_s = int(getattr(fw, "value", getattr(fw, "x", 5)) or 5)
+                    await asyncio.sleep(min(wait_s + 1, 45))
                 except Exception as exc:
-                    if attempt == 3:
-                        print(f"MTProto upload error for {file_path.name}: {sanitize_log_text(str(exc), bot_token)}")
+                    err_str = sanitize_log_text(str(exc), bot_token)
+                    low = err_str.lower()
+                    if fallback_alias and send_chat != fallback_alias and any(
+                        tok in low for tok in ("peer", "channel_invalid", "chat_id_invalid", "keyerror")
+                    ):
+                        send_chat = fallback_alias
+                        continue
+                    if use_markup is not None and any(
+                        tok in low for tok in ("reply_markup", "button", "right_forbidden")
+                    ):
+                        use_markup = None
+                        continue
+                    if extra and "thread" in low:
+                        extra = {}
+                        continue
+                    if attempt == 4:
+                        print(f"MTProto upload error for {file_path.name}: {err_str}")
                         results[idx] = False
                     else:
                         await asyncio.sleep(2 * attempt)
+            await asyncio.sleep(0.5)
     return results
 
 
@@ -713,6 +913,15 @@ def distribute_release(env: Mapping[str, str], args: argparse.Namespace) -> int:
 
     plan: list[tuple[dict[str, Any], TopicRoute, str]] = []
     default_chat = chat_ids[0] if chat_ids else ""
+    inferred_slugs = [
+        slug
+        for k in ("TG_TOPIC_ANDROID", "TG_TOPIC_LINUX", "TG_TOPIC_WINDOWS", "TG_TOPIC_MACOS", "TG_TOPIC_MAC", "TG_TOPIC_IOS")
+        if (slug := parse_topic_slug(env.get(k))) is not None
+    ]
+    fallback_slug = inferred_slugs[0] if inferred_slugs else ""
+    if not default_chat and fallback_slug:
+        default_chat = fallback_slug
+
     for asset in candidates:
         route = match_asset_route(str(asset.get("name") or ""), routes)
         if not route:
@@ -744,6 +953,22 @@ def distribute_release(env: Mapping[str, str], args: argparse.Namespace) -> int:
     release_url = str(release.get("html_url") or f"https://github.com/{repo}/releases/latest")
     seen_topics: set[tuple[str, int]] = set()
     failures = 0
+
+    peer_aliases: dict[str, str] = {}
+    unique_chats = {tc for _a, _r, tc in plan} | ({default_chat} if default_chat else set())
+    for cid in sorted(c for c in unique_chats if c):
+        info = get_chat_info(bot_token, cid)
+        if info:
+            uname = str(info.get("username") or "").strip().lstrip("@")
+            if uname:
+                peer_aliases[cid] = f"@{uname}"
+            print(
+                f"Target Telegram Chat {cid}: title={info.get('title', '?')!r}, "
+                f"type={info.get('type', '?')}, is_forum={info.get('is_forum', False)}, "
+                f"username={peer_aliases.get(cid, 'private')}"
+            )
+    if fallback_slug and default_chat and default_chat not in peer_aliases:
+        peer_aliases[default_chat] = fallback_slug
 
     with tempfile.TemporaryDirectory(prefix="krypton-tg-rel-") as tmpdir:
         tmp = Path(tmpdir)
@@ -802,7 +1027,15 @@ def distribute_release(env: Mapping[str, str], args: argparse.Namespace) -> int:
                 http_items.append((asset, route, target_chat, dest, caption))
 
         if mtproto_needed:
-            mt_results = asyncio.run(upload_batch_mtproto(api_id, api_hash, bot_token, mtproto_needed))
+            mt_results = asyncio.run(
+                upload_batch_mtproto(
+                    api_id,
+                    api_hash,
+                    bot_token,
+                    mtproto_needed,
+                    peer_aliases=peer_aliases,
+                )
+            )
             for idx, ok in mt_results.items():
                 if not ok:
                     failures += 1
@@ -816,6 +1049,8 @@ def distribute_release(env: Mapping[str, str], args: argparse.Namespace) -> int:
                         topic_id=t_tid or None,
                         release_url=dl,
                     )
+            for _c, _tid, dest, _cap, _url in mtproto_needed:
+                dest.unlink(missing_ok=True)
 
         for _asset, route, target_chat, dest, caption in http_items:
             try:
@@ -828,12 +1063,15 @@ def distribute_release(env: Mapping[str, str], args: argparse.Namespace) -> int:
                     release_url=release_url,
                 )
                 if ok:
-                    print(f"Uploaded via Bot API: {dest.name} -> topic {route.topic_id}")
+                    print(f"Uploaded via Bot API: {dest.name} -> chat={target_chat} topic={route.topic_id}")
                 else:
                     failures += 1
             except Exception as exc:
                 print(f"Bot API upload error for {dest.name}: {sanitize_log_text(str(exc), bot_token)}")
                 failures += 1
+            finally:
+                dest.unlink(missing_ok=True)
+            time.sleep(0.5)
 
         if updates_topic_id is not None and default_chat:
             summary_msg = build_updates_message(repo, release, [(a, r) for a, r, _c in plan])

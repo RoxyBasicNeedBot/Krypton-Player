@@ -77,6 +77,8 @@ jobs:
           TG_TOPIC_ANDROID: ${{ secrets.TG_TOPIC_ANDROID || vars.TG_TOPIC_ANDROID }}
           TG_TOPIC_LINUX: ${{ secrets.TG_TOPIC_LINUX || vars.TG_TOPIC_LINUX }}
           TG_TOPIC_WINDOWS: ${{ secrets.TG_TOPIC_WINDOWS || vars.TG_TOPIC_WINDOWS }}
+          TG_TOPIC_MACOS: ${{ secrets.TG_TOPIC_MACOS || vars.TG_TOPIC_MACOS || secrets.TG_TOPIC_MAC || vars.TG_TOPIC_MAC }}
+          TG_TOPIC_IOS: ${{ secrets.TG_TOPIC_IOS || vars.TG_TOPIC_IOS }}
           TG_TOPIC_UPDATES: ${{ secrets.TG_TOPIC_UPDATES || vars.TG_TOPIC_UPDATES }}
           TG_TOPIC_DEFAULT: ${{ secrets.TG_TOPIC_DEFAULT || vars.TG_TOPIC_DEFAULT }}
           TG_TOPIC_ROUTES_JSON: ${{ secrets.TG_TOPIC_ROUTES_JSON || vars.TG_TOPIC_ROUTES_JSON }}
