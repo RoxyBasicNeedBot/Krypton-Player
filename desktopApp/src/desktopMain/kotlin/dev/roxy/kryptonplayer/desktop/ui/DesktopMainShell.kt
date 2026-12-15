@@ -441,7 +441,7 @@ fun FrameWindowScope.DesktopMainShell(
                 }
 
                 // Fullscreen / In-Window Player Overlay
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = shellController.isPlayerOpen,
                     enter = fadeIn(tween(180)),
                     exit = fadeOut(tween(150)),
@@ -463,7 +463,7 @@ fun FrameWindowScope.DesktopMainShell(
                 }
 
                 // Windows Explorer Drag-and-Drop Visual Indicator
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = shellController.isDragHovering,
                     enter = fadeIn(),
                     exit = fadeOut(),

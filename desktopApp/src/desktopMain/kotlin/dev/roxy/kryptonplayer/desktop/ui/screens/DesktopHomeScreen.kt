@@ -1071,7 +1071,7 @@ private fun DesktopVideoGridCard(
                 }
 
                 // Hover Play Overlay
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = isHovered,
                     enter = fadeIn(),
                     exit = fadeOut(),

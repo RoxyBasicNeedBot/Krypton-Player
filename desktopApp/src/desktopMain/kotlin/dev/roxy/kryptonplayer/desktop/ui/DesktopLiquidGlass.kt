@@ -233,6 +233,7 @@ fun Modifier.liquidGlassBorderLaser(
     return this.drawWithCache {
         val width = size.width
         val height = size.height
+        val centerOffset = Offset(width / 2f, height / 2f)
         val resolvedCornerRadius = cornerRadius?.toPx() ?: (minOf(width, height) / 2f)
         val strokeWidthPx = strokeWidth.toPx()
         val glowWidthPx = glowWidth.toPx()
@@ -252,7 +253,7 @@ fun Modifier.liquidGlassBorderLaser(
             0.22f to haloColor.copy(alpha = 0.10f),
             0.26f to Color.Transparent,
             1.00f to Color.Transparent,
-            center = center,
+            center = centerOffset,
         )
 
         val glassBgBrush = Brush.verticalGradient(

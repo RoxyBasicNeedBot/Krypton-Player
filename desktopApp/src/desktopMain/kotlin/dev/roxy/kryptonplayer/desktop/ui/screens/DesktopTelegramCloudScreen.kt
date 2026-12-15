@@ -92,6 +92,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -871,7 +872,7 @@ fun DesktopTelegramCloudScreen(
 
 @Composable
 private fun Modifier.graphicsLayerShim(tx: Float): Modifier =
-    androidx.compose.ui.graphics.graphicsLayer { translationX = tx }
+    graphicsLayer { translationX = tx }
 
 @Composable
 private fun TelegramConnectView(
