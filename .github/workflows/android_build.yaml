@@ -13,20 +13,28 @@ on:
     tags: [ 'v*' ]
     paths-ignore:
       - 'README.md'
+      - 'docs/**'
       - 'fastlane/**'
       - 'assets/**'
+      - 'scripts/build_store_snapshot.py'
+      - 'scripts/test_build_store_snapshot.py'
       - '.github/**/*.md'
       - '.github/FUNDING.yml'
       - '.github/ISSUE_TEMPLATE/**'
+      - '.github/workflows/pages.yml'
   pull_request:
     branches: [ 'main', 'dev' ]
     paths-ignore:
       - 'README.md'
+      - 'docs/**'
       - 'fastlane/**'
       - 'assets/**'
+      - 'scripts/build_store_snapshot.py'
+      - 'scripts/test_build_store_snapshot.py'
       - '.github/**/*.md'
       - '.github/FUNDING.yml'
       - '.github/ISSUE_TEMPLATE/**'
+      - '.github/workflows/pages.yml'
 
 concurrency:
   group: build-${{ github.ref }}

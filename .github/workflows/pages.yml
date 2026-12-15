@@ -1,0 +1,60 @@
+name: Deploy Krypton Player Website (GitHub Pages)
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "docs/**"
+      - "scripts/build_store_snapshot.py"
+      - "scripts/test_build_store_snapshot.py"
+      - ".github/workflows/pages.yml"
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-deploy
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    name: Build Snapshot & Deploy to GitHub Pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Security Audit & Snapshot Unit Tests
+        run: |
+          python3 scripts/security_audit.py
+          python3 -m unittest scripts/test_build_store_snapshot.py -v
+
+      - name: Refresh Live GitHub Releases Snapshot
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/build_store_snapshot.py --repo "${{ github.repository }}" --output docs/releases-snapshot.json
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

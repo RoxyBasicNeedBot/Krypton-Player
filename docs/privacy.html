@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — Krypton Player</title>
+  <link rel="icon" type="image/png" href="./assets/favicon.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand-link" href="./index.html">
+        <img class="brand-logo" src="./assets/krypton-logo.png" alt="Krypton Player Logo" width="36" height="36" />
+        <div class="brand-meta">
+          <span class="brand-name">Krypton Player</span>
+          <span class="nav-version-badge">Privacy Policy</span>
+        </div>
+      </a>
+      <div class="nav-actions">
+        <a class="icon-btn" href="./index.html">&larr; Back to Krypton Player</a>
+        <a class="icon-btn" href="./terms.html">Terms of Use</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="legal-main">
+    <div class="container">
+      <article class="legal-card">
+        <h1>Privacy Policy</h1>
+        <p class="legal-meta">Effective Date: 2026 &bull; Developer Roxy (RoxyBasicNeedBot) &bull; Krypton Player</p>
+
+        <h2>1. Zero Personal Data Collection</h2>
+        <p>
+          This privacy policy pertains to the <strong>Krypton Player</strong> application across Android, Android TV,
+          Windows x64, Linux Desktop, and its official GitHub Pages website. Krypton Player does not collect or access
+          any personal information without user consent. No identifying information or personal user data is sold or
+          shared to third parties for advertising or profiling.
+        </p>
+
+        <h2>2. Media Playback &amp; Telegram MTProto Sessions</h2>
+        <ul>
+          <li><strong>Local Files:</strong> Audio, video, and subtitle files remain strictly on your device or local SMB/WebDAV network shares.</li>
+          <li><strong>Telegram Cloud Streaming:</strong> When you optionally sign into Telegram inside Krypton Player, authentication is handled natively via Telegram&apos;s official TDLib MTProto 2.0 library. Session keys stay encrypted inside your device storage and never pass through third-party ad networks.</li>
+          <li><strong>Metadata Lookups:</strong> Poster, trailer, lyrics, and subtitle searches query public metadata endpoints (such as TMDB, LRCLIB, or OpenSubtitles) only for the selected media query.</li>
+        </ul>
+
+        <h2>3. Official Website &amp; GitHub Releases API</h2>
+        <p>
+          This static website contains zero tracking cookies, zero advertising scripts, and requires no user account
+          to download releases. When you visit this page, your browser fetches release metadata directly from the public
+          GitHub REST API and temporarily caches the release catalog and your Light/Dark theme selection inside browser
+          <code>localStorage</code>.
+        </p>
+
+        <h2>4. Policy Updates &amp; Contact</h2>
+        <p>
+          We reserve the right to update or change this Privacy Policy at any time; updates take effect immediately upon
+          posting on this page. Your continued use of Krypton Player or this website after modifications are posted
+          acknowledges acceptance of the updated policy.
+        </p>
+        <p>
+          Krypton Player is developed and published by <strong>Developer Roxy (RoxyBasicNeedBot)</strong>. Inquiries and
+          privacy requests can be submitted via
+          <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>
+          or the official <a href="https://t.me/KryptonPlayer" target="_blank" rel="noopener noreferrer">@KryptonPlayer</a> community.
+        </p>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-bottom" style="padding-top:0;">
+        <span>&copy; 2026 Developer Roxy (RoxyBasicNeedBot)</span>
+        <div class="footer-legal-links">
+          <a href="./index.html">Home</a>
+          <a href="./privacy.html">Privacy</a>
+          <a href="./terms.html">Terms</a>
+          <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">AGPL-3.0 License</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,406 @@
+{
+  "schema_version": 2,
+  "repo": "RoxyBasicNeedBot/Krypton-Player",
+  "generated_at": "2026-12-15T18:21:58Z",
+  "stats": {
+    "stars": 17,
+    "forks": 10,
+    "watchers": 5,
+    "total_downloads": 347,
+    "latest_tag": "v0.16.88"
+  },
+  "releases": [
+    {
+      "tag_name": "v0.16.88",
+      "name": "KryptonPlayer v0.16.88",
+      "published_at": "2026-12-15T14:03:28Z",
+      "prerelease": false,
+      "html_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.88",
+      "body": "<div align=\"center\">\n  <img src=\"https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.88/krypton-v0.16.88-crossplatform-banner.png\" alt=\"Krypton Player v0.16.88 Cross-Platform Showcase\" width=\"100%\" />\n</div>\n\n# Krypton Player v0.16.88\n\nUnified cross-platform release expanding **Krypton Player** to **Windows x64** via **Kotlin Multiplatform & Compose Multiplatform** with our signature **Liquid Glass UI**, a custom frameless **Per-User `.exe` Installer**, **Microsoft Store `.msix`** packaging, **Android TV** support, **What's New** post-update highlights, adaptive small-screen navigation, and our refreshed **die-cut monochrome scalloped badge logo**.\n\n---\n\n## \u2728 Highlights\n\n### \ud83e\ude9f Krypton Player for Windows x64 (Kotlin Multiplatform + Liquid Glass)\n- **Full Desktop Suite**: Rebuilt for Windows x64 using Compose Multiplatform `1.10.3`, Mochi Pitch-Black AMOLED styling, 26 Material Kolor theme presets, and real-time Liquid Glass (`backdrop:2.0.1`) refraction & amber border laser capsules across **Home**, **Explore**, **Telegram Cloud**, **Search**, **Settings**, and **Player**.\n- **Native `libmpv-2.dll` + Anime4K & HDR-Toys Shaders**: Hardware-accelerated desktop video/audio playback with bundled `Anime4K` (23 shaders) and `hdr-toys` (80 shaders), live OpenSubtitles search, Audio/Subtitle track pickers, mouse-wheel seek/volume gestures, and Explorer drag-and-drop & file associations.\n- **Custom Chrome-Style `.exe` Installer & Microsoft Store `.msix`**: Frameless dark Liquid Glass Win32/GDI+ per-user bootstrapper (`KryptonPlayer-Setup-x64.exe`, zero UAC prompts, silent `/S` & `/UNINSTALL` support, auto-launch) alongside Desktop Bridge packaging (`KryptonPlayer-x64.msix`) and portable `.zip`.\n\n![Windows Liquid Glass Desktop & Installer](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.88/krypton-v0.16.88-windows-showcase.png)\n\n### \ud83d\udcfa Android TV Support & Post-Update What's New UI\n- **Android TV Compatibility**: Leanback, TV Foundation, and TV Material dependencies, launcher leanback declaration, and 10-foot playback integration.\n- **In-App What's New Overlay**: Rich release welcome & highlight carousel parsed automatically from GitHub Releases and displayed once after installing a new version.\n\n### \ud83d\udcf1 Responsive Android 10/11 Navigation & Die-Cut Monochrome Logo\n- **Auto-Adaptive Bottom Dock**: Dynamic width-measured pill spacing (`340dp` / `375dp` compact tiers) in `TelegramScreen` so navigation pills fit without clipping on compact Android 10/11 viewports.\n- **Unified Die-Cut Monochrome Badge Logo**: Cutout white scalloped monochrome badge rolled out cleanly across Windows `.ico`/MSIX/Setup, Linux Snap & SVG desktop icons, and Android adaptive/monochrome mipmaps.\n\n![Krypton Player Mobile Cinema Showcase](https://raw.githubusercontent.com/RoxyBasicNeedBot/Krypton-Player/main/assets/screenshots/06.png)\n\n---\n\n## \ud83d\udce6 Downloads & Checksums\n\n| Platform | Artifact | Details |\n| --- | --- | --- |\n| **Windows (Installer)** | `KryptonPlayer-Setup-x64.exe` | Custom frameless Liquid Glass per-user installer + `libmpv-2.dll` |\n| **Windows (Microsoft Store)** | `KryptonPlayer-x64.msix` | Desktop Bridge MSIX package (`x64`) |\n| **Windows (Portable)** | `KryptonPlayer-win-x64-portable.zip` | Self-contained Windows x64 portable archive |\n| **Android (Recommended)** | `app-arm64-v8a-release.apk` | 64-bit ARM phones, tablets & TV (R8 + TDLib) |\n| **Android (32-bit)** | `app-armeabi-v7a-release.apk` | 32-bit ARMv7 devices |\n| **Android (Universal)** | `app-universal-release.apk` | Bundled `arm64-v8a` + `armeabi-v7a` |\n| **Linux (Flatpak)** | `KryptonPlayer-linux-x86_64.flatpak` | Self-contained GTK4 + Libadwaita + `libmpv` bundle |\n| **Linux (Ubuntu Snap)** | `krypton-player_0.16.88_amd64.snap` | Snapcraft package (`amd64`) |\n| **Linux Source** | `KryptonPlayer-linux-source.tar.xz` | Linux desktop source tarball |\n\nVerify artifact integrity with **`KryptonPlayer-windows.sha256`**, **`KryptonPlayer-linux.sha256`**, and **`krypton-player_0.16.88_amd64.snap.sha256`**.\n\n> **Note on Windows Telegram MTProto**: `KryptonPlayer-Setup-x64.exe` and `KryptonPlayer-x64.msix` bundle `libmpv-2.dll`, GLSL shaders, and full gateway Cloud/Explore APIs; native Windows `tdjni.dll` streaming requires running the `Build Native TDLib (Windows x64)` workflow (`tdlib-windows-latest`) first.\n\n**Full Changelog**: https://github.com/RoxyBasicNeedBot/Krypton-Player/compare/v0.16.82...v0.16.88\n",
+      "assets": [
+        {
+          "name": "app-arm64-v8a-release.apk",
+          "size": 63027762,
+          "download_count": 7,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.88/app-arm64-v8a-release.apk",
+          "platform": "android",
+          "sha256": "9ad9aa13669429ff91cc290c34791d31bc6093bc60785a9c17262e09a61eabae"
+        },
+        {
+          "name": "app-armeabi-v7a-release.apk",
+          "size": 59480394,
+          "download_count": 2,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.88/app-armeabi-v7a-release.apk",
+          "platform": "android",
+          "sha256": "01e681f02fbd8e00c786d0a8eee90c23c6bbefebca52808676a2261875d0ee1d"
+        },
+        {
+          "name": "app-universal-release.apk",
+          "size": 156706809,
+          "download_count": 2,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.88/app-universal-release.apk",
+          "platform": "android",
+          "sha256": "f647c04e2877ffbdf38ff5dd9b9907c4c311b317274110f7711729294d18937c"
+        },
+        {
+          "name": "krypton-player_0.16.88_amd64.snap",
+          "size": 136101888,
+          "download_count": 3,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.88/krypton-player_0.16.88_amd64.snap",
+          "platform": "linux",
+          "sha256": "6580a047a93d505d1f2c47bae514551d30baf0711935ac232dfdd6b46cb19896"
+        },
+        {
+          "name": "KryptonPlayer-linux-source.tar.xz",
+          "size": 1649756,
+          "download_count": 2,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.88/KryptonPlayer-linux-source.tar.xz",
+          "platform": "linux",
+          "sha256": "956a543e5a9926804ee2e0aabdbb917392389d917d9f4c4100c00198c9ba493b"
+        },
+        {
+          "name": "KryptonPlayer-linux-x86_64.flatpak",
+          "size": 37753200,
+          "download_count": 2,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.88/KryptonPlayer-linux-x86_64.flatpak",
+          "platform": "linux",
+          "sha256": "b36dc5b88334c8e050d4b0c9313f1110479fda0948472d820f3639c43a3643e1"
+        },
+        {
+          "name": "KryptonPlayer-Setup-x64.exe",
+          "size": 176640000,
+          "download_count": 3,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.88/KryptonPlayer-Setup-x64.exe",
+          "platform": "windows",
+          "sha256": "b0eebca974850110ac7ebd6e7ba3b5642730aac5fb7d9c75d2564d25014336b1"
+        },
+        {
+          "name": "KryptonPlayer-win-x64-portable.zip",
+          "size": 223347010,
+          "download_count": 2,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.88/KryptonPlayer-win-x64-portable.zip",
+          "platform": "windows",
+          "sha256": "09c25a8e4929a4ed3d70f130df4a4b6dafabe8f83eb16601bf858a2f6224635f"
+        },
+        {
+          "name": "KryptonPlayer-x64.msix",
+          "size": 224601555,
+          "download_count": 2,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.88/KryptonPlayer-x64.msix",
+          "platform": "windows",
+          "sha256": "d35d0eaa12dc5ebf506867b5f3af625dce5eec4d32b6c68f208d157a6c7ae75c"
+        }
+      ]
+    },
+    {
+      "tag_name": "v0.16.82",
+      "name": "KryptonPlayer v0.16.82",
+      "published_at": "2026-12-14T10:00:43Z",
+      "prerelease": false,
+      "html_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.82",
+      "body": "<div align=\"center\">\n  <img src=\"https://raw.githubusercontent.com/RoxyBasicNeedBot/Krypton-Player/main/assets/screenshots/feature_graphic_1024x500.png\" alt=\"Krypton Player v0.16.82 Banner\" width=\"100%\" />\n</div>\n\n# Krypton Player v0.16.82\n\nA major cross-platform release bringing a redesigned **Explore & Title Details** workflow, **direct Telegram MTProto streaming**, **Material 3 Rounded desktop styling**, live appearance & custom keybinds, and unified **Android + Linux Flatpak + Ubuntu Snap** packaging.\n\n---\n\n## \u2728 Highlights\n\n### \ud83c\udfac Unified Explore, Hero Carousel & Studio Hubs\n- **Netflix + Disney+ Inspired Discovery**: Full-screen Explore `NavigationView` flow with dynamic hero banners, official title artwork/logos, TMDb & IMDb metadata fallback, cast/artist pages, and studio hubs inside a single smooth navigation stack.\n- **Immersive Title Details**: Crisp backdrops, poster galleries, and seamless back-navigation across trending rows and detail sheets.\n\n![Linux Desktop Media Hub](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.82/krypton-v0.16.82-desktop-home.png)\n\n### \u2601\ufe0f Direct Telegram MTProto Streaming\n- **Bot API v4 `file_id` Decoding**: Native TDLib/MTProto streaming paired with an HTTP Range proxy for faster startup and smooth seeking without full local downloads.\n- **Zero-Config Onboarding**: Pre-wired gateway credentials eliminate manual API prompts from onboarding while adding redacted API and socket diagnostic logging.\n\n### \ud83c\udfa8 Material 3 Iconography, Appearance & Cinema Controls\n- **67 Refreshed Material 3 Rounded Icons**: Consistent modern iconography across Home, Library, Videos, Music, Queue, and Settings.\n- **Appearance & Custom Shortcuts**: Dedicated Appearance controls, rebindable keyboard shortcuts, refined mini-player dock, and Sentry crash reporting with diagnostic state dumps.\n\n![Native libmpv Cinema Engine](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.82/krypton-v0.16.82-desktop-cinema.png)\n\n### \ud83d\udcf8 App Showcase\n\n<div align=\"center\">\n  <table>\n    <tr>\n      <td width=\"33%\" align=\"center\" valign=\"top\">\n        <img src=\"https://raw.githubusercontent.com/RoxyBasicNeedBot/Krypton-Player/main/assets/screenshots/06.png\" alt=\"Explore Movies and Anime\" width=\"100%\" /><br />\n        <sub><b>Explore Movies &amp; Anime</b></sub>\n      </td>\n      <td width=\"33%\" align=\"center\" valign=\"top\">\n        <img src=\"https://raw.githubusercontent.com/RoxyBasicNeedBot/Krypton-Player/main/assets/screenshots/07.png\" alt=\"Cinematic Movie Details\" width=\"100%\" /><br />\n        <sub><b>Cinematic Title Details</b></sub>\n      </td>\n      <td width=\"33%\" align=\"center\" valign=\"top\">\n        <img src=\"https://raw.githubusercontent.com/RoxyBasicNeedBot/Krypton-Player/main/assets/screenshots/08.png\" alt=\"Telegram Cloud Cinema\" width=\"100%\" /><br />\n        <sub><b>Telegram Cloud Cinema</b></sub>\n      </td>\n    </tr>\n  </table>\n</div>\n\n![Immersive Cinema Mode](https://raw.githubusercontent.com/RoxyBasicNeedBot/Krypton-Player/main/assets/screenshots/11_landscape_cinema_mode.png)\n\n---\n\n## \ud83d\udce6 Downloads & Integrity\n\n| Platform | Artifact | Details |\n| --- | --- | --- |\n| **Android (Recommended)** | `app-arm64-v8a-release.apk` | 64-bit ARM phones & tablets (R8 + TDLib) |\n| **Android (32-bit)** | `app-armeabi-v7a-release.apk` | 32-bit ARMv7 devices |\n| **Android (Universal)** | `app-universal-release.apk` | Bundled `arm64-v8a` + `armeabi-v7a` |\n| **Linux (Flatpak)** | `KryptonPlayer-linux-x86_64.flatpak` | Self-contained desktop bundle (`x86_64`) |\n| **Linux (Ubuntu Snap)** | `krypton-player_0.16.82_amd64.snap` | Snap Store release (`x86_64`) |\n| **Linux Source** | `KryptonPlayer-linux-source.tar.xz` | Complete Linux source archive |\n\nVerify checksums using **`KryptonPlayer-linux.sha256`** and **`krypton-player_0.16.82_amd64.snap.sha256`**.\n\n**Full Changelog**: https://github.com/RoxyBasicNeedBot/Krypton-Player/compare/v0.16.73...v0.16.82\n",
+      "assets": [
+        {
+          "name": "app-arm64-v8a-release.apk",
+          "size": 62782770,
+          "download_count": 16,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.82/app-arm64-v8a-release.apk",
+          "platform": "android",
+          "sha256": "37e54ff37983f3b1ecc3e32f0352d9b7d0b85fe8a33c52bec35d6681ca6a63f9"
+        },
+        {
+          "name": "app-armeabi-v7a-release.apk",
+          "size": 59235399,
+          "download_count": 2,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.82/app-armeabi-v7a-release.apk",
+          "platform": "android",
+          "sha256": "4bc1116a6475650de620b43c03633f9bde3f92e9b2ed5af5440f95cef053cb88"
+        },
+        {
+          "name": "app-universal-release.apk",
+          "size": 156461777,
+          "download_count": 1,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.82/app-universal-release.apk",
+          "platform": "android",
+          "sha256": "a0ef6e5397f0c2cc92534e969c96e935e6509531b9aabb18b5ebf2ec6951b362"
+        },
+        {
+          "name": "krypton-player_0.16.82_amd64.snap",
+          "size": 135974912,
+          "download_count": 2,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.82/krypton-player_0.16.82_amd64.snap",
+          "platform": "linux",
+          "sha256": "ff546a6f5c2a333518bf6c6ce9e1f0bb2f8bc25c8c52ea265a9d151087a35e08"
+        },
+        {
+          "name": "KryptonPlayer-linux-source.tar.xz",
+          "size": 1518256,
+          "download_count": 1,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.82/KryptonPlayer-linux-source.tar.xz",
+          "platform": "linux",
+          "sha256": "f7e3372e8268616b82793b0df9d49afca1b9642072b5ae0df07901175cfd4ce2"
+        },
+        {
+          "name": "KryptonPlayer-linux-x86_64.flatpak",
+          "size": 37613888,
+          "download_count": 1,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.82/KryptonPlayer-linux-x86_64.flatpak",
+          "platform": "linux",
+          "sha256": "7465fb8434f14c1e68ec1b5dd23a8eabb0e05fb9802f1cb88ff4cf38d5c1e6b8"
+        }
+      ]
+    },
+    {
+      "tag_name": "v0.16.73",
+      "name": "KryptonPlayer v0.16.73 ",
+      "published_at": "2026-12-11T15:24:27Z",
+      "prerelease": false,
+      "html_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.73",
+      "body": "stable\r\n",
+      "assets": [
+        {
+          "name": "app-arm64-v8a-release.apk",
+          "size": 62782571,
+          "download_count": 22,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.73/app-arm64-v8a-release.apk",
+          "platform": "android",
+          "sha256": "afa02a6844401594cb903a51ab9d3ac76b2cfa2a46a2bb23608f9e4b6b0ca47d"
+        },
+        {
+          "name": "app-armeabi-v7a-release.apk",
+          "size": 59235194,
+          "download_count": 3,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.73/app-armeabi-v7a-release.apk",
+          "platform": "android",
+          "sha256": "530bbabbcf5a0584e88b3a7546200ffe6003a15ae266599c55af54186a69880f"
+        },
+        {
+          "name": "app-universal-release.apk",
+          "size": 156461588,
+          "download_count": 3,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.73/app-universal-release.apk",
+          "platform": "android",
+          "sha256": "22d178503d2283253ca22369390de43532aa654edccff7429669a56abfec7546"
+        },
+        {
+          "name": "KryptonPlayer-linux-source.tar.xz",
+          "size": 1442444,
+          "download_count": 1,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.73/KryptonPlayer-linux-source.tar.xz",
+          "platform": "linux",
+          "sha256": "d13d646c70b628c69d47ad99257f606ba7e859b6734de1fa8d281afa5daf11f9"
+        },
+        {
+          "name": "KryptonPlayer-linux-x86_64.flatpak",
+          "size": 36266248,
+          "download_count": 1,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.73/KryptonPlayer-linux-x86_64.flatpak",
+          "platform": "linux",
+          "sha256": "4b17c4b404705c4fdcb46097d8ecb6d9331b6087b21e842a25b7a6a2682ebb2a"
+        }
+      ]
+    },
+    {
+      "tag_name": "v0.16.56",
+      "name": "KryptonPlayer v0.16.56 ",
+      "published_at": "2026-12-09T17:02:40Z",
+      "prerelease": false,
+      "html_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.56",
+      "body": "new ui and crash fixed",
+      "assets": [
+        {
+          "name": "app-arm64-v8a-release.apk",
+          "size": 62766216,
+          "download_count": 12,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.56/app-arm64-v8a-release.apk",
+          "platform": "android",
+          "sha256": "7a88a1368cbc8a8442430cbb5bdde183dacb52b0527dad61438d73d131fa9aed"
+        },
+        {
+          "name": "app-armeabi-v7a-release.apk",
+          "size": 59218850,
+          "download_count": 2,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.56/app-armeabi-v7a-release.apk",
+          "platform": "android",
+          "sha256": "bd7eb7dea1940ef22fe0d1f977b84dcdc5b4072dcf4ea60d59ff22203bd5ad6f"
+        },
+        {
+          "name": "app-universal-release.apk",
+          "size": 156445260,
+          "download_count": 4,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.56/app-universal-release.apk",
+          "platform": "android",
+          "sha256": "533f86eadc11f0c22c8ecb438bc1d02039e36c69b7896d81bcd20ed261865803"
+        },
+        {
+          "name": "KryptonPlayer-linux-source.tar.xz",
+          "size": 1380736,
+          "download_count": 1,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.56/KryptonPlayer-linux-source.tar.xz",
+          "platform": "linux",
+          "sha256": "bacadb6cdeaecc5a00be01665bc9368f20de4b818b20570d20f4535201aaa279"
+        },
+        {
+          "name": "KryptonPlayer-linux-x86_64.flatpak",
+          "size": 36298000,
+          "download_count": 1,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.56/KryptonPlayer-linux-x86_64.flatpak",
+          "platform": "linux",
+          "sha256": "603626735bf8529999960b4b6bb2226226c16b1dda0816ffefd66296202f7f2b"
+        }
+      ]
+    },
+    {
+      "tag_name": "v0.16.40",
+      "name": "KryptonPlayer v0.16.40 (Draft Build)",
+      "published_at": "2026-12-07T14:47:49Z",
+      "prerelease": false,
+      "html_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.40",
+      "body": "# This app is still in beta\r\n## If you skipped recent draft builds, this release is a must-update stability & cross-platform drop\r\n\r\n# What's New\r\n\r\n## Android Stability & Crash Fixes\r\nFixed three high-frequency crashes reported across Android 10, 12, 16, and 17:\r\n- **Player Startup Crash:** Resolved `IllegalStateException: Must be called on the Main thread` when initializing `PlayerActivity`'s `ViewModel` and playback error diagnostics.\r\n- **Non-Hierarchical URI Crash:** Guarded URI query parameter parsing (`safeQueryParameter`) so custom streams and non-hierarchical `content://` URIs never crash with `UnsupportedOperationException`.\r\n- **Update Sheet Layout Crash:** Fixed `Vertically scrollable component was measured with an infinity maximum height constraints` in the in-app update bottom sheets.\r\n\r\n## Mochi-Style Settings, Search & Header Polish\r\n- **Seamless Glass Headers:** Removed the horizontal border line and abrupt blur cutoff edge under collapsing top bars with a smooth vertical gradient fade mask.\r\n- **Latch-and-Settle Scroll Physics:** Upgraded the Settings Hub and App Settings headers to smooth hysteresis scroll-collapse animations (`24dp` / `6dp` latch) without mid-scroll jitter.\r\n- **Live Search Settings Bar:** Added an interactive `Search settings` pill inside **App Settings** that warps into a top-bar search button on scroll, expands into an overlay search bar on tap, and filters all 14 settings modules in real time.\r\n- **Cleaner Settings Hub:** Removed extra header badge/menu clutter, dropped the redundant `ALL` pill badge on the **App Settings** card, and prepared a dedicated bottom-anchored hero slot.\r\n\r\n## Explore & Home Carousel Fixes\r\n- **Explore Hero Billboard:** Fixed the carousel auto-scroll freeze bug for smooth continuous paging and refined card overlay styling.\r\n- **Cleaner Home Carousel:** Removed the `Surprise Me` hero card and redundant slide indicator row from the main Home screen.\r\n\r\n## Krypton Player for Linux Desktop (GTK4 + Libadwaita + libmpv)\r\nKrypton Player now ships alongside Android with a dedicated Linux desktop app (`linux-v1.9.3` foundation + latest UI updates):\r\n- Built with **GTK4**, **Libadwaita**, and native **libmpv** playback with **MPRIS2** media controls.\r\n- Features obsidian sidebar navigation, 4-up Home Bento cards, Startup Layout selector, header subtitles, and zero-config backend integration.\r\n- Distributed as a self-contained **Flatpak bundle** (`KryptonPlayer-linux-x86_64.flatpak`, ~36 MB) alongside source archive (`KryptonPlayer-linux-source.tar.xz`) and SHA-256 checksums.\r\n\r\n# Honourable Mentions\r\n- Optimized R8-minified Android APKs (`arm64-v8a`, `armeabi-v7a`, `universal`) with native `libtdjni.so` strictly verified\r\n- Unified Android APK + Linux Flatpak release assets under one release tag\r\n- Probably introduces another bug too\r\n\r\n**Full Changelog:**\r\n* feat(linux): add Krypton Player Linux GTK4/libmpv app & Screenbox-inspired UI in [08710c5](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/08710c5)\r\n* fix(linux): align Flathub App ID to Krypton-Player, runtime 51 & MPRIS default in [ab8255b](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/ab8255b)\r\n* Linux UI/UX: obsidian sidebar sections, 4-up Home Bento cards, Startup Layout selector & header subtitles in [e4e696a](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/e4e696a)\r\n* ci & ux: inject CI API secrets into Linux Flatpak build and make backend URL zero-config in [daa5cf2](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/daa5cf2)\r\n* fix & ui(android): crash guards and Mochi-style Settings/Home/Explore polish in [690b8dd](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/690b8dd)\r\n\r\n## Contributors & Community\r\n* Built and maintained by **@RoxyBasicNeedBot** \u2014 [Join @KryptonPlayer on Telegram](https://t.me/KryptonPlayer)\r\n\r\nThanks for all the support!",
+      "assets": [
+        {
+          "name": "app-arm64-v8a-release.apk",
+          "size": 62074132,
+          "download_count": 25,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.40/app-arm64-v8a-release.apk",
+          "platform": "android",
+          "sha256": "33ce708f28bc6786557e9cc1e78c88ca69d8567c2a65f0b3c3ec1e049157747b"
+        },
+        {
+          "name": "app-armeabi-v7a-release.apk",
+          "size": 58526772,
+          "download_count": 7,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.40/app-armeabi-v7a-release.apk",
+          "platform": "android",
+          "sha256": "2677503437c0c1235955e8198ef2280668fc8ee23beacd694ba0989fcece0fb7"
+        },
+        {
+          "name": "app-universal-release.apk",
+          "size": 155753148,
+          "download_count": 3,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.40/app-universal-release.apk",
+          "platform": "android",
+          "sha256": "16e4b6326d1b82fffd0a284303278ecd45c2a1e761c7ad6cac4b03bcc19c4417"
+        },
+        {
+          "name": "KryptonPlayer-linux-source.tar.xz",
+          "size": 1380744,
+          "download_count": 1,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.40/KryptonPlayer-linux-source.tar.xz",
+          "platform": "linux",
+          "sha256": "3d5ce59e6aa37b18684c1ab68970143822f1656c0bf6f25704529d58ebddec84"
+        },
+        {
+          "name": "KryptonPlayer-linux-x86_64.flatpak",
+          "size": 36297616,
+          "download_count": 1,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.40/KryptonPlayer-linux-x86_64.flatpak",
+          "platform": "linux",
+          "sha256": "5a8c8c1c3db801d49792eed62524d01a2107d1303fa7b74ad7d9372d3a29c8a3"
+        }
+      ]
+    },
+    {
+      "tag_name": "v0.16.31",
+      "name": "KryptonPlayer v0.16.31",
+      "published_at": "2026-11-28T09:22:49Z",
+      "prerelease": false,
+      "html_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.31",
+      "body": "<img width=\"1376\" height=\"768\" alt=\"Krypton Player 0.16.31\" src=\"https://raw.githubusercontent.com/RoxyBasicNeedBot/Krypton-Player/main/assets/releases/v0.16.31/hero_v0_16_31.png\" />\n\n# This app is still in beta\n## In case you are not following updates, I think you should update to this one\n\n# This update includes\n\n## Native libmpv Engine\nPlayback is now powered by **libmpv** with proper surface attach/detach rendering, 4K HDR passthrough, Picture-in-Picture and Reels stability, AGPL-3.0 licensing, and the :core:agni native performance bridge with Kotlin fallback.\n<img width=\"1376\" height=\"768\" alt=\"Native libmpv Engine\" src=\"https://raw.githubusercontent.com/RoxyBasicNeedBot/Krypton-Player/main/assets/releases/v0.16.31/showcase_libmpv_cinema.png\" />\n\n## Mochi Hub and In-App Contributors\nPure AMOLED **Mochi Hub**, frosted floating navigation dock, live **Our Contributors** spotlight card, and in-app ranked contributor sheet from Settings > Lead Developer or About > Community Contributors.\n<img width=\"1376\" height=\"768\" alt=\"Mochi Hub and Contributors\" src=\"https://raw.githubusercontent.com/RoxyBasicNeedBot/Krypton-Player/main/assets/releases/v0.16.31/showcase_mochi_hub_contributors.png\" />\n\n## Telegram Cloud and Floating Lyrics\nStream over official **TDLib MTProto 2.0** with zero server bandwidth, Reels mode, and floating karaoke lyrics via Player > Other Options > Live Synced Lyrics.\n<img width=\"1376\" height=\"768\" alt=\"Telegram Cloud and Lyrics\" src=\"https://raw.githubusercontent.com/RoxyBasicNeedBot/Krypton-Player/main/assets/releases/v0.16.31/showcase_telegram_cloud_lyrics.png\" />\n\n## Watch-Time and Analytics\nRoom DB v8 saves real cumulative watch duration - finishing a video never wipes your stats. Fixes All Time unplayed rows, NaN progress bars, less than 60s formatting, cloud stream attribution, and Folder Distribution donut chart.\n<img width=\"1376\" height=\"768\" alt=\"Watch-Time and Analytics\" src=\"https://raw.githubusercontent.com/RoxyBasicNeedBot/Krypton-Player/main/assets/releases/v0.16.31/showcase_watch_stats.png\" />\n\n## Sanitized Dump Log\nNow under Settings > About > Dump Log - collects device specs, diagnostics, and sanitized logcat (auto-redacting tokens, credentials, headers, emails) for one-tap copy or GitHub issue reporting.\n<img width=\"1376\" height=\"768\" alt=\"Sanitized Dump Log\" src=\"https://raw.githubusercontent.com/RoxyBasicNeedBot/Krypton-Player/main/assets/releases/v0.16.31/showcase_dump_log.png\" />\n\n# Honourable mentions\n\n- Dedicated **Search tab**, refreshed onboarding UI, and Wired USB Cinema casting\n- Fixed Telegram Community and Settings navigation SVG icons\n- Removed legacy Boost and Guides clutter from About\n- Optimized R8-minified APKs (arm64-v8a, armeabi-v7a, universal) with libtdjni.so verified\n- And other bug fixes\n- Probably introduces another bug too\n\n**Full Changelog:**\n* feat(settings,stats,reporting): live in-app GitHub contributors, fixed Telegram SVG, Dump Log reporter and cumulative watch-time by @RoxyBasicNeedBot in [73df46e](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/73df46eb00c2625814e87769644f1f0cf0f7cad7)\n* fix(player,ui): fix libmpv surface render, Settings SVG, Mochy navbar dock by @RoxyBasicNeedBot in [018e43d](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/018e43d6379a3fbec436e4dace74af44ba669d10)\n\n## Contributors and Credits\n* Built and maintained by **@RoxyBasicNeedBot** - [Join @KryptonPlayer on Telegram](https://t.me/KryptonPlayer)\n\nThanks for all the support!",
+      "assets": [
+        {
+          "name": "app-arm64-v8a-release.apk",
+          "size": 62068281,
+          "download_count": 57,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.31/app-arm64-v8a-release.apk",
+          "platform": "android",
+          "sha256": "0626c3113224153b47c37c284f540da51b44eb37d9b28bbb61aaa8158f80f704"
+        },
+        {
+          "name": "app-armeabi-v7a-release.apk",
+          "size": 58520925,
+          "download_count": 11,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.31/app-armeabi-v7a-release.apk",
+          "platform": "android",
+          "sha256": "a49b963ba312826040220619ab413a358138ef2b17f08874b0fa6b06f8ebb2ac"
+        },
+        {
+          "name": "app-universal-release.apk",
+          "size": 155747303,
+          "download_count": 25,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.31/app-universal-release.apk",
+          "platform": "android",
+          "sha256": "c2f8d7de2cf93ec7d08390542609950d865b19cf622f35a196288d93a0580ddd"
+        }
+      ]
+    },
+    {
+      "tag_name": "v0.16.4",
+      "name": "KryptonPlayer v0.16.4 (Official Native TDLib MTProto 2.0)",
+      "published_at": "2026-11-21T11:37:06Z",
+      "prerelease": false,
+      "html_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.4",
+      "body": "### \u26a1 KryptonPlayer v0.16.4 Release\n- **Optimized Minified Binary**: Full R8 code & resource shrinking applied.\n- **Native MTProto 2.0 Engine**: `libtdjni.so` strictly verified and packaged in APK.\n- **Zero Server Bandwidth**: High-speed direct streaming and downloads via official Telegram MTProto TCP sockets.\n- **Krypton Material 3 Expressive UI**: Sleek modern UI, custom icons, update manager, and advanced player controls.\n- **Persistent Library Thumbnails**: Fast, zero-flicker offline thumbnails with `.thumb.jpg` caching.\n",
+      "assets": [
+        {
+          "name": "app-arm64-v8a-release.apk",
+          "size": 38857925,
+          "download_count": 17,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.4/app-arm64-v8a-release.apk",
+          "platform": "android",
+          "sha256": "ab39257219e77e1b00fc34b00f338b6c90138474e65607b5ca2112344f2be781"
+        },
+        {
+          "name": "app-armeabi-v7a-release.apk",
+          "size": 36694466,
+          "download_count": 1,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.4/app-armeabi-v7a-release.apk",
+          "platform": "android",
+          "sha256": "0197158bd8e92cf9d1e4cffadf613a62712093db1cadbaa8c06de5c21c0aa658"
+        },
+        {
+          "name": "app-universal-release.apk",
+          "size": 57314541,
+          "download_count": 8,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.4/app-universal-release.apk",
+          "platform": "android",
+          "sha256": "9a4b4e4109613ec759e1dbfd29ab856b7c5ab4273bd90f3dc7d14673bb9dc17c"
+        }
+      ]
+    },
+    {
+      "tag_name": "v0.16.3",
+      "name": "KryptonPlayer v0.16.3 (Official Native TDLib MTProto 2.0)",
+      "published_at": "2026-11-21T05:55:45Z",
+      "prerelease": false,
+      "html_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v0.16.3",
+      "body": "### \u26a1 KryptonPlayer v0.16.3 Release\n- **Optimized Minified Binary**: Full R8 code & resource shrinking applied.\n- **Native MTProto 2.0 Engine**: `libtdjni.so` strictly verified and packaged in APK.\n- **Zero Server Bandwidth**: High-speed direct streaming and downloads via official Telegram MTProto TCP sockets.\n- **Krypton Material 3 Expressive UI**: Sleek modern UI, custom icons, update manager, and advanced player controls.\n- **Persistent Library Thumbnails**: Fast, zero-flicker offline thumbnails with `.thumb.jpg` caching.\n",
+      "assets": [
+        {
+          "name": "app-arm64-v8a-release.apk",
+          "size": 38851170,
+          "download_count": 2,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.3/app-arm64-v8a-release.apk",
+          "platform": "android",
+          "sha256": "31b20b1cd1a8c0fa280e589319df437b0ff09def56208e2297c419ef972fae39"
+        },
+        {
+          "name": "app-armeabi-v7a-release.apk",
+          "size": 36687717,
+          "download_count": 3,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.3/app-armeabi-v7a-release.apk",
+          "platform": "android",
+          "sha256": "531d52cf0233daa886f4bc12ef406318b829ee3f5118cccb5aea6eb9b0d51f63"
+        },
+        {
+          "name": "app-universal-release.apk",
+          "size": 57307794,
+          "download_count": 6,
+          "browser_download_url": "https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.3/app-universal-release.apk",
+          "platform": "android",
+          "sha256": "4acf1268993d768eda878584e05b811ef510fd8cd94aee794de2fa6201285cb4"
+        }
+      ]
+    }
+  ]
+}
