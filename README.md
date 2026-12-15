@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `██████████████░░░░░░` **68%** (17 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 15, 2026 • 17:23 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 15, 2026 • 17:26 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -406,11 +406,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`ff9e909`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/ff9e909a1c335c9c9be9c3fcb8c1ff9f58d255fb) | fix(linux,icons): add safe-zone padding to Snap PNG and scalable SVG... | `@RoxyBasicNeedBot` | Dec 15, 2026 |
+| [`b959320`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/b959320ff713a466e92b1264863b5958349cbcc5) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 15, 2026 |
 | [`6adceb8`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/6adceb8243ff22a166988d8aff5c7b1c77661650) | fix(android,icons): fit adaptive scalloped badge inside 62dp safe zon... | `@RoxyBasicNeedBot` | Dec 15, 2026 |
 | [`a1fae96`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a1fae964f21fb12ff569149aef9803c6e2162b99) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 15, 2026 |
 | [`1c83ae9`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/1c83ae97c39880110620a52d4b32a79f27b3054a) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 15, 2026 |
-| [`24d71d0`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/24d71d002c1cc09bd069947e7a971b8e6f10e992) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 15, 2026 |
-| [`39bc06d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/39bc06d9bcc9835fb0adca6e22cc6b2d69b1da73) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 15, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
