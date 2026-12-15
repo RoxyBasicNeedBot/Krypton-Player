@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `██████████████░░░░░░` **68%** (17 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 15, 2026 • 14:04 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 15, 2026 • 17:23 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -406,11 +406,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`6adceb8`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/6adceb8243ff22a166988d8aff5c7b1c77661650) | fix(android,icons): fit adaptive scalloped badge inside 62dp safe zon... | `@RoxyBasicNeedBot` | Dec 15, 2026 |
+| [`a1fae96`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a1fae964f21fb12ff569149aef9803c6e2162b99) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 15, 2026 |
 | [`1c83ae9`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/1c83ae97c39880110620a52d4b32a79f27b3054a) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 15, 2026 |
 | [`24d71d0`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/24d71d002c1cc09bd069947e7a971b8e6f10e992) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 15, 2026 |
 | [`39bc06d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/39bc06d9bcc9835fb0adca6e22cc6b2d69b1da73) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 15, 2026 |
-| [`4d5e3d7`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/4d5e3d7310687609251ae0021ce9a23dd0613def) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 15, 2026 |
-| [`6a962c7`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/6a962c7906c4d6496dc282bf0ceae9735b075b22) | fix(windows-installer): append trailing CRLF in generated krypton_ver... | `@RoxyBasicNeedBot` | Dec 15, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
@@ -435,7 +435,7 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>82 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>83 commits</sub></td>
   </tr>
 </table>
 </div>
