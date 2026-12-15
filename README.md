@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `██████████████░░░░░░` **68%** (17 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 15, 2026 • 12:08 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 15, 2026 • 12:26 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -406,11 +406,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`6a962c7`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/6a962c7906c4d6496dc282bf0ceae9735b075b22) | fix(windows-installer): append trailing CRLF in generated krypton_ver... | `@RoxyBasicNeedBot` | Dec 15, 2026 |
+| [`a845a48`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a845a488508bc209822a81344722c5456fc0cdc5) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 15, 2026 |
 | [`c51574f`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c51574fd9c53a2593a1c3d63f456893ddd20c7c7) | fix(desktop,ci): fix Compose Desktop compilation errors and headless... | `@RoxyBasicNeedBot` | Dec 15, 2026 |
 | [`6a66f78`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/6a66f7816296b3fb96e8bd9dc823af98aed30f99) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 15, 2026 |
 | [`269508c`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/269508c97c332d53d42d3b9b8f2206c2c32a5bf3) | fix(ci): remove indented heredoc in windows version step and use xvfb... | `@RoxyBasicNeedBot` | Dec 15, 2026 |
-| [`c1085eb`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c1085ebd9feb4691154ddf1a369b31e045896c20) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 15, 2026 |
-| [`e7a2608`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/e7a26083af25e72d4cd9317620a41b2323170f90) | fix(ci,windows): enforce UTF-8 console in security_audit and fix work... | `@RoxyBasicNeedBot` | Dec 15, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
