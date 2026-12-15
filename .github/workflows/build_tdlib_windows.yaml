@@ -1,0 +1,228 @@
+name: Build Native TDLib (Windows x64)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tdlib_ref:
+        description: "TDLib Git tag, branch, or commit SHA (default: master)"
+        required: false
+        default: "master"
+
+concurrency:
+  group: build-tdlib-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-tdlib-windows:
+    name: Build tdjni.dll + OpenSSL/zlib + tdlib.jar (Windows x64)
+    runs-on: windows-latest
+    env:
+      VCPKG_ROOT: C:\vcpkg
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ runner.temp }}\vcpkg-archives
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Security Guardrail - Audit for Credential Leaks
+        run: python scripts/security_audit.py
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: temurin
+
+      - name: Set up MSVC x64 Developer Environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Ensure vcpkg & Binary Cache Directory
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path "$env:VCPKG_DEFAULT_BINARY_CACHE" -Force | Out-Null
+          if (-not (Test-Path "$env:VCPKG_ROOT\vcpkg.exe")) {
+            if (Test-Path "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe") {
+              "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            } else {
+              git clone --depth 1 https://github.com/microsoft/vcpkg.git $env:VCPKG_ROOT
+              & "$env:VCPKG_ROOT\bootstrap-vcpkg.bat" -disableMetrics
+            }
+          }
+
+      - name: Cache vcpkg Dependencies (x64-windows)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.VCPKG_ROOT }}\installed\x64-windows
+            ${{ runner.temp }}\vcpkg-archives
+          key: vcpkg-tdlib-win-x64-v1-${{ hashFiles('.github/workflows/build_tdlib_windows.yaml') }}
+          restore-keys: |
+            vcpkg-tdlib-win-x64-v1-
+
+      - name: Install TDLib Dependencies via vcpkg (gperf, openssl, zlib)
+        shell: pwsh
+        run: |
+          & "$env:VCPKG_ROOT\vcpkg.exe" install gperf:x64-windows openssl:x64-windows zlib:x64-windows --triplet x64-windows
+          if ($LASTEXITCODE -ne 0) {
+            throw "vcpkg install failed with exit code $LASTEXITCODE"
+          }
+          $gperfDir = "$env:VCPKG_ROOT\installed\x64-windows\tools\gperf"
+          if (Test-Path $gperfDir) {
+            $gperfDir | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+          "$env:VCPKG_ROOT\installed\x64-windows\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Clone Official TDLib Source
+        shell: pwsh
+        run: |
+          $ref = "${{ inputs.tdlib_ref || 'master' }}".Trim()
+          if (Test-Path "td-source") { Remove-Item -Recurse -Force "td-source" }
+          git clone --depth 1 --branch $ref https://github.com/tdlib/td.git td-source
+          if ($LASTEXITCODE -ne 0) {
+            git clone https://github.com/tdlib/td.git td-source
+            if ($LASTEXITCODE -ne 0) { throw "Failed to clone tdlib/td" }
+            Push-Location td-source
+            git checkout $ref
+            if ($LASTEXITCODE -ne 0) { throw "Failed to checkout TDLib ref: $ref" }
+            Pop-Location
+          }
+          Push-Location td-source
+          Write-Host "Cloned official TDLib commit: $(git rev-parse HEAD)"
+          Pop-Location
+
+      - name: Build TDLib Core with JNI Enabled (-DTD_ENABLE_JNI=ON)
+        shell: pwsh
+        run: |
+          $RepoDir = (Get-Location).Path
+          $TdInstall = Join-Path $RepoDir "td-source\example\java\td"
+          $Toolchain = Join-Path $env:VCPKG_ROOT "scripts\buildsystems\vcpkg.cmake"
+
+          cmake -S td-source -B td-source/jnibuild -A x64 `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DTD_ENABLE_JNI=ON `
+            -DCMAKE_TOOLCHAIN_FILE="$Toolchain" `
+            -DCMAKE_INSTALL_PREFIX="$TdInstall"
+          if ($LASTEXITCODE -ne 0) { throw "CMake configure for TDLib failed" }
+
+          cmake --build td-source/jnibuild --config Release --target install --parallel
+          if ($LASTEXITCODE -ne 0) { throw "CMake build/install for TDLib failed" }
+
+      - name: Build TDLib Java JNI Wrapper (tdjni.dll & Java Bindings)
+        shell: pwsh
+        run: |
+          $RepoDir = (Get-Location).Path
+          $JavaRoot = Join-Path $RepoDir "td-source\example\java"
+          $TdCmakeDir = Join-Path $JavaRoot "td\lib\cmake\Td"
+          $Toolchain = Join-Path $env:VCPKG_ROOT "scripts\buildsystems\vcpkg.cmake"
+
+          cmake -S $JavaRoot -B (Join-Path $JavaRoot "build") -A x64 `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DTd_DIR="$TdCmakeDir" `
+            -DCMAKE_TOOLCHAIN_FILE="$Toolchain" `
+            -DCMAKE_INSTALL_PREFIX="$JavaRoot"
+          if ($LASTEXITCODE -ne 0) { throw "CMake configure for TDLib Java wrapper failed" }
+
+          cmake --build (Join-Path $JavaRoot "build") --config Release --target install --parallel
+          if ($LASTEXITCODE -ne 0) { throw "CMake build/install for TDLib Java wrapper failed" }
+
+      - name: Stage & Verify tdjni.dll, OpenSSL/zlib DLLs, and Matching Java Classes
+        shell: pwsh
+        run: |
+          $OutDir = Join-Path (Get-Location).Path "tdlib-bundle"
+          if (Test-Path $OutDir) { Remove-Item -Recurse -Force $OutDir }
+          New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
+
+          $tdjni = Get-ChildItem -Path "td-source\example\java" -Recurse -Filter "tdjni.dll" | Select-Object -First 1
+          if (-not $tdjni) {
+            throw "CRITICAL: tdjni.dll was not produced by TDLib build!"
+          }
+          Copy-Item -Path $tdjni.FullName -Destination (Join-Path $OutDir "tdjni.dll") -Force
+
+          $VcpkgBin = Join-Path $env:VCPKG_ROOT "installed\x64-windows\bin"
+          foreach ($dll in @("libcrypto-3-x64.dll", "libssl-3-x64.dll", "zlib1.dll")) {
+            $src = Join-Path $VcpkgBin $dll
+            if (-not (Test-Path $src)) {
+              throw "CRITICAL: Missing dependent runtime DLL from vcpkg: $src"
+            }
+            Copy-Item -Path $src -Destination (Join-Path $OutDir $dll) -Force
+          }
+
+          # Package compiled org/drinkless/tdlib Java classes (compiling from generated sources if needed)
+          $ClassesStage = Join-Path (Get-Location).Path "tdlib-classes"
+          if (Test-Path $ClassesStage) { Remove-Item -Recurse -Force $ClassesStage }
+          New-Item -ItemType Directory -Path $ClassesStage -Force | Out-Null
+
+          $JavaSources = Get-ChildItem -Path "td-source\example\java\org\drinkless\tdlib" -Filter "*.java" -ErrorAction SilentlyContinue
+          if ($JavaSources -and $JavaSources.Count -gt 0) {
+            $srcList = Join-Path $ClassesStage "sources.txt"
+            $JavaSources.FullName | Set-Content -Path $srcList -Encoding ASCII
+            & javac -J-Xmx2g --release 17 -encoding UTF-8 -d $ClassesStage "@$srcList"
+            if ($LASTEXITCODE -ne 0) { throw "javac failed compiling TDLib Java bindings" }
+            Remove-Item -Path $srcList -Force
+          } else {
+            $ExistingClassRoot = Get-ChildItem -Path "td-source\example\java" -Recurse -Filter "Client.class" | Select-Object -First 1
+            if (-not $ExistingClassRoot) {
+              throw "CRITICAL: Neither TDLib Java sources nor compiled Client.class were found!"
+            }
+            $orgRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $ExistingClassRoot.DirectoryName))
+            Copy-Item -Path (Join-Path $orgRoot "org") -Destination $ClassesStage -Recurse -Force
+          }
+
+          $JarPath = Join-Path $OutDir "tdlib.jar"
+          & jar cf $JarPath -C $ClassesStage org
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $JarPath)) {
+            throw "CRITICAL: Failed packaging tdlib.jar"
+          }
+
+          # Copy matching Java classes under classes/ as well for inspection/direct classpath parity
+          $ClassesOut = Join-Path $OutDir "classes"
+          New-Item -ItemType Directory -Path $ClassesOut -Force | Out-Null
+          Copy-Item -Path (Join-Path $ClassesStage "org") -Destination $ClassesOut -Recurse -Force
+
+          # Verify every required file exists
+          foreach ($req in @("tdjni.dll", "libcrypto-3-x64.dll", "libssl-3-x64.dll", "zlib1.dll", "tdlib.jar")) {
+            $p = Join-Path $OutDir $req
+            if (-not (Test-Path $p) -or (Get-Item $p).Length -le 0) {
+              throw "Missing or empty bundle file: $req"
+            }
+          }
+
+          New-Item -ItemType Directory -Path "dist-tdlib" -Force | Out-Null
+          $ZipPath = Join-Path (Get-Location).Path "dist-tdlib\tdlib-windows-x64.zip"
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [System.IO.Compression.ZipFile]::CreateFromDirectory(
+            $OutDir,
+            $ZipPath,
+            [System.IO.Compression.CompressionLevel]::Optimal,
+            $false
+          )
+          $Hash = (Get-FileHash -Path $ZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+          [System.IO.File]::WriteAllText(
+            (Join-Path (Get-Location).Path "dist-tdlib\tdlib-windows-x64.zip.sha256"),
+            "$Hash  tdlib-windows-x64.zip`n",
+            $Utf8NoBom
+          )
+          Get-ChildItem -Path $OutDir | Format-Table Name, Length -AutoSize
+          Get-ChildItem -Path "dist-tdlib" | Format-Table Name, Length -AutoSize
+
+      - name: Publish tdlib-windows-x64.zip to tdlib-windows-latest Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: tdlib-windows-latest
+          name: "TDLib Windows x64 Prebuilt (tdjni.dll)"
+          body: |
+            Automated Windows x64 TDLib JNI build (`tdjni.dll`, `libcrypto-3-x64.dll`, `libssl-3-x64.dll`, `zlib1.dll`, `tdlib.jar`).
+            Consumed automatically by `.github/workflows/windows_build.yaml`.
+          prerelease: true
+          draft: false
+          make_latest: false
+          files: |
+            dist-tdlib/tdlib-windows-x64.zip
+            dist-tdlib/tdlib-windows-x64.zip.sha256
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1794,24 +1794,50 @@ internal fun TelegramScreen(
                 continueWatchingCloudVideo ?: currentVideos2.firstOrNull()
             }
 
-            val navScreenWidthDp = LocalConfiguration.current.screenWidthDp
-            val isCompactNavWidth = navScreenWidthDp < 410
-            val navFabSize = if (navScreenWidthDp < 370) 46.dp else if (isCompactNavWidth) 50.dp else 56.dp
-            val navHorizontalPad = if (navScreenWidthDp < 370) 10.dp else if (isCompactNavWidth) 12.dp else 16.dp
-            val navGap = if (isCompactNavWidth) 8.dp else 10.dp
-            val navIconSize = if (isCompactNavWidth) 18.dp else 20.dp
-            val navLabelFontSize = if (navScreenWidthDp < 370) 8.5.sp else 9.sp
-            val navPillShape = RoundedCornerShape(navFabSize / 2)
-            val navTabShape = RoundedCornerShape(((navFabSize - 8.dp) / 2).coerceAtLeast(16.dp))
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val navAvailableWidthDp = maxWidth.value
+                val isCompactNavWidth = navAvailableWidthDp < 410f
+                val navFabSize = when {
+                    navAvailableWidthDp < 340f -> 42.dp
+                    navAvailableWidthDp < 375f -> 46.dp
+                    isCompactNavWidth -> 50.dp
+                    else -> 56.dp
+                }
+                val navHorizontalPad = when {
+                    navAvailableWidthDp < 340f -> 8.dp
+                    navAvailableWidthDp < 375f -> 10.dp
+                    isCompactNavWidth -> 12.dp
+                    else -> 16.dp
+                }
+                val navGap = when {
+                    navAvailableWidthDp < 340f -> 6.dp
+                    isCompactNavWidth -> 8.dp
+                    else -> 10.dp
+                }
+                val navIconSize = when {
+                    navAvailableWidthDp < 340f -> 17.dp
+                    isCompactNavWidth -> 18.dp
+                    else -> 20.dp
+                }
+                val rawNavLabelSp = when {
+                    navAvailableWidthDp < 340f -> 8.0f
+                    navAvailableWidthDp < 375f -> 8.5f
+                    else -> 9.0f
+                }
+                val navLabelScaleCap = density.fontScale.coerceIn(1f, 1.15f) / density.fontScale.coerceAtLeast(1f)
+                val navLabelFontSize = (rawNavLabelSp * navLabelScaleCap).sp
+                val navPillShape = RoundedCornerShape(navFabSize / 2)
+                val navTabShape = RoundedCornerShape(((navFabSize - 8.dp) / 2).coerceAtLeast(16.dp))
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = navHorizontalPad)
-                    .padding(bottom = 16.dp + if (isMiniPlayerVisible) 80.dp else 0.dp),
-                horizontalArrangement = Arrangement.spacedBy(navGap, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = navHorizontalPad)
+                        .padding(bottom = 16.dp + if (isMiniPlayerVisible) 80.dp else 0.dp),
+                    horizontalArrangement = Arrangement.spacedBy(navGap, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                 // Left circle: Continue Watching in Mochi Obsidian Glass
                 val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
                 if (continueWatchingVideo2 != null) {
@@ -1903,7 +1929,7 @@ internal fun TelegramScreen(
                         .padding(horizontal = 6.dp, vertical = 4.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
-                    val tabWidth = (maxWidth - 2.dp) / 3
+                    val tabWidth = ((maxWidth - 2.dp) / 3f).coerceAtLeast(0.dp)
                     val indicatorOffset by animateDpAsState(
                         targetValue = (tabWidth + 1.dp) * selectedTabIndex,
                         animationSpec = spring(
@@ -2152,8 +2178,9 @@ internal fun TelegramScreen(
                             modifier = Modifier.size(if (isCompactNavWidth) 21.dp else 24.dp)
                         )
                     }
-                } else if (!isCompactNavWidth && continueWatchingVideo2 != null) {
-                    Spacer(modifier = Modifier.size(navFabSize))
+                    } else if (!isCompactNavWidth && continueWatchingVideo2 != null) {
+                        Spacer(modifier = Modifier.size(navFabSize))
+                    }
                 }
             }
         }

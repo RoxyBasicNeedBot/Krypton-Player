@@ -89,3 +89,13 @@ linux/_ci_build_config.env
 linux/ui-react/node_modules/
 linux/ui-react/dist/
 
+# Desktop native binaries (downloaded during CI / local setup)
+core/agni/src/androidMain/jniLibs/**/*.so
+desktopApp/resources/**/*.dll
+desktopApp/resources/**/*.exe
+desktopApp/resources/**/*.so
+desktopApp/resources/**/*.dylib
+
+# Windows installer & packaging build outputs
+windows-installer/build/
+dist-windows/

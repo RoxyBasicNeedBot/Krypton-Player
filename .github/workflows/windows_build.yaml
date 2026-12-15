@@ -1,0 +1,506 @@
+name: Build Windows Installer & MSIX
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "Unified version passed from parent workflow (e.g. 0.16.84)"
+        required: false
+        type: string
+        default: ""
+      tag_name:
+        description: "Unified GitHub release tag passed from parent workflow (e.g. v0.16.84)"
+        required: false
+        type: string
+        default: ""
+      release_id:
+        description: "Existing unified GitHub Release ID to attach Windows binaries to"
+        required: false
+        type: string
+        default: ""
+      publish_release:
+        description: "Publish draft release if needed"
+        required: false
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Publish official GitHub release (notifies users)"
+        required: false
+        type: boolean
+        default: false
+      release_tag:
+        description: "Optional explicit release tag override (e.g. v0.16.84)"
+        required: false
+        type: string
+        default: ""
+  pull_request:
+    branches: [ "main", "dev" ]
+    paths:
+      - "desktopApp/**"
+      - "core/model/**"
+      - "core/agni/**"
+      - "windows-installer/**"
+      - "gradle/libs.versions.toml"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "logo.png"
+      - ".github/workflows/windows_build.yaml"
+
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows x64 Installer (.exe), MSIX (.msix) & Portable (.zip)
+    if: github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]'
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Security Guardrail - Audit for Credential Leaks
+        run: python scripts/security_audit.py
+
+      - name: Generate Dynamic App Version
+        id: app_version
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version || '' }}
+          INPUT_TAG: ${{ inputs.tag_name || inputs.release_tag || '' }}
+          IS_STANDALONE_TAGLESS: ${{ inputs.release_id == '' && inputs.tag_name == '' && inputs.release_tag == '' && !startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          if [ -n "$INPUT_TAG" ]; then
+            python scripts/version_sync.py \
+              --run-number "${{ github.run_number }}" \
+              --ref "${{ github.ref }}" \
+              --override "$INPUT_TAG" \
+              --github-env \
+              --github-output
+          elif [ -n "$INPUT_VERSION" ]; then
+            python scripts/version_sync.py \
+              --run-number "${{ github.run_number }}" \
+              --ref "${{ github.ref }}" \
+              --override "v$INPUT_VERSION" \
+              --github-env \
+              --github-output
+          else
+            python scripts/version_sync.py \
+              --run-number "${{ github.run_number }}" \
+              --ref "${{ github.ref }}" \
+              --github-env \
+              --github-output
+            if [ "$IS_STANDALONE_TAGLESS" = "true" ]; then
+              python - <<'PY'
+              import os
+              for env_var in ("GITHUB_OUTPUT", "GITHUB_ENV"):
+                  path = os.environ[env_var]
+                  lines = open(path, "r", encoding="utf-8").read().splitlines()
+                  out = []
+                  for ln in lines:
+                      if env_var == "GITHUB_OUTPUT" and ln.startswith("tag_name="):
+                          out.append("tag_name=windows-" + ln.split("=", 1)[1])
+                      elif env_var == "GITHUB_ENV" and ln.startswith("APP_TAG_NAME="):
+                          out.append("APP_TAG_NAME=windows-" + ln.split("=", 1)[1])
+                      else:
+                          out.append(ln)
+                  open(path, "w", encoding="utf-8").write("\n".join(out) + "\n")
+              PY
+            fi
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: temurin
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          validate-wrappers: true
+          cache-cleanup: on-success
+          cache-read-only: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/dev' }}
+
+      - name: Set up MSVC x64 Developer Environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Download Windows libmpv-2.dll into desktopApp/resources/windows-x64/
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ResDir = Join-Path (Get-Location).Path "desktopApp\resources\windows-x64"
+          New-Item -ItemType Directory -Path $ResDir -Force | Out-Null
+
+          $Headers = @{
+            "User-Agent" = "KryptonPlayer-Windows-CI/1.0"
+            "Accept"     = "application/vnd.github+json"
+          }
+          if (-not [string]::IsNullOrWhiteSpace($env:GITHUB_TOKEN)) {
+            $Headers["Authorization"] = "Bearer $($env:GITHUB_TOKEN)"
+          }
+
+          $SelectedAsset = $null
+          foreach ($repo in @("zhongfly/mpv-winbuild-cmake", "shinchiro/mpv-winbuild-cmake")) {
+            try {
+              $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/latest" -Headers $Headers -TimeoutSec 30
+              $SelectedAsset = $rel.assets | Where-Object { $_.name -match '^mpv-dev-x86_64-(?!v3).*\.7z$' } | Select-Object -First 1
+              if (-not $SelectedAsset) {
+                $SelectedAsset = $rel.assets | Where-Object { $_.name -match '^mpv-dev-x86_64.*\.7z$' } | Select-Object -First 1
+              }
+              if ($SelectedAsset) {
+                Write-Host "Resolved Windows libmpv asset from ${repo}: $($SelectedAsset.name)"
+                break
+              }
+            } catch {
+              Write-Warning "Failed querying $repo releases: $_"
+            }
+          }
+
+          if (-not $SelectedAsset) {
+            throw "Unable to resolve mpv-dev-x86_64*.7z from zhongfly or shinchiro mpv-winbuild-cmake releases."
+          }
+
+          $ArchivePath = Join-Path $env:RUNNER_TEMP $SelectedAsset.name
+          $ExtractDir = Join-Path $env:RUNNER_TEMP "mpv-dev-extract"
+          if (Test-Path $ExtractDir) { Remove-Item -Recurse -Force $ExtractDir }
+          New-Item -ItemType Directory -Path $ExtractDir -Force | Out-Null
+
+          Invoke-WebRequest -Uri $SelectedAsset.browser_download_url -OutFile $ArchivePath -Headers @{ "User-Agent" = "KryptonPlayer-Windows-CI/1.0" } -TimeoutSec 180
+          $SevenZip = if (Get-Command "7z" -ErrorAction SilentlyContinue) { "7z" } else { "C:\Program Files\7-Zip\7z.exe" }
+          & $SevenZip x $ArchivePath "-o$ExtractDir" -y | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            throw "7z failed extracting $($SelectedAsset.name)"
+          }
+
+          $LibMpv = Get-ChildItem -Path $ExtractDir -Recurse -File | Where-Object { $_.Name -ieq "libmpv-2.dll" -or $_.Name -ieq "mpv-2.dll" } | Select-Object -First 1
+          if (-not $LibMpv) {
+            throw "libmpv-2.dll was not found inside $($SelectedAsset.name)"
+          }
+
+          $DestMpv = Join-Path $ResDir "libmpv-2.dll"
+          Copy-Item -Path $LibMpv.FullName -Destination $DestMpv -Force
+          Remove-Item -Path $ArchivePath, $ExtractDir -Recurse -Force -ErrorAction SilentlyContinue
+          Write-Host "Bundled libmpv-2.dll -> $DestMpv ($((Get-Item $DestMpv).Length) bytes)"
+
+      - name: Optionally Download Prebuilt Windows TDLib (tdjni.dll)
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          $ResDir = Join-Path (Get-Location).Path "desktopApp\resources\windows-x64"
+          New-Item -ItemType Directory -Path $ResDir -Force | Out-Null
+
+          $Headers = @{
+            "User-Agent" = "KryptonPlayer-Windows-CI/1.0"
+            "Accept"     = "application/vnd.github+json"
+          }
+          if (-not [string]::IsNullOrWhiteSpace($env:GITHUB_TOKEN)) {
+            $Headers["Authorization"] = "Bearer $($env:GITHUB_TOKEN)"
+          }
+
+          $Asset = $null
+          try {
+            $Rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/tdlib-windows-latest" -Headers $Headers -TimeoutSec 30
+            $Asset = $Rel.assets | Where-Object { $_.name -eq "tdlib-windows-x64.zip" } | Select-Object -First 1
+          } catch {
+            Write-Host "Info: Prebuilt release tag 'tdlib-windows-latest' not found yet; continuing without bundled tdjni.dll."
+          }
+
+          if ($Asset) {
+            $ZipPath = Join-Path $env:RUNNER_TEMP "tdlib-windows-x64.zip"
+            $StageDir = Join-Path $env:RUNNER_TEMP "tdlib-win-extract"
+            if (Test-Path $StageDir) { Remove-Item -Recurse -Force $StageDir }
+
+            $HeadersDownload = @{
+              "User-Agent" = "KryptonPlayer-Windows-CI/1.0"
+              "Accept"     = "application/octet-stream"
+            }
+            if (-not [string]::IsNullOrWhiteSpace($env:GITHUB_TOKEN)) {
+              $HeadersDownload["Authorization"] = "Bearer $($env:GITHUB_TOKEN)"
+            }
+            Invoke-WebRequest -Uri $Asset.url -OutFile $ZipPath -Headers $HeadersDownload -TimeoutSec 180
+            Expand-Archive -Path $ZipPath -DestinationPath $StageDir -Force
+
+            foreach ($dll in @("tdjni.dll", "libcrypto-3-x64.dll", "libssl-3-x64.dll", "zlib1.dll")) {
+              $found = Get-ChildItem -Path $StageDir -Recurse -Filter $dll | Select-Object -First 1
+              if ($found) {
+                Copy-Item -Path $found.FullName -Destination (Join-Path $ResDir $dll) -Force
+                Write-Host "Staged TDLib native binary: $dll ($($found.Length) bytes)"
+              }
+            }
+
+            $TdJar = Get-ChildItem -Path $StageDir -Recurse -Filter "tdlib.jar" | Select-Object -First 1
+            if ($TdJar -and $TdJar.Length -gt 0) {
+              $TargetJar = Join-Path (Get-Location).Path "core\data\libs\tdlib.jar"
+              Copy-Item -Path $TdJar.FullName -Destination $TargetJar -Force
+              Write-Host "Synced matching Windows tdlib.jar ($($TdJar.Length) bytes)"
+            }
+            Remove-Item -Path $ZipPath, $StageDir -Recurse -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Build Compose Desktop Windows Distributable (:desktopApp:createDistributable)
+        run: .\gradlew.bat :desktopApp:createDistributable --no-daemon
+        env:
+          APP_VERSION_NAME: ${{ steps.app_version.outputs.version }}
+          APP_VERSION_CODE: ${{ steps.app_version.outputs.version_code }}
+          ARCH_API_URL: ${{ secrets.ARCH_API_URL }}
+          ARCH_CLIENT_KEY: ${{ secrets.ARCH_CLIENT_KEY }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          FANART_API_KEY: ${{ secrets.FANART_API_KEY }}
+          OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+
+      - name: Build Custom .exe Installer, MSIX Package & Portable ZIP
+        shell: pwsh
+        env:
+          APP_VERSION_NAME: ${{ steps.app_version.outputs.version }}
+          WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
+          WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
+          MSIX_PFX_BASE64: ${{ secrets.MSIX_PFX_BASE64 }}
+          MSIX_PFX_PASSWORD: ${{ secrets.MSIX_PFX_PASSWORD }}
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME || 'RoxyBasicNeedBot.KryptonPlayer' }}
+          MSIX_PUBLISHER: ${{ secrets.MSIX_PUBLISHER || vars.MSIX_PUBLISHER || 'CN=RoxyBasicNeedBot' }}
+        run: |
+          python -m pip install --quiet pillow
+          & windows-installer\scripts\build_windows_installer.ps1 -Version "$env:APP_VERSION_NAME"
+          if ($LASTEXITCODE -ne 0) {
+            throw "build_windows_installer.ps1 failed with exit code $LASTEXITCODE"
+          }
+
+      - name: Smoke Checks (PE x64 Validation, Silent Install/Uninstall, MakeAppx Unpack)
+        shell: pwsh
+        run: |
+          function Assert-PE64 {
+            param([string]$FilePath)
+            if (-not (Test-Path $FilePath)) { throw "Missing executable: $FilePath" }
+            $fs = [System.IO.File]::OpenRead($FilePath)
+            try {
+              $br = New-Object System.IO.BinaryReader($fs)
+              if ($br.ReadUInt16() -ne 0x5A4D) { throw "Invalid MZ header in $FilePath" }
+              $fs.Seek(0x3C, [System.IO.SeekOrigin]::Begin) | Out-Null
+              $peOff = $br.ReadInt32()
+              $fs.Seek($peOff, [System.IO.SeekOrigin]::Begin) | Out-Null
+              if ($br.ReadUInt32() -ne 0x00004550) { throw "Invalid PE signature in $FilePath" }
+              $machine = $br.ReadUInt16()
+              if ($machine -ne 0x8664) { throw "Expected x64 machine (0x8664), got 0x$($machine.ToString('X4')) in $FilePath" }
+              Write-Host "PE x64 verified: $FilePath ($($fs.Length) bytes)"
+            } finally {
+              $fs.Dispose()
+            }
+          }
+
+          $DistExe = "desktopApp\build\compose\binaries\main\app\Krypton Player\Krypton Player.exe"
+          $SetupExe = "dist-windows\KryptonPlayer-Setup-x64.exe"
+          $MsixPkg = "dist-windows\KryptonPlayer-x64.msix"
+          $PortableZip = "dist-windows\KryptonPlayer-win-x64-portable.zip"
+          $ShaFile = "dist-windows\KryptonPlayer-windows.sha256"
+
+          Assert-PE64 $DistExe
+          Assert-PE64 $SetupExe
+
+          # Verify silent /S install and /UNINSTALL end-to-end
+          $SmokeDir = Join-Path $env:RUNNER_TEMP "krypton-smoke-install"
+          if (Test-Path $SmokeDir) { Remove-Item -Recurse -Force $SmokeDir }
+
+          $proc = Start-Process -FilePath (Resolve-Path $SetupExe).Path -ArgumentList "/S", "/DIR=`"$SmokeDir`"" -Wait -PassThru
+          if ($proc.ExitCode -ne 0) {
+            throw "Silent installer smoke test failed with exit code $($proc.ExitCode)"
+          }
+          foreach ($f in @("Krypton Player.exe", "libmpv-2.dll", "unins000.exe")) {
+            $p = Join-Path $SmokeDir $f
+            if (-not (Test-Path $p)) { throw "Silent install missing expected file: $p" }
+          }
+          if (-not (Test-Path "Registry::HKEY_CURRENT_USER\Software\Classes\KryptonPlayer.Media\shell\open\command")) {
+            throw "Per-user media ProgID registry association was not created!"
+          }
+          Write-Host "Silent /S install & registry associations verified in $SmokeDir"
+
+          $uproc = Start-Process -FilePath (Resolve-Path $SetupExe).Path -ArgumentList "/UNINSTALL", "/S", "/DIR=`"$SmokeDir`"" -Wait -PassThru
+          if ($uproc.ExitCode -ne 0) {
+            throw "Silent /UNINSTALL smoke test failed with exit code $($uproc.ExitCode)"
+          }
+          for ($i = 0; $i -lt 20; $i++) {
+            if (-not (Test-Path (Join-Path $SmokeDir "Krypton Player.exe"))) { break }
+            Start-Sleep -Milliseconds 250
+          }
+          if (Test-Path (Join-Path $SmokeDir "Krypton Player.exe")) {
+            throw "Silent /UNINSTALL did not remove Krypton Player.exe!"
+          }
+          Write-Host "Silent /UNINSTALL smoke test passed cleanly!"
+
+          # Verify MSIX structure with MakeAppx unpack
+          $MakeAppx = Get-ChildItem -Path "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\MakeAppx.exe" -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $MakeAppx) {
+            throw "MakeAppx.exe not found for MSIX unpack check."
+          }
+          $MsixUnpack = Join-Path $env:RUNNER_TEMP "msix-unpack"
+          if (Test-Path $MsixUnpack) { Remove-Item -Recurse -Force $MsixUnpack }
+          & $MakeAppx.FullName unpack /o /p (Resolve-Path $MsixPkg).Path /d $MsixUnpack
+          if ($LASTEXITCODE -ne 0) {
+            throw "MakeAppx unpack sanity check failed with exit code $LASTEXITCODE"
+          }
+          foreach ($req in @("AppxManifest.xml", "Krypton Player.exe", "libmpv-2.dll", "Assets\StoreLogo.png", "Assets\FileIcon.png")) {
+            if (-not (Test-Path (Join-Path $MsixUnpack $req))) {
+              throw "Unpacked MSIX missing required entry: $req"
+            }
+          }
+          Remove-Item -Recurse -Force $MsixUnpack -ErrorAction SilentlyContinue
+          Write-Host "MSIX unpack sanity check passed!"
+
+          # Verify portable ZIP & SHA-256 manifest
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $PortableZip).Path)
+          try {
+            if ($zip.Entries.Count -lt 10) { throw "Portable ZIP looks unexpectedly empty ($($zip.Entries.Count) entries)" }
+          } finally {
+            $zip.Dispose()
+          }
+          if (-not (Test-Path $ShaFile)) { throw "Missing checksum manifest: $ShaFile" }
+          Get-Content $ShaFile
+
+      - name: Upload Windows Release Assets (Unified or Standalone Release)
+        if: >-
+          inputs.release_id != '' || (
+            github.event_name == 'workflow_dispatch' &&
+            github.actor != 'dependabot[bot]' &&
+            github.actor != 'renovate[bot]' &&
+            (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/tags/v'))
+          )
+        shell: python
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_SHA: ${{ github.sha }}
+          RELEASE_ID: ${{ inputs.release_id || '' }}
+          TAG_NAME: ${{ steps.app_version.outputs.tag_name }}
+          VERSION: ${{ steps.app_version.outputs.version }}
+          PUBLISH_RELEASE: ${{ inputs.publish_release == true || (github.event_name == 'workflow_dispatch' && inputs.release == true) }}
+        run: |
+          import glob, json, os, sys, time, urllib.error, urllib.parse, urllib.request
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          release_id_override = os.environ.get("RELEASE_ID", "").strip()
+          tag = os.environ["TAG_NAME"]
+          version = os.environ["VERSION"]
+          publish_release = os.environ.get("PUBLISH_RELEASE", "").lower() == "true"
+          token = os.environ["GITHUB_TOKEN"]
+
+          headers_json = {
+              "Authorization": f"Bearer {token}",
+              "Accept": "application/vnd.github+json",
+              "User-Agent": "KryptonPlayer-Windows-CI/1.0",
+              "X-GitHub-Api-Version": "2022-11-28",
+          }
+
+          def api_req(url, method="GET", payload=None):
+              data = json.dumps(payload).encode("utf-8") if payload is not None else None
+              h = dict(headers_json)
+              if data is not None:
+                  h["Content-Type"] = "application/json"
+              req = urllib.request.Request(url, data=data, headers=h, method=method)
+              with urllib.request.urlopen(req, timeout=60) as resp:
+                  return json.loads(resp.read().decode("utf-8"))
+
+          release = None
+          if release_id_override:
+              release = api_req(f"https://api.github.com/repos/{repo}/releases/{release_id_override}")
+          else:
+              # Look up existing release by tag (including drafts) so we never clobber an existing release's draft/published status
+              releases = api_req(f"https://api.github.com/repos/{repo}/releases?per_page=100")
+              release = next((r for r in releases if r.get("tag_name") == tag), None)
+              if release is None:
+                  try:
+                      release = api_req(f"https://api.github.com/repos/{repo}/releases/tags/{urllib.parse.quote(tag)}")
+                  except urllib.error.HTTPError as exc:
+                      if exc.code != 404:
+                          raise
+
+          if release is None:
+              is_draft = not publish_release
+              title = (
+                  f"KryptonPlayer {tag} (Windows x64)"
+                  if not is_draft
+                  else f"KryptonPlayer {tag} (Windows Draft Build)"
+              )
+              body = (
+                  f"### KryptonPlayer {tag} Windows x64 Release\n"
+                  "- **KryptonPlayer-Setup-x64.exe**: Custom frameless dark Liquid Glass per-user installer (includes `libmpv-2.dll`, shortcuts & file associations).\n"
+                  "- **KryptonPlayer-x64.msix**: Microsoft Store Desktop Bridge MSIX package.\n"
+                  "- **KryptonPlayer-win-x64-portable.zip**: Self-contained portable x64 archive.\n"
+              )
+              release = api_req(
+                  f"https://api.github.com/repos/{repo}/releases",
+                  method="POST",
+                  payload={
+                      "tag_name": tag,
+                      "target_commitish": os.environ["GITHUB_SHA"],
+                      "name": title,
+                      "body": body,
+                      "draft": is_draft,
+                      "prerelease": False,
+                      "make_latest": "true" if not is_draft else "false",
+                  },
+              )
+              print(f"Created {'published' if not is_draft else 'draft'} release id={release['id']} tag={tag}")
+          else:
+              print(f"Attaching Windows assets to existing release id={release['id']} tag={release.get('tag_name', tag)} (draft={release.get('draft')})")
+              if publish_release and release.get("draft"):
+                  release = api_req(
+                      f"https://api.github.com/repos/{repo}/releases/{release['id']}",
+                      method="PATCH",
+                      payload={"draft": False, "make_latest": "true"},
+                  )
+                  print(f"Published draft release id={release['id']} tag={tag}")
+
+          release_id = release["id"]
+          existing_assets = {
+              a["name"]: a["id"]
+              for a in api_req(f"https://api.github.com/repos/{repo}/releases/{release_id}/assets?per_page=100")
+          }
+
+          files = sorted(glob.glob("dist-windows/*"))
+          if not files:
+              sys.exit("No Windows release assets found in dist-windows/")
+
+          for path in files:
+              name = os.path.basename(path)
+              if name in existing_assets:
+                  del_req = urllib.request.Request(
+                      f"https://api.github.com/repos/{repo}/releases/assets/{existing_assets[name]}",
+                      headers=headers_json,
+                      method="DELETE",
+                  )
+                  with urllib.request.urlopen(del_req, timeout=60):
+                      pass
+
+              upload_url = f"https://uploads.github.com/repos/{repo}/releases/{release_id}/assets?name={urllib.parse.quote(name)}"
+              with open(path, "rb") as fh:
+                  blob = fh.read()
+              up_headers = {**headers_json, "Content-Type": "application/octet-stream"}
+              for attempt in range(1, 4):
+                  try:
+                      up_req = urllib.request.Request(upload_url, data=blob, headers=up_headers, method="POST")
+                      with urllib.request.urlopen(up_req, timeout=300) as resp:
+                          print(f"Uploaded {name} ({len(blob)} bytes) -> HTTP {resp.status}")
+                      break
+                  except urllib.error.HTTPError as exc:
+                      err_body = exc.read().decode("utf-8", errors="replace")
+                      if attempt == 3 or exc.code < 500:
+                          raise RuntimeError(f"Failed uploading {name}: HTTP {exc.code} {err_body}") from exc
+                      time.sleep(attempt * 3)
