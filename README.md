@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `██████████████░░░░░░` **68%** (17 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 15, 2026 • 18:50 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 15, 2026 • 18:53 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -406,11 +406,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`8876fab`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8876fab62e97f7e1cbef32e0362459490bd8daed) | fix(pages,css): uncrop 16:9 v0.16.31 Quick Look banners and add asset... | `@RoxyBasicNeedBot` | Dec 15, 2026 |
+| [`faf9a50`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/faf9a50a1454fe4d6d0e475bc068f6fd010374d6) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 15, 2026 |
 | [`eac7e5b`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/eac7e5b3d2b0a059a7e931ee441c17764070db24) | feat(pages): integrate v0.16.31 Quick Look showcase cards alongside s... | `@RoxyBasicNeedBot` | Dec 15, 2026 |
 | [`cd77320`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/cd77320b7c34a2e6fe49caa6229e7e173fabbc59) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 15, 2026 |
 | [`a02ef94`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a02ef94a5d12cad9051520687d4445c0a37db1e9) | fix(pages,css): constrain hero radial mask radii within bounds so all... | `@RoxyBasicNeedBot` | Dec 15, 2026 |
-| [`186a7fc`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/186a7fc5d5eacf5446b2155a965e66e3a4d7be9f) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 15, 2026 |
-| [`6e3576f`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/6e3576f738f2c56fa8de46dc4a9e01c65e475275) | feat(pages): blend seamless #0e0e0f Nano Banana studio visuals across... | `@RoxyBasicNeedBot` | Dec 15, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
