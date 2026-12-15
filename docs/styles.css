@@ -636,7 +636,7 @@ input {
 }
 
 .mod-col {
-  flex: 0 0 clamp(300px, 31vw, 410px);
+  flex: 0 0 clamp(320px, 34vw, 450px);
   scroll-snap-align: start;
   display: flex;
   flex-direction: column;
@@ -675,7 +675,7 @@ input {
 
 .mod-card {
   position: relative;
-  height: clamp(390px, 54svh, 480px);
+  height: 100%;
   border-radius: 34px;
   background: var(--card);
   overflow: hidden;
@@ -691,7 +691,8 @@ input {
 }
 
 .mod-banner {
-  height: 55%;
+  width: 100%;
+  aspect-ratio: 16 / 9;
   background: transparent;
   overflow: hidden;
   position: relative;
@@ -703,8 +704,8 @@ input {
   height: 100%;
   object-fit: cover;
   object-position: center;
-  -webkit-mask-image: linear-gradient(to bottom, #000 66%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 66%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 72%, transparent 100%);
 }
 
 .mod-body {
