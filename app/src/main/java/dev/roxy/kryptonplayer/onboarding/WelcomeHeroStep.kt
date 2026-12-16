@@ -4,13 +4,18 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,15 +24,21 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
+import dev.roxy.kryptonplayer.core.ui.components.MochyMotion
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -224,18 +235,19 @@ private fun rememberWelcomeClock(): FloatState {
  */
 @Composable
 internal fun WelcomeHeroStep(
-    isHiding: Boolean,
     onNext: () -> Unit,
 ) {
     val seconds = rememberWelcomeClock()
     val enter = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        enter.animateTo(1f, tween(650, easing = FastOutSlowInEasing))
+        enter.animateTo(1f, tween(760, easing = FastOutSlowInEasing))
     }
-    val leave by animateFloatAsState(
-        targetValue = if (isHiding) 1f else 0f,
-        animationSpec = tween(360, easing = FastOutSlowInEasing),
-        label = "welcomeLeave",
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.97f else 1f,
+        animationSpec = MochyMotion.SpringSnappy,
+        label = "welcomePressScale",
     )
 
     BoxWithConstraints(
@@ -243,7 +255,7 @@ internal fun WelcomeHeroStep(
             .fillMaxSize()
             .background(KryptonOnbColors.Page)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = null,
                 onClickLabel = stringResource(R.string.onb_next),
                 role = Role.Button,
@@ -255,10 +267,10 @@ internal fun WelcomeHeroStep(
             min(maxWidth.value / 400f, maxHeight.value / 820f).coerceIn(0.82f, 1.25f)
         }
         val titleStart = (30f * unit).dp
-        val titleTop = (66f * unit).dp
-        val wordsTop = (205f * unit).dp
+        val titleTop = (62f * unit).dp
+        val wordsTop = (200f * unit).dp
         val wordsFontSize = (104f * unit).dp
-        val fadeHeight = (240f * unit).dp
+        val fadeHeight = (260f * unit).dp
 
         // Layer 1: Batch-drawn matte dot grid
         KryptonWelcomeDots(spacing = (22f * unit).dp)
@@ -270,7 +282,31 @@ internal fun WelcomeHeroStep(
             firstRowTop = wordsTop,
         )
 
-        // Layer 3: Custom Krypton anime mascot (transparent cutout with gentle breathing idle motion)
+        // Layer 2.5: Soft cinema spotlight halo behind the mascot
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = enter.value },
+        ) {
+            val t = seconds.floatValue
+            val pulse = 1f + 0.045f * sin(t * 1.4f)
+            val center = Offset(size.width * 0.5f, size.height * 0.62f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        KryptonOnbColors.SilverAccent.copy(alpha = 0.16f),
+                        Color.White.copy(alpha = 0.05f),
+                        Color.Transparent,
+                    ),
+                    center = center,
+                    radius = (size.minDimension * 0.58f) * pulse,
+                ),
+                radius = (size.minDimension * 0.58f) * pulse,
+                center = center,
+            )
+        }
+
+        // Layer 3: Custom Krypton anime mascot (transparent cutout with breathing & subtle tilt)
         val mascotWidth = (maxWidth * 1.02f).coerceAtMost(500.dp)
         val mascotHeight = (maxHeight * 0.72f).coerceAtMost(640.dp)
         Image(
@@ -285,12 +321,14 @@ internal fun WelcomeHeroStep(
                 .graphicsLayer {
                     val t = seconds.floatValue
                     val breathY = sin(t * 1.65f) * 5.dp.toPx()
-                    val gentleTilt = sin(t * 0.95f) * 0.85f
-                    val enterRise = (1f - enter.value) * 34.dp.toPx()
-                    val exitDrop = leave * 56.dp.toPx()
-                    translationY = breathY + enterRise + exitDrop
+                    val gentleTilt = sin(t * 0.95f) * 0.9f
+                    val enterRise = (1f - enter.value) * 42.dp.toPx()
+                    val enterScale = 0.92f + 0.08f * enter.value
+                    translationY = breathY + enterRise
                     rotationZ = gentleTilt
-                    alpha = enter.value * (1f - leave)
+                    scaleX = enterScale * pressScale
+                    scaleY = enterScale * pressScale
+                    alpha = enter.value
                 },
         )
 
@@ -303,7 +341,7 @@ internal fun WelcomeHeroStep(
                 .background(
                     Brush.verticalGradient(
                         0f to Color.Transparent,
-                        0.55f to KryptonOnbColors.Page.copy(alpha = 0.86f),
+                        0.48f to KryptonOnbColors.Page.copy(alpha = 0.84f),
                         1f to KryptonOnbColors.Page,
                     ),
                 ),
@@ -315,8 +353,9 @@ internal fun WelcomeHeroStep(
                 .align(Alignment.TopStart)
                 .padding(start = titleStart, top = titleTop)
                 .graphicsLayer {
-                    alpha = enter.value * (1f - leave)
-                    translationY = (1f - enter.value) * 18.dp.toPx()
+                    val headerProgress = ((enter.value - 0.05f) / 0.75f).coerceIn(0f, 1f)
+                    alpha = headerProgress
+                    translationY = (1f - headerProgress) * 22.dp.toPx()
                 },
         ) {
             Text(
@@ -339,34 +378,74 @@ internal fun WelcomeHeroStep(
             )
         }
 
-        // Layer 6: Bottom-left closing line ("Let's start watching! / Tap anywhere to continue")
+        // Layer 6: Bottom interactive pill CTA + subtle arrow pulse
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
+                .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(start = titleStart, end = 24.dp, bottom = 30.dp)
+                .padding(start = titleStart, end = titleStart, bottom = 28.dp)
                 .graphicsLayer {
-                    alpha = enter.value * (1f - leave)
+                    val ctaProgress = ((enter.value - 0.25f) / 0.75f).coerceIn(0f, 1f)
+                    alpha = ctaProgress
+                    translationY = (1f - ctaProgress) * 20.dp.toPx()
+                    scaleX = pressScale
+                    scaleY = pressScale
                 },
         ) {
-            Text(
-                text = stringResource(R.string.onb_lets_watch),
-                fontFamily = JioHotstarFontFamily,
-                color = KryptonOnbColors.ClosingLine,
-                fontSize = (23f * unit).sp,
-                lineHeight = (27f * unit).sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = KryptonTitleTracking,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = stringResource(R.string.onb_tap_anywhere),
-                fontFamily = JioHotstarFontFamily,
-                color = KryptonOnbColors.Muted,
-                fontSize = (14f * unit).sp,
-                lineHeight = (18f * unit).sp,
-                fontWeight = FontWeight.SemiBold,
-            )
+            Surface(
+                shape = CircleShape,
+                color = KryptonOnbColors.Card.copy(alpha = 0.94f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.onb_lets_watch),
+                            fontFamily = JioHotstarFontFamily,
+                            color = KryptonOnbColors.Title,
+                            fontSize = (18f * unit).sp,
+                            lineHeight = (22f * unit).sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = KryptonTitleTracking,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(R.string.onb_tap_anywhere),
+                            fontFamily = JioHotstarFontFamily,
+                            color = KryptonOnbColors.Muted,
+                            fontSize = (13f * unit).sp,
+                            lineHeight = (16f * unit).sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .background(KryptonOnbColors.ButtonPrimaryBg, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                            contentDescription = stringResource(R.string.onb_next),
+                            tint = KryptonOnbColors.ButtonPrimaryText,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .graphicsLayer {
+                                    translationX = sin(seconds.floatValue * 3.4f) * 2.5.dp.toPx()
+                                },
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -376,7 +455,6 @@ internal fun WelcomeHeroStep(
 private fun WelcomeHeroStepPreview() {
     KryptonPlayerTheme {
         WelcomeHeroStep(
-            isHiding = false,
             onNext = {},
         )
     }

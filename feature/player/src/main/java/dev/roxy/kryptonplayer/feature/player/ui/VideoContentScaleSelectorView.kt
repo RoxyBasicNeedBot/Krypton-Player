@@ -1,5 +1,6 @@
 package dev.roxy.kryptonplayer.feature.player.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -30,9 +31,10 @@ fun BoxScope.VideoContentScaleSelectorView(
         Column(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = 24.dp)
-                .padding(horizontal = 24.dp)
+                .padding(horizontal = 20.dp)
+                .padding(top = 4.dp, bottom = 24.dp)
                 .selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             VideoContentScale.entries.forEach { contentScale ->
                 RadioButtonRow(

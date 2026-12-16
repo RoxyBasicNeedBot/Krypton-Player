@@ -1,10 +1,15 @@
 package dev.roxy.kryptonplayer.onboarding
 
-import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -27,6 +32,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddAPhoto
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
@@ -38,11 +44,14 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,26 +71,37 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import dev.roxy.kryptonplayer.R
+import dev.roxy.kryptonplayer.core.ui.components.MochyMotion
 import dev.roxy.kryptonplayer.core.ui.preview.DayNightPreview
 import dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily
 import dev.roxy.kryptonplayer.core.ui.theme.KryptonPlayerTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.io.FileOutputStream
 import kotlin.math.abs
 import kotlin.math.sin
 
 /**
- * Custom Canvas-drawn cinema engine graphic banner: crisp audio/video timeline bars
- * with crossing bezier playback curves inside a hairline-bordered dark frame.
+ * Live 60fps Canvas-drawn cinema engine graphic banner: continuous animated waveform bars
+ * with flowing bezier playback curves synced to active setup features.
  */
 @Composable
 internal fun CinemaEngineBanner(
+    activeFeatureCount: Int = 3,
     modifier: Modifier = Modifier,
 ) {
-    val phase = 0.85f
+    var phase by remember { mutableFloatStateOf(0.85f) }
+    LaunchedEffect(Unit) {
+        var startNanos = 0L
+        while (true) {
+            withFrameNanos { now ->
+                if (startNanos == 0L) startNanos = now
+                phase = 0.85f + ((now - startNanos) / 1_000_000_000f) * 2.1f
+            }
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -100,16 +120,17 @@ internal fun CinemaEngineBanner(
             val mid = h / 2f
             val bars = 60
             val gap = w / bars
+            val activityScale = 0.55f + (activeFeatureCount.coerceIn(0, 3) / 3f) * 0.45f
 
             for (i in 0 until bars) {
                 val x = i * gap + gap / 2f
                 val t = i / (bars - 1f)
                 val outgoing = (1f - t) * (1f - t)
                 val incoming = t * t
-                val wave = 0.52f + 0.48f * abs(sin(i * 1.6f + phase * (if (i % 2 == 0) 1f else -1f)))
-                val amp = (maxOf(outgoing, incoming) * 0.88f + 0.10f) * wave * mid
+                val wave = 0.44f + 0.56f * abs(sin(i * 0.52f + phase * (if (i % 2 == 0) 1f else -0.85f)))
+                val amp = (maxOf(outgoing, incoming) * 0.88f + 0.10f) * wave * mid * activityScale
                 drawLine(
-                    color = Color.White.copy(alpha = 0.45f + 0.48f * maxOf(outgoing, incoming)),
+                    color = Color.White.copy(alpha = (0.38f + 0.52f * maxOf(outgoing, incoming)) * activityScale),
                     start = Offset(x, mid - amp),
                     end = Offset(x, mid + amp),
                     strokeWidth = gap * 0.40f,
@@ -117,21 +138,22 @@ internal fun CinemaEngineBanner(
                 )
             }
 
+            val curveOffset = sin(phase * 0.8f) * (h * 0.08f)
             val curveStroke = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
             val curveA = Path().apply {
                 moveTo(0f, 0f)
-                cubicTo(w * 0.44f, 0f, w * 0.56f, h, w, h)
+                cubicTo(w * 0.44f, curveOffset, w * 0.56f, h - curveOffset, w, h)
             }
             val curveB = Path().apply {
                 moveTo(0f, h)
-                cubicTo(w * 0.44f, h, w * 0.56f, 0f, w, 0f)
+                cubicTo(w * 0.44f, h - curveOffset, w * 0.56f, curveOffset, w, 0f)
             }
             drawPath(curveA, Color(0xFF9A9A9A), style = curveStroke)
-            drawPath(curveB, Color(0xFFD0D0D0), style = curveStroke)
+            drawPath(curveB, Color(0xFFDCDCDC), style = curveStroke)
         }
 
         Text(
-            text = "HDR · 60FPS",
+            text = "LIBMPV · 4K HDR",
             fontFamily = JioHotstarFontFamily,
             color = KryptonOnbColors.Title,
             fontSize = 11.sp,
@@ -142,9 +164,9 @@ internal fun CinemaEngineBanner(
         )
 
         Text(
-            text = "KRYPTON ENGINE",
+            text = "KRYPTON ENGINE · $activeFeatureCount/3 ACTIVE",
             fontFamily = JioHotstarFontFamily,
-            color = KryptonOnbColors.Muted,
+            color = if (activeFeatureCount > 0) KryptonOnbColors.Title else KryptonOnbColors.Muted,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier
@@ -156,20 +178,27 @@ internal fun CinemaEngineBanner(
 
 /**
  * User Profile Card in Onboarding — allows the user to pick their profile photo and enter their display name,
- * saving directly to `krypton_profile_prefs` so it appears on the Krypton Pass ID Card, Home top bar, and Krypton Hub.
+ * saving directly through `OnboardingProfilePrefs` so it appears on the Krypton Pass ID Card, Home top bar, and Hub.
  */
 @Composable
-internal fun OnboardingUserProfileCard() {
+internal fun OnboardingUserProfileCard(
+    onAvatarUpdated: () -> Unit = {},
+) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
-    val profilePrefs = remember { context.getSharedPreferences("krypton_profile_prefs", Context.MODE_PRIVATE) }
 
     var username by remember {
-        mutableStateOf(profilePrefs.getString("username", "") ?: "")
+        mutableStateOf(OnboardingProfilePrefs.getRawUsername(context))
     }
     var profilePicUri by remember {
-        mutableStateOf(profilePrefs.getString("profile_pic_uri", null))
+        mutableStateOf(OnboardingProfilePrefs.getProfilePicUri(context))
+    }
+
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            OnboardingProfilePrefs.ensureCardIdentity(context)
+        }
     }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -178,24 +207,10 @@ internal fun OnboardingUserProfileCard() {
         if (uri != null) {
             scope.launch {
                 val savedPath = withContext(Dispatchers.IO) {
-                    runCatching {
-                        val destFile = File(context.filesDir, "user_profile_avatar_${System.currentTimeMillis()}.jpg")
-                        context.contentResolver.openInputStream(uri)?.use { input ->
-                            FileOutputStream(destFile).use { output ->
-                                input.copyTo(output)
-                            }
-                        }
-                        // Clean up old avatar files
-                        context.filesDir.listFiles()?.forEach { file ->
-                            if (file.name.startsWith("user_profile_avatar_") && file.absolutePath != destFile.absolutePath) {
-                                runCatching { file.delete() }
-                            }
-                        }
-                        destFile.absolutePath
-                    }.getOrNull() ?: uri.toString()
+                    OnboardingProfilePrefs.saveAvatarFromUri(context, uri)
                 }
                 profilePicUri = savedPath
-                profilePrefs.edit().putString("profile_pic_uri", savedPath).apply()
+                onAvatarUpdated()
             }
         }
     }
@@ -215,47 +230,81 @@ internal fun OnboardingUserProfileCard() {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // Circular Profile Photo Picker
+            // Circular Profile Photo Picker with subtle edit badge
             Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(CircleShape)
-                    .background(KryptonOnbColors.CardElevated)
-                    .border(1.2.dp, Color.White.copy(alpha = 0.28f), CircleShape)
-                    .clickable {
-                        photoPickerLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                        )
-                    }
-                    .testTag("onboarding_profile_avatar_picker"),
+                modifier = Modifier.size(66.dp),
                 contentAlignment = Alignment.Center,
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .background(KryptonOnbColors.CardElevated)
+                        .border(1.2.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                        .clickable {
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            )
+                        }
+                        .testTag("onboarding_profile_avatar_picker"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AnimatedContent(
+                        targetState = profilePicUri,
+                        transitionSpec = {
+                            (fadeIn(tween(240, easing = MochyMotion.EaseOut)) +
+                                scaleIn(tween(240, easing = MochyMotion.EaseOut), initialScale = 0.88f))
+                                .togetherWith(fadeOut(tween(180)))
+                        },
+                        label = "onbAvatarSwap",
+                    ) { currentPhoto ->
+                        if (!currentPhoto.isNullOrBlank()) {
+                            val model = if (currentPhoto.contains("://")) currentPhoto else "file://$currentPhoto"
+                            AsyncImage(
+                                model = model,
+                                contentDescription = "Profile Photo",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop,
+                            )
+                        } else {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AddAPhoto,
+                                    contentDescription = "Choose Profile Photo",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "Photo",
+                                    fontFamily = JioHotstarFontFamily,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = KryptonOnbColors.Subtitle,
+                                )
+                            }
+                        }
+                    }
+                }
+
                 if (!profilePicUri.isNullOrBlank()) {
-                    val model = if (profilePicUri!!.contains("://")) profilePicUri else "file://$profilePicUri"
-                    AsyncImage(
-                        model = model,
-                        contentDescription = "Profile Photo",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop,
-                    )
-                } else {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(KryptonOnbColors.ButtonPrimaryBg)
+                            .border(1.5.dp, KryptonOnbColors.Card, CircleShape),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.AddAPhoto,
-                            contentDescription = "Choose Profile Photo",
-                            tint = Color.White,
-                            modifier = Modifier.size(22.dp),
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "Photo",
-                            fontFamily = JioHotstarFontFamily,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = KryptonOnbColors.Subtitle,
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = null,
+                            tint = KryptonOnbColors.ButtonPrimaryText,
+                            modifier = Modifier.size(12.dp),
                         )
                     }
                 }
@@ -276,8 +325,9 @@ internal fun OnboardingUserProfileCard() {
                 OutlinedTextField(
                     value = username,
                     onValueChange = { newName ->
-                        username = newName
-                        profilePrefs.edit().putString("username", newName.trim().ifBlank { "Roxy" }).apply()
+                        val limited = newName.take(32)
+                        username = limited
+                        OnboardingProfilePrefs.updateUsername(context, limited)
                     },
                     placeholder = {
                         Text(
@@ -319,7 +369,7 @@ internal fun OnboardingUserProfileCard() {
 
 /**
  * Stage 2 — Tailor Your Cinema:
- * Pairs user profile customization (name + photo) and the custom Canvas cinema waveform banner
+ * Pairs user profile customization (name + photo) and the live animated libmpv waveform banner
  * with live toggles wired directly to PlayerPreferences.
  */
 @Composable
@@ -332,7 +382,18 @@ internal fun CinemaSetupStep(
     onAutoPipChanged: (Boolean) -> Unit,
     onBack: () -> Unit,
     onNext: () -> Unit,
+    onSkip: () -> Unit = {},
 ) {
+    val activeFeatureCount = listOf(gesturesEnabled, lyricsBlurEnabled, autoPipEnabled).count { it }
+    var toastMessage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(toastMessage) {
+        if (toastMessage != null) {
+            delay(1800)
+            toastMessage = null
+        }
+    }
+
     KryptonOnboardingPage(
         badge = {
             KryptonOnbBadge(
@@ -344,6 +405,8 @@ internal fun CinemaSetupStep(
         subtitle = stringResource(R.string.onb_setup_subtitle),
         stepIndex = 0,
         totalSteps = 3,
+        onSkip = onSkip,
+        toastMessage = toastMessage,
         footer = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -364,11 +427,13 @@ internal fun CinemaSetupStep(
             }
         },
     ) {
-        OnboardingUserProfileCard()
+        OnboardingUserProfileCard(
+            onAvatarUpdated = { toastMessage = "Avatar saved to your Krypton Pass" },
+        )
 
         Spacer(Modifier.height(14.dp))
 
-        CinemaEngineBanner()
+        CinemaEngineBanner(activeFeatureCount = activeFeatureCount)
 
         Spacer(Modifier.height(14.dp))
 

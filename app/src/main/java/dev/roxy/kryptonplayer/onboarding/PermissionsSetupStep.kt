@@ -10,9 +10,18 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -59,12 +68,13 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import dev.roxy.kryptonplayer.core.ui.preview.DayNightPreview
-import dev.roxy.kryptonplayer.core.ui.theme.KryptonPlayerTheme
 import dev.roxy.kryptonplayer.R
 import dev.roxy.kryptonplayer.core.common.hasMediaAccessPermission
 import dev.roxy.kryptonplayer.core.common.storagePermissions
+import dev.roxy.kryptonplayer.core.ui.components.MochyMotion
+import dev.roxy.kryptonplayer.core.ui.preview.DayNightPreview
 import dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily
+import dev.roxy.kryptonplayer.core.ui.theme.KryptonPlayerTheme
 
 /**
  * Stage 3 — Integrated Storage & Notification Permissions Hub.
@@ -74,6 +84,7 @@ internal fun PermissionsSetupStep(
     onStorageGranted: () -> Unit,
     onBack: () -> Unit,
     onNext: () -> Unit,
+    onSkip: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
@@ -195,51 +206,71 @@ internal fun PermissionsSetupStep(
         subtitle = stringResource(R.string.onb_perm_subtitle),
         stepIndex = 1,
         totalSteps = 3,
+        onSkip = onSkip,
+        skipLabel = stringResource(R.string.onb_perm_skip),
         footer = {
-            if (hasStorage) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    KryptonOnbSecondaryButton(
-                        text = stringResource(R.string.onb_back),
-                        onClick = onBack,
-                        testTag = "onboarding_perm_back_button",
-                        modifier = Modifier.weight(0.42f),
-                    )
-                    KryptonOnbPrimaryButton(
-                        text = stringResource(R.string.onb_continue),
-                        onClick = onNext,
-                        testTag = "onboarding_perm_continue_button",
-                        modifier = Modifier.weight(0.58f),
-                    )
-                }
-            } else {
-                KryptonOnbPrimaryButton(
-                    text = if (storagePermanentlyDenied) {
-                        stringResource(R.string.onb_perm_open_settings)
-                    } else {
-                        stringResource(R.string.onb_perm_allow_storage)
-                    },
-                    onClick = { requestStorage() },
-                    testTag = "onboarding_perm_allow_storage_button",
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    KryptonOnbSecondaryButton(
-                        text = stringResource(R.string.onb_back),
-                        onClick = onBack,
-                        testTag = "onboarding_perm_back_button",
-                        modifier = Modifier.weight(0.42f),
-                    )
-                    KryptonOnbSecondaryButton(
-                        text = stringResource(R.string.onb_perm_skip),
-                        onClick = onNext,
-                        testTag = "onboarding_perm_skip_button",
-                        modifier = Modifier.weight(0.58f),
-                    )
+            AnimatedContent(
+                targetState = hasStorage,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateContentSize(animationSpec = tween(260, easing = MochyMotion.EaseOut)),
+                transitionSpec = {
+                    (fadeIn(tween(240, easing = MochyMotion.EaseOut)) +
+                        slideInVertically(tween(260, easing = MochyMotion.EaseOut)) { it / 4 })
+                        .togetherWith(
+                            fadeOut(tween(180, easing = MochyMotion.EaseInOut)) +
+                                slideOutVertically(tween(200)) { -it / 6 },
+                        )
+                },
+                label = "onbPermFooterTransition",
+            ) { storageGranted ->
+                if (storageGranted) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        KryptonOnbSecondaryButton(
+                            text = stringResource(R.string.onb_back),
+                            onClick = onBack,
+                            testTag = "onboarding_perm_back_button",
+                            modifier = Modifier.weight(0.42f),
+                        )
+                        KryptonOnbPrimaryButton(
+                            text = stringResource(R.string.onb_continue),
+                            onClick = onNext,
+                            testTag = "onboarding_perm_continue_button",
+                            modifier = Modifier.weight(0.58f),
+                        )
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        KryptonOnbPrimaryButton(
+                            text = if (storagePermanentlyDenied) {
+                                stringResource(R.string.onb_perm_open_settings)
+                            } else {
+                                stringResource(R.string.onb_perm_allow_storage)
+                            },
+                            onClick = { requestStorage() },
+                            testTag = "onboarding_perm_allow_storage_button",
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            KryptonOnbSecondaryButton(
+                                text = stringResource(R.string.onb_back),
+                                onClick = onBack,
+                                testTag = "onboarding_perm_back_button",
+                                modifier = Modifier.weight(0.42f),
+                            )
+                            KryptonOnbSecondaryButton(
+                                text = stringResource(R.string.onb_perm_skip),
+                                onClick = onNext,
+                                testTag = "onboarding_perm_skip_button",
+                                modifier = Modifier.weight(0.58f),
+                            )
+                        }
+                    }
                 }
             }
         },
@@ -331,8 +362,32 @@ private fun PermissionCard(
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (isPressed && !isGranted) 0.98f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = MochyMotion.SpringGentle,
         label = "permCardScale",
+    )
+    val grantPop by animateFloatAsState(
+        targetValue = if (isGranted) 1.06f else 1f,
+        animationSpec = MochyMotion.SpringSnappy,
+        label = "permGrantPop",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isGranted) {
+            KryptonOnbColors.BorderActive.copy(alpha = 0.52f)
+        } else {
+            KryptonOnbColors.CardBorder
+        },
+        animationSpec = tween(durationMillis = 260, easing = MochyMotion.EaseOut),
+        label = "permBorderColor",
+    )
+    val iconContainerColor by animateColorAsState(
+        targetValue = if (isGranted) KryptonOnbColors.Title else KryptonOnbColors.CardElevated,
+        animationSpec = tween(durationMillis = 260, easing = MochyMotion.EaseOut),
+        label = "permIconBg",
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (isGranted) KryptonOnbColors.ButtonPrimaryText else KryptonOnbColors.Title,
+        animationSpec = tween(durationMillis = 260, easing = MochyMotion.EaseOut),
+        label = "permIconTint",
     )
 
     Surface(
@@ -349,14 +404,7 @@ private fun PermissionCard(
             .testTag(testTag),
         shape = RoundedCornerShape(18.dp),
         color = if (isPressed && !isGranted) KryptonOnbColors.CardPressed else KryptonOnbColors.Card,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isGranted) {
-                KryptonOnbColors.SageAccent.copy(alpha = 0.45f)
-            } else {
-                KryptonOnbColors.CardBorder
-            },
-        ),
+        border = BorderStroke(width = 1.dp, color = borderColor),
     ) {
         Row(
             modifier = Modifier
@@ -367,18 +415,27 @@ private fun PermissionCard(
             Box(
                 modifier = Modifier
                     .size(44.dp)
+                    .scale(grantPop)
                     .clip(RoundedCornerShape(13.dp))
-                    .background(
-                        if (isGranted) KryptonOnbColors.SageContainer else KryptonOnbColors.CardElevated,
-                    ),
+                    .background(iconContainerColor),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = if (isGranted) Icons.Rounded.CheckCircle else icon,
-                    contentDescription = null,
-                    tint = if (isGranted) KryptonOnbColors.SageAccent else KryptonOnbColors.Title,
-                    modifier = Modifier.size(22.dp),
-                )
+                AnimatedContent(
+                    targetState = isGranted,
+                    transitionSpec = {
+                        (scaleIn(animationSpec = MochyMotion.SpringSnappy, initialScale = 0.65f) +
+                            fadeIn(tween(180)))
+                            .togetherWith(scaleOut(targetScale = 0.7f) + fadeOut(tween(140)))
+                    },
+                    label = "permIconSwap",
+                ) { granted ->
+                    Icon(
+                        imageVector = if (granted) Icons.Rounded.CheckCircle else icon,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
 
             Spacer(Modifier.width(14.dp))
@@ -398,16 +455,16 @@ private fun PermissionCard(
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (isGranted) KryptonOnbColors.SageContainer else KryptonOnbColors.CardElevated,
+                        shape = CircleShape,
+                        color = iconContainerColor,
                     ) {
                         Text(
                             text = statusLabel,
                             fontFamily = JioHotstarFontFamily,
-                            color = if (isGranted) KryptonOnbColors.SageAccent else KryptonOnbColors.Subtitle,
+                            color = if (isGranted) KryptonOnbColors.ButtonPrimaryText else KryptonOnbColors.Subtitle,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
                         )
                     }
                 }

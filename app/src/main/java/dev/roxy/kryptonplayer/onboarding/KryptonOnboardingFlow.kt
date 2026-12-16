@@ -2,7 +2,6 @@ package dev.roxy.kryptonplayer.onboarding
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,15 +16,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import dev.roxy.kryptonplayer.core.ui.components.MochyMotion
 import dev.roxy.kryptonplayer.core.ui.preview.DayNightPreview
 import dev.roxy.kryptonplayer.core.ui.theme.KryptonPlayerTheme
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 private enum class OnboardingStep {
     Welcome,
@@ -50,14 +47,13 @@ fun KryptonOnboardingFlow(
     onComplete: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
     val history = remember { mutableStateListOf(OnboardingStep.Welcome) }
     var isNavigatingBack by remember { mutableStateOf(false) }
-    var isWelcomeHiding by remember { mutableStateOf(false) }
 
     val currentStep = history.lastOrNull() ?: OnboardingStep.Welcome
 
     fun goForward(next: OnboardingStep) {
+        if (history.lastOrNull() == next) return
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         isNavigatingBack = false
         history.add(next)
@@ -67,7 +63,6 @@ fun KryptonOnboardingFlow(
         if (history.size > 1 && currentStep != OnboardingStep.PassFinale) {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             isNavigatingBack = true
-            isWelcomeHiding = false
             history.removeAt(history.lastIndex)
         }
     }
@@ -81,20 +76,21 @@ fun KryptonOnboardingFlow(
         modifier = Modifier.fillMaxSize(),
         transitionSpec = {
             if (isNavigatingBack) {
-                (slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { -it / 4 } +
-                    scaleIn(tween(320, easing = FastOutSlowInEasing), initialScale = 0.94f) +
-                    fadeIn(tween(240)))
+                (slideInHorizontally(tween(380, easing = MochyMotion.EaseOut)) { -it / 4 } +
+                    scaleIn(tween(380, easing = MochyMotion.EaseOut), initialScale = 0.95f) +
+                    fadeIn(tween(260, easing = MochyMotion.EaseOut)))
                     .togetherWith(
-                        slideOutHorizontally(tween(300, easing = FastOutSlowInEasing)) { it } +
-                            fadeOut(tween(220)),
+                        slideOutHorizontally(tween(340, easing = MochyMotion.EaseOut)) { it / 2 } +
+                            fadeOut(tween(220, easing = MochyMotion.EaseInOut)),
                     )
             } else {
-                (slideInHorizontally(tween(340, easing = FastOutSlowInEasing)) { it / 2 } +
-                    fadeIn(tween(260)))
+                (slideInHorizontally(tween(400, easing = MochyMotion.EaseOut)) { it / 3 } +
+                    scaleIn(tween(400, easing = MochyMotion.EaseOut), initialScale = 0.97f) +
+                    fadeIn(tween(280, easing = MochyMotion.EaseOut)))
                     .togetherWith(
-                        slideOutHorizontally(tween(300, easing = FastOutSlowInEasing)) { -it / 4 } +
-                            scaleOut(tween(300, easing = FastOutSlowInEasing), targetScale = 0.94f) +
-                            fadeOut(tween(220)),
+                        slideOutHorizontally(tween(340, easing = MochyMotion.EaseOut)) { -it / 5 } +
+                            scaleOut(tween(340, easing = MochyMotion.EaseOut), targetScale = 0.94f) +
+                            fadeOut(tween(220, easing = MochyMotion.EaseInOut)),
                     )
             }
         },
@@ -102,15 +98,9 @@ fun KryptonOnboardingFlow(
     ) { step ->
         when (step) {
             OnboardingStep.Welcome -> WelcomeHeroStep(
-                isHiding = isWelcomeHiding,
                 onNext = {
-                    if (!isWelcomeHiding) {
-                        isWelcomeHiding = true
-                        scope.launch {
-                            delay(220)
-                            goForward(OnboardingStep.CinemaSetup)
-                            isWelcomeHiding = false
-                        }
+                    if (history.lastOrNull() == OnboardingStep.Welcome) {
+                        goForward(OnboardingStep.CinemaSetup)
                     }
                 },
             )
@@ -132,6 +122,7 @@ fun KryptonOnboardingFlow(
                     onAutoPipChanged(enabled)
                 },
                 onBack = ::goBack,
+                onSkip = { goForward(OnboardingStep.PassFinale) },
                 onNext = { goForward(OnboardingStep.Permissions) },
             )
 
@@ -141,6 +132,7 @@ fun KryptonOnboardingFlow(
                     onStorageGranted()
                 },
                 onBack = ::goBack,
+                onSkip = { goForward(OnboardingStep.PassFinale) },
                 onNext = { goForward(OnboardingStep.PassFinale) },
             )
 

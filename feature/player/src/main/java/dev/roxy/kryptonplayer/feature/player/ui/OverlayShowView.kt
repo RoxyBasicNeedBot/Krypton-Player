@@ -1,14 +1,20 @@
 package dev.roxy.kryptonplayer.feature.player.ui
 
 import android.content.res.Configuration
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackController
 import dev.roxy.kryptonplayer.core.model.ApplicationPreferences
 import dev.roxy.kryptonplayer.core.model.PlayerPreferences
 import dev.roxy.kryptonplayer.core.model.VideoContentScale
+import dev.roxy.kryptonplayer.core.ui.components.MochyMotion
 import dev.roxy.kryptonplayer.feature.player.extensions.noRippleClickable
 import dev.roxy.kryptonplayer.feature.player.state.SubtitleOptionsEvent
 
@@ -43,9 +49,16 @@ fun BoxScope.OverlayShowView(
     onUsbCastClick: () -> Unit = {},
     onQualityClick: (() -> Unit)? = null
 ) {
+    val scrimAlpha by animateFloatAsState(
+        targetValue = if (overlayView != null) 0.56f else 0f,
+        animationSpec = tween(durationMillis = 240, easing = MochyMotion.EaseOut),
+        label = "overlayScrimAlpha",
+    )
+
     Box(
         modifier = Modifier
             .matchParentSize()
+            .background(Color.Black.copy(alpha = scrimAlpha))
             .then(
                 if (overlayView != null) {
                     Modifier.noRippleClickable(onClick = onDismiss)
