@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `██████████████░░░░░░` **68%** (17 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 16, 2026 • 17:23 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 16, 2026 • 20:36 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -406,11 +406,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`d62d043`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/d62d0432f9a0aaa2913b9994b9538257198041ca) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 16, 2026 |
 | [`69dd145`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/69dd1458ccd1fdcf7242d6d72d8c945415f5bb8c) | fix(onboarding): add missing CircleShape import in PermissionsSetupStep | `@RoxyBasicNeedBot` | Dec 16, 2026 |
 | [`63c81d0`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/63c81d0083c56d0b32d96a209c2714c412550b8f) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 16, 2026 |
 | [`2e981ca`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/2e981cae32200bd9f945490974a99a16ffe0cdac) | feat(ui,onboarding): apply black & white monochrome FamPay UI across... | `@RoxyBasicNeedBot` | Dec 16, 2026 |
 | [`7dd4d45`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/7dd4d4563694222e9d848fb5275f6dac67f05f5f) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 16, 2026 |
-| [`a9d18a1`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a9d18a1ebe0010920524988b1bea6d9fc261ab2e) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 16, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
@@ -435,7 +435,7 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>98 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>100 commits</sub></td>
   </tr>
 </table>
 </div>
