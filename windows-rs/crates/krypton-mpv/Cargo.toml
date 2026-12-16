@@ -1,0 +1,16 @@
+[package]
+name = "krypton-mpv"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+krypton-core = { path = "../krypton-core" }
+anyhow.workspace = true
+thiserror.workspace = true
+libloading.workspace = true
+tracing.workspace = true
+windows-sys.workspace = true
+serde.workspace = true
+serde_json.workspace = true

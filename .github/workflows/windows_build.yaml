@@ -38,13 +38,10 @@ on:
   pull_request:
     branches: [ "main", "dev" ]
     paths:
-      - "desktopApp/**"
-      - "core/model/**"
-      - "core/agni/**"
+      - "windows-rs/**"
       - "windows-installer/**"
-      - "gradle/libs.versions.toml"
-      - "build.gradle.kts"
-      - "settings.gradle.kts"
+      - "scripts/version_sync.py"
+      - "scripts/security_audit.py"
       - "logo.png"
       - ".github/workflows/windows_build.yaml"
 
@@ -107,30 +104,27 @@ jobs:
             fi
           fi
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - name: Set up Rust x64 Toolchain
+        uses: dtolnay/rust-toolchain@stable
         with:
-          java-version: "17"
-          distribution: temurin
+          targets: x86_64-pc-windows-msvc
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - name: Cache Rust Cargo Dependencies
+        uses: Swatinem/rust-cache@v2
         with:
-          validate-wrappers: true
-          cache-cleanup: on-success
-          cache-read-only: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/dev' }}
+          workspaces: windows-rs
 
       - name: Set up MSVC x64 Developer Environment
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
 
-      - name: Download Windows libmpv-2.dll into desktopApp/resources/windows-x64/
+      - name: Download Windows libmpv-2.dll into windows-rs/native/windows-x64/
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $ResDir = Join-Path (Get-Location).Path "desktopApp\resources\windows-x64"
+          $ResDir = Join-Path (Get-Location).Path "windows-rs\native\windows-x64"
           New-Item -ItemType Directory -Path $ResDir -Force | Out-Null
 
           $Headers = @{
@@ -184,13 +178,13 @@ jobs:
           Remove-Item -Path $ArchivePath, $ExtractDir -Recurse -Force -ErrorAction SilentlyContinue
           Write-Host "Bundled libmpv-2.dll -> $DestMpv ($((Get-Item $DestMpv).Length) bytes)"
 
-      - name: Optionally Download Prebuilt Windows TDLib (tdjni.dll)
+      - name: Optionally Download Prebuilt Windows TDLib (tdjson.dll + OpenSSL 3)
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
-          $ResDir = Join-Path (Get-Location).Path "desktopApp\resources\windows-x64"
+          $ResDir = Join-Path (Get-Location).Path "windows-rs\native\windows-x64"
           New-Item -ItemType Directory -Path $ResDir -Force | Out-Null
 
           $Headers = @{
@@ -206,7 +200,7 @@ jobs:
             $Rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/tdlib-windows-latest" -Headers $Headers -TimeoutSec 30
             $Asset = $Rel.assets | Where-Object { $_.name -eq "tdlib-windows-x64.zip" } | Select-Object -First 1
           } catch {
-            Write-Host "Info: Prebuilt release tag 'tdlib-windows-latest' not found yet; continuing without bundled tdjni.dll."
+            Write-Host "Info: Prebuilt release tag 'tdlib-windows-latest' not found yet; continuing without bundled tdjson.dll."
           }
 
           if ($Asset) {
@@ -224,25 +218,15 @@ jobs:
             Invoke-WebRequest -Uri $Asset.url -OutFile $ZipPath -Headers $HeadersDownload -TimeoutSec 180
             Expand-Archive -Path $ZipPath -DestinationPath $StageDir -Force
 
-            foreach ($dll in @("tdjni.dll", "libcrypto-3-x64.dll", "libssl-3-x64.dll", "zlib1.dll")) {
-              $found = Get-ChildItem -Path $StageDir -Recurse -Filter $dll | Select-Object -First 1
-              if ($found) {
-                Copy-Item -Path $found.FullName -Destination (Join-Path $ResDir $dll) -Force
-                Write-Host "Staged TDLib native binary: $dll ($($found.Length) bytes)"
-              }
-            }
-
-            $TdJar = Get-ChildItem -Path $StageDir -Recurse -Filter "tdlib.jar" | Select-Object -First 1
-            if ($TdJar -and $TdJar.Length -gt 0) {
-              $TargetJar = Join-Path (Get-Location).Path "core\data\libs\tdlib.jar"
-              Copy-Item -Path $TdJar.FullName -Destination $TargetJar -Force
-              Write-Host "Synced matching Windows tdlib.jar ($($TdJar.Length) bytes)"
+            Get-ChildItem -Path $StageDir -Recurse -Filter "*.dll" | ForEach-Object {
+              Copy-Item -Path $_.FullName -Destination (Join-Path $ResDir $_.Name) -Force
+              Write-Host "Staged TDLib native binary: $($_.Name) ($($_.Length) bytes)"
             }
             Remove-Item -Path $ZipPath, $StageDir -Recurse -Force -ErrorAction SilentlyContinue
           }
 
-      - name: Build Compose Desktop Windows Distributable (:desktopApp:createDistributable)
-        run: .\gradlew.bat :desktopApp:createDistributable --no-daemon
+      - name: Run Rust Workspace Unit Tests
+        working-directory: windows-rs
         env:
           APP_VERSION_NAME: ${{ steps.app_version.outputs.version }}
           APP_VERSION_CODE: ${{ steps.app_version.outputs.version_code }}
@@ -252,11 +236,22 @@ jobs:
           FANART_API_KEY: ${{ secrets.FANART_API_KEY }}
           OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+        shell: pwsh
+        run: |
+          cargo test --workspace
+          if ($LASTEXITCODE -ne 0) { throw "cargo test --workspace failed with exit code $LASTEXITCODE" }
 
-      - name: Build Custom .exe Installer, MSIX Package & Portable ZIP
+      - name: Build Pure-Rust Windows Apps, Custom .exe Installer, MSIX Package & Portable ZIP
         shell: pwsh
         env:
           APP_VERSION_NAME: ${{ steps.app_version.outputs.version }}
+          APP_VERSION_CODE: ${{ steps.app_version.outputs.version_code }}
+          ARCH_API_URL: ${{ secrets.ARCH_API_URL }}
+          ARCH_CLIENT_KEY: ${{ secrets.ARCH_CLIENT_KEY }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          FANART_API_KEY: ${{ secrets.FANART_API_KEY }}
+          OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
           WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
           WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
           MSIX_PFX_BASE64: ${{ secrets.MSIX_PFX_BASE64 }}
@@ -292,7 +287,7 @@ jobs:
             }
           }
 
-          $DistExe = "desktopApp\build\compose\binaries\main\app\Krypton Player\Krypton Player.exe"
+          $DistExe = "windows-installer\build\stage-standard\Krypton Player.exe"
           $SetupExe = "dist-windows\KryptonPlayer-Setup-x64.exe"
           $MsixPkg = "dist-windows\KryptonPlayer-x64.msix"
           $PortableZip = "dist-windows\KryptonPlayer-win-x64-portable.zip"
@@ -300,6 +295,7 @@ jobs:
 
           Assert-PE64 $DistExe
           Assert-PE64 $SetupExe
+          Assert-PE64 "windows-installer\build\stage-msix\Krypton Player.exe"
 
           # Verify silent /S install and /UNINSTALL end-to-end
           $SmokeDir = Join-Path $env:RUNNER_TEMP "krypton-smoke-install"

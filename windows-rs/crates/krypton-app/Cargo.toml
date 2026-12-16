@@ -1,0 +1,38 @@
+[package]
+name = "krypton-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "krypton-app"
+path = "src/main.rs"
+
+[features]
+default = []
+store-msix = ["krypton-core/store-msix"]
+
+[dependencies]
+krypton-core = { path = "../krypton-core" }
+krypton-net = { path = "../krypton-net" }
+krypton-tdlib = { path = "../krypton-tdlib" }
+krypton-mpv = { path = "../krypton-mpv" }
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+tokio.workspace = true
+reqwest.workspace = true
+eframe.workspace = true
+rfd.workspace = true
+image.workspace = true
+qrcode.workspace = true
+open.workspace = true
+tracing.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
+[build-dependencies]
+winresource.workspace = true

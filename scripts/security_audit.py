@@ -24,7 +24,7 @@ SECRET_PATTERNS = [
     ("Private RSA/EC/PGP Key", re.compile(r"-----BEGIN (?:[A-Z0-9_-]+ )?PRIVATE KEY-----")),
 ]
 
-# Patterns specifically for client code (app/, core/, feature/)
+# Patterns specifically for client code (app/, core/, feature/, desktopApp/, windows-rs/)
 CLIENT_PATTERNS = [
     ("GitHub Authorization Bearer in Client", re.compile(r'header\(["\']Authorization["\'],\s*["\']Bearer\s+\$\{BuildConfig\.[A-Za-z0-9_]+\}["\']\)')),
     ("Hardcoded GitHub Token in Code", re.compile(r'(?:token|auth|bearer)\s*[:=]\s*["\'](ghp_[a-zA-Z0-9]{36}|github_pat_[a-zA-Z0-9_]{82})["\']', re.IGNORECASE)),
@@ -39,8 +39,9 @@ ALLOWED_PATHS = {
 BINARY_EXTENSIONS = (
     ".png", ".jpg", ".jpeg", ".webp", ".ico", ".gif", ".svg",
     ".so", ".jar", ".aar", ".keystore", ".jks", ".bin", ".zip",
-    ".tar", ".gz", ".7z", ".mp4", ".mkv", ".mp3", ".pdf",
-    ".ttf", ".otf", ".woff", ".woff2", ".class"
+    ".tar", ".gz", ".7z", ".zst", ".mp4", ".mkv", ".mp3", ".pdf",
+    ".ttf", ".otf", ".woff", ".woff2", ".class",
+    ".exe", ".dll", ".pdb", ".msix", ".rlib", ".rmeta"
 )
 
 def is_allowed_file(filepath: str) -> bool:
@@ -81,7 +82,7 @@ def scan_file(filepath: str) -> list:
         return issues
 
     normalized_path = filepath.replace("\\", "/")
-    is_client_code = normalized_path.startswith(("app/", "core/", "feature/"))
+    is_client_code = normalized_path.startswith(("app/", "core/", "feature/", "desktopApp/", "windows-rs/"))
 
     for idx, line in enumerate(lines, 1):
         # Ignore comments in test/example files that explicitly say YOUR_ or example

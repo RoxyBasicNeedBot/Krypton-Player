@@ -99,3 +99,12 @@ desktopApp/resources/**/*.dylib
 # Windows installer & packaging build outputs
 windows-installer/build/
 dist-windows/
+
+# Rust Windows rewrite build & downloaded native runtime artifacts
+windows-rs/target/
+windows-rs/native/
+**/*.rs.bk
+*.pdb
+*.msix
+*.rlib
+*.rmeta

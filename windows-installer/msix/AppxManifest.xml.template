@@ -1,12 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
-  xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
   xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap uap3 uap5 rescap mp">
+  IgnorableNamespaces="uap uap3 uap5 rescap">
 
   <Identity
     Name="@IDENTITY_NAME@"
@@ -39,7 +38,7 @@
 
       <uap:VisualElements
         DisplayName="Krypton Player"
-        Description="Liquid Glass Media &amp; Telegram Cloud Player"
+        Description="Pure-Black AMOLED Cinema, libmpv 4K HDR &amp; Telegram Cloud Player"
         BackgroundColor="#0B0C10"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png">
@@ -82,11 +81,30 @@
               <uap:FileType>.m4v</uap:FileType>
               <uap:FileType>.ts</uap:FileType>
               <uap:FileType>.wmv</uap:FileType>
+              <uap:FileType>.mpg</uap:FileType>
+              <uap:FileType>.mpeg</uap:FileType>
+              <uap:FileType>.m2ts</uap:FileType>
+              <uap:FileType>.mts</uap:FileType>
+              <uap:FileType>.vob</uap:FileType>
+              <uap:FileType>.3gp</uap:FileType>
+              <uap:FileType>.3g2</uap:FileType>
+              <uap:FileType>.ogv</uap:FileType>
+              <uap:FileType>.rmvb</uap:FileType>
+              <uap:FileType>.asf</uap:FileType>
+              <uap:FileType>.divx</uap:FileType>
+              <uap:FileType>.f4v</uap:FileType>
               <uap:FileType>.mp3</uap:FileType>
               <uap:FileType>.flac</uap:FileType>
+              <uap:FileType>.m4a</uap:FileType>
+              <uap:FileType>.aac</uap:FileType>
+              <uap:FileType>.opus</uap:FileType>
+              <uap:FileType>.wav</uap:FileType>
               <uap:FileType>.srt</uap:FileType>
               <uap:FileType>.ass</uap:FileType>
+              <uap:FileType>.ssa</uap:FileType>
               <uap:FileType>.vtt</uap:FileType>
+              <uap:FileType>.sub</uap:FileType>
+              <uap:FileType>.ttml</uap:FileType>
             </uap:SupportedFileTypes>
           </uap3:FileTypeAssociation>
         </uap3:Extension>

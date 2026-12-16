@@ -16,12 +16,16 @@ on:
       - 'docs/**'
       - 'fastlane/**'
       - 'assets/**'
+      - 'windows-rs/**'
+      - 'windows-installer/**'
       - 'scripts/build_store_snapshot.py'
       - 'scripts/test_build_store_snapshot.py'
       - '.github/**/*.md'
       - '.github/FUNDING.yml'
       - '.github/ISSUE_TEMPLATE/**'
       - '.github/workflows/pages.yml'
+      - '.github/workflows/windows_build.yaml'
+      - '.github/workflows/build_tdlib_windows.yaml'
   pull_request:
     branches: [ 'main', 'dev' ]
     paths-ignore:
@@ -29,12 +33,16 @@ on:
       - 'docs/**'
       - 'fastlane/**'
       - 'assets/**'
+      - 'windows-rs/**'
+      - 'windows-installer/**'
       - 'scripts/build_store_snapshot.py'
       - 'scripts/test_build_store_snapshot.py'
       - '.github/**/*.md'
       - '.github/FUNDING.yml'
       - '.github/ISSUE_TEMPLATE/**'
       - '.github/workflows/pages.yml'
+      - '.github/workflows/windows_build.yaml'
+      - '.github/workflows/build_tdlib_windows.yaml'
 
 concurrency:
   group: build-${{ github.ref }}
