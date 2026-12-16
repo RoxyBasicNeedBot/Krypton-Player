@@ -121,14 +121,11 @@ function Populate-StagedRuntime {
 
     # Copy bundled Windows native DLLs ONCE (libmpv-2.dll + optional tdjson.dll/OpenSSL/zlib/CRT)
     $NativeDir = Join-Path $RustRoot "native\windows-x64"
-    $FallbackWinRes = Join-Path $RepoRoot "desktopApp\resources\windows-x64"
-    foreach ($dirCand in @($NativeDir, $FallbackWinRes)) {
-        if (Test-Path $dirCand) {
-            Get-ChildItem -Path $dirCand -File | Where-Object { $_.Extension -in @(".dll", ".exe") } | ForEach-Object {
-                $targetDll = Join-Path $DestDir $_.Name
-                if (-not (Test-Path $targetDll)) {
-                    Copy-Item -Path $_.FullName -Destination $targetDll -Force
-                }
+    if (Test-Path $NativeDir) {
+        Get-ChildItem -Path $NativeDir -File | Where-Object { $_.Extension -in @(".dll", ".exe") } | ForEach-Object {
+            $targetDll = Join-Path $DestDir $_.Name
+            if (-not (Test-Path $targetDll)) {
+                Copy-Item -Path $_.FullName -Destination $targetDll -Force
             }
         }
     }
@@ -181,10 +178,14 @@ try {
     $PackerExe = Join-Path $RustRoot "target\release\krypton-setup.exe"
     $PayloadZst = Join-Path $BuildDir "krypton-payload.tar.zst"
     if (Test-Path $PayloadZst) { Remove-Item -Path $PayloadZst -Force }
-    & $PackerExe --pack-payload $SourceDir $PayloadZst
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $PayloadZst)) {
-        throw "krypton-setup --pack-payload failed."
+    $packProc = Start-Process -FilePath $PackerExe -ArgumentList "--pack-payload", "`"$SourceDir`"", "`"$PayloadZst`"" -Wait -PassThru
+    if ($packProc.ExitCode -ne 0 -or -not (Test-Path $PayloadZst)) {
+        $errHint = ""
+        $errFile = "$PayloadZst.err.txt"
+        if (Test-Path $errFile) { $errHint = " Details: " + (Get-Content $errFile -Raw) }
+        throw "krypton-setup --pack-payload failed (exit=$($packProc.ExitCode), exists=$(Test-Path $PayloadZst)).$errHint"
     }
+    Write-Host "Packed payload archive: $PayloadZst ($((Get-Item $PayloadZst).Length) bytes)"
 
     # 4. Rebuild krypton-setup with compressed payload embedded directly inside binary
     $SetupExe = Join-Path $OutDir "KryptonPlayer-Setup-x64.exe"

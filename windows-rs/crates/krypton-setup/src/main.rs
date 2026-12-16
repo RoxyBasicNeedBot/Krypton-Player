@@ -18,6 +18,8 @@ fn main() -> ExitCode {
                 ExitCode::SUCCESS
             }
             Err(err) => {
+                let err_path = std::path::PathBuf::from(format!("{}.err.txt", out_file.display()));
+                let _ = std::fs::write(&err_path, format!("{err:#}\n"));
                 eprintln!("Failed packing payload: {err:#}");
                 ExitCode::from(2)
             }
