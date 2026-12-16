@@ -35,6 +35,9 @@ pub enum TdlibError {
 
     #[error("JSON parse error: {0}")]
     Json(#[from] serde_json::Error),
+
+    #[error("TDLib error: {0}")]
+    Other(String),
 }
 
 pub type Result<T> = std::result::Result<T, TdlibError>;

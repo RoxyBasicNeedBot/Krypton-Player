@@ -347,16 +347,31 @@ pub enum SyncEvent {
 
 // ── TMDB DTOs ────────────────────────────────────────────────────────────────
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TmdbResponse<T> {
     #[serde(default, deserialize_with = "null_to_default")]
     pub page: i32,
-    #[serde(default, deserialize_with = "null_to_default")]
+    #[serde(
+        default = "Vec::new",
+        deserialize_with = "null_to_default",
+        bound(deserialize = "T: Deserialize<'de>")
+    )]
     pub results: Vec<T>,
     #[serde(default, deserialize_with = "null_to_default")]
     pub total_pages: i32,
     #[serde(default, deserialize_with = "null_to_default")]
     pub total_results: i32,
+}
+
+impl<T> Default for TmdbResponse<T> {
+    fn default() -> Self {
+        Self {
+            page: 0,
+            results: Vec::new(),
+            total_pages: 0,
+            total_results: 0,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

@@ -1,5 +1,5 @@
 use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -1427,7 +1427,7 @@ impl KryptonNetClient {
             release.body.as_deref(),
         );
         let current_version_name = build_config::APP_VERSION_NAME.to_string();
-        let current_version_code = build_config::APP_VERSION_CODE;
+        let current_version_code = build_config::APP_VERSION_CODE as i32;
 
         let is_update_available = is_newer_release(
             remote_version_code,
