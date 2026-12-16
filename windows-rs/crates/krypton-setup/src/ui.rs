@@ -10,8 +10,7 @@ use tiny_skia::{
 };
 
 use crate::install::{
-    default_install_dir, launch_installed_app, normalize_picked_folder, run_install,
-    verify_dir_writable, InstallProgress,
+    launch_installed_app, normalize_picked_folder, run_install, verify_dir_writable, InstallProgress,
 };
 use crate::sentry_setup;
 
@@ -254,6 +253,7 @@ impl SetupUiState {
         // 2. Ambient M3 Expressive Warm Gold + Lavender Radial Glow
         if let Some(shader) = RadialGradient::new(
             tiny_skia::Point::from_xy(88.0 * s, 96.0 * s),
+            0.0,
             tiny_skia::Point::from_xy(88.0 * s, 96.0 * s),
             240.0 * s,
             vec![

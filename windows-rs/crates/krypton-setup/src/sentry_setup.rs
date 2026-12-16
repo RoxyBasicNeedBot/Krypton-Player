@@ -1,6 +1,6 @@
 use regex::Regex;
 use sentry_setup as sentry;
-use sentry::protocol::{Breadcrumb, Value};
+use sentry::protocol::Value;
 use sentry::{ClientInitGuard, ClientOptions, IntoDsn, Level};
 use std::sync::OnceLock;
 use std::time::Duration;
