@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `██████████████░░░░░░` **68%** (17 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 16, 2026 • 17:16 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 16, 2026 • 17:23 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -406,11 +406,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`69dd145`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/69dd1458ccd1fdcf7242d6d72d8c945415f5bb8c) | fix(onboarding): add missing CircleShape import in PermissionsSetupStep | `@RoxyBasicNeedBot` | Dec 16, 2026 |
+| [`63c81d0`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/63c81d0083c56d0b32d96a209c2714c412550b8f) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 16, 2026 |
 | [`2e981ca`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/2e981cae32200bd9f945490974a99a16ffe0cdac) | feat(ui,onboarding): apply black & white monochrome FamPay UI across... | `@RoxyBasicNeedBot` | Dec 16, 2026 |
 | [`7dd4d45`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/7dd4d4563694222e9d848fb5275f6dac67f05f5f) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 16, 2026 |
 | [`a9d18a1`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a9d18a1ebe0010920524988b1bea6d9fc261ab2e) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 16, 2026 |
-| [`dcbf69f`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/dcbf69fa6aba545de3f76399a7251f621c5b052a) | fix(windows-installer): wait synchronously for GUI-subsystem krypton-... | `@RoxyBasicNeedBot` | Dec 16, 2026 |
-| [`a6b2b69`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a6b2b695d4eee4ffbbe73febf37793b855ddef35) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 16, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
