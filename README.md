@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `██████████████░░░░░░` **68%** (17 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 16, 2026 • 07:34 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 16, 2026 • 08:17 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -406,11 +406,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`a9d18a1`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a9d18a1ebe0010920524988b1bea6d9fc261ab2e) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 16, 2026 |
 | [`dcbf69f`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/dcbf69fa6aba545de3f76399a7251f621c5b052a) | fix(windows-installer): wait synchronously for GUI-subsystem krypton-... | `@RoxyBasicNeedBot` | Dec 16, 2026 |
 | [`a6b2b69`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a6b2b695d4eee4ffbbe73febf37793b855ddef35) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 16, 2026 |
 | [`b73b3b4`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/b73b3b4bb4e8ab4d3840e33a1ffb9a5b23f22323) | fix(krypton-app): call DroppedFile::path() directly in egui 0.38.1 | `@RoxyBasicNeedBot` | Dec 16, 2026 |
 | [`2dea43f`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/2dea43fc21ae822c500008b659f0c92d4bb79fc4) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 16, 2026 |
-| [`5a68cd1`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/5a68cd195154a548199559af4a4cad04588e36a2) | feat(ci,windows): unify APK/Linux/Rust-Windows workflow, remove KMP d... | `@RoxyBasicNeedBot` | Dec 16, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
@@ -435,7 +435,7 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>97 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>98 commits</sub></td>
   </tr>
 </table>
 </div>
