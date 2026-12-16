@@ -317,7 +317,7 @@ pub fn render_home_screen(
     });
 
     if state.stream_url_modal {
-        egui::Modal::new(Id::new("open_stream_url_modal")).show(ui.ctx(), |ui| {
+        egui::Modal::new(Id::unique("open_stream_url_modal")).show(ui.ctx(), |ui| {
             ui.set_min_width(420.0);
             ui.label(RichText::new("Play Network Stream (HTTP / HLS / DASH)").size(16.0).strong());
             ui.add_space(8.0);

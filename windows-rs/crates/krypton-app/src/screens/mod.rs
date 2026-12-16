@@ -34,7 +34,7 @@ pub fn paint_remote_image(
         &state.ev_tx,
         ui.ctx(),
     ) {
-        let sized = egui::load::SizedTexture::new(tex.id(), tex.size_vec2());
+        let sized = egui::load::SizedTexture::new(tex.id(), tex.resolution_vec2());
         egui::Image::from_texture(sized)
             .maintain_aspect_ratio(false)
             .fit_to_exact_size(size)

@@ -46,7 +46,7 @@ impl eframe::App for KryptonApp {
             i.raw
                 .dropped_files
                 .iter()
-                .filter_map(|f| f.path.as_ref().map(|p| p.to_string_lossy().to_string()))
+                .filter_map(|f| f.path().as_ref().map(|p| p.to_string_lossy().to_string()))
                 .collect()
         });
         if !dropped.is_empty() {
@@ -54,7 +54,7 @@ impl eframe::App for KryptonApp {
         }
 
         // Dispatch active keyboard shortcuts when not typing in a text field
-        if !ctx.wants_keyboard_input() && self.state.rebinding_action.is_none() {
+        if !ctx.egui_wants_keyboard_input() && self.state.rebinding_action.is_none() {
             self.state.handle_player_shortcuts(&ctx);
         }
 
@@ -101,7 +101,7 @@ fn render_main_shell(
 
     // Mochi Navigation Rail / Sidebar
     egui::Panel::left("krypton_nav_sidebar")
-        .exact_width(220.0)
+        .exact_size(220.0)
         .frame(
             egui::Frame::new()
                 .fill(to_color32(resolved.surface_container_low, 252))
@@ -111,7 +111,7 @@ fn render_main_shell(
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 if let Some(ref tex) = state.logo_tex {
-                    let sized = egui::load::SizedTexture::new(tex.id(), tex.size_vec2());
+                    let sized = egui::load::SizedTexture::new(tex.id(), tex.resolution_vec2());
                     ui.add(
                         egui::Image::from_texture(sized)
                             .fit_to_exact_size(Vec2::splat(36.0))
@@ -255,7 +255,7 @@ fn render_toast_banner(
         return;
     }
     if let Some(msg) = active_msg {
-        egui::Area::new(Id::new("krypton_floating_toast"))
+        egui::Area::new(Id::unique("krypton_floating_toast"))
             .anchor(Align2::RIGHT_TOP, Vec2::new(-22.0, 22.0))
             .order(egui::Order::Tooltip)
             .show(ctx, |ui| {

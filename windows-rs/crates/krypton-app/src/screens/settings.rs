@@ -1,4 +1,4 @@
-use eframe::egui::{self, Align, Color32, CornerRadius, Layout, RichText, ScrollArea, Slider, Stroke, Vec2};
+use eframe::egui::{self, Align, CornerRadius, Layout, RichText, ScrollArea, Slider, Stroke, Vec2};
 use krypton_core::telemetry::{
     capture_message, export_sanitized_dump_log, recent_diagnostic_events, record_breadcrumb,
     set_sentry_enabled, Level,
@@ -9,7 +9,7 @@ use krypton_core::themes::{
 };
 use krypton_core::{
     build_config, Anime4KMode, Anime4KQuality, HdrOutputMode, HdrToneMapProfile, HwDecoder,
-    KeyChord, ResolvedThemeColors, ResumeMode, SeekbarStyle, ShortcutAction, ShortcutCatalog,
+    KeyChord, ResolvedThemeColors, ResumeMode, SeekbarStyle, ShortcutCatalog,
 };
 
 use crate::state::{KryptonAppState, SettingsSubTab};

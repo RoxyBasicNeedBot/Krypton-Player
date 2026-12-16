@@ -35,15 +35,6 @@ on:
         required: false
         type: string
         default: ""
-  pull_request:
-    branches: [ "main", "dev" ]
-    paths:
-      - "windows-rs/**"
-      - "windows-installer/**"
-      - "scripts/version_sync.py"
-      - "scripts/security_audit.py"
-      - "logo.png"
-      - ".github/workflows/windows_build.yaml"
 
 concurrency:
   group: windows-build-${{ github.ref }}

@@ -10,7 +10,7 @@ use eframe::egui_glow::{self, CallbackFn};
 use eframe::glow::{self, HasContext as _};
 use krypton_core::telemetry::{record_breadcrumb, Level};
 use krypton_core::{Anime4KMode, Anime4KQuality, LoopMode, ResolvedThemeColors};
-use krypton_mpv::{HdrMode, MpvEngine, RenderBackend, ScaleMode, ScreenshotMode, VideoEq};
+use krypton_mpv::{HdrMode, MpvEngine, RenderBackend, ScreenshotMode, VideoEq};
 use rfd::FileDialog;
 
 use crate::state::{BackgroundEvent, KryptonAppState, PlayerSidePanel};
@@ -229,7 +229,7 @@ fn paint_video_canvas(
             }
 
             if let Some(ref tex) = state.sw_video_tex {
-                let tex_size = tex.size_vec2();
+                let tex_size = tex.resolution_vec2();
                 let draw_rect = fit_rect(rect, tex_size);
                 ui.painter().image(
                     tex.id(),
@@ -252,7 +252,7 @@ fn paint_video_canvas(
 
     ui.interact(
         rect,
-        Id::new("krypton-video-canvas-hit"),
+        Id::unique("krypton-video-canvas-hit"),
         Sense::click().union(Sense::hover()),
     )
 }
@@ -286,7 +286,7 @@ pub fn render_player_overlay(
 
     if state.player_panel != PlayerSidePanel::None {
         egui::Panel::right("krypton_player_inspector")
-            .exact_width(356.0)
+            .exact_size(356.0)
             .frame(
                 egui::Frame::new()
                     .fill(to_color32(resolved.surface_container_low, 246))
@@ -1159,7 +1159,7 @@ pub fn render_mini_player(
     }
 
     egui::Panel::bottom("krypton_mini_player_bar")
-        .exact_height(74.0)
+        .exact_size(74.0)
         .frame(
             egui::Frame::new()
                 .fill(to_color32(resolved.surface_container_low, 244))

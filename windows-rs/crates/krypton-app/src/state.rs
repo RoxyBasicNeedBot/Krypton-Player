@@ -506,7 +506,7 @@ impl KryptonAppState {
 
         let (ev_tx, ev_rx) = mpsc::unbounded_channel();
         let (ipc_tx, ipc_rx) = mpsc::unbounded_channel();
-        let ipc_server = krypton_core::start_ipc_server(move |cmd| {
+        let ipc_server = krypton_core::ipc::start_ipc_server(move |cmd| {
             let _ = ipc_tx.send(cmd);
         })
         .ok();
@@ -650,42 +650,22 @@ impl KryptonAppState {
     }
 
     pub fn open_local_paths(&mut self, paths: &[String]) {
-        let valid = resolve_dropped_paths(paths.iter().map(PathBuf::from).collect::<Vec<_>>());
-        let mut items = Vec::new();
-        for p in &valid.media_files {
-            let subs = find_companion_subtitles(p)
-                .into_iter()
-                .map(|s| s.to_string_lossy().to_string())
-                .collect();
-            let raw_str = p.to_string_lossy().to_string();
-            let name = p
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .map(pretty_media_title)
-                .unwrap_or_else(|| "Video".to_string());
-            items.push(MediaItem {
-                media_id: raw_str.clone(),
-                uri: raw_str,
-                title: name,
-                duration_sec: 0.0,
-                external_subtitles: subs,
-                ..Default::default()
-            });
-        }
-        if !items.is_empty() {
-            self.proxy.evict_other_streams(None);
-            let _ = self.mpv.load_playlist(items, 0, true);
-            self.is_player_open = true;
-            self.last_osd_activity = Instant::now();
+        let valid = resolve_dropped_paths(
+            paths,
+            &self.app_prefs.exclude_folders,
+            &self.lib_state.watch_history,
+        );
+        if !valid.media.is_empty() {
+            self.play_scanned_items(&valid.media, 0);
             record_breadcrumb(
                 "player",
-                &format!("Opened {} local media file(s)", valid.media_files.len()),
+                &format!("Opened {} local media file(s)", valid.media.len()),
                 Level::Info,
                 None,
             );
             return;
         }
-        if let Some(sub) = valid.subtitle_files.first() {
+        if let Some(sub) = valid.subtitles.first() {
             let _ = self.mpv.add_external_sub(&sub.to_string_lossy().to_string(), true);
             self.push_toast(format!(
                 "Loaded external subtitle: {}",
@@ -716,7 +696,7 @@ impl KryptonAppState {
                 }
             })
             .collect();
-        let _ = self.mpv.load_playlist(mapped, start_index.min(items.len() - 1), true);
+        let _ = self.mpv.load_playlist(mapped, start_index.min(items.len() - 1), None, Some(true));
         self.is_player_open = true;
         self.last_osd_activity = Instant::now();
     }
@@ -740,7 +720,7 @@ impl KryptonAppState {
             external_subtitles: Vec::new(),
             ..Default::default()
         };
-        let _ = self.mpv.load_playlist(vec![item], 0, true);
+        let _ = self.mpv.load_playlist(vec![item], 0, None, Some(true));
         self.is_player_open = true;
         self.last_osd_activity = Instant::now();
     }
@@ -758,7 +738,7 @@ impl KryptonAppState {
             external_subtitles: Vec::new(),
             ..Default::default()
         };
-        let _ = self.mpv.load_playlist(vec![item], 0, true);
+        let _ = self.mpv.load_playlist(vec![item], 0, None, Some(true));
         self.is_player_open = true;
         self.last_osd_activity = Instant::now();
     }
@@ -769,6 +749,8 @@ impl KryptonAppState {
         }
         self.scanning_library = true;
         let custom = self.lib_state.custom_folders.clone();
+        let excluded = self.app_prefs.exclude_folders.clone();
+        let history = self.lib_state.watch_history.clone();
         let sort_by = self.app_prefs.sort_by;
         let sort_order = self.app_prefs.sort_order;
         let tx = self.ev_tx.clone();
@@ -781,7 +763,7 @@ impl KryptonAppState {
                         roots.push(p);
                     }
                 }
-                scan_directories(&roots, sort_by, sort_order)
+                scan_directories(&roots, &excluded, &history, sort_by, sort_order)
             })
             .await
             .unwrap_or_default();
@@ -962,7 +944,7 @@ impl KryptonAppState {
                         message: status.message,
                     });
                 } else if let Ok(signup) = net
-                    .signup_device(&device_id, "Windows", "PC x64", "Windows 11")
+                    .signup_device("Windows", "PC x64", "Windows 11")
                     .await
                 {
                     if let Some(ref ap) = signup.approval_token {
@@ -1033,14 +1015,31 @@ impl KryptonAppState {
                 .is_none_or(|(prev, _)| prev != link);
             if need_regen {
                 if let Ok(code) = QrCode::new(link.as_bytes()) {
-                    let img = code.render::<image::Luma<u8>>().min_dimensions(220, 220).build();
-                    let (w, h) = img.dimensions();
-                    let mut rgba = Vec::with_capacity((w * h * 4) as usize);
-                    for p in img.pixels() {
-                        let v = p[0];
-                        rgba.extend_from_slice(&[v, v, v, 255]);
+                    let mods = code.width();
+                    let colors = code.to_colors();
+                    let quiet = 2usize;
+                    let total_mods = mods + quiet * 2;
+                    let scale = (220usize / total_mods).max(1);
+                    let dim = total_mods * scale;
+                    let mut rgba = vec![255u8; dim * dim * 4];
+                    for my in 0..mods {
+                        for mx in 0..mods {
+                            if colors[my * mods + mx] == qrcode::Color::Dark {
+                                let ox = (mx + quiet) * scale;
+                                let oy = (my + quiet) * scale;
+                                for dy in 0..scale {
+                                    for dx in 0..scale {
+                                        let idx = ((oy + dy) * dim + (ox + dx)) * 4;
+                                        rgba[idx] = 10;
+                                        rgba[idx + 1] = 10;
+                                        rgba[idx + 2] = 14;
+                                        rgba[idx + 3] = 255;
+                                    }
+                                }
+                            }
+                        }
                     }
-                    let ci = ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba);
+                    let ci = ColorImage::from_rgba_unmultiplied([dim, dim], &rgba);
                     let tex = ctx.load_texture("tg-login-qr", ci, TextureOptions::NEAREST);
                     self.tg_qr_tex = Some((link.clone(), tex));
                 }
@@ -1297,6 +1296,11 @@ impl KryptonAppState {
             SyncEvent::Chat { message, from_user, .. } => {
                 self.watch_party_messages.push((from_user, message));
             }
+            SyncEvent::Connected { room_id } => {
+                self.watch_party_room_id = Some(room_id);
+                self.watch_party_messages
+                    .push(("Room".into(), "Connected to Watch Party".into()));
+            }
             SyncEvent::RoomInfo { room_id, host_username, member_count, .. } => {
                 self.watch_party_room_id = Some(room_id);
                 self.watch_party_host = host_username;
@@ -1361,7 +1365,7 @@ impl KryptonAppState {
     }
 
     pub fn handle_player_shortcuts(&mut self, ctx: &egui::Context) {
-        if !self.is_player_open || ctx.wants_keyboard_input() || self.rebinding_action.is_some() {
+        if !self.is_player_open || ctx.egui_wants_keyboard_input() || self.rebinding_action.is_some() {
             return;
         }
         use krypton_core::ShortcutAction;

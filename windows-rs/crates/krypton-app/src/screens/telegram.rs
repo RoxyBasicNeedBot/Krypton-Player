@@ -306,7 +306,7 @@ fn render_my_cloud_tab(
                                 let cid = chat.id;
                                 let ctx_c = ui.ctx().clone();
                                 state.rt.spawn(async move {
-                                    if let Ok(items) = td.fetch_chat_media(cid, 0, 50).await {
+                                    if let Ok(items) = td.fetch_chat_media(cid, 0, 50, None).await {
                                         let _ = tx.send(BackgroundEvent::TdlibChatMediaLoaded { title, items });
                                     }
                                     ctx_c.request_repaint();
@@ -516,14 +516,14 @@ fn render_channels_tab(
                 let ctx_c = ui.ctx().clone();
                 state.rt.spawn(async move {
                     let (posts, vids, stats) = tokio::join!(
-                        net.get_channel_posts(cid, &tok, 1, 40, None),
-                        net.get_channel_videos(cid, &tok, 1, 40),
+                        net.get_channel_posts(cid, &tok, 1, 40, None, None),
+                        net.get_channel_videos(cid, &tok, 1, 40, None),
                         net.get_channel_stats(cid, &tok),
                     );
                     let _ = tx.send(BackgroundEvent::ChannelFeedLoaded {
                         channel_id: cid,
                         posts: posts.map(|r| r.posts).unwrap_or_default(),
-                        videos: vids.map(|r| r.videos).unwrap_or_default(),
+                        videos: vids.unwrap_or_default(),
                         stats: stats.ok(),
                         error: None,
                     });

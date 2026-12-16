@@ -58,7 +58,7 @@ pub fn apply_theme_visuals(ctx: &egui::Context, prefs: &ApplicationPreferences) 
     visuals.window_fill = surf;
     visuals.extreme_bg_color = bg;
     visuals.faint_bg_color = surf_low;
-    visuals.code_bg_color = surf_low;
+    visuals.code.bg_color = surf_low;
     visuals.override_text_color = Some(on_surf);
     visuals.hyperlink_color = secondary;
     visuals.selection.bg_fill = to_color32(resolved.primary, 85);
