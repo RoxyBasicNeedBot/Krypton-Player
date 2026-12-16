@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `██████████████░░░░░░` **68%** (17 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 16, 2026 • 06:30 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 16, 2026 • 06:59 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -406,11 +406,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`5a68cd1`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/5a68cd195154a548199559af4a4cad04588e36a2) | feat(ci,windows): unify APK/Linux/Rust-Windows workflow, remove KMP d... | `@RoxyBasicNeedBot` | Dec 16, 2026 |
+| [`eb460e4`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/eb460e49c02e588cbdf394f0b8c17be46113cf3b) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 16, 2026 |
 | [`bed0886`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/bed08869101b54f8e5488af5992a586b081537aa) | fix(krypton-setup): pass start_radius to tiny_skia RadialGradient and... | `@RoxyBasicNeedBot` | Dec 16, 2026 |
 | [`2792768`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/2792768bb84879db202f514614f4810176f33ebf) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 16, 2026 |
 | [`e16c1f5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/e16c1f5d0f501248cc20c25be4a862403b1ea059) | fix(windows-rs): resolve krypton-net and krypton-tdlib compile errors | `@RoxyBasicNeedBot` | Dec 16, 2026 |
-| [`f7f8d0b`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/f7f8d0bc6f28a0c60e7e16e3ebd311e0c8107981) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 16, 2026 |
-| [`832efe7`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/832efe728c9185c754ba21aa87e5e8d0555857e9) | fix(windows-rs): fix sentry 0.49.6 and windows-sys 0.61.2 compilation | `@RoxyBasicNeedBot` | Dec 16, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
