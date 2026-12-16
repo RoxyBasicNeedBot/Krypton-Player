@@ -46,7 +46,8 @@ impl eframe::App for KryptonApp {
             i.raw
                 .dropped_files
                 .iter()
-                .filter_map(|f| f.path().as_ref().map(|p| p.to_string_lossy().to_string()))
+                .map(|f| f.path().to_string_lossy().to_string())
+                .filter(|s| !s.is_empty())
                 .collect()
         });
         if !dropped.is_empty() {
