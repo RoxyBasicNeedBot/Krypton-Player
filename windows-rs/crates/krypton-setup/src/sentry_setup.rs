@@ -2,7 +2,7 @@ use regex::Regex;
 use sentry_setup as sentry;
 use sentry::protocol::{Breadcrumb, Value};
 use sentry::{ClientInitGuard, ClientOptions, IntoDsn, Level};
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 static WIN_USER_RE: OnceLock<Regex> = OnceLock::new();
@@ -61,13 +61,12 @@ pub fn init_setup_sentry(version: &str) -> SetupTelemetryGuard {
         return SetupTelemetryGuard(None);
     };
 
-    let options = ClientOptions {
-        dsn: Some(dsn),
-        release: Some(format!("krypton-setup@{version}").into()),
-        environment: Some("windows-installer".into()),
-        send_default_pii: false,
-        attach_stacktrace: true,
-        before_send: Some(Arc::new(|mut event| {
+    let mut options = ClientOptions::new()
+        .release(format!("krypton-setup@{version}"))
+        .environment("windows-installer")
+        .send_default_pii(false)
+        .attach_stacktrace(true)
+        .before_send(|mut event| {
             event.user = None;
             event.server_name = None;
             if let Some(ref mut msg) = event.message {
@@ -84,15 +83,14 @@ pub fn init_setup_sentry(version: &str) -> SetupTelemetryGuard {
                 .map(|(k, v)| (k, scrub_value(v)))
                 .collect();
             Some(event)
-        })),
-        before_breadcrumb: Some(Arc::new(|mut crumb: Breadcrumb| {
+        })
+        .before_breadcrumb(|mut crumb| {
             if let Some(ref mut msg) = crumb.message {
                 *msg = scrub(msg);
             }
             Some(crumb)
-        })),
-        ..Default::default()
-    };
+        });
+    options.dsn = Some(dsn);
 
     let guard = sentry::init(options);
     sentry::configure_scope(|scope| {

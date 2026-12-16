@@ -878,11 +878,13 @@ pub fn run_gui(version: String, initial_dir: PathBuf, default_assoc: bool) -> i3
         MONITOR_DEFAULTTONEAREST, PAINTSTRUCT,
     };
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
     use windows_sys::Win32::UI::HiDpi::{
         GetDpiForWindow, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
     };
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
+        ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_ESCAPE,
+        VK_RETURN, VK_SPACE, VK_TAB,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetSystemMetrics,
@@ -890,11 +892,10 @@ pub fn run_gui(version: String, initial_dir: PathBuf, default_assoc: bool) -> i3
         RegisterClassExW, SetCursor, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow,
         TranslateMessage, GetMessageW, CS_HREDRAW, CS_VREDRAW, GWLP_USERDATA, HTCAPTION,
         HTCLIENT, IDC_ARROW, IDC_HAND, IMAGE_ICON, LR_SHARED, SC_MINIMIZE, SM_CXICON,
-        SM_CXSMICON, SM_CYICON, SM_CYSMICON, SWP_NOACTIVATE, SWP_NOZORDER, SW_SHOW, VK_ESCAPE,
-        VK_RETURN, VK_SPACE, VK_TAB, WM_CAPTURECHANGED, WM_CLOSE, WM_DESTROY, WM_DPICHANGED,
-        WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSELEAVE, WM_MOUSEMOVE, WM_NCCREATE,
-        WM_NCHITTEST, WM_PAINT, WM_SETCURSOR, WM_SYSCOMMAND, WM_TIMER, WNDCLASSEXW,
-        WS_CLIPCHILDREN, WS_MINIMIZEBOX, WS_POPUP,
+        SM_CXSMICON, SM_CYICON, SM_CYSMICON, SWP_NOACTIVATE, SWP_NOZORDER, SW_SHOW,
+        WM_CAPTURECHANGED, WM_CLOSE, WM_DESTROY, WM_DPICHANGED, WM_KEYDOWN, WM_LBUTTONDOWN,
+        WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCCREATE, WM_NCHITTEST, WM_PAINT, WM_SETCURSOR,
+        WM_SYSCOMMAND, WM_TIMER, WNDCLASSEXW, WS_CLIPCHILDREN, WS_MINIMIZEBOX, WS_POPUP,
     };
 
     const TIMER_PROGRESS_ID: usize = 1;

@@ -55,6 +55,8 @@ windows-sys = { version = "0.61.2", features = [
     "Win32_System_Registry",
     "Win32_System_Diagnostics_Debug",
     "Win32_System_Environment",
+    "Win32_System_IO",
+    "Win32_System_Kernel",
     "Win32_Storage_FileSystem",
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_Input_KeyboardAndMouse",

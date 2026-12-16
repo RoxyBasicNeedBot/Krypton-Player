@@ -4,10 +4,10 @@ use chrono::Local;
 use once_cell::sync::{Lazy, OnceCell};
 use regex::{Captures, Regex};
 use sentry::integrations::anyhow as sentry_anyhow;
-use sentry::protocol::{Breadcrumb, Frame, Request, Stacktrace, Value};
-use sentry::{ClientInitGuard, ClientOptions, Event, IntoDsn};
+use sentry::integrations::tracing::{BreadcrumbLayer, ErrorLayer, SpanLayer};
+use sentry::protocol::{Breadcrumb, Event, Frame, Request, Stacktrace, Value};
+use sentry::{ClientInitGuard, ClientOptions, IntoDsn};
 pub use sentry::Level;
-use std::borrow::Cow;
 use std::collections::{BTreeMap, VecDeque};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tracing::field::{Field, Visit};
 use tracing_appender::non_blocking::WorkerGuard;
+use tracing_subscriber::filter::{filter_fn, LevelFilter};
 use tracing_subscriber::prelude::*;
 use tracing_subscriber::{fmt, EnvFilter, Layer};
 
@@ -439,32 +440,25 @@ pub fn init_telemetry(paths: &AppPaths, sentry_enabled: bool, version: &str) -> 
             let enabled_flag = Arc::clone(&*SENTRY_ENABLED);
             let enabled_flag_crumb = Arc::clone(&*SENTRY_ENABLED);
 
-            let before_send: Arc<dyn Fn(Event<'static>) -> Option<Event<'static>> + Send + Sync> =
-                Arc::new(move |event| {
+            let mut options = ClientOptions::new()
+                .release(format!("krypton-player@{version}"))
+                .environment(env_name)
+                .send_default_pii(false)
+                .attach_stacktrace(true)
+                .traces_sample_rate(traces_sample_rate)
+                .before_send(move |event| {
                     if !enabled_flag.load(Ordering::SeqCst) {
                         return None;
                     }
                     Some(scrub_sentry_event(event))
-                });
-            let before_breadcrumb: Arc<dyn Fn(Breadcrumb) -> Option<Breadcrumb> + Send + Sync> =
-                Arc::new(move |crumb| {
+                })
+                .before_breadcrumb(move |crumb| {
                     if !enabled_flag_crumb.load(Ordering::SeqCst) {
                         return None;
                     }
                     Some(scrub_breadcrumb(crumb))
                 });
-
-            let options = ClientOptions {
-                dsn: Some(parsed_dsn),
-                release: Some(Cow::Owned(format!("krypton-player@{version}"))),
-                environment: Some(Cow::Owned(env_name)),
-                send_default_pii: false,
-                attach_stacktrace: true,
-                traces_sample_rate,
-                before_send: Some(before_send),
-                before_breadcrumb: Some(before_breadcrumb),
-                ..Default::default()
-            };
+            options.dsn = Some(parsed_dsn);
 
             let guard = sentry::init(options);
             sentry::configure_scope(|scope| {
@@ -765,13 +759,19 @@ fn init_tracing_pipeline(log_file_path: &Path) {
         .with_ansi(false)
         .with_target(true);
     let ring_layer = RingBufferLayer;
-    let sentry_layer = sentry::integrations::tracing::layer();
+    let sentry_breadcrumbs = BreadcrumbLayer::new().with_filter(filter_fn(|meta| {
+        matches!(*meta.level(), tracing::Level::INFO | tracing::Level::WARN)
+    }));
+    let sentry_errors = ErrorLayer::new().with_filter(LevelFilter::ERROR);
+    let sentry_spans = SpanLayer::new().with_filter(LevelFilter::INFO);
 
     let _ = tracing_subscriber::registry()
         .with(filter)
         .with(file_layer)
         .with(ring_layer)
-        .with(sentry_layer)
+        .with(sentry_breadcrumbs)
+        .with(sentry_errors)
+        .with(sentry_spans)
         .try_init();
 }
 
