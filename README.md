@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `██████████████░░░░░░` **68%** (17 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 16, 2026 • 06:59 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 16, 2026 • 07:16 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -406,11 +406,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`b73b3b4`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/b73b3b4bb4e8ab4d3840e33a1ffb9a5b23f22323) | fix(krypton-app): call DroppedFile::path() directly in egui 0.38.1 | `@RoxyBasicNeedBot` | Dec 16, 2026 |
+| [`2dea43f`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/2dea43fc21ae822c500008b659f0c92d4bb79fc4) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 16, 2026 |
 | [`5a68cd1`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/5a68cd195154a548199559af4a4cad04588e36a2) | feat(ci,windows): unify APK/Linux/Rust-Windows workflow, remove KMP d... | `@RoxyBasicNeedBot` | Dec 16, 2026 |
 | [`eb460e4`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/eb460e49c02e588cbdf394f0b8c17be46113cf3b) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 16, 2026 |
 | [`bed0886`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/bed08869101b54f8e5488af5992a586b081537aa) | fix(krypton-setup): pass start_radius to tiny_skia RadialGradient and... | `@RoxyBasicNeedBot` | Dec 16, 2026 |
-| [`2792768`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/2792768bb84879db202f514614f4810176f33ebf) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 16, 2026 |
-| [`e16c1f5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/e16c1f5d0f501248cc20c25be4a862403b1ea059) | fix(windows-rs): resolve krypton-net and krypton-tdlib compile errors | `@RoxyBasicNeedBot` | Dec 16, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
@@ -435,7 +435,7 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>92 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>97 commits</sub></td>
   </tr>
 </table>
 </div>
