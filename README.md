@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `██████████████░░░░░░` **68%** (17 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 16, 2026 • 06:18 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 16, 2026 • 06:24 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -406,11 +406,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`e16c1f5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/e16c1f5d0f501248cc20c25be4a862403b1ea059) | fix(windows-rs): resolve krypton-net and krypton-tdlib compile errors | `@RoxyBasicNeedBot` | Dec 16, 2026 |
+| [`f7f8d0b`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/f7f8d0bc6f28a0c60e7e16e3ebd311e0c8107981) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 16, 2026 |
 | [`832efe7`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/832efe728c9185c754ba21aa87e5e8d0555857e9) | fix(windows-rs): fix sentry 0.49.6 and windows-sys 0.61.2 compilation | `@RoxyBasicNeedBot` | Dec 16, 2026 |
 | [`97843a7`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/97843a7549d34bc9499cd7cdfef44dbdfd058730) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 16, 2026 |
 | [`e19e9f3`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/e19e9f37fa80adb06f0ee08248f5f80b1bbeac84) | feat(windows): rewrite Krypton Player desktop & setup installer in pu... | `@RoxyBasicNeedBot` | Dec 16, 2026 |
-| [`0531529`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/053152998c085c352bc14cc6f1e966d436347725) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 15, 2026 |
-| [`8876fab`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8876fab62e97f7e1cbef32e0362459490bd8daed) | fix(pages,css): uncrop 16:9 v0.16.31 Quick Look banners and add asset... | `@RoxyBasicNeedBot` | Dec 15, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
