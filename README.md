@@ -102,7 +102,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `██████████████░░░░░░` **68%** (17 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 15, 2026 • 18:53 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 16, 2026 • 06:08 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -406,11 +406,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`e19e9f3`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/e19e9f37fa80adb06f0ee08248f5f80b1bbeac84) | feat(windows): rewrite Krypton Player desktop & setup installer in pu... | `@RoxyBasicNeedBot` | Dec 16, 2026 |
+| [`0531529`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/053152998c085c352bc14cc6f1e966d436347725) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 15, 2026 |
 | [`8876fab`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8876fab62e97f7e1cbef32e0362459490bd8daed) | fix(pages,css): uncrop 16:9 v0.16.31 Quick Look banners and add asset... | `@RoxyBasicNeedBot` | Dec 15, 2026 |
 | [`faf9a50`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/faf9a50a1454fe4d6d0e475bc068f6fd010374d6) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 15, 2026 |
 | [`eac7e5b`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/eac7e5b3d2b0a059a7e931ee441c17764070db24) | feat(pages): integrate v0.16.31 Quick Look showcase cards alongside s... | `@RoxyBasicNeedBot` | Dec 15, 2026 |
-| [`cd77320`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/cd77320b7c34a2e6fe49caa6229e7e173fabbc59) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 15, 2026 |
-| [`a02ef94`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a02ef94a5d12cad9051520687d4445c0a37db1e9) | fix(pages,css): constrain hero radial mask radii within bounds so all... | `@RoxyBasicNeedBot` | Dec 15, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
@@ -435,7 +435,7 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>87 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>92 commits</sub></td>
   </tr>
 </table>
 </div>
