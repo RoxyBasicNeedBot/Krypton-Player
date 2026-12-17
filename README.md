@@ -96,13 +96,13 @@ License    : GNU Affero General Public License v3.0
 
 | ⭐ Stars | 🍴 Forks | 📥 Total Downloads | 👀 Watchers | 🏷️ Latest Release | 🐛 Open Issues |
 | :---: | :---: | :---: | :---: | :---: | :---: |
-| **17** | **10** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
+| **18** | **10** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
 <p>
-  <b>🏆 Next Star Milestone:</b> `██████████████░░░░░░` **68%** (17 / 25 ⭐)
+  <b>🏆 Next Star Milestone:</b> `██████████████░░░░░░` **72%** (18 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 17, 2026 • 12:06 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 17, 2026 • 17:26 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -406,11 +406,11 @@ Krypton Player features a custom synchronized lyrics engine supporting standard 
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`9641825`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/964182502cce82bcfb7046d0512c111d30ca95e0) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 17, 2026 |
 | [`a3bd488`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a3bd4884d407102834b2d3fe4733e57e50cbe982) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 17, 2026 |
 | [`aa0c183`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/aa0c183b55d6e37f00e9c73b2c5a5c3913fe5dba) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 16, 2026 |
 | [`d62d043`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/d62d0432f9a0aaa2913b9994b9538257198041ca) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 16, 2026 |
 | [`69dd145`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/69dd1458ccd1fdcf7242d6d72d8c945415f5bb8c) | fix(onboarding): add missing CircleShape import in PermissionsSetupStep | `@RoxyBasicNeedBot` | Dec 16, 2026 |
-| [`63c81d0`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/63c81d0083c56d0b32d96a209c2714c412550b8f) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 16, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
