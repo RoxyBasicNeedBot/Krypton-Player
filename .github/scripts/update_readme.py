@@ -89,17 +89,57 @@ def progress_bar(current: int, target: int, width: int = 20) -> str:
     return f"`{bar}` **{pct}%** ({fmt_num(current)} / {fmt_num(target)} ⭐)"
 
 
-def detect_abi_label(filename: str) -> tuple[str, int]:
+def detect_platform_asset(filename: str) -> tuple[str, str, int]:
     lower = filename.lower()
-    if "arm64" in lower:
-        return ("**ARM64-v8a** *(Recommended)*", 0)
-    if "armeabi" in lower or "armv7" in lower:
-        return ("**ARMv7** *(32-bit)*", 1)
-    if "universal" in lower:
-        return ("**Universal** *(All Devices)*", 2)
-    if "x86_64" in lower:
-        return ("**x86_64** *(Emulator / Chromebook)*", 3)
-    return (f"`{filename}`", 4)
+    if "arm64" in lower and lower.endswith(".apk"):
+        return ("Android", "**ARM64-v8a APK** *(Recommended)*", 0)
+    if lower.endswith("setup-x64.exe") or (lower.endswith(".exe") and "setup" in lower):
+        return ("Windows", "**Windows x64 Installer** (`.exe`)", 1)
+    if lower.endswith(".msix"):
+        return ("Windows", "**Windows Store MSIX** (`.msix`)", 2)
+    if lower.endswith(".flatpak"):
+        return ("Linux", "**Linux Flatpak** (`.flatpak`)", 3)
+    if lower.endswith(".snap"):
+        return ("Linux", "**Ubuntu / Linux Snap** (`.snap`)", 4)
+    if lower.endswith(".zip") and "win" in lower:
+        return ("Windows", "**Windows Portable Archive** (`.zip`)", 5)
+    if "universal" in lower and lower.endswith(".apk"):
+        return ("Android", "**Universal APK** *(All Android ABIs)*", 6)
+    if ("armeabi" in lower or "armv7" in lower) and lower.endswith(".apk"):
+        return ("Android", "**ARMv7 APK** *(32-bit)*", 7)
+    if "x86_64" in lower and lower.endswith(".apk"):
+        return ("Android", "**x86_64 APK** *(Emulator)*", 8)
+    if lower.endswith(".tar.xz") or lower.endswith(".tar.gz"):
+        return ("Linux", "**Linux Source Tarball**", 9)
+    return ("Other", f"`{filename}`", 10)
+
+
+def sync_snap_direct_link(content: str, releases: list[dict[str, Any]]) -> str:
+    if not releases:
+        return content
+    latest = releases[0]
+    snap_url = ""
+    for asset in latest.get("assets", []):
+        name = str(asset.get("name", "")).lower()
+        if name.endswith(".snap"):
+            snap_url = str(asset.get("browser_download_url", ""))
+            break
+    if not snap_url:
+        return content
+    pattern = re.compile(
+        r"<!-- BOT:SNAP_LINK:START -->.*?<!-- BOT:SNAP_LINK:END -->",
+        flags=re.DOTALL,
+    )
+    replacement = (
+        '<!-- BOT:SNAP_LINK:START -->'
+        f'<a href="{snap_url}">'
+        '<img src="assets/animations/m3-dl-snap.webp" width="236" alt="Download Linux Snap (.snap)" />'
+        "</a>"
+        "<!-- BOT:SNAP_LINK:END -->"
+    )
+    if pattern.search(content):
+        return pattern.sub(lambda _: replacement, content, count=1)
+    return content
 
 
 def replace_section(content: str, marker: str, body: str) -> str:
@@ -155,8 +195,7 @@ def build_stats_block(repo_data: dict[str, Any], releases: list[dict[str, Any]])
 def build_latest_release_block(releases: list[dict[str, Any]]) -> str:
     if not releases:
         return (
-            f"> [!TIP]\n"
-            f"> Grab the latest signed APK from [**GitHub Releases**](https://github.com/{REPO}/releases/latest)."
+            f"> Grab the latest installers & packages from [**GitHub Releases**](https://github.com/{REPO}/releases/latest)."
         )
 
     latest = releases[0]
@@ -165,35 +204,36 @@ def build_latest_release_block(releases: list[dict[str, Any]]) -> str:
     rel_url = latest.get("html_url", f"https://github.com/{REPO}/releases/latest")
     published = fmt_date(latest.get("published_at"))
 
-    apks = [
+    installers = [
         asset
         for asset in latest.get("assets", [])
-        if str(asset.get("name", "")).lower().endswith(".apk")
+        if str(asset.get("name", "")).lower().endswith(
+            (".apk", ".exe", ".msix", ".zip", ".flatpak", ".snap")
+        )
     ]
 
-    if not apks:
+    if not installers:
         return (
-            f"> [!TIP]\n"
-            f"> **Latest Release:** [{name}]({rel_url}) &bull; Published **{published}**\n"
-            f"> Download APK builds directly from the [**Releases Page**]({rel_url})."
+            f"**Latest Release:** [{name}]({rel_url}) &bull; Published **{published}** &bull; "
+            f"[**Open Downloads**]({rel_url})"
         )
 
-    apks.sort(key=lambda a: detect_abi_label(a.get("name", ""))[1])
+    installers.sort(key=lambda a: detect_platform_asset(a.get("name", ""))[2])
 
     rows = [
-        f"### 🚀 Latest Release: [{name}]({rel_url}) — `{published}`",
+        f"### 🚀 Latest Release: [{name}]({rel_url}) &bull; `{published}`",
         "",
-        "| Architecture / Variant | Size | Downloads | Direct Download |",
-        "| :--- | :---: | :---: | :---: |",
+        "| Platform | Package / Variant | Size | Downloads | Direct Download |",
+        "| :--- | :--- | :---: | :---: | :---: |",
     ]
 
-    for asset in apks:
-        file_name = asset.get("name", "KryptonPlayer.apk")
-        abi_label, _ = detect_abi_label(file_name)
+    for asset in installers:
+        file_name = asset.get("name", "package")
+        platform, label, _ = detect_platform_asset(file_name)
         size_str = fmt_bytes(int(asset.get("size", 0)))
         dl_count = fmt_num(int(asset.get("download_count", 0)))
         dl_url = asset.get("browser_download_url", rel_url)
-        rows.append(f"| {abi_label} | `{size_str}` | {dl_count} | [**⬇ Download APK**]({dl_url}) |")
+        rows.append(f"| **{platform}** | {label} | `{size_str}` | {dl_count} | [**⬇ Download**]({dl_url}) |")
 
     return "\n".join(rows)
 
@@ -305,6 +345,7 @@ def main() -> int:
     original = README_PATH.read_text(encoding="utf-8")
     updated = original
     updated = replace_section(updated, "STATS", build_stats_block(repo_data, published_releases))
+    updated = sync_snap_direct_link(updated, published_releases)
     updated = replace_section(updated, "LATEST_RELEASE", build_latest_release_block(published_releases))
     updated = replace_section(updated, "CONTRIBUTORS", build_contributors_block(contributors))
     updated = replace_section(updated, "ACTIVITY", build_activity_block(commits))

@@ -923,7 +923,7 @@ private fun HighlightInterestsBottomSheet(
 ) {
     var customInput by remember { mutableStateOf("") }
     val allInterests = remember(selectedInterests) {
-        (selectedInterests + HighlightsRepositoryImpl.DEFAULT_INTEREST_SUGGESTIONS)
+        (selectedInterests + HighlightsRepository.DEFAULT_INTEREST_SUGGESTIONS)
             .distinctBy { it.lowercase(Locale.ENGLISH) }
     }
 
