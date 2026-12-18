@@ -23,7 +23,8 @@ data class TmdbMovie(
     val overview: String?,
     val genre_ids: List<Int>? = null,
     val vote_count: Int? = null,
-    val popularity: Double? = null
+    val popularity: Double? = null,
+    val adult: Boolean? = null
 )
 
 data class TmdbTvShow(
@@ -36,7 +37,8 @@ data class TmdbTvShow(
     val overview: String?,
     val genre_ids: List<Int>? = null,
     val vote_count: Int? = null,
-    val popularity: Double? = null
+    val popularity: Double? = null,
+    val adult: Boolean? = null
 )
 
 data class TmdbKnownForCredit(
@@ -45,7 +47,13 @@ data class TmdbKnownForCredit(
     val name: String? = null,
     val media_type: String? = null,
     val backdrop_path: String? = null,
-    val poster_path: String? = null
+    val poster_path: String? = null,
+    val adult: Boolean? = null,
+    val vote_count: Int? = null,
+    val vote_average: Double? = null,
+    val overview: String? = null,
+    val genre_ids: List<Int>? = null,
+    val original_language: String? = null
 )
 
 data class TmdbPerson(
@@ -65,7 +73,8 @@ sealed class TmdbSearchResult {
         val poster_path: String?,
         val vote_average: Double,
         val release_date: String?,
-        val overview: String?
+        val overview: String?,
+        val adult: Boolean? = null
     ) : TmdbSearchResult()
 
     data class TvShow(
@@ -74,14 +83,16 @@ sealed class TmdbSearchResult {
         val poster_path: String?,
         val vote_average: Double,
         val first_air_date: String?,
-        val overview: String?
+        val overview: String?,
+        val adult: Boolean? = null
     ) : TmdbSearchResult()
 
     data class Person(
         val id: Int,
         val name: String,
         val profile_path: String?,
-        val known_for_department: String?
+        val known_for_department: String?,
+        val adult: Boolean? = null
     ) : TmdbSearchResult()
 }
 

@@ -159,13 +159,24 @@ class DuckDuckGoImageClient @Inject constructor(
                 )
             } ?: emptyList()
 
-            // Deduplicate
+            // Deduplicate & SFW filter
             val seen = mutableSetOf<String>()
-            return items.filter { seen.add(it.originalUrl) }
+            return items.filter { isSafeArtistImage(it.title, it.originalUrl) && seen.add(it.originalUrl) }
         } catch (e: Exception) {
             Log.e(TAG, "DuckDuckGo search error: ${e.message}", e)
             return emptyList()
         }
+    }
+
+    private fun isSafeArtistImage(title: String?, url: String): Boolean {
+        val text = "${title.orEmpty()} $url".lowercase()
+        val blocked = listOf(
+            "pornhub", "xvideos", "xnxx", "xhamster", "onlyfans", "redtube", "youporn",
+            "brazzers", "spankbang", "rule34", "nhentai", "hentai", "porn", "xxx",
+            "erotica", "nsfw", "chaturbate", "stripchat", "cam4", "livejasmin",
+            "vivamax", "boob", "nude", "naked"
+        )
+        return blocked.none { text.contains(it) }
     }
 
     private fun getVqd(query: String): String? {
@@ -211,13 +222,14 @@ class DuckDuckGoImageClient @Inject constructor(
         return try {
             val first = page * 35 + 1
             val encoded = URLEncoder.encode(query, "UTF-8")
-            val url = "https://www.bing.com/images/search?q=$encoded&first=$first&FORM=HDRSC2"
+            val url = "https://www.bing.com/images/search?q=$encoded&first=$first&adlt=strict&FORM=HDRSC2"
 
             val request = Request.Builder()
                 .url(url)
                 .addHeader("User-Agent", USER_AGENT)
                 .addHeader("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8")
                 .addHeader("Accept-Language", "en-US,en;q=0.9")
+                .addHeader("Cookie", "SRCHHPGUSR=ADLT=STRICT")
                 .build()
 
             val response = client.newCall(request).execute()
@@ -234,7 +246,7 @@ class DuckDuckGoImageClient @Inject constructor(
                 try {
                     val parsed = gson.fromJson(jsonString, BingIuscJson::class.java)
                     val murl = parsed.murl
-                    if (!murl.isNullOrBlank() && seen.add(murl)) {
+                    if (!murl.isNullOrBlank() && isSafeArtistImage(parsed.title, murl) && seen.add(murl)) {
                         results.add(
                             ArtistImageItem(
                                 title = parsed.title ?: query,

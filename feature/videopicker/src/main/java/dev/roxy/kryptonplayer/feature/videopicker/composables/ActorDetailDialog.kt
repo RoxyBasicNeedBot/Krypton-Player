@@ -102,8 +102,10 @@ class ActorDetailViewModel @Inject constructor(
                 loadArtistImages(details.name, reset = true)
                 val filmography = mutableListOf<FilmographyItem>()
 
-                val movieCast = details.movie_credits?.cast ?: emptyList()
-                val tvCast = details.tv_credits?.cast ?: emptyList()
+                val movieCast = (details.movie_credits?.cast ?: emptyList())
+                    .filter { it.adult != true && (it.vote_count == null || it.vote_count > 5) }
+                val tvCast = (details.tv_credits?.cast ?: emptyList())
+                    .filter { it.adult != true }
 
                 movieCast.forEach { movie ->
                     filmography.add(

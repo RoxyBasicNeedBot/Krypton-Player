@@ -9,38 +9,44 @@ interface TmdbApi {
     @GET("movie/popular")
     suspend fun getPopularMovies(
         @Query("page") page: Int = 1,
-        @Query("language") language: String = "en-US"
+        @Query("language") language: String = "en-US",
+        @Query("include_adult") includeAdult: Boolean = false
     ): TmdbResponse<TmdbMovie>
 
     @GET("tv/popular")
     suspend fun getPopularTvShows(
         @Query("page") page: Int = 1,
-        @Query("language") language: String = "en-US"
+        @Query("language") language: String = "en-US",
+        @Query("include_adult") includeAdult: Boolean = false
     ): TmdbResponse<TmdbTvShow>
 
     @GET("trending/movie/week")
     suspend fun getTrendingMovies(
         @Query("page") page: Int = 1,
-        @Query("language") language: String = "en-US"
+        @Query("language") language: String = "en-US",
+        @Query("include_adult") includeAdult: Boolean = false
     ): TmdbResponse<TmdbMovie>
 
     @GET("trending/tv/week")
     suspend fun getTrendingTvShows(
         @Query("page") page: Int = 1,
-        @Query("language") language: String = "en-US"
+        @Query("language") language: String = "en-US",
+        @Query("include_adult") includeAdult: Boolean = false
     ): TmdbResponse<TmdbTvShow>
 
     @GET("person/popular")
     suspend fun getPopularPeople(
         @Query("page") page: Int = 1,
-        @Query("language") language: String = "en-US"
+        @Query("language") language: String = "en-US",
+        @Query("include_adult") includeAdult: Boolean = false
     ): TmdbResponse<TmdbPerson>
 
     @GET("trending/person/{time_window}")
     suspend fun getTrendingPeople(
         @Path("time_window") timeWindow: String = "day",
         @Query("page") page: Int = 1,
-        @Query("language") language: String = "en-US"
+        @Query("language") language: String = "en-US",
+        @Query("include_adult") includeAdult: Boolean = false
     ): TmdbResponse<TmdbPerson>
 
     @GET("discover/movie")
@@ -49,7 +55,8 @@ interface TmdbApi {
         @Query("sort_by") sortBy: String = "popularity.desc",
         @Query("vote_count.gte") minVotes: Int = 100,
         @Query("page") page: Int = 1,
-        @Query("language") language: String = "en-US"
+        @Query("language") language: String = "en-US",
+        @Query("include_adult") includeAdult: Boolean = false
     ): TmdbResponse<TmdbMovie>
 
     @GET("discover/movie")
@@ -59,7 +66,8 @@ interface TmdbApi {
         @Query("primary_release_date.gte") releaseDateGte: String? = null,
         @Query("vote_count.gte") minVotes: Int = 15,
         @Query("page") page: Int = 1,
-        @Query("language") language: String = "en-US"
+        @Query("language") language: String = "en-US",
+        @Query("include_adult") includeAdult: Boolean = false
     ): TmdbResponse<TmdbMovie>
 
     @GET("discover/tv")
@@ -70,21 +78,24 @@ interface TmdbApi {
         @Query("first_air_date.gte") firstAirDateGte: String? = null,
         @Query("vote_count.gte") minVotes: Int = 10,
         @Query("page") page: Int = 1,
-        @Query("language") language: String = "en-US"
+        @Query("language") language: String = "en-US",
+        @Query("include_adult") includeAdult: Boolean = false
     ): TmdbResponse<TmdbTvShow>
 
     @GET("search/person")
     suspend fun searchPerson(
         @Query("query") query: String,
         @Query("page") page: Int = 1,
-        @Query("language") language: String = "en-US"
+        @Query("language") language: String = "en-US",
+        @Query("include_adult") includeAdult: Boolean = false
     ): TmdbResponse<TmdbPerson>
 
     @GET("search/multi")
     suspend fun searchMulti(
         @Query("query") query: String,
         @Query("page") page: Int = 1,
-        @Query("language") language: String = "en-US"
+        @Query("language") language: String = "en-US",
+        @Query("include_adult") includeAdult: Boolean = false
     ): TmdbResponse<TmdbSearchResult>
 
     @GET("movie/{movie_id}")
@@ -126,19 +137,22 @@ interface TmdbApi {
     @GET("movie/upcoming")
     suspend fun getUpcomingMovies(
         @Query("page") page: Int = 1,
-        @Query("language") language: String = "en-US"
+        @Query("language") language: String = "en-US",
+        @Query("include_adult") includeAdult: Boolean = false
     ): TmdbResponse<TmdbMovie>
 
     @GET("movie/top_rated")
     suspend fun getTopRatedMovies(
         @Query("page") page: Int = 1,
-        @Query("language") language: String = "en-US"
+        @Query("language") language: String = "en-US",
+        @Query("include_adult") includeAdult: Boolean = false
     ): TmdbResponse<TmdbMovie>
 
     @GET("tv/top_rated")
     suspend fun getTopRatedTvShows(
         @Query("page") page: Int = 1,
-        @Query("language") language: String = "en-US"
+        @Query("language") language: String = "en-US",
+        @Query("include_adult") includeAdult: Boolean = false
     ): TmdbResponse<TmdbTvShow>
 
     @GET("movie/{movie_id}/images")

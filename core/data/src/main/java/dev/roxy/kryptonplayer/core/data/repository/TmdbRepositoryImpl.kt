@@ -47,12 +47,166 @@ class TmdbRepositoryImpl @Inject constructor(
         return preferencesRepository.applicationPreferences.value.metadataProvider == "IMDB"
     }
 
+    private val nsfwKeywordRegex = Regex(
+        """\b(porn|pornstar|porno|pornhub|xvideos|xnxx|brazzers|onlyfans|playboy|penthouse|hentai|erotic|erotica|softcore|hardcore|jav|av\s*idol|av\s*actress|gravure|uncensored|stripper|camgirl|escort|brothel|incest|stepmom|stepdad|stepsister|stepson|milf|vivamax|ullu|kooku|altbalaji|kamasutra|xxx|adult\s*film|adult\s*video|adult\s*star)\b""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private fun isSfwText(vararg fields: String?): Boolean {
+        for (raw in fields) {
+            val s = raw?.takeIf { it.isNotBlank() } ?: continue
+            if (nsfwKeywordRegex.containsMatchIn(s)) return false
+        }
+        return true
+    }
+
+    private fun isSafeMainstreamMovie(movie: TmdbMovie): Boolean {
+        return movie.adult != true && isSfwText(movie.title, movie.overview)
+    }
+
+    private fun isSafeMainstreamTvShow(tv: TmdbTvShow): Boolean {
+        return tv.adult != true && isSfwText(tv.name, tv.overview)
+    }
+
+    private fun isSafeMainstreamPerson(person: TmdbPerson, minKnownVotes: Int = 120): Boolean {
+        if (person.id == 0 || person.name.isBlank() || person.adult == true) return false
+        if (!isSfwText(person.name)) return false
+
+        val credits = gsonSafeList<TmdbKnownForCredit>(person.known_for)
+        if (credits.isEmpty()) return false
+        if (credits.any { it.adult == true || !isSfwText(it.title, it.name, it.overview) }) {
+            return false
+        }
+
+        val maxVotes = credits.maxOfOrNull { it.vote_count ?: 0 } ?: 0
+        return maxVotes >= minKnownVotes
+    }
+
+    private suspend fun harvestVerifiedTrendingCast(limit: Int = 20): List<TmdbPerson> = coroutineScope {
+        val moviesDeferred = async {
+            withTimeoutOrNull(4000L) {
+                runCatching {
+                    tmdbApi.getTrendingMovies(page = 1).safeResults(TmdbMovie::sanitized)
+                        .filter { isSafeMainstreamMovie(it) && (it.vote_count ?: 0) >= 120 }
+                        .take(5)
+                }.getOrNull()
+            }.orEmpty()
+        }
+        val tvDeferred = async {
+            withTimeoutOrNull(4000L) {
+                runCatching {
+                    tmdbApi.getTrendingTvShows(page = 1).safeResults(TmdbTvShow::sanitized)
+                        .filter { isSafeMainstreamTvShow(it) && (it.vote_count ?: 0) >= 80 }
+                        .take(4)
+                }.getOrNull()
+            }.orEmpty()
+        }
+
+        val trendingMovies = moviesDeferred.await()
+        val trendingTv = tvDeferred.await()
+
+        val harvested = mutableListOf<TmdbPerson>()
+        val seenIds = hashSetOf<Int>()
+
+        val movieDetailsList = trendingMovies.map { m ->
+            async {
+                m to withTimeoutOrNull(3500L) {
+                    runCatching { tmdbApi.getMovieDetails(m.id).sanitized() }.getOrNull()
+                }
+            }
+        }.mapNotNull { def ->
+            val (movie, det) = def.await()
+            det?.let { movie to it }
+        }
+
+        val tvDetailsList = trendingTv.map { s ->
+            async {
+                s to withTimeoutOrNull(3500L) {
+                    runCatching { tmdbApi.getTvShowDetails(s.id).sanitized() }.getOrNull()
+                }
+            }
+        }.mapNotNull { def ->
+            val (show, det) = def.await()
+            det?.let { show to it }
+        }
+
+        for ((movie, det) in movieDetailsList) {
+            det.credits?.cast.orEmpty()
+                .filter { it.id != 0 && it.name.isNotBlank() && !it.profile_path.isNullOrBlank() && isSfwText(it.name) }
+                .take(4)
+                .forEach { member ->
+                    if (seenIds.add(member.id)) {
+                        harvested.add(
+                            TmdbPerson(
+                                id = member.id,
+                                name = member.name,
+                                profile_path = member.profile_path,
+                                known_for_department = "Acting",
+                                popularity = movie.popularity ?: 50.0,
+                                adult = false,
+                                known_for = listOf(
+                                    TmdbKnownForCredit(
+                                        id = movie.id,
+                                        title = movie.title,
+                                        media_type = "movie",
+                                        backdrop_path = movie.backdrop_path,
+                                        poster_path = movie.poster_path,
+                                        adult = false,
+                                        vote_count = movie.vote_count ?: 250,
+                                        vote_average = movie.vote_average,
+                                    )
+                                )
+                            )
+                        )
+                    }
+                }
+        }
+
+        for ((show, det) in tvDetailsList) {
+            det.credits?.cast.orEmpty()
+                .filter { it.id != 0 && it.name.isNotBlank() && !it.profile_path.isNullOrBlank() && isSfwText(it.name) }
+                .take(4)
+                .forEach { member ->
+                    if (seenIds.add(member.id)) {
+                        harvested.add(
+                            TmdbPerson(
+                                id = member.id,
+                                name = member.name,
+                                profile_path = member.profile_path,
+                                known_for_department = "Acting",
+                                popularity = show.popularity ?: 50.0,
+                                adult = false,
+                                known_for = listOf(
+                                    TmdbKnownForCredit(
+                                        id = show.id,
+                                        name = show.name,
+                                        media_type = "tv",
+                                        backdrop_path = show.backdrop_path,
+                                        poster_path = show.poster_path,
+                                        adult = false,
+                                        vote_count = show.vote_count ?: 250,
+                                        vote_average = show.vote_average,
+                                    )
+                                )
+                            )
+                        )
+                    }
+                }
+        }
+
+        harvested.take(limit)
+    }
+
     override suspend fun getPopularMovies(page: Int): Result<List<TmdbMovie>> {
         if (useImdb()) {
             val result = imdbRepository.getPopularMovies(page)
             if (result.isSuccess) return result
         }
-        return runCatching { tmdbApi.getPopularMovies(page = page).safeResults(TmdbMovie::sanitized) }
+        return runCatching {
+            tmdbApi.getPopularMovies(page = page)
+                .safeResults(TmdbMovie::sanitized)
+                .filter(::isSafeMainstreamMovie)
+        }
     }
 
     override suspend fun getPopularTvShows(page: Int): Result<List<TmdbTvShow>> {
@@ -60,7 +214,11 @@ class TmdbRepositoryImpl @Inject constructor(
             val result = imdbRepository.getPopularTvShows(page)
             if (result.isSuccess) return result
         }
-        return runCatching { tmdbApi.getPopularTvShows(page = page).safeResults(TmdbTvShow::sanitized) }
+        return runCatching {
+            tmdbApi.getPopularTvShows(page = page)
+                .safeResults(TmdbTvShow::sanitized)
+                .filter(::isSafeMainstreamTvShow)
+        }
     }
 
     override suspend fun getTrendingMovies(page: Int): Result<List<TmdbMovie>> {
@@ -68,7 +226,11 @@ class TmdbRepositoryImpl @Inject constructor(
             val result = imdbRepository.getTrendingMovies(page)
             if (result.isSuccess) return result
         }
-        return runCatching { tmdbApi.getTrendingMovies(page = page).safeResults(TmdbMovie::sanitized) }
+        return runCatching {
+            tmdbApi.getTrendingMovies(page = page)
+                .safeResults(TmdbMovie::sanitized)
+                .filter(::isSafeMainstreamMovie)
+        }
     }
 
     override suspend fun getTrendingTvShows(page: Int): Result<List<TmdbTvShow>> {
@@ -76,7 +238,11 @@ class TmdbRepositoryImpl @Inject constructor(
             val result = imdbRepository.getTrendingTvShows(page)
             if (result.isSuccess) return result
         }
-        return runCatching { tmdbApi.getTrendingTvShows(page = page).safeResults(TmdbTvShow::sanitized) }
+        return runCatching {
+            tmdbApi.getTrendingTvShows(page = page)
+                .safeResults(TmdbTvShow::sanitized)
+                .filter(::isSafeMainstreamTvShow)
+        }
     }
 
     override suspend fun getPopularPeople(page: Int): Result<List<TmdbPerson>> = withContext(Dispatchers.IO) {
@@ -89,21 +255,27 @@ class TmdbRepositoryImpl @Inject constructor(
                 val dailyTrendingDeferred = async {
                     withTimeoutOrNull(5000L) {
                         runCatching {
-                            tmdbApi.getTrendingPeople(timeWindow = "day", page = page).safeResults(TmdbPerson::sanitized)
+                            tmdbApi.getTrendingPeople(timeWindow = "day", page = page)
+                                .safeResults(TmdbPerson::sanitized)
+                                .filter { isSafeMainstreamPerson(it, minKnownVotes = 120) }
                         }.getOrNull()
                     }.orEmpty()
                 }
                 val weeklyTrendingDeferred = async {
                     withTimeoutOrNull(5000L) {
                         runCatching {
-                            tmdbApi.getTrendingPeople(timeWindow = "week", page = page).safeResults(TmdbPerson::sanitized)
+                            tmdbApi.getTrendingPeople(timeWindow = "week", page = page)
+                                .safeResults(TmdbPerson::sanitized)
+                                .filter { isSafeMainstreamPerson(it, minKnownVotes = 120) }
                         }.getOrNull()
                     }.orEmpty()
                 }
                 val popularDeferred = async {
                     withTimeoutOrNull(5000L) {
                         runCatching {
-                            tmdbApi.getPopularPeople(page = page).safeResults(TmdbPerson::sanitized)
+                            tmdbApi.getPopularPeople(page = page)
+                                .safeResults(TmdbPerson::sanitized)
+                                .filter { isSafeMainstreamPerson(it, minKnownVotes = 120) }
                         }.getOrNull()
                     }.orEmpty()
                 }
@@ -123,12 +295,24 @@ class TmdbRepositoryImpl @Inject constructor(
                     rankBonus[p.id] = maxOf(rankBonus[p.id] ?: 0.0, 40.0 - idx * 1.0)
                 }
 
-                val combined = (daily + weekly + popular)
-                    .filter { it.id != 0 && it.name.isNotBlank() && it.adult != true }
+                var combined = (daily + weekly + popular)
                     .distinctBy { it.id }
 
+                // If TMDB spam filtering leaves too few stars on page 1, supplement strictly with
+                // verified lead cast from mainstream trending movies & TV shows (never unverified adults)
+                if (page == 1 && combined.size < 20) {
+                    val harvested = harvestVerifiedTrendingCast(limit = 24)
+                    harvested.forEachIndexed { idx, p ->
+                        if (!rankBonus.containsKey(p.id)) {
+                            rankBonus[p.id] = 95.0 - idx * 1.5
+                        }
+                    }
+                    combined = (combined + harvested).distinctBy { it.id }
+                }
+
                 if (combined.isEmpty()) {
-                    throw IllegalStateException("No trending or popular artists returned for page $page")
+                    if (page > 1) return@coroutineScope emptyList()
+                    throw IllegalStateException("No clean mainstream trending artists returned for page $page")
                 }
 
                 val withPhotos = combined.filter { !it.profile_path.isNullOrBlank() }
@@ -146,9 +330,14 @@ class TmdbRepositoryImpl @Inject constructor(
     override suspend fun getTrendingPeople(timeWindow: String, page: Int): Result<List<TmdbPerson>> =
         withContext(Dispatchers.IO) {
             runCatching {
-                tmdbApi.getTrendingPeople(timeWindow = timeWindow, page = page)
+                val clean = tmdbApi.getTrendingPeople(timeWindow = timeWindow, page = page)
                     .safeResults(TmdbPerson::sanitized)
-                    .filter { it.id != 0 && it.name.isNotBlank() && it.adult != true }
+                    .filter { isSafeMainstreamPerson(it, minKnownVotes = 120) }
+                if (clean.isEmpty() && page == 1) {
+                    harvestVerifiedTrendingCast(limit = 20)
+                } else {
+                    clean
+                }
             }
         }
 
@@ -200,7 +389,7 @@ class TmdbRepositoryImpl @Inject constructor(
                 }
 
                 val merged = (trending + activeSeason + popular)
-                    .filter { it.id != 0 && it.name.isNotBlank() && !it.poster_path.isNullOrBlank() }
+                    .filter { isSafeMainstreamTvShow(it) && it.id != 0 && it.name.isNotBlank() && !it.poster_path.isNullOrBlank() }
                     .distinctBy { it.id }
 
                 if (merged.isEmpty()) throw IllegalStateException("Best Of Series unavailable")
@@ -255,7 +444,7 @@ class TmdbRepositoryImpl @Inject constructor(
                 }
 
                 val merged = (trending + recentHits + popular)
-                    .filter { it.id != 0 && it.title.isNotBlank() && !it.poster_path.isNullOrBlank() }
+                    .filter { isSafeMainstreamMovie(it) && it.id != 0 && it.title.isNotBlank() && !it.poster_path.isNullOrBlank() }
                     .distinctBy { it.id }
 
                 if (merged.isEmpty()) throw IllegalStateException("Best Of Movies unavailable")
@@ -309,7 +498,7 @@ class TmdbRepositoryImpl @Inject constructor(
                 }
 
                 val merged = (recent + popular)
-                    .filter { it.id != 0 && it.name.isNotBlank() && !it.poster_path.isNullOrBlank() }
+                    .filter { isSafeMainstreamTvShow(it) && it.id != 0 && it.name.isNotBlank() && !it.poster_path.isNullOrBlank() }
                     .distinctBy { it.id }
 
                 if (merged.isEmpty()) throw IllegalStateException("Best Of $safeRegion Series unavailable")
@@ -362,7 +551,7 @@ class TmdbRepositoryImpl @Inject constructor(
                 }
 
                 val merged = (recent + popular)
-                    .filter { it.id != 0 && it.title.isNotBlank() && !it.poster_path.isNullOrBlank() }
+                    .filter { isSafeMainstreamMovie(it) && it.id != 0 && it.title.isNotBlank() && !it.poster_path.isNullOrBlank() }
                     .distinctBy { it.id }
 
                 if (merged.isEmpty()) throw IllegalStateException("Best Of $safeRegion Movies unavailable")
@@ -495,7 +684,11 @@ class TmdbRepositoryImpl @Inject constructor(
             val result = imdbRepository.discoverMovies(genreId, page)
             if (result.isSuccess) return result
         }
-        return runCatching { tmdbApi.discoverMovies(genreId = genreId, page = page).safeResults(TmdbMovie::sanitized) }
+        return runCatching {
+            tmdbApi.discoverMovies(genreId = genreId, page = page)
+                .safeResults(TmdbMovie::sanitized)
+                .filter(::isSafeMainstreamMovie)
+        }
     }
 
     override suspend fun searchMulti(query: String, page: Int): Result<List<TmdbSearchResult>> {
@@ -503,7 +696,17 @@ class TmdbRepositoryImpl @Inject constructor(
             val result = imdbRepository.searchMulti(query, page)
             if (result.isSuccess) return result
         }
-        return runCatching { tmdbApi.searchMulti(query = query, page = page).safeResults(TmdbSearchResult::sanitized) }
+        return runCatching {
+            tmdbApi.searchMulti(query = query, page = page)
+                .safeResults(TmdbSearchResult::sanitized)
+                .filter { res ->
+                    when (res) {
+                        is TmdbSearchResult.Movie -> res.adult != true && isSfwText(res.title, res.overview)
+                        is TmdbSearchResult.TvShow -> res.adult != true && isSfwText(res.name, res.overview)
+                        is TmdbSearchResult.Person -> res.adult != true && isSfwText(res.name)
+                    }
+                }
+        }
     }
 
     override suspend fun getMovieDetails(id: Int): Result<TmdbMovieDetails> {
