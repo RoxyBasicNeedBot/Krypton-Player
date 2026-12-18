@@ -245,7 +245,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `████████████████░░░░` **80%** (20 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 18, 2026 • 06:45 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 18, 2026 • 08:14 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -256,11 +256,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`2cf9924`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/2cf99244fb11ef977e000c0027c999f004e453c6) | fix(highlights,imdb,fanart): resolve highlights thumbnails/clicks, re... | `@RoxyBasicNeedBot` | Dec 18, 2026 |
+| [`852cbfb`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/852cbfbb8de7d88f9436cf8b98ebcee306f113d3) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 18, 2026 |
 | [`ff7aeab`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/ff7aeab10caa50ee0ae41e7026f486f677b93e08) | fix(highlights,readme): resolve HighlightsRepository reference & rede... | `@RoxyBasicNeedBot` | Dec 18, 2026 |
 | [`85229ba`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/85229bae34a607813ef978d52ea3308a331bfe7a) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 18, 2026 |
 | [`3af5406`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/3af5406a2fa5a9deea7d3fa3b076ae624a5f4afe) | feat(explore,highlights): add frosted Highlights sub-nav, custom inte... | `@RoxyBasicNeedBot` | Dec 18, 2026 |
-| [`52818e2`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/52818e293514d94f407e28893bb2230dfafa702d) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 18, 2026 |
-| [`87e4a17`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/87e4a174522a7f6d66d0b63f82053f0222b6c70e) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 17, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
@@ -274,7 +274,7 @@ License    : GNU Affero General Public License v3.0
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>101 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>102 commits</sub></td>
   </tr>
 </table>
 </div>
