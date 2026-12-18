@@ -381,7 +381,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `█████████████████░░░` **84%** (21 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 18, 2026 • 17:24 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 18, 2026 • 18:06 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -392,11 +392,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`a68364a`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a68364ad08c21d1a2388e74d1404c686d27e88d2) | feat(discord,network,readme): add Discord Rich Presence, harden strea... | `@RoxyBasicNeedBot` | Dec 18, 2026 |
+| [`cde54a5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/cde54a56834519b190458003121d11e63eb80ab9) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 18, 2026 |
 | [`0d71960`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/0d719608a5925587fb8d13a4a567b361bf4cb455) | feat(network-stream): add LuluStream, Streamtape, DoodStream & multi-... | `@RoxyBasicNeedBot` | Dec 18, 2026 |
 | [`2e2ed25`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/2e2ed25fa69e3ff5a3f9b486499f95732698ae78) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 18, 2026 |
 | [`2b8dcd8`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/2b8dcd8774d8d2a473344bf95c649d2061a03024) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 18, 2026 |
-| [`464c3da`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/464c3da4f1cbcb828deb9e5d4f8c757d362fc407) | fix(actor): resolve cross-module smart cast on vote_count in ActorDet... | `@RoxyBasicNeedBot` | Dec 18, 2026 |
-| [`768fa3c`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/768fa3c9e8c4790cbe4c3059966743eda332dee8) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 18, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
@@ -410,7 +410,7 @@ License    : GNU Affero General Public License v3.0
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>106 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>110 commits</sub></td>
   </tr>
 </table>
 </div>
