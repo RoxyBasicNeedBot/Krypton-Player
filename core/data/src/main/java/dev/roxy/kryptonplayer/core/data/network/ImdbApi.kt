@@ -82,4 +82,11 @@ interface ImdbApi {
         @Query("pageSize") pageSize: Int = 50,
         @Query("pageToken") pageToken: String? = null
     ): ImdbImagesResponse
+
+    @GET("titles/{id}/awardNominations")
+    suspend fun getAwardNominations(
+        @Path("id") id: String,
+        @Query("pageSize") pageSize: Int = 50,
+        @Query("pageToken") pageToken: String? = null
+    ): ImdbAwardNominationsResponse
 }

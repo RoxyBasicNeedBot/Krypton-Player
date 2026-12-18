@@ -226,3 +226,39 @@ data class ImdbImagesResponse(
     val totalCount: Int? = null,
     val nextPageToken: String? = null
 )
+
+data class ImdbAwardNominationsResponse(
+    val stats: ImdbAwardNominationStats? = null,
+    val awardNominations: List<ImdbAwardNomination>? = null,
+    val nextPageToken: String? = null
+)
+
+data class ImdbAwardNominationStats(
+    val nominationCount: Int = 0,
+    val winCount: Int = 0
+)
+
+data class ImdbAwardNomination(
+    val titles: List<ImdbTitle>? = null,
+    val nominees: List<ImdbName>? = null,
+    val event: ImdbAwardEvent? = null,
+    val year: Int? = null,
+    val text: String? = null,
+    val category: String? = null,
+    val isWinner: Boolean = false,
+    val winnerRank: Int? = null
+)
+
+data class ImdbAwardEvent(
+    val id: String? = null,
+    val name: String? = null
+)
+
+data class ImdbTitleExtras(
+    val imdbId: String,
+    val imdbTitle: ImdbTitle? = null,
+    val parentsGuide: ImdbParentsGuideResponse? = null,
+    val awardNominations: ImdbAwardNominationsResponse? = null,
+    val boxOffice: ImdbBoxOffice? = null,
+    val certificates: List<ImdbCertificate> = emptyList()
+)

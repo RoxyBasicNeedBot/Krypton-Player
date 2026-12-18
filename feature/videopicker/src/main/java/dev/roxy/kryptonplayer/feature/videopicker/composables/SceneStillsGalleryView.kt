@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.rounded.BrokenImage
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -39,6 +40,7 @@ import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
 import dev.roxy.kryptonplayer.core.ui.theme.NextColors
 import dev.roxy.kryptonplayer.core.ui.components.AnimatedCinemaIcon
 import dev.roxy.kryptonplayer.core.ui.components.AnimatedStopwatchIcon
+import dev.roxy.kryptonplayer.core.ui.components.shimmer
 
 @Composable
 fun SceneStillsGalleryView(
@@ -53,8 +55,8 @@ fun SceneStillsGalleryView(
     showHeader: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    var selectedTab by remember { mutableStateOf(StillSource.ALL) }
-    var activeLightboxIndex by remember { mutableStateOf<Int?>(null) }
+    var selectedTab by remember(title) { mutableStateOf(StillSource.ALL) }
+    var activeLightboxIndex by remember(title) { mutableStateOf<Int?>(null) }
     val context = LocalContext.current
 
     // Filter stills based on tab
@@ -419,9 +421,14 @@ private fun StillCard(
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
+    val isLogoOrBanner = still.mediaKind == "logo" || still.mediaKind == "banner"
+    var isLoading by remember(still.thumbnailUrl) { mutableStateOf(true) }
+    var hasError by remember(still.thumbnailUrl) { mutableStateOf(false) }
+
     val imageRequest = remember(still.thumbnailUrl) {
         val builder = ImageRequest.Builder(context)
             .data(still.thumbnailUrl)
+            .size(640, 360)
             .crossfade(true)
         if (still.thumbnailUrl.contains("fancaps.net")) {
             builder.httpHeaders(
@@ -450,13 +457,50 @@ private fun StillCard(
         colors = NextColors.cardColors(),
         border = NextColors.cardBorder()
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            AsyncImage(
-                model = imageRequest,
-                contentDescription = still.caption ?: "Still #${index + 1}",
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
-            )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(if (isLogoOrBanner) Color(0xFF14161E) else Color.Transparent)
+        ) {
+            if (isLoading && !hasError) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .shimmer()
+                )
+            }
+
+            if (hasError) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xFF181A22)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.BrokenImage,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.35f),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            } else {
+                key(still.thumbnailUrl) {
+                    AsyncImage(
+                        model = imageRequest,
+                        contentDescription = still.caption ?: "Still #${index + 1}",
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(if (isLogoOrBanner) Modifier.padding(10.dp) else Modifier),
+                        contentScale = if (isLogoOrBanner) ContentScale.Fit else ContentScale.Crop,
+                        onSuccess = { isLoading = false },
+                        onError = {
+                            isLoading = false
+                            hasError = true
+                        }
+                    )
+                }
+            }
 
             // Dark gradient overlay at bottom
             Box(
@@ -464,12 +508,28 @@ private fun StillCard(
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f))
+                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))
                         )
                     )
             )
 
-
+            // Source Badge (top right)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color.Black.copy(alpha = 0.7f))
+                    .border(0.6.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = still.source.badgeText,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White.copy(alpha = 0.9f)
+                )
+            }
 
             // Frame Number / Caption (bottom left)
             Text(

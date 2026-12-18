@@ -481,7 +481,7 @@ fun TmdbExploreView(
                             onActorClick = onTmdbActorClick
                         )
 
-                        Spacer(modifier = Modifier.height(contentPadding.calculateBottomPadding() + 24.dp))
+                        Spacer(modifier = Modifier.height(contentPadding.calculateBottomPadding() + 48.dp))
                     }
                 }
 
@@ -513,7 +513,7 @@ fun TmdbExploreView(
                             onTmdbTitleClick = onTmdbMediaClick,
                         )
 
-                        Spacer(modifier = Modifier.height(contentPadding.calculateBottomPadding() + 24.dp))
+                        Spacer(modifier = Modifier.height(contentPadding.calculateBottomPadding() + 48.dp))
                     }
                 }
             }

@@ -230,7 +230,9 @@ class ImdbRepositoryImpl @Inject constructor(
                 production_companies = null,
                 similar = null,
                 recommendations = null,
-                alternative_titles = TmdbAlternativeTitlesResponse(titles = altTitles)
+                alternative_titles = TmdbAlternativeTitlesResponse(titles = altTitles),
+                imdb_id = title.id,
+                external_ids = TmdbExternalIds(imdb_id = title.id)
             ).sanitized()
         }
     }
@@ -308,7 +310,8 @@ class ImdbRepositoryImpl @Inject constructor(
                 similar = null,
                 recommendations = null,
                 seasons = seasonsBrief,
-                alternative_titles = TmdbAlternativeTitlesResponse(titles = altTitles)
+                alternative_titles = TmdbAlternativeTitlesResponse(titles = altTitles),
+                external_ids = TmdbExternalIds(imdb_id = title.id)
             ).sanitized()
         }
     }
@@ -441,6 +444,12 @@ class ImdbRepositoryImpl @Inject constructor(
     override suspend fun getCertificates(id: Int): Result<List<ImdbCertificate>> {
         return runCatching {
             imdbApi.getCertificates(intToTitleId(id)).certificates ?: emptyList()
+        }
+    }
+
+    override suspend fun getAwardNominations(id: Int): Result<ImdbAwardNominationsResponse> {
+        return runCatching {
+            imdbApi.getAwardNominations(intToTitleId(id))
         }
     }
 

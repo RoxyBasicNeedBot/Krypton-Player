@@ -90,6 +90,7 @@ fun HighlightDetailModal(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
+    var heroHeightPx by remember { mutableIntStateOf(0) }
     var relatedSectionY by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(highlight.id) {
@@ -139,7 +140,10 @@ fun HighlightDetailModal(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(16f / 9.2f),
+                        .aspectRatio(16f / 9.2f)
+                        .onGloballyPositioned { coords ->
+                            heroHeightPx = coords.size.height
+                        },
                 ) {
                     HighlightThumbnailImage(
                         primaryUrl = highlight.bannerUrl,
@@ -197,7 +201,7 @@ fun HighlightDetailModal(
 
                             val chipText = highlight.topicChip.ifBlank { highlight.category.label }
                             val linkedChipId = highlight.tmdbId
-                            val canJumpToListing = linkedChipId != null && onOpenTmdbTitle != null
+                            val canJumpToListing = linkedChipId != null && linkedChipId > 0 && onOpenTmdbTitle != null
                             Surface(
                                 modifier = Modifier
                                     .weight(1f, fill = false)
@@ -458,8 +462,8 @@ fun HighlightDetailModal(
                     )
 
                     // Primary Mochi Frosted Matte Silver & Obsidian Action Pills
-                    val linkedTmdbId = highlight.tmdbId
-                    val trailer = highlight.trailerUrl
+                    val linkedTmdbId = highlight.tmdbId?.takeIf { it > 0 }
+                    val trailer = highlight.trailerUrl?.trim()?.takeIf { it.startsWith("http") }
                     if ((linkedTmdbId != null && onOpenTmdbTitle != null) || !trailer.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(20.dp))
 
@@ -643,7 +647,7 @@ fun HighlightDetailModal(
                             thickness = 0.6.dp,
                             color = Color.White.copy(alpha = 0.09f),
                             modifier = Modifier.onGloballyPositioned { coords ->
-                                relatedSectionY = coords.positionInParent().y.toInt()
+                                relatedSectionY = heroHeightPx + coords.positionInParent().y.toInt()
                             },
                         )
 

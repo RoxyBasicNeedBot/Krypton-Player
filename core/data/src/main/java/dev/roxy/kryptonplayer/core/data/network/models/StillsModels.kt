@@ -17,13 +17,14 @@ data class MediaStill(
     val width: Int = 0,
     val height: Int = 0,
     val caption: String? = null,
-    val frameNumber: Int? = null
+    val frameNumber: Int? = null,
+    val mediaKind: String = "backdrop"
 )
 
 // Fanart.tv API models
 data class FanartImage(
-    val id: String,
-    val url: String,
+    val id: String? = null,
+    val url: String? = null,
     val lang: String? = null,
     val likes: String? = null
 )
@@ -33,14 +34,29 @@ data class FanartMovieResponse(
     val tmdb_id: String? = null,
     val imdb_id: String? = null,
     val moviebackground: List<FanartImage>? = null,
-    val movie4kbackground: List<FanartImage>? = null
+    val movie4kbackground: List<FanartImage>? = null,
+    val moviethumb: List<FanartImage>? = null,
+    val movieposter: List<FanartImage>? = null,
+    val moviebanner: List<FanartImage>? = null,
+    val hdmovielogo: List<FanartImage>? = null,
+    val movielogo: List<FanartImage>? = null,
+    val hdmovieclearart: List<FanartImage>? = null,
+    val movieart: List<FanartImage>? = null
 )
 
 data class FanartTvResponse(
     val name: String? = null,
     val thetvdb_id: String? = null,
     val showbackground: List<FanartImage>? = null,
-    val seasonposter: List<FanartImage>? = null
+    val tvthumb: List<FanartImage>? = null,
+    val tvposter: List<FanartImage>? = null,
+    val seasonposter: List<FanartImage>? = null,
+    val tvbanner: List<FanartImage>? = null,
+    val hdtvlogo: List<FanartImage>? = null,
+    val clearlogo: List<FanartImage>? = null,
+    val hdclearart: List<FanartImage>? = null,
+    val clearart: List<FanartImage>? = null,
+    val seasonthumb: List<FanartImage>? = null
 )
 
 // Fancaps scraping models

@@ -13,6 +13,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
@@ -25,7 +27,6 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.math.abs
 
 interface HighlightsRepository {
     suspend fun getCombinedHighlights(interests: List<String> = emptyList()): Result<List<EntertainmentHighlight>>
@@ -103,6 +104,11 @@ class HighlightsRepositoryImpl @Inject constructor(
                             tmdbRepository.getTrendingMovies(1).getOrElse { emptyList() }
                         } ?: emptyList()
                     }
+                    val popularDeferred = async {
+                        withTimeoutOrNull(6500L) {
+                            tmdbRepository.getPopularMovies(1).getOrElse { emptyList() }
+                        } ?: emptyList()
+                    }
                     val interestMoviesDeferred = async {
                         fetchInterestMatchedMovies(normalizedInterests)
                     }
@@ -148,9 +154,10 @@ class HighlightsRepositoryImpl @Inject constructor(
 
                     val upcomingMovies = upcomingDeferred.await()
                     val trendingMovies = trendingDeferred.await()
+                    val popularMovies = popularDeferred.await()
                     val interestMoviesTagged = interestMoviesDeferred.await()
                     val interestMovies = interestMoviesTagged.map { it.second }.distinctBy { it.id }
-                    val movieCatalog = (interestMovies + upcomingMovies + trendingMovies).distinctBy { it.id }
+                    val movieCatalog = (interestMovies + upcomingMovies + trendingMovies + popularMovies).distinctBy { it.id }
 
                     // Build TMDB new/trending/interest movie highlights with crisp w1280 artwork + real reviews
                     val movieHighlights = buildTmdbMovieHighlights(
@@ -278,7 +285,7 @@ class HighlightsRepositoryImpl @Inject constructor(
             }
 
             // 2. Fetch full TMDB metadata (real critic/audience reviews, YouTube trailer, cast, w1280 backdrop)
-            val resolvedTmdbId = enriched.tmdbId
+            val resolvedTmdbId = enriched.tmdbId?.takeIf { it > 0 }
             if (resolvedTmdbId != null) {
                 if (!enriched.isTvShow) {
                     val details = withTimeoutOrNull(5000L) {
@@ -328,9 +335,13 @@ class HighlightsRepositoryImpl @Inject constructor(
                             enriched.fullStory
                         }
 
+                        val resolvedBanner = backdrop ?: sanitizeArtworkUrl(enriched.bannerUrl) ?: poster
+                        val resolvedFallback = poster?.takeIf { it != resolvedBanner }
+                            ?: sanitizeArtworkUrl(enriched.fallbackPosterUrl)?.takeIf { it != resolvedBanner }
+
                         enriched = enriched.copy(
-                            bannerUrl = backdrop ?: enriched.bannerUrl ?: poster,
-                            fallbackPosterUrl = poster ?: enriched.fallbackPosterUrl,
+                            bannerUrl = resolvedBanner,
+                            fallbackPosterUrl = resolvedFallback,
                             rating = enriched.rating ?: details.vote_average.toFloat().takeIf { it > 0f },
                             actorName = enriched.actorName ?: leadCast?.name,
                             actorAvatarUrl = enriched.actorAvatarUrl
@@ -367,9 +378,13 @@ class HighlightsRepositoryImpl @Inject constructor(
                                 tmdbRepository.getReviews(resolvedTmdbId, true).getOrNull()
                             }?.mapNotNull { it.toHighlightReview() }?.take(6) ?: enriched.reviews
                         }
+                        val resolvedBanner = backdrop ?: sanitizeArtworkUrl(enriched.bannerUrl) ?: poster
+                        val resolvedFallback = poster?.takeIf { it != resolvedBanner }
+                            ?: sanitizeArtworkUrl(enriched.fallbackPosterUrl)?.takeIf { it != resolvedBanner }
+
                         enriched = enriched.copy(
-                            bannerUrl = backdrop ?: enriched.bannerUrl ?: poster,
-                            fallbackPosterUrl = poster ?: enriched.fallbackPosterUrl,
+                            bannerUrl = resolvedBanner,
+                            fallbackPosterUrl = resolvedFallback,
                             rating = enriched.rating ?: tvDetails.vote_average.toFloat().takeIf { it > 0f },
                             actorName = enriched.actorName ?: leadCast?.name,
                             actorAvatarUrl = enriched.actorAvatarUrl
@@ -390,11 +405,14 @@ class HighlightsRepositoryImpl @Inject constructor(
             ) {
                 val meta = fetchArticleOpenGraphMeta(url)
                 if (meta != null) {
-                    val cleanImage = meta.ogImage?.takeIf { it.startsWith("http") }
+                    val cleanImage = sanitizeArtworkUrl(meta.ogImage)
                     val cleanDesc = meta.description?.takeIf { it.length > 60 }
+                    val updatedBanner = sanitizeArtworkUrl(enriched.bannerUrl) ?: cleanImage
+                    val updatedFallback = sanitizeArtworkUrl(enriched.fallbackPosterUrl)
+                        ?: cleanImage?.takeIf { it != updatedBanner }
                     enriched = enriched.copy(
-                        bannerUrl = enriched.bannerUrl ?: cleanImage,
-                        fallbackPosterUrl = enriched.fallbackPosterUrl ?: cleanImage,
+                        bannerUrl = updatedBanner,
+                        fallbackPosterUrl = updatedFallback,
                         fullStory = if (cleanDesc != null && !enriched.fullStory.contains(cleanDesc.take(40))) {
                             "${enriched.summary}\n\n$cleanDesc"
                         } else {
@@ -500,6 +518,9 @@ class HighlightsRepositoryImpl @Inject constructor(
                 else -> "${movie.title}: Trending Release & Breakdown ($ratingText)"
             }
 
+            val primaryArt = backdrop ?: poster
+            val secondaryArt = poster?.takeIf { it != primaryArt } ?: backdrop?.takeIf { it != primaryArt }
+
             EntertainmentHighlight(
                 id = "tmdb_movie_${movie.id}",
                 title = headline,
@@ -510,8 +531,8 @@ class HighlightsRepositoryImpl @Inject constructor(
                     isUpcoming -> HighlightCategory.FIRST_LOOK
                     else -> HighlightCategory.TRENDING
                 },
-                bannerUrl = backdrop ?: poster,
-                fallbackPosterUrl = poster,
+                bannerUrl = primaryArt,
+                fallbackPosterUrl = secondaryArt,
                 rating = movie.vote_average.toFloat().takeIf { it > 0f },
                 formattedTime = if (isUpcoming) (movie.release_date ?: "Upcoming") else "Trending",
                 timestamp = System.currentTimeMillis(),
@@ -589,14 +610,16 @@ class HighlightsRepositoryImpl @Inject constructor(
                                     }
                                 }
                                 tagName == "media:content" || tagName == "media:thumbnail" || tagName == "enclosure" -> {
-                                    val url = parser.getAttributeValue(null, "url")
+                                    val sanitized = sanitizeArtworkUrl(parser.getAttributeValue(null, "url"))
                                     val type = parser.getAttributeValue(null, "type")
-                                    if (!url.isNullOrBlank() &&
+                                    if (sanitized != null &&
                                         (type == null || type.startsWith("image/") || tagName.startsWith("media:"))
                                     ) {
-                                        val isGoodImage = currentImageUrl == null || url.contains("1280") || url.contains("large")
-                                        if (isGoodImage && !url.endsWith(".svg", ignoreCase = true)) {
-                                            currentImageUrl = url
+                                        val isGoodImage = currentImageUrl == null ||
+                                            sanitized.contains("1280") ||
+                                            sanitized.contains("large")
+                                        if (isGoodImage) {
+                                            currentImageUrl = sanitized
                                         }
                                     }
                                 }
@@ -624,10 +647,11 @@ class HighlightsRepositoryImpl @Inject constructor(
                                 val (timeAgo, parsedMillis) = formatPubDate(currentPubDate)
                                 val topic = currentCategories.firstOrNull { !it.equals("News", ignoreCase = true) }
                                     ?: category.label
+                                val cleanArticleUrl = sanitizeLinkUrl(currentLink)
 
                                 list.add(
                                     EntertainmentHighlight(
-                                        id = "rss_${abs((sourceLabel + headline).hashCode())}",
+                                        id = "rss_${stableIdHash("$sourceLabel|${cleanArticleUrl.orEmpty()}|$headline")}",
                                         title = headline,
                                         summary = summary,
                                         fullStory = fullStory,
@@ -638,7 +662,7 @@ class HighlightsRepositoryImpl @Inject constructor(
                                         tags = currentCategories.distinct().take(4).ifEmpty { listOf("Cinema", category.label) },
                                         topicChip = topic,
                                         sourceName = sourceLabel,
-                                        articleUrl = currentLink.takeIf { it.startsWith("http") },
+                                        articleUrl = cleanArticleUrl,
                                     )
                                 )
                             }
@@ -682,6 +706,7 @@ class HighlightsRepositoryImpl @Inject constructor(
             var currentLink = ""
             var currentSource = ""
             var currentDescription = ""
+            var currentImageUrl: String? = null
 
             while (eventType != XmlPullParser.END_DOCUMENT) {
                 val tagName = parser.name?.lowercase(Locale.ENGLISH).orEmpty()
@@ -694,6 +719,7 @@ class HighlightsRepositoryImpl @Inject constructor(
                             currentLink = ""
                             currentSource = ""
                             currentDescription = ""
+                            currentImageUrl = null
                         } else if (inItem) {
                             when (tagName) {
                                 "title" -> currentTitle = safeNextText(parser)
@@ -701,6 +727,12 @@ class HighlightsRepositoryImpl @Inject constructor(
                                 "link" -> currentLink = safeNextText(parser)
                                 "source" -> currentSource = cleanHtml(safeNextText(parser))
                                 "description" -> currentDescription = safeNextText(parser)
+                                "media:content", "media:thumbnail", "enclosure" -> {
+                                    val sanitized = sanitizeArtworkUrl(parser.getAttributeValue(null, "url"))
+                                    if (sanitized != null && currentImageUrl == null) {
+                                        currentImageUrl = sanitized
+                                    }
+                                }
                             }
                         }
                     }
@@ -712,21 +744,22 @@ class HighlightsRepositoryImpl @Inject constructor(
                                 val publisher = currentSource.ifBlank { suffixSource }.ifBlank { "Entertainment Desk" }
                                 val category = selectDynamicCategory(cleanedTitle, emptyList())
                                 val (timeAgo, parsedMillis) = formatPubDate(currentPubDate)
-                                val cleanedDesc = cleanGoogleNewsDescription(currentDescription, publisher)
-                                val story = if (cleanedDesc.length > 40) {
+                                val cleanedDesc = cleanGoogleNewsDescription(currentDescription, publisher, cleanedTitle)
+                                val cleanArticleUrl = sanitizeLinkUrl(currentLink)
+                                val story = if (cleanedDesc.length > 35) {
                                     "$cleanedDesc\n\nReported by $publisher ($timeAgo). Tap the title chip above to explore cast, ratings, and related releases."
                                 } else {
-                                    "$cleanedTitle\n\nPublished by $publisher ($timeAgo). Explore related titles, trailers, and reviews right inside Krypton Player."
+                                    "$cleanedTitle\n\nCoverage via $publisher ($timeAgo). Explore cast details, ratings, and related cinema stories right inside Krypton Player."
                                 }
 
                                 list.add(
                                     EntertainmentHighlight(
-                                        id = "gnews_${abs(cleanedTitle.hashCode())}",
+                                        id = "gnews_${stableIdHash("$publisher|${cleanArticleUrl.orEmpty()}|$cleanedTitle")}",
                                         title = cleanedTitle,
-                                        summary = cleanedDesc.ifBlank { "$publisher coverage: $cleanedTitle" },
+                                        summary = cleanedDesc.ifBlank { "$publisher report — $timeAgo" },
                                         fullStory = story,
                                         category = category,
-                                        bannerUrl = extractImageFromHtml(currentDescription),
+                                        bannerUrl = currentImageUrl ?: extractImageFromHtml(currentDescription),
                                         timestamp = parsedMillis,
                                         formattedTime = timeAgo,
                                         tags = buildList {
@@ -735,7 +768,7 @@ class HighlightsRepositoryImpl @Inject constructor(
                                         }.distinct(),
                                         topicChip = matchedInterest ?: if (category == HighlightCategory.TRENDING) defaultTopic else category.label,
                                         sourceName = publisher,
-                                        articleUrl = currentLink.takeIf { it.startsWith("http") },
+                                        articleUrl = cleanArticleUrl,
                                         matchedInterests = listOfNotNull(matchedInterest),
                                     )
                                 )
@@ -762,8 +795,10 @@ class HighlightsRepositoryImpl @Inject constructor(
             Triple(movie, keywords, movie.title.lowercase(Locale.ENGLISH))
         }
 
-        // First match articles against the in-memory TMDB movie catalog (zero extra HTTP calls!)
+        // First match articles against the in-memory TMDB movie catalog using whole-word boundaries
         val catalogMatched = articles.map { item ->
+            val cleanBanner = sanitizeArtworkUrl(item.bannerUrl)
+            val cleanFallback = sanitizeArtworkUrl(item.fallbackPosterUrl)?.takeIf { it != cleanBanner }
             val lowerHeadline = item.title.lowercase(Locale.ENGLISH)
             val matchedInterests = buildList {
                 addAll(item.matchedInterests)
@@ -777,93 +812,167 @@ class HighlightsRepositoryImpl @Inject constructor(
             }
 
             val hit = normalizedCatalog.firstOrNull { (_, words, fullTitle) ->
-                (fullTitle.length >= 4 && lowerHeadline.contains(fullTitle)) ||
-                    (words.size >= 2 && words.all { lowerHeadline.contains(it) })
+                (fullTitle.length >= 5 && containsWholePhrase(lowerHeadline, fullTitle)) ||
+                    (words.size >= 2 && words.all { word -> containsWholePhrase(lowerHeadline, word) })
             }?.first
 
             if (hit != null) {
                 val backdrop = hit.backdrop_path?.let { NetworkConfig.tmdbImageUrl("w1280", it) }
-                    ?.takeIf { it.isNotBlank() }
+                    ?.let(::sanitizeArtworkUrl)
                 val poster = hit.poster_path?.let { NetworkConfig.tmdbImageUrl("w780", it) }
-                    ?.takeIf { it.isNotBlank() }
+                    ?.let(::sanitizeArtworkUrl)
+                val chosenBanner = cleanBanner ?: backdrop ?: poster
+                val chosenFallback = cleanFallback
+                    ?: poster?.takeIf { it != chosenBanner }
+                    ?: backdrop?.takeIf { it != chosenBanner }
                 item.copy(
                     tmdbId = item.tmdbId ?: hit.id,
                     topicChip = hit.title,
-                    bannerUrl = item.bannerUrl ?: backdrop ?: poster,
-                    fallbackPosterUrl = item.fallbackPosterUrl ?: poster,
+                    bannerUrl = chosenBanner,
+                    fallbackPosterUrl = chosenFallback,
                     rating = item.rating ?: hit.vote_average.toFloat().takeIf { it > 0f },
                     matchedInterests = matchedInterests,
                 )
             } else {
-                item.copy(matchedInterests = matchedInterests)
+                item.copy(
+                    bannerUrl = cleanBanner,
+                    fallbackPosterUrl = cleanFallback,
+                    matchedInterests = matchedInterests,
+                )
             }
         }
 
-        // For the top articles that still lack an image (e.g. Google News headlines), run bounded TMDB multi-search
+        // Resolve artwork across all missing-banner articles with bounded concurrency (no 6-item cap)
         val needArtIndices = catalogMatched.indices
             .filter { idx -> catalogMatched[idx].bannerUrl.isNullOrBlank() }
-            .take(6)
+            .take(24)
             .toSet()
 
-        if (needArtIndices.isEmpty()) return@coroutineScope catalogMatched
+        val concurrencyGate = Semaphore(5)
+        val resolvedArt = if (needArtIndices.isEmpty()) {
+            emptyMap()
+        } else {
+            needArtIndices.map { idx ->
+                async {
+                    concurrencyGate.withPermit {
+                        var updated = catalogMatched[idx]
+                        val query = extractSearchCandidate(updated.title)
+                        val match = if (query.isNotBlank()) {
+                            withTimeoutOrNull(2800L) {
+                                tmdbRepository.searchMulti(query, 1).getOrNull()
+                            }?.firstOrNull()
+                        } else null
 
-        val resolvedArt = needArtIndices.map { idx ->
-            async {
-                val item = catalogMatched[idx]
-                val query = extractSearchCandidate(item.title)
-                val match = if (query.isNotBlank()) {
-                    withTimeoutOrNull(3000L) {
-                        tmdbRepository.searchMulti(query, 1).getOrNull()
-                    }?.firstOrNull()
-                } else null
+                        updated = when (match) {
+                            is TmdbSearchResult.Movie -> {
+                                val poster = match.poster_path?.let { NetworkConfig.tmdbImageUrl("w780", it) }
+                                    ?.let(::sanitizeArtworkUrl)
+                                val detailsBackdrop = withTimeoutOrNull(2400L) {
+                                    tmdbRepository.getMovieDetails(match.id).getOrNull()?.backdrop_path
+                                        ?.let { NetworkConfig.tmdbImageUrl("w1280", it) }
+                                }?.let(::sanitizeArtworkUrl)
+                                val primaryArt = detailsBackdrop ?: poster
+                                val secondaryArt = poster?.takeIf { it != primaryArt }
+                                updated.copy(
+                                    tmdbId = match.id.takeIf { it > 0 },
+                                    isTvShow = false,
+                                    topicChip = match.title,
+                                    bannerUrl = primaryArt,
+                                    fallbackPosterUrl = secondaryArt,
+                                    rating = updated.rating ?: match.vote_average.toFloat().takeIf { it > 0f },
+                                )
+                            }
+                            is TmdbSearchResult.TvShow -> {
+                                val poster = match.poster_path?.let { NetworkConfig.tmdbImageUrl("w780", it) }
+                                    ?.let(::sanitizeArtworkUrl)
+                                val detailsBackdrop = withTimeoutOrNull(2400L) {
+                                    tmdbRepository.getTvShowDetails(match.id).getOrNull()?.backdrop_path
+                                        ?.let { NetworkConfig.tmdbImageUrl("w1280", it) }
+                                }?.let(::sanitizeArtworkUrl)
+                                val primaryArt = detailsBackdrop ?: poster
+                                val secondaryArt = poster?.takeIf { it != primaryArt }
+                                updated.copy(
+                                    tmdbId = match.id.takeIf { it > 0 },
+                                    isTvShow = true,
+                                    topicChip = match.name,
+                                    bannerUrl = primaryArt,
+                                    fallbackPosterUrl = secondaryArt,
+                                    rating = updated.rating ?: match.vote_average.toFloat().takeIf { it > 0f },
+                                )
+                            }
+                            is TmdbSearchResult.Person -> {
+                                val avatar = match.profile_path?.let { NetworkConfig.tmdbImageUrl("w780", it) }
+                                    ?.let(::sanitizeArtworkUrl)
+                                updated.copy(
+                                    topicChip = match.name,
+                                    actorName = updated.actorName ?: match.name,
+                                    actorAvatarUrl = updated.actorAvatarUrl ?: avatar,
+                                    bannerUrl = avatar,
+                                )
+                            }
+                            null -> updated
+                        }
 
-                val updated = when (match) {
-                    is TmdbSearchResult.Movie -> {
-                        val poster = match.poster_path?.let { NetworkConfig.tmdbImageUrl("w780", it) }
-                            ?.takeIf { it.isNotBlank() }
-                        val detailsBackdrop = withTimeoutOrNull(2500L) {
-                            tmdbRepository.getMovieDetails(match.id).getOrNull()?.backdrop_path
-                                ?.let { NetworkConfig.tmdbImageUrl("w1280", it) }
-                        }?.takeIf { it.isNotBlank() }
-                        item.copy(
-                            tmdbId = match.id,
-                            isTvShow = false,
-                            topicChip = match.title,
-                            bannerUrl = detailsBackdrop ?: poster,
-                            fallbackPosterUrl = poster,
-                            rating = item.rating ?: match.vote_average.toFloat().takeIf { it > 0f },
-                        )
+                        // If TMDB search left a direct editorial URL without artwork, fetch its OpenGraph image
+                        val directUrl = updated.articleUrl
+                        if (updated.bannerUrl.isNullOrBlank() &&
+                            !directUrl.isNullOrBlank() &&
+                            !directUrl.contains("news.google.com", ignoreCase = true)
+                        ) {
+                            val ogMeta = withTimeoutOrNull(2500L) { fetchArticleOpenGraphMeta(directUrl) }
+                            val ogImage = sanitizeArtworkUrl(ogMeta?.ogImage)
+                            val ogDesc = ogMeta?.description?.takeIf { it.length > 50 }
+                            if (ogImage != null || ogDesc != null) {
+                                updated = updated.copy(
+                                    bannerUrl = ogImage ?: updated.bannerUrl,
+                                    summary = ogDesc?.take(260) ?: updated.summary,
+                                    fullStory = if (ogDesc != null && updated.fullStory.length < 220) {
+                                        ogDesc
+                                    } else {
+                                        updated.fullStory
+                                    },
+                                )
+                            }
+                        }
+                        idx to updated
                     }
-                    is TmdbSearchResult.TvShow -> {
-                        val poster = match.poster_path?.let { NetworkConfig.tmdbImageUrl("w780", it) }
-                            ?.takeIf { it.isNotBlank() }
-                        item.copy(
-                            tmdbId = match.id,
-                            isTvShow = true,
-                            topicChip = match.name,
-                            bannerUrl = poster,
-                            fallbackPosterUrl = poster,
-                            rating = item.rating ?: match.vote_average.toFloat().takeIf { it > 0f },
-                        )
-                    }
-                    is TmdbSearchResult.Person -> {
-                        val avatar = match.profile_path?.let { NetworkConfig.tmdbImageUrl("w780", it) }
-                            ?.takeIf { it.isNotBlank() }
-                        item.copy(
-                            topicChip = match.name,
-                            actorName = item.actorName ?: match.name,
-                            actorAvatarUrl = item.actorAvatarUrl ?: avatar,
-                            bannerUrl = avatar,
-                        )
-                    }
-                    null -> item
                 }
-                idx to updated
-            }
-        }.awaitAll().toMap()
+            }.awaitAll().toMap()
+        }
 
-        catalogMatched.mapIndexed { idx, item ->
-            resolvedArt[idx] ?: item
+        // Build a diverse pool of verified high-res TMDB cinema stills & posters so no tail card ever renders blank
+        val cinemaArtPool = movieCatalog.mapNotNull { movie ->
+            val backdrop = movie.backdrop_path?.let { NetworkConfig.tmdbImageUrl("w1280", it) }
+                ?.let(::sanitizeArtworkUrl)
+            val poster = movie.poster_path?.let { NetworkConfig.tmdbImageUrl("w780", it) }
+                ?.let(::sanitizeArtworkUrl)
+            val primary = backdrop ?: poster ?: return@mapNotNull null
+            val secondary = poster?.takeIf { it != primary } ?: backdrop?.takeIf { it != primary }
+            primary to secondary
+        }
+
+        catalogMatched.mapIndexed { idx, originalItem ->
+            val item = resolvedArt[idx] ?: originalItem
+            if (cinemaArtPool.isEmpty()) {
+                item
+            } else {
+                val poolIndex = (idx * 7 + (item.title.hashCode() and Int.MAX_VALUE)) % cinemaArtPool.size
+                val altPoolIndex = (poolIndex + 3) % cinemaArtPool.size
+                val (poolBanner, poolPoster) = cinemaArtPool[poolIndex]
+                val (altBanner, _) = cinemaArtPool[altPoolIndex]
+
+                val guaranteedBanner = sanitizeArtworkUrl(item.bannerUrl) ?: poolBanner
+                val guaranteedFallback = sanitizeArtworkUrl(item.fallbackPosterUrl)
+                    ?.takeIf { it != guaranteedBanner }
+                    ?: poolPoster?.takeIf { it != guaranteedBanner }
+                    ?: poolBanner.takeIf { it != guaranteedBanner }
+                    ?: altBanner.takeIf { it != guaranteedBanner }
+
+                item.copy(
+                    bannerUrl = guaranteedBanner,
+                    fallbackPosterUrl = guaranteedFallback,
+                )
+            }
         }
     }
 
@@ -871,7 +980,9 @@ class HighlightsRepositoryImpl @Inject constructor(
         items: List<EntertainmentHighlight>,
         interests: List<String>,
     ): List<EntertainmentHighlight> {
-        val unique = items.distinctBy { it.title.trim().lowercase(Locale.ENGLISH) }
+        val unique = items
+            .distinctBy { it.title.trim().lowercase(Locale.ENGLISH) }
+            .distinctBy { it.id }
         val scored = unique.sortedWith(
             compareByDescending<EntertainmentHighlight> { item ->
                 var score = 0
@@ -889,10 +1000,19 @@ class HighlightsRepositoryImpl @Inject constructor(
             }.thenByDescending { it.timestamp }
         )
 
-        // Interleave editorial news and TMDB movie cards so the feed feels dynamic like Google TV Highlights
+        // Interleave TMDB spotlights & editorial articles evenly so top and tail items feel uniformly rich
         val withArtwork = scored.filter { !it.bannerUrl.isNullOrBlank() }
         val textOnly = scored.filter { it.bannerUrl.isNullOrBlank() }
-        return (withArtwork + textOnly).take(32)
+        val ordered = withArtwork + textOnly
+
+        val tmdbDeck = ordered.filter { it.sourceName == "TMDB" }.toMutableList()
+        val editorialDeck = ordered.filter { it.sourceName != "TMDB" }.toMutableList()
+        val interleaved = mutableListOf<EntertainmentHighlight>()
+        while (interleaved.size < 32 && (tmdbDeck.isNotEmpty() || editorialDeck.isNotEmpty())) {
+            if (editorialDeck.isNotEmpty()) interleaved.add(editorialDeck.removeAt(0))
+            if (interleaved.size < 32 && tmdbDeck.isNotEmpty()) interleaved.add(tmdbDeck.removeAt(0))
+        }
+        return interleaved.take(32)
     }
 
     private fun fetchArticleOpenGraphMeta(url: String): ArticleOgMeta? {
@@ -907,11 +1027,11 @@ class HighlightsRepositoryImpl @Inject constructor(
             } ?: return null
 
             val ogImage = Regex(
-                """<meta[^>]+(?:property|name)=["']og:image["'][^>]+content=["']([^"']+)["']""",
+                """<meta[^>]+(?:property|name)=["'](?:og:image:secure_url|og:image|twitter:image)["'][^>]+content=["']([^"']+)["']""",
                 RegexOption.IGNORE_CASE
             ).find(html)?.groupValues?.getOrNull(1)
                 ?: Regex(
-                    """<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']og:image["']""",
+                    """<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:image:secure_url|og:image|twitter:image)["']""",
                     RegexOption.IGNORE_CASE
                 ).find(html)?.groupValues?.getOrNull(1)
 
@@ -919,9 +1039,13 @@ class HighlightsRepositoryImpl @Inject constructor(
                 """<meta[^>]+(?:property|name)=["'](?:og:description|description)["'][^>]+content=["']([^"']+)["']""",
                 RegexOption.IGNORE_CASE
             ).find(html)?.groupValues?.getOrNull(1)
+                ?: Regex(
+                    """<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:description|description)["']""",
+                    RegexOption.IGNORE_CASE
+                ).find(html)?.groupValues?.getOrNull(1)
 
             ArticleOgMeta(
-                ogImage = ogImage?.let(::decodeEntities),
+                ogImage = ogImage?.let(::decodeEntities)?.let(::sanitizeArtworkUrl),
                 description = ogDesc?.let(::cleanHtml),
             )
         } catch (_: Exception) {
@@ -1028,17 +1152,27 @@ class HighlightsRepositoryImpl @Inject constructor(
 
     private fun extractImageFromHtml(html: String): String? {
         if (html.isBlank()) return null
-        val match = Regex("""<img[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE).find(html)
-        return match?.groupValues?.getOrNull(1)
-            ?.takeIf { it.startsWith("http") && !it.endsWith(".svg", ignoreCase = true) }
+        val match = Regex(
+            """<img[^>]+(?:data-lazy-src|data-src|src)=["']([^"']+)["']""",
+            RegexOption.IGNORE_CASE
+        ).find(html)
+        val rawUrl = match?.groupValues?.getOrNull(1)
+            ?: Regex("""<img[^>]+srcset=["']([^"'\s,]+)""", RegexOption.IGNORE_CASE)
+                .find(html)?.groupValues?.getOrNull(1)
+        return sanitizeArtworkUrl(rawUrl)
     }
 
-    private fun cleanGoogleNewsDescription(rawHtml: String, publisher: String): String {
+    private fun cleanGoogleNewsDescription(
+        rawHtml: String,
+        publisher: String,
+        headline: String = "",
+    ): String {
         val text = cleanHtml(rawHtml)
             .replace(publisher, "")
+            .replace(headline, "", ignoreCase = true)
             .replace("View Full Coverage on Google News", "")
             .trim()
-        return if (text.length <= 16) "" else text
+        return if (text.length <= 28) "" else text
     }
 
     private fun splitCleanParagraphs(plainText: String): List<String> {
@@ -1083,18 +1217,70 @@ class HighlightsRepositoryImpl @Inject constructor(
             .filter { it.length >= 4 && it !in STOP_WORDS }
     }
 
+    private val headlineGenericPrefixes = setOf(
+        "watch", "exclusive", "breaking", "report", "review", "trailer", "first", "look",
+        "why", "how", "what", "when", "here", "new", "best", "top", "update", "official",
+    )
+
     private fun extractSearchCandidate(title: String): String {
         // Quoted title inside headline is the highest-signal search query (e.g. 'Dune: Part Two')
         Regex("""['"‘’“”]([^'"‘’“”]{3,40})['"‘’“”]""").find(title)?.groupValues?.getOrNull(1)?.let {
             return it.trim()
         }
         val beforeColon = title.substringBefore(":").trim()
-        if (beforeColon.length in 3..34) return beforeColon
+        if (beforeColon.length in 3..34 && beforeColon.lowercase(Locale.ENGLISH) !in headlineGenericPrefixes) {
+            return beforeColon
+        }
         return title.split(Regex("""\s+"""))
-            .filter { it.length > 2 && it.firstOrNull()?.isUpperCase() == true }
+            .map { it.trim(',', '.', '!', '?', ':', ';', '-', '–', '—') }
+            .filter {
+                it.length > 2 &&
+                    it.firstOrNull()?.isUpperCase() == true &&
+                    it.lowercase(Locale.ENGLISH) !in headlineGenericPrefixes
+            }
             .take(3)
             .joinToString(" ")
             .trim()
+    }
+
+    private fun containsWholePhrase(lowerHaystack: String, lowerNeedle: String): Boolean {
+        if (lowerNeedle.isBlank()) return false
+        return Regex("""\b${Regex.escape(lowerNeedle)}\b""").containsMatchIn(lowerHaystack)
+    }
+
+    private fun sanitizeLinkUrl(rawUrl: String?): String? {
+        val cleaned = rawUrl?.trim()?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+            ?: return null
+        return decodeEntities(cleaned)
+    }
+
+    private fun sanitizeArtworkUrl(rawUrl: String?): String? {
+        val cleaned = rawUrl?.trim()?.let(::decodeEntities)?.takeIf { it.isNotBlank() }
+            ?: return null
+        val upgraded = when {
+            cleaned.startsWith("//") -> "https:$cleaned"
+            cleaned.startsWith("http://", ignoreCase = true) -> "https://${cleaned.substring(7)}"
+            else -> cleaned
+        }
+        if (!upgraded.startsWith("https://", ignoreCase = true)) return null
+        val lower = upgraded.lowercase(Locale.ENGLISH)
+        if (lower.endsWith(".svg") ||
+            lower.endsWith(".gif") ||
+            lower.contains("scorecardresearch") ||
+            lower.contains("feedburner") ||
+            lower.contains("doubleclick") ||
+            lower.contains("gravatar") ||
+            lower.contains("googlesyndication") ||
+            lower.contains("/1x1") ||
+            lower.contains("pixel.")
+        ) {
+            return null
+        }
+        return upgraded
+    }
+
+    private fun stableIdHash(seed: String): String {
+        return seed.hashCode().toUInt().toString(16)
     }
 
     private fun getRegionalCelebrities(country: CountryInfo): List<CelebritySpotlight> {

@@ -22,6 +22,7 @@ interface ImdbRepository {
     suspend fun getParentsGuide(id: Int): Result<ImdbParentsGuideResponse>
     suspend fun getBoxOffice(id: Int): Result<ImdbBoxOffice>
     suspend fun getCertificates(id: Int): Result<List<ImdbCertificate>>
+    suspend fun getAwardNominations(id: Int): Result<ImdbAwardNominationsResponse>
     suspend fun getTrivia(personId: Int): Result<List<ImdbTriviaItem>>
     suspend fun getRelationships(personId: Int): Result<List<ImdbRelationshipItem>>
 }

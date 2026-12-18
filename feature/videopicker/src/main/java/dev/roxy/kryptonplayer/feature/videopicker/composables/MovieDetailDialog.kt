@@ -2,9 +2,13 @@ package dev.roxy.kryptonplayer.feature.videopicker.composables
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -56,6 +60,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import kotlinx.coroutines.async
+import kotlinx.coroutines.Job
+import dev.roxy.kryptonplayer.core.data.network.models.ImdbAwardNominationsResponse
+import dev.roxy.kryptonplayer.core.data.network.models.ImdbMetacritic
+import dev.roxy.kryptonplayer.core.data.network.models.ImdbParentsGuideItem
 import dev.roxy.kryptonplayer.core.data.network.models.ImdbParentsGuideResponse
 import dev.roxy.kryptonplayer.core.data.network.models.ImdbBoxOffice
 import dev.roxy.kryptonplayer.core.data.network.models.ImdbCertificate
@@ -121,17 +129,43 @@ class MovieDetailViewModel @Inject constructor(
     val fancapsScrubState = _fancapsScrubState.asStateFlow()
 
     private val movieCache = mutableMapOf<Pair<Int, Boolean>, MovieDetailUiState.Success>()
+    private val stillsCache = mutableMapOf<Pair<Int, Boolean>, List<MediaStill>>()
+    private var activeLoadKey: Pair<Int, Boolean>? = null
+    private var imdbExtrasJob: Job? = null
+    private var stillsJob: Job? = null
 
     fun loadDetails(id: Int, isTvShow: Boolean) {
         val cacheKey = id to isTvShow
+        activeLoadKey = cacheKey
+        imdbExtrasJob?.cancel()
+        stillsJob?.cancel()
+        _stillsLoading.value = false
+
         val cached = movieCache[cacheKey]
         if (cached != null) {
             _uiState.value = cached
+            val cachedStills = stillsCache[cacheKey].orEmpty()
+            _mediaStills.value = cachedStills
             viewModelScope.launch {
                 _matchingVideo.value = tmdbRepository.findMatchingLocalVideo(cached.data.title, cached.data.alternativeTitles)
             }
+            if (cachedStills.isEmpty()) {
+                loadStills(
+                    id = id,
+                    isTvShow = isTvShow,
+                    title = cached.data.title,
+                    releaseYear = cached.data.releaseDate?.take(4),
+                    imdbId = cached.data.imdbId,
+                    tvdbId = cached.data.tvdbId
+                )
+            }
+            if (cached.data.isLoadingImdbExtras || (cached.data.imdbId == null && cached.data.parentsGuide == null && cached.data.awardNominations == null)) {
+                fetchAndMergeImdbExtras(cacheKey, cached.data, cached.data.imdbId)
+            }
             return
         }
+
+        _mediaStills.value = emptyList()
 
         viewModelScope.launch {
             _uiState.value = MovieDetailUiState.Loading
@@ -139,12 +173,13 @@ class MovieDetailViewModel @Inject constructor(
             _activeSeasonEpisodes.value = null
             _seasonEpisodesMatch.value = emptyMap()
 
-            val parentsGuideDeferred = async(Dispatchers.IO) { tmdbRepository.getParentsGuide(id).getOrNull() }
-            val boxOfficeDeferred = async(Dispatchers.IO) { tmdbRepository.getBoxOffice(id).getOrNull() }
-            val certificatesDeferred = async(Dispatchers.IO) { tmdbRepository.getCertificates(id).getOrNull() }
+            var resolvedKnownImdbId: String? = null
+            var resolvedKnownTvdbId: Int? = null
 
             val result = if (isTvShow) {
                 tmdbRepository.getTvShowDetails(id).map { details ->
+                    resolvedKnownImdbId = details.external_ids?.imdb_id?.takeIf { it.startsWith("tt", ignoreCase = true) }
+                    resolvedKnownTvdbId = details.external_ids?.tvdb_id?.takeIf { it > 0 }
                     val resolvedCert = details.content_ratings?.results
                         ?.firstOrNull { it.iso_3166_1.equals("US", ignoreCase = true) }?.rating
                         ?: details.content_ratings?.results?.firstOrNull { it.rating.isNotBlank() }?.rating
@@ -172,10 +207,6 @@ class MovieDetailViewModel @Inject constructor(
                         ?: details.images?.logos?.firstOrNull()?.file_path
 
                     val altTitles = details.alternative_titles?.allTitles ?: emptyList()
-
-                    val parentsGuide = parentsGuideDeferred.await()
-                    val boxOffice = boxOfficeDeferred.await()
-                    val certificates = certificatesDeferred.await()
 
                     val posterImgs = details.images?.posters?.map { it.file_path } ?: emptyList()
                     val backdropImgs = details.images?.backdrops?.map { it.file_path } ?: emptyList()
@@ -208,9 +239,9 @@ class MovieDetailViewModel @Inject constructor(
                         networks = details.networks ?: emptyList(),
                         collectionParts = emptyList(),
                         collectionName = null,
-                        parentsGuide = parentsGuide,
-                        boxOffice = boxOffice,
-                        certificates = certificates,
+                        imdbId = resolvedKnownImdbId,
+                        tvdbId = resolvedKnownTvdbId,
+                        isLoadingImdbExtras = true,
                         tagline = details.tagline,
                         status = details.status,
                         originalLanguage = details.original_language,
@@ -226,6 +257,9 @@ class MovieDetailViewModel @Inject constructor(
                 val movieDetailsResult = tmdbRepository.getMovieDetails(id)
                 if (movieDetailsResult.isSuccess) {
                     val details = movieDetailsResult.getOrThrow()
+                    resolvedKnownImdbId = details.imdb_id?.takeIf { it.startsWith("tt", ignoreCase = true) }
+                        ?: details.external_ids?.imdb_id?.takeIf { it.startsWith("tt", ignoreCase = true) }
+
                     val resolvedCert = details.release_dates?.results
                         ?.firstOrNull { it.iso_3166_1.equals("US", ignoreCase = true) }
                         ?.release_dates?.firstOrNull { it.certification.isNotBlank() }?.certification
@@ -272,10 +306,6 @@ class MovieDetailViewModel @Inject constructor(
                         emptyList()
                     }
 
-                    val parentsGuide = parentsGuideDeferred.await()
-                    val boxOffice = boxOfficeDeferred.await()
-                    val certificates = certificatesDeferred.await()
-
                     val posterImgs = details.images?.posters?.map { it.file_path } ?: emptyList()
                     val backdropImgs = details.images?.backdrops?.map { it.file_path } ?: emptyList()
                     val reviewsList = details.reviews?.results ?: emptyList()
@@ -307,9 +337,8 @@ class MovieDetailViewModel @Inject constructor(
                         networks = emptyList(),
                         collectionParts = collectionParts,
                         collectionName = details.belongs_to_collection?.name,
-                        parentsGuide = parentsGuide,
-                        boxOffice = boxOffice,
-                        certificates = certificates,
+                        imdbId = resolvedKnownImdbId,
+                        isLoadingImdbExtras = true,
                         tagline = details.tagline,
                         status = details.status,
                         originalLanguage = details.original_language,
@@ -327,36 +356,88 @@ class MovieDetailViewModel @Inject constructor(
             }
 
             result.onSuccess { data ->
+                if (activeLoadKey != cacheKey) return@onSuccess
                 val successState = MovieDetailUiState.Success(data)
                 movieCache[cacheKey] = successState
                 _uiState.value = successState
-                // Search for local matching media files asynchronously
                 _matchingVideo.value = tmdbRepository.findMatchingLocalVideo(data.title, data.alternativeTitles)
-                loadStills(id, isTvShow, data.title, data.releaseDate?.take(4))
+                loadStills(id, isTvShow, data.title, data.releaseDate?.take(4), resolvedKnownImdbId, resolvedKnownTvdbId)
+                fetchAndMergeImdbExtras(cacheKey, data, resolvedKnownImdbId)
             }.onFailure { error ->
+                if (activeLoadKey != cacheKey) return@onFailure
                 _uiState.value = MovieDetailUiState.Error(error.localizedMessage ?: "Failed to load details")
             }
         }
     }
 
-    fun loadStills(id: Int, isTvShow: Boolean, title: String, releaseYear: String?, imdbId: String? = null) {
-        viewModelScope.launch {
+    private fun fetchAndMergeImdbExtras(
+        cacheKey: Pair<Int, Boolean>,
+        baseData: MovieDetailData,
+        knownImdbId: String?
+    ) {
+        val (id, isTvShow) = cacheKey
+        imdbExtrasJob?.cancel()
+        imdbExtrasJob = viewModelScope.launch {
+            val extras = tmdbRepository.getImdbTitleExtras(
+                tmdbId = id,
+                isTvShow = isTvShow,
+                title = baseData.title,
+                releaseYear = baseData.releaseDate?.take(4),
+                knownImdbId = knownImdbId
+            ).getOrNull()
+
+            val currentData = (movieCache[cacheKey]?.data) ?: baseData
+            val updatedData = currentData.copy(
+                imdbId = extras?.imdbId ?: currentData.imdbId,
+                imdbRating = extras?.imdbTitle?.rating?.aggregateRating ?: currentData.imdbRating,
+                imdbVoteCount = extras?.imdbTitle?.rating?.voteCount ?: currentData.imdbVoteCount,
+                metacritic = extras?.imdbTitle?.metacritic ?: currentData.metacritic,
+                awardNominations = extras?.awardNominations ?: currentData.awardNominations,
+                parentsGuide = extras?.parentsGuide ?: currentData.parentsGuide,
+                boxOffice = extras?.boxOffice ?: currentData.boxOffice,
+                certificates = extras?.certificates?.takeIf { it.isNotEmpty() } ?: currentData.certificates,
+                isLoadingImdbExtras = false
+            )
+            val updatedState = MovieDetailUiState.Success(updatedData)
+            movieCache[cacheKey] = updatedState
+            if (activeLoadKey == cacheKey) {
+                _uiState.value = updatedState
+            }
+        }
+    }
+
+    fun loadStills(
+        id: Int,
+        isTvShow: Boolean,
+        title: String,
+        releaseYear: String?,
+        imdbId: String? = null,
+        tvdbId: Int? = null
+    ) {
+        val targetKey = id to isTvShow
+        stillsJob?.cancel()
+        stillsJob = viewModelScope.launch {
             _stillsLoading.value = true
-            val result = tmdbRepository.getMediaStills(id, isTvShow, title, releaseYear, imdbId)
+            val result = tmdbRepository.getMediaStills(id, isTvShow, title, releaseYear, imdbId, tvdbId)
             if (result.isSuccess) {
                 val list = result.getOrDefault(emptyList())
-                _mediaStills.value = list
-                val fancapsSample = list.filter { it.source == StillSource.FANCAPS }
-                if (fancapsSample.isNotEmpty()) {
-                    _fancapsScrubState.update {
-                        it.copy(
-                            loadedFrames = fancapsSample,
-                            totalEstimatedFrames = (fancapsSample.size * 20).coerceAtLeast(100)
-                        )
+                stillsCache[targetKey] = list
+                if (activeLoadKey == targetKey) {
+                    _mediaStills.value = list
+                    val fancapsSample = list.filter { it.source == StillSource.FANCAPS }
+                    if (fancapsSample.isNotEmpty()) {
+                        _fancapsScrubState.update {
+                            it.copy(
+                                loadedFrames = fancapsSample,
+                                totalEstimatedFrames = (fancapsSample.size * 20).coerceAtLeast(100)
+                            )
+                        }
                     }
                 }
             }
-            _stillsLoading.value = false
+            if (activeLoadKey == targetKey) {
+                _stillsLoading.value = false
+            }
         }
     }
 
@@ -517,6 +598,13 @@ data class MovieDetailData(
     val networks: List<TmdbCompany> = emptyList(),
     val collectionParts: List<dev.roxy.kryptonplayer.feature.videopicker.screens.mediapicker.ExploreItem> = emptyList(),
     val collectionName: String? = null,
+    val imdbId: String? = null,
+    val tvdbId: Int? = null,
+    val imdbRating: Double? = null,
+    val imdbVoteCount: Int? = null,
+    val metacritic: ImdbMetacritic? = null,
+    val awardNominations: ImdbAwardNominationsResponse? = null,
+    val isLoadingImdbExtras: Boolean = false,
     val parentsGuide: ImdbParentsGuideResponse? = null,
     val boxOffice: ImdbBoxOffice? = null,
     val certificates: List<ImdbCertificate>? = null,
@@ -674,6 +762,8 @@ fun MovieDetailDialog(
                     }
 
                     var showCommentsDialog by remember { mutableStateOf(false) }
+                    var showAllAwardsDialog by remember { mutableStateOf(false) }
+                    var showAllParentsGuideDialog by remember { mutableStateOf(false) }
                     var showMoreOptionsSheet by remember { mutableStateOf(false) }
                     var showInAppTrailer by remember { mutableStateOf(false) }
                     var showPostersGallerySheet by remember { mutableStateOf(false) }
@@ -693,8 +783,8 @@ fun MovieDetailDialog(
                         }
                         list.distinct()
                     }
-                    val posterStills = remember(effectivePosters, data.title) {
-                        effectivePosters.mapIndexed { index, path ->
+                    val posterStills = remember(effectivePosters, mediaStills, data.title) {
+                        val tmdbPosters = effectivePosters.mapIndexed { index, path ->
                             val isFullUrl = path.startsWith("http://") || path.startsWith("https://")
                             val fullUrl = if (isFullUrl) path else dev.roxy.kryptonplayer.core.data.network.NetworkConfig.tmdbImageUrl("original", path)
                             val thumbUrl = if (isFullUrl) path else dev.roxy.kryptonplayer.core.data.network.NetworkConfig.tmdbImageUrl("w500", path)
@@ -703,9 +793,14 @@ fun MovieDetailDialog(
                                 thumbnailUrl = thumbUrl,
                                 fullUrl = fullUrl,
                                 source = StillSource.TMDB,
-                                caption = "${data.title} • Poster #${index + 1}"
+                                caption = "${data.title} • Poster #${index + 1}",
+                                mediaKind = "poster"
                             )
                         }
+                        val fanartPosters = mediaStills.filter {
+                            it.source == StillSource.FANART && it.mediaKind == "poster"
+                        }
+                        (tmdbPosters + fanartPosters).distinctBy { it.fullUrl }
                     }
 
                     val effectiveBackdrops = remember(data.backdropImages, data.backdropPath) {
@@ -716,8 +811,8 @@ fun MovieDetailDialog(
                         }
                         list.distinct()
                     }
-                    val backdropStills = remember(effectiveBackdrops, data.title) {
-                        effectiveBackdrops.mapIndexed { index, path ->
+                    val backdropStills = remember(effectiveBackdrops, mediaStills, data.title) {
+                        val tmdbBackdrops = effectiveBackdrops.mapIndexed { index, path ->
                             val isFullUrl = path.startsWith("http://") || path.startsWith("https://")
                             val fullUrl = if (isFullUrl) path else dev.roxy.kryptonplayer.core.data.network.NetworkConfig.tmdbImageUrl("original", path)
                             val thumbUrl = if (isFullUrl) path else dev.roxy.kryptonplayer.core.data.network.NetworkConfig.tmdbImageUrl("w780", path)
@@ -726,46 +821,20 @@ fun MovieDetailDialog(
                                 thumbnailUrl = thumbUrl,
                                 fullUrl = fullUrl,
                                 source = StillSource.TMDB,
-                                caption = "${data.title} • Backdrop #${index + 1}"
+                                caption = "${data.title} • Backdrop #${index + 1}",
+                                mediaKind = "backdrop"
                             )
                         }
+                        val fanartBackdrops = mediaStills.filter {
+                            it.source == StillSource.FANART && (it.mediaKind == "backdrop" || it.mediaKind == "thumb")
+                        }
+                        (tmdbBackdrops + fanartBackdrops).distinctBy { it.fullUrl }
                     }
 
                     val effectiveStills = remember(mediaStills, backdropStills) {
-                        if (mediaStills.isNotEmpty()) mediaStills else backdropStills
+                        (mediaStills + backdropStills).distinctBy { it.fullUrl }
                     }
-                    val effectiveReviews = remember(data.reviews) {
-                        if (data.reviews.isNotEmpty()) data.reviews else listOf(
-                            TmdbReview(
-                                id = "rev_1",
-                                author = "TimberWolf",
-                                author_details = dev.roxy.kryptonplayer.core.data.network.models.TmdbAuthorDetails(rating = 5.0),
-                                content = "Yeahhh this just not a great movie. Most participants try as they might to make something of the paperthin premise but to limited avail. The whole thing feels lackluster, and is ultimately forgettable. Not bad enough to be good, not good enough to bother with. Watch the trailer for this one, all the moments you'll want to see the movie for are in there. Don't get suckered into watching the actual film on basis of the trailer, like I did...",
-                                created_at = "2023-08-29"
-                            ),
-                            TmdbReview(
-                                id = "rev_2",
-                                author = "Spivey",
-                                author_details = dev.roxy.kryptonplayer.core.data.network.models.TmdbAuthorDetails(rating = 3.0),
-                                content = "great actors, but what a mess!",
-                                created_at = "2022-07-10"
-                            ),
-                            TmdbReview(
-                                id = "rev_3",
-                                author = "Wambie",
-                                author_details = dev.roxy.kryptonplayer.core.data.network.models.TmdbAuthorDetails(rating = 7.0),
-                                content = "Not better than the previous Body Snatcher versions but still a good watch thanks to Nicole Kidman.",
-                                created_at = "2021-10-13"
-                            ),
-                            TmdbReview(
-                                id = "rev_4",
-                                author = "R0m4ii",
-                                author_details = dev.roxy.kryptonplayer.core.data.network.models.TmdbAuthorDetails(rating = 7.0),
-                                content = "I just love this type of movies where a great entity takes over and random ppl just starts fighting it",
-                                created_at = "2026-08-16"
-                            )
-                        )
-                    }
+                    val effectiveReviews = data.reviews
 
                     Box(
                         modifier = Modifier
@@ -863,12 +932,25 @@ fun MovieDetailDialog(
                                             onClick = {
                                                 showMoreOptionsSheet = false
                                                 val url = if (isTvShow) "https://www.themoviedb.org/tv/${data.id}" else "https://www.themoviedb.org/movie/${data.id}"
-                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                                             },
                                             leadingIcon = {
                                                 Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = Color.White)
                                             }
                                         )
+                                        if (!data.imdbId.isNullOrBlank()) {
+                                            DropdownMenuItem(
+                                                text = { Text("Open on IMDb", color = Color(0xFFF5C518)) },
+                                                onClick = {
+                                                    showMoreOptionsSheet = false
+                                                    val url = "https://www.imdb.com/title/${data.imdbId}/"
+                                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                                                },
+                                                leadingIcon = {
+                                                    Icon(Icons.Rounded.Star, contentDescription = null, tint = Color(0xFFF5C518))
+                                                }
+                                            )
+                                        }
                                         if (data.trailerKey != null) {
                                             DropdownMenuItem(
                                                 text = { Text("Watch Trailer", color = Color.White) },
@@ -1022,8 +1104,11 @@ fun MovieDetailDialog(
                                     }
                                 }
 
-                                // ── Official Movie / Show Title Logo (ClearArt) or Text Title ──
-                                val titleLogoUrl = data.logoPath?.let { dev.roxy.kryptonplayer.core.data.network.NetworkConfig.tmdbImageUrl("w500", it) }
+                                // ── Official Movie / Show Title Logo (TMDB or Fanart.tv ClearLogo) or Text Title ──
+                                val titleLogoUrl = remember(data.logoPath, mediaStills) {
+                                    data.logoPath?.let { dev.roxy.kryptonplayer.core.data.network.NetworkConfig.tmdbImageUrl("w500", it) }
+                                        ?: mediaStills.firstOrNull { it.source == StillSource.FANART && it.mediaKind == "logo" }?.fullUrl
+                                }
                                 if (titleLogoUrl != null) {
                                     AsyncImage(
                                         model = titleLogoUrl,
@@ -1088,8 +1173,11 @@ fun MovieDetailDialog(
                                 // Centered Release Info & Netflix-style Metadata Row
                                 val year = data.releaseDate?.take(4) ?: "N/A"
                                 val runtimeText = if (data.runtime > 0) formatRuntimeMinutes(data.runtime) else if (isTvShow && data.seasons.isNotEmpty()) "${data.seasons.size} Seasons" else ""
-                                val matchScore = (data.rating * 10).coerceIn(60.0, 99.0).toInt()
-                                val cert = data.certification ?: data.certificates?.firstOrNull { it.country.name.equals("India", ignoreCase = true) || it.country.name.equals("United States", ignoreCase = true) }?.rating ?: "U/A 13+"
+                                val matchScore = ((data.imdbRating?.takeIf { it > 0.0 } ?: data.rating) * 10).coerceIn(60.0, 99.0).toInt()
+                                val cert = data.certification
+                                    ?: data.certificates?.firstOrNull { it.country.name.equals("India", ignoreCase = true) || it.country.name.equals("United States", ignoreCase = true) || it.country.code.equals("IN", ignoreCase = true) || it.country.code.equals("US", ignoreCase = true) }?.rating
+                                    ?: data.certificates?.firstOrNull()?.rating
+                                    ?: "U/A 13+"
 
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1268,9 +1356,12 @@ fun MovieDetailDialog(
 
                                 Spacer(modifier = Modifier.height(14.dp))
 
-                                // ── 4. Multi-Source Ratings Badges Row (Screenshot 2) ──────────
+                                // ── 4. Multi-Source Ratings Badges Row (TMDB + Real IMDb + Metascore) ──────────
                                 TmdbMultiRatingsRow(
                                     rating = data.rating,
+                                    imdbRating = data.imdbRating,
+                                    imdbVoteCount = data.imdbVoteCount,
+                                    metacriticScore = data.metacritic?.score,
                                     modifier = Modifier.padding(horizontal = 16.dp)
                                 )
 
@@ -1569,8 +1660,8 @@ fun MovieDetailDialog(
                                 TmdbMediaSection(
                                     postersCount = posterStills.size.coerceAtLeast(1),
                                     backdropsCount = backdropStills.size.coerceAtLeast(1),
-                                    posterUrl = posterUrl,
-                                    backdropUrl = backdropUrl,
+                                    posterUrl = posterUrl ?: posterStills.firstOrNull()?.thumbnailUrl,
+                                    backdropUrl = backdropUrl ?: backdropStills.firstOrNull()?.thumbnailUrl,
                                     onPostersClick = {
                                         if (posterStills.isNotEmpty()) {
                                             lightboxStills = posterStills
@@ -2033,12 +2124,58 @@ fun MovieDetailDialog(
                                     }
                                 }
 
-                                Spacer(modifier = Modifier.height(28.dp))
+                                Spacer(modifier = Modifier.height(24.dp))
 
-                                // IMDb Parents Guide & Box Office
-                                data.parentsGuide?.let { guide ->
-                                    ImdbParentsGuideSection(parentsGuide = guide)
+                                // ── IMDb Awards, Critic Reviews & Parents' Guide ────────────────
+                                if (data.isLoadingImdbExtras) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                            color = Color(0xFFF5C518)
+                                        )
+                                        Text(
+                                            text = "Loading IMDb Awards, Critic Reviews & Parents' Guide...",
+                                            fontSize = 12.sp,
+                                            color = Color(0xFFA0A0AB)
+                                        )
+                                    }
                                 }
+
+                                data.awardNominations?.let { awards ->
+                                    ImdbAwardsSection(
+                                        awards = awards,
+                                        onSeeAll = { showAllAwardsDialog = true }
+                                    )
+                                }
+
+                                if (data.metacritic != null || effectiveReviews.isNotEmpty() || !data.imdbId.isNullOrBlank()) {
+                                    ImdbCriticReviewsSection(
+                                        imdbId = data.imdbId,
+                                        metacritic = data.metacritic,
+                                        reviews = effectiveReviews,
+                                        onSeeAllReviews = { showCommentsDialog = true },
+                                        onOpenExternalUrl = { targetUrl ->
+                                            runCatching {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                                            }
+                                        }
+                                    )
+                                }
+
+                                data.parentsGuide?.let { guide ->
+                                    ImdbParentsGuideSection(
+                                        parentsGuide = guide,
+                                        onSeeAll = { showAllParentsGuideDialog = true }
+                                    )
+                                }
+
                                 data.boxOffice?.let { boxOffice ->
                                     ImdbBoxOfficeSection(boxOffice = boxOffice)
                                 }
@@ -2050,7 +2187,25 @@ fun MovieDetailDialog(
                         }
                     }
 
-                    // Full Comments Dialog (Screenshot 1)
+                    // Full IMDb Awards Dialog
+                    if (showAllAwardsDialog && data.awardNominations != null) {
+                        ImdbAwardsDetailDialog(
+                            title = data.title,
+                            awards = data.awardNominations,
+                            onDismiss = { showAllAwardsDialog = false }
+                        )
+                    }
+
+                    // Full IMDb Parents' Guide Dialog ("See all")
+                    if (showAllParentsGuideDialog && data.parentsGuide != null) {
+                        ImdbParentsGuideDetailDialog(
+                            title = data.title,
+                            parentsGuide = data.parentsGuide,
+                            onDismiss = { showAllParentsGuideDialog = false }
+                        )
+                    }
+
+                    // Full Comments / Reviews Dialog
                     if (showCommentsDialog) {
                         TmdbFullCommentsDialog(
                             movieTitle = data.title,
@@ -2160,71 +2315,865 @@ fun FlowRow(
 }
 
 @Composable
-fun ImdbParentsGuideSection(parentsGuide: ImdbParentsGuideResponse) {
-    val items = parentsGuide.parentsGuide
-    if (items.isNullOrEmpty()) return
-    
-    Spacer(modifier = Modifier.height(20.dp))
-    Text(
-        text = "Parents Guide & Content Advisory",
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.Bold,
-        color = Color.White
-    )
-    Spacer(modifier = Modifier.height(8.dp))
-    
-    Card(
+private fun ImdbSectionHeader(
+    title: String,
+    actionLabel: String? = null,
+    onActionClick: (() -> Unit)? = null
+) {
+    Row(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = NextColors.cardColors(),
-        border = NextColors.cardBorder()
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            items.forEach { item ->
-                val categoryDisplay = when (item.category) {
-                    "SEXUAL_CONTENT" -> "Sex & Nudity"
-                    "VIOLENCE" -> "Violence & Gore"
-                    "PROFANITY" -> "Profanity"
-                    "ALCOHOL_DRUGS" -> "Alcohol, Drugs & Smoking"
-                    "FRIGHTENING_INTENSE_SCENES" -> "Frightening & Intense"
-                    else -> item.category
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(20.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color(0xFFF5C518))
+            )
+            Text(
+                text = title,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+        }
+
+        if (!actionLabel.isNullOrBlank() && onActionClick != null) {
+            Text(
+                text = actionLabel,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFF4BA3FF),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onActionClick)
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+            )
+        }
+    }
+}
+
+@Composable
+fun ImdbAwardsSection(
+    awards: ImdbAwardNominationsResponse,
+    onSeeAll: () -> Unit
+) {
+    val list = awards.awardNominations.orEmpty()
+    val stats = awards.stats
+    val winCount = stats?.winCount ?: list.count { it.isWinner }
+    val nomCount = stats?.nominationCount ?: list.size
+    if (winCount == 0 && nomCount == 0 && list.isEmpty()) return
+
+    val headline = when {
+        winCount > 0 && nomCount > 0 ->
+            "$winCount ${if (winCount == 1) "win" else "wins"} & $nomCount ${if (nomCount == 1) "nomination" else "nominations"}"
+        winCount > 0 ->
+            "$winCount ${if (winCount == 1) "win" else "wins"}"
+        else ->
+            "$nomCount ${if (nomCount == 1) "nomination" else "nominations"}"
+    }
+
+    Spacer(modifier = Modifier.height(20.dp))
+    ImdbSectionHeader(
+        title = "Awards",
+        actionLabel = if (list.isNotEmpty()) "See all" else null,
+        onActionClick = if (list.isNotEmpty()) onSeeAll else null
+    )
+    Spacer(modifier = Modifier.height(10.dp))
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (list.isNotEmpty()) Modifier.clickable(onClick = onSeeAll) else Modifier),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF181A22)),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFF5C518).copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.EmojiEvents,
+                            contentDescription = "Awards",
+                            tint = Color(0xFFF5C518),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Text(
+                        text = headline,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
                 }
-                val severityItem = item.severityBreakdowns?.maxByOrNull { it.voteCount }
-                val severityLevel = severityItem?.severityLevel ?: "None"
-                val badgeColor = when (severityLevel.lowercase()) {
-                    "severe" -> Color(0xFFEF5350)
-                    "moderate" -> Color(0xFFFF9800)
-                    "mild" -> Color(0xFFFFEB3B)
-                    "none" -> Color(0xFF66BB6A)
-                    else -> Color.Gray
+
+                if (list.isNotEmpty()) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = "View awards",
+                        tint = Color(0xFFA0A0AB),
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
-                val badgeTextColor = if (severityLevel.lowercase() == "mild") Color.Black else Color.White
-                
+            }
+
+            if (list.isNotEmpty()) {
+                HorizontalDivider(color = Color.White.copy(alpha = 0.07f), thickness = 0.6.dp)
+                list.take(2).forEach { nom ->
+                    val eventLabel = listOfNotNull(
+                        nom.event?.name?.takeIf { it.isNotBlank() },
+                        nom.year?.toString()
+                    ).joinToString(" • ")
+                    val categoryLabel = nom.text?.takeIf { it.isNotBlank() }
+                        ?: nom.category?.takeIf { it.isNotBlank() }
+                        ?: "Award Recognition"
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            if (eventLabel.isNotBlank()) {
+                                Text(
+                                    text = eventLabel,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFFA0A0AB),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Text(
+                                text = categoryLabel,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color.White,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = if (nom.isWinner) Color(0xFFF5C518) else Color.White.copy(alpha = 0.1f)
+                        ) {
+                            Text(
+                                text = if (nom.isWinner) "Winner" else "Nominee",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (nom.isWinner) Color.Black else Color(0xFFD4D4D8),
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ImdbCriticReviewsSection(
+    imdbId: String?,
+    metacritic: ImdbMetacritic?,
+    reviews: List<TmdbReview>,
+    onSeeAllReviews: () -> Unit,
+    onOpenExternalUrl: (String) -> Unit
+) {
+    val externalCriticUrl = metacritic?.url?.takeIf { it.startsWith("http") }
+        ?: imdbId?.let { "https://www.imdb.com/title/$it/criticreviews/" }
+
+    Spacer(modifier = Modifier.height(22.dp))
+    ImdbSectionHeader(
+        title = "Critic reviews",
+        actionLabel = when {
+            reviews.isNotEmpty() -> "See all"
+            externalCriticUrl != null -> "On IMDb"
+            else -> null
+        },
+        onActionClick = {
+            if (reviews.isNotEmpty()) {
+                onSeeAllReviews()
+            } else if (externalCriticUrl != null) {
+                onOpenExternalUrl(externalCriticUrl)
+            }
+        }
+    )
+    Spacer(modifier = Modifier.height(10.dp))
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable {
+                if (reviews.isNotEmpty()) {
+                    onSeeAllReviews()
+                } else if (externalCriticUrl != null) {
+                    onOpenExternalUrl(externalCriticUrl)
+                }
+            },
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF181A22)),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (metacritic != null && ((metacritic.score ?: 0) > 0 || (metacritic.reviewCount ?: 0) > 0)) {
+                val score = metacritic.score ?: 0
+                val metaBg = when {
+                    score >= 61 -> Color(0xFF54A72A)
+                    score >= 40 -> Color(0xFFE0A800)
+                    else -> Color(0xFFD93025)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (score > 0) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(metaBg),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = score.toString(),
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Black,
+                                color = if (score in 40..60) Color.Black else Color.White
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (score > 0) "Metascore Critics Consensus" else "Critic Reviews",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        val countText = metacritic.reviewCount?.takeIf { it > 0 }?.let { "$it critic reviews on Metacritic" }
+                            ?: "Read external critic coverage"
+                        Text(
+                            text = countText,
+                            fontSize = 12.5.sp,
+                            color = Color(0xFFA0A0AB)
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = "Open external reviews",
+                        tint = Color(0xFF4BA3FF),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            if (reviews.isNotEmpty()) {
+                val outletsLine = reviews.take(4).joinToString(", ") { it.author.trim().ifBlank { "Critic" } }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Critic & viewer reviews (${reviews.size})",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
+                    )
+                    Text(
+                        text = outletsLine,
+                        fontSize = 12.5.sp,
+                        color = Color(0xFFA0A0AB),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                val lead = reviews.first()
+                Text(
+                    text = "\"${lead.content.replace("\n", " ").trim()}\"",
+                    fontSize = 13.sp,
+                    color = Color(0xFFD4D4D8),
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    lineHeight = 19.sp
+                )
+            } else if (externalCriticUrl != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = "Critic reviews",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "Browse verified critic outlets & external reviews on IMDb",
+                            fontSize = 12.5.sp,
+                            color = Color(0xFFA0A0AB)
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = "Open IMDb critic reviews",
+                        tint = Color(0xFF4BA3FF),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+private val CANONICAL_PARENTS_GUIDE_ORDER = listOf(
+    "SEXUAL_CONTENT" to "Sex and nudity",
+    "VIOLENCE" to "Violence and gore",
+    "PROFANITY" to "Profanity",
+    "ALCOHOL_DRUGS" to "Alcohol, drugs and smoking",
+    "FRIGHTENING_INTENSE_SCENES" to "Frightening and intense scenes"
+)
+
+private fun parentsGuideSeverityColor(level: String): Color {
+    return when (level.trim().lowercase(Locale.US)) {
+        "none" -> Color(0xFF2ECC71)
+        "mild" -> Color(0xFFF5C518)
+        "moderate" -> Color(0xFFFF9800)
+        "severe" -> Color(0xFFE53935)
+        else -> Color(0xFF6B7280)
+    }
+}
+
+private fun parentsGuideCategoryTitle(rawCategory: String): String {
+    return CANONICAL_PARENTS_GUIDE_ORDER.firstOrNull { it.first == rawCategory }?.second
+        ?: rawCategory.lowercase(Locale.US)
+            .split("_")
+            .joinToString(" ") { word ->
+                word.replaceFirstChar { it.uppercase(Locale.US) }
+            }
+}
+
+private fun dominantSeverityLevel(item: ImdbParentsGuideItem?): String {
+    val top = item?.severityBreakdowns?.maxByOrNull { it.voteCount }?.severityLevel
+        ?.trim()?.takeIf { it.isNotBlank() }
+        ?: return "None"
+    return top.lowercase(Locale.US).replaceFirstChar { it.uppercase(Locale.US) }
+}
+
+@Composable
+fun ImdbParentsGuideSection(
+    parentsGuide: ImdbParentsGuideResponse,
+    onSeeAll: () -> Unit = {}
+) {
+    val items = parentsGuide.parentsGuide.orEmpty()
+    if (items.isEmpty()) return
+
+    var isExpanded by remember(parentsGuide) { mutableStateOf(true) }
+    val itemsByCategory = remember(items) { items.associateBy { it.category } }
+    val orderedRows = remember(items, itemsByCategory) {
+        val extras = items.filter { item -> CANONICAL_PARENTS_GUIDE_ORDER.none { it.first == item.category } }
+        CANONICAL_PARENTS_GUIDE_ORDER.map { (catKey, catLabel) ->
+            Triple(catKey, catLabel, itemsByCategory[catKey])
+        } + extras.map { extra ->
+            Triple(extra.category, parentsGuideCategoryTitle(extra.category), extra)
+        }
+    }
+
+    Spacer(modifier = Modifier.height(22.dp))
+    ImdbSectionHeader(
+        title = "Parents' Guide",
+        actionLabel = "See all",
+        onActionClick = onSeeAll
+    )
+    Spacer(modifier = Modifier.height(10.dp))
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF181A22)),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
+            AnimatedVisibility(
+                visible = isExpanded,
+                enter = expandVertically(),
+                exit = shrinkVertically()
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    orderedRows.forEach { (_, displayName, guideItem) ->
+                        val severityLabel = if (guideItem != null) dominantSeverityLevel(guideItem) else "None"
+                        val barColor = parentsGuideSeverityColor(severityLabel)
+                        val totalVotes = guideItem?.severityBreakdowns?.sumOf { it.voteCount } ?: 0
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onSeeAll)
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(4.dp)
+                                    .height(18.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(barColor)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = "$displayName: ",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color.White,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            Text(
+                                text = severityLabel,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = Color(0xFFD4D4D8)
+                            )
+                            if (totalVotes > 0) {
+                                Spacer(modifier = Modifier.weight(1f))
+                                Text(
+                                    text = "$totalVotes",
+                                    fontSize = 11.5.sp,
+                                    color = Color(0xFF8E8E99)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!isExpanded) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 4.dp),
+                        .clickable(onClick = onSeeAll),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = categoryDisplay,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White.copy(alpha = 0.9f)
+                        text = "Content advisories across 5 categories",
+                        fontSize = 13.5.sp,
+                        color = Color(0xFFD4D4D8)
                     )
-                    Box(
-                        modifier = Modifier
-                            .background(badgeColor, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { isExpanded = !isExpanded }
+                    .padding(vertical = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = if (isExpanded) "Collapse Parents' Guide" else "Expand Parents' Guide",
+                    tint = Color(0xFFA0A0AB),
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ImdbParentsGuideDetailDialog(
+    title: String,
+    parentsGuide: ImdbParentsGuideResponse,
+    onDismiss: () -> Unit
+) {
+    val itemsByCategory = remember(parentsGuide) {
+        parentsGuide.parentsGuide.orEmpty().associateBy { it.category }
+    }
+    val categories = remember(parentsGuide, itemsByCategory) {
+        val raw = parentsGuide.parentsGuide.orEmpty()
+        val extras = raw.filter { item -> CANONICAL_PARENTS_GUIDE_ORDER.none { it.first == item.category } }
+        CANONICAL_PARENTS_GUIDE_ORDER.map { (key, label) ->
+            label to itemsByCategory[key]
+        } + extras.map { parentsGuideCategoryTitle(it.category) to it }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = Color(0xFF0E0F14)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            text = severityLevel.uppercase(),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = badgeTextColor
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Back",
+                                tint = Color.White
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "Parents' Guide",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            Text(
+                                text = title,
+                                fontSize = 12.5.sp,
+                                color = Color(0xFFA0A0AB),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Close",
+                            tint = Color.White
                         )
                     }
+                }
+
+                HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.8.dp)
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    categories.forEach { (categoryName, guideItem) ->
+                        val severity = dominantSeverityLevel(guideItem)
+                        val barColor = parentsGuideSeverityColor(severity)
+                        val breakdowns = guideItem?.severityBreakdowns.orEmpty()
+                        val reviews = guideItem?.reviews.orEmpty()
+                        val totalVotes = breakdowns.sumOf { it.voteCount }.coerceAtLeast(1)
+
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF181A22)),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(4.dp)
+                                                .height(18.dp)
+                                                .clip(RoundedCornerShape(2.dp))
+                                                .background(barColor)
+                                        )
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Text(
+                                            text = categoryName,
+                                            fontSize = 15.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = barColor.copy(alpha = 0.2f),
+                                        border = BorderStroke(0.8.dp, barColor.copy(alpha = 0.6f))
+                                    ) {
+                                        Text(
+                                            text = severity,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = barColor,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
+
+                                if (breakdowns.isNotEmpty()) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(Color.White.copy(alpha = 0.08f))
+                                    ) {
+                                        listOf("none", "mild", "moderate", "severe").forEach { level ->
+                                            val count = breakdowns.firstOrNull {
+                                                it.severityLevel.equals(level, ignoreCase = true)
+                                            }?.voteCount ?: 0
+                                            if (count > 0) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(count.toFloat() / totalVotes.toFloat())
+                                                        .fillMaxHeight()
+                                                        .background(parentsGuideSeverityColor(level))
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Text(
+                                        text = breakdowns.filter { it.voteCount > 0 }
+                                            .joinToString(" • ") { "${it.severityLevel}: ${it.voteCount}" }
+                                            .ifBlank { "No community votes yet" },
+                                        fontSize = 11.5.sp,
+                                        color = Color(0xFFA0A0AB)
+                                    )
+                                }
+
+                                if (reviews.isNotEmpty()) {
+                                    HorizontalDivider(color = Color.White.copy(alpha = 0.07f), thickness = 0.6.dp)
+                                    reviews.take(12).forEachIndexed { idx, rev ->
+                                        var revealSpoiler by remember(categoryName, idx) { mutableStateOf(!rev.isSpoiler) }
+                                        if (rev.isSpoiler && !revealSpoiler) {
+                                            Surface(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable { revealSpoiler = true },
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = Color(0xFF23181A),
+                                                border = BorderStroke(0.8.dp, Color(0xFFE53935).copy(alpha = 0.4f))
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                ) {
+                                                    Text(
+                                                        text = "Spoiler advisory note hidden",
+                                                        fontSize = 12.5.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = Color(0xFFFF8A80)
+                                                    )
+                                                    Text(
+                                                        text = "Tap to reveal",
+                                                        fontSize = 11.5.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color.White
+                                                    )
+                                                }
+                                            }
+                                        } else {
+                                            Text(
+                                                text = "• ${rev.text}",
+                                                fontSize = 13.sp,
+                                                color = Color(0xFFE4E4E7),
+                                                lineHeight = 19.sp
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Text(
+                                        text = "No written advisory notes reported yet.",
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF8E8E99)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(20.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ImdbAwardsDetailDialog(
+    title: String,
+    awards: ImdbAwardNominationsResponse,
+    onDismiss: () -> Unit
+) {
+    val items = awards.awardNominations.orEmpty()
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = Color(0xFF0E0F14)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Back",
+                                tint = Color.White
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "Awards & Nominations",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            Text(
+                                text = title,
+                                fontSize = 12.5.sp,
+                                color = Color(0xFFA0A0AB),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Close",
+                            tint = Color.White
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.8.dp)
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items.forEach { nom ->
+                        val eventTitle = listOfNotNull(
+                            nom.event?.name?.takeIf { it.isNotBlank() },
+                            nom.year?.toString()
+                        ).joinToString(" • ").ifBlank { "Award Event" }
+                        val categoryText = nom.text?.takeIf { it.isNotBlank() }
+                            ?: nom.category?.takeIf { it.isNotBlank() }
+                            ?: "Recognition"
+                        val nomineesText = nom.nominees.orEmpty()
+                            .mapNotNull { it.displayName?.takeIf(String::isNotBlank) }
+                            .joinToString(", ")
+
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF181A22)),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = eventTitle,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFFF5C518),
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = if (nom.isWinner) Color(0xFFF5C518) else Color.White.copy(alpha = 0.1f)
+                                    ) {
+                                        Text(
+                                            text = if (nom.isWinner) "Winner" else "Nominee",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (nom.isWinner) Color.Black else Color(0xFFD4D4D8),
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = categoryText,
+                                    fontSize = 14.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White
+                                )
+                                if (nomineesText.isNotBlank()) {
+                                    Text(
+                                        text = nomineesText,
+                                        fontSize = 12.5.sp,
+                                        color = Color(0xFFA0A0AB)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(20.dp))
                 }
             }
         }
@@ -2239,14 +3188,9 @@ fun ImdbBoxOfficeSection(boxOffice: ImdbBoxOffice) {
     
     if (budget == null && worldwide == null && domestic == null) return
     
-    Spacer(modifier = Modifier.height(20.dp))
-    Text(
-        text = "Box Office",
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.Bold,
-        color = Color.White
-    )
-    Spacer(modifier = Modifier.height(8.dp))
+    Spacer(modifier = Modifier.height(22.dp))
+    ImdbSectionHeader(title = "Box Office")
+    Spacer(modifier = Modifier.height(10.dp))
     
     fun formatMoney(money: dev.roxy.kryptonplayer.core.data.network.models.ImdbMoney?): String? {
         if (money == null) return null

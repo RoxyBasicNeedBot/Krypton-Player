@@ -55,6 +55,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -441,67 +442,69 @@ fun HighlightsSection(
                     val primary = highlights[index]
                     val pairedRelated = highlights.getOrNull(index + 1)
 
-                    GoogleTvHeroStoryBlock(
-                        highlight = primary,
-                        onOpenReader = { openHighlightReader(primary) },
-                        onTopicChipClick = {
-                            val linkedId = primary.tmdbId
-                            if (linkedId != null && onTmdbTitleClick != null) {
-                                onTmdbTitleClick(linkedId, primary.isTvShow)
-                            } else {
-                                openHighlightReader(primary)
+                    key(primary.id, pairedRelated?.id) {
+                        GoogleTvHeroStoryBlock(
+                            highlight = primary,
+                            onOpenReader = { openHighlightReader(primary) },
+                            onTopicChipClick = {
+                                val linkedId = primary.tmdbId
+                                if (linkedId != null && linkedId > 0 && onTmdbTitleClick != null) {
+                                    onTmdbTitleClick(linkedId, primary.isTvShow)
+                                } else {
+                                    openHighlightReader(primary)
+                                }
+                            },
+                            onRelatedClick = { openHighlightReader(primary) },
+                            onShareClick = { shareHighlight(primary) },
+                        )
+
+                        if (pairedRelated != null) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                thickness = 0.6.dp,
+                                color = Color.White.copy(alpha = 0.08f),
+                            )
+
+                            // "Related highlights >" section header matching Google TV Screenshot 2
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { openHighlightReader(pairedRelated) }
+                                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "Related highlights",
+                                    fontFamily = JioHotstarFontFamily,
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = "View related highlights",
+                                    tint = MochiTokens.SubtleText,
+                                    modifier = Modifier.size(20.dp),
+                                )
                             }
-                        },
-                        onRelatedClick = { openHighlightReader(primary) },
-                        onShareClick = { shareHighlight(primary) },
-                    )
 
-                    if (pairedRelated != null) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                            thickness = 0.6.dp,
-                            color = Color.White.copy(alpha = 0.08f),
-                        )
-
-                        // "Related highlights >" section header matching Google TV Screenshot 2
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { openHighlightReader(pairedRelated) }
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "Related highlights",
-                                fontFamily = JioHotstarFontFamily,
-                                color = Color.White,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                contentDescription = "View related highlights",
-                                tint = MochiTokens.SubtleText,
-                                modifier = Modifier.size(20.dp),
-                            )
+                            Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                                HighlightCompactRowCard(
+                                    highlight = pairedRelated,
+                                    onClick = { openHighlightReader(pairedRelated) },
+                                    onShareClick = { shareHighlight(pairedRelated) },
+                                )
+                            }
                         }
 
-                        Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                            HighlightCompactRowCard(
-                                highlight = pairedRelated,
-                                onClick = { openHighlightReader(pairedRelated) },
-                                onShareClick = { shareHighlight(pairedRelated) },
+                        if (index + 2 < highlights.size) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                thickness = 0.6.dp,
+                                color = Color.White.copy(alpha = 0.08f),
                             )
                         }
-                    }
-
-                    if (index + 2 < highlights.size) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                            thickness = 0.6.dp,
-                            color = Color.White.copy(alpha = 0.08f),
-                        )
                     }
 
                     index += 2
@@ -543,11 +546,16 @@ private fun GoogleTvHeroStoryBlock(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(horizontal = 8.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .clickable { onOpenReader() }
+            .padding(horizontal = 8.dp, vertical = 6.dp),
     ) {
         // Left-aligned Google TV Topic / Movie Pill Chip
         Surface(
-            modifier = Modifier.clickable { onTopicChipClick() },
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .clickable { onTopicChipClick() },
             shape = RoundedCornerShape(50),
             color = MochiTokens.ElevatedSurface,
             border = BorderStroke(0.75.dp, MochiTokens.HairlineBorder),
@@ -566,7 +574,7 @@ private fun GoogleTvHeroStoryBlock(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (highlight.tmdbId != null) {
+                if ((highlight.tmdbId ?: 0) > 0) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = null,
@@ -580,12 +588,7 @@ private fun GoogleTvHeroStoryBlock(
         Spacer(modifier = Modifier.height(10.dp))
 
         // Full-width Clean 16:9 Rounded Thumbnail (No cluttered badges stamped over image)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .clickable { onOpenReader() },
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             HighlightThumbnailImage(
                 primaryUrl = highlight.bannerUrl,
                 fallbackUrl = highlight.fallbackPosterUrl,
@@ -774,9 +777,8 @@ fun HighlightCinemaCard(
     onClick: () -> Unit,
 ) {
     Surface(
-        modifier = Modifier
-            .width(268.dp)
-            .clickable { onClick() },
+        onClick = onClick,
+        modifier = Modifier.width(268.dp),
         shape = RoundedCornerShape(16.dp),
         color = MochiTokens.CardSurface,
         border = BorderStroke(0.8.dp, MochiTokens.HairlineBorder),
@@ -831,9 +833,8 @@ fun HighlightCompactRowCard(
     onShareClick: (() -> Unit)? = null,
 ) {
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() },
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = MochiTokens.CardSurface,
         border = BorderStroke(0.8.dp, MochiTokens.HairlineBorder),

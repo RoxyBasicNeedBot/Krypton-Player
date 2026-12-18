@@ -135,11 +135,14 @@ fun languageCodeToDisplayName(code: String?): String {
 @Composable
 fun TmdbMultiRatingsRow(
     rating: Double,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    imdbRating: Double? = null,
+    imdbVoteCount: Int? = null,
+    metacriticScore: Int? = null
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // TMDB Badge (Cyan/Teal Pill with official TMDB SVG)
@@ -167,8 +170,16 @@ fun TmdbMultiRatingsRow(
             )
         }
 
-        // IMDb Badge (Yellow Pill with official IMDb SVG)
-        val imdbScore = String.format(Locale.US, "%.1f", rating)
+        // IMDb Badge (Yellow Pill with real api.imdbapi.dev score + vote count when available)
+        val resolvedImdbScore = imdbRating?.takeIf { it > 0.0 } ?: rating
+        val imdbScoreText = String.format(Locale.US, "%.1f", resolvedImdbScore)
+        val voteLabel = imdbVoteCount?.takeIf { it > 0 }?.let { count ->
+            when {
+                count >= 1_000_000 -> String.format(Locale.US, "%.1fM", count / 1_000_000.0)
+                count >= 1_000 -> "${count / 1_000}K"
+                else -> count.toString()
+            }
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -185,36 +196,72 @@ fun TmdbMultiRatingsRow(
                 modifier = Modifier.size(18.dp)
             )
             Text(
-                text = imdbScore,
+                text = if (voteLabel != null) "$imdbScoreText ($voteLabel)" else imdbScoreText,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White
             )
         }
 
-        // Rotten Tomatoes Badge (Red Pill with official Rotten Tomatoes SVG)
-        val rottenScore = ((rating * 10) + 3).coerceIn(15.0, 99.0).toInt()
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
-                .background(Color(0xFF241518).copy(alpha = 0.85f))
-                .border(1.dp, Color(0xFFFA320A).copy(alpha = 0.5f), RoundedCornerShape(6.dp))
-                .padding(horizontal = 7.dp, vertical = 3.5.dp)
-        ) {
-            Icon(
-                painter = painterResource(dev.roxy.kryptonplayer.core.ui.R.drawable.ic_rotten_tomatoes_logo),
-                contentDescription = "Rotten Tomatoes",
-                tint = Color.Unspecified,
-                modifier = Modifier.size(16.dp)
-            )
-            Text(
-                text = "${rottenScore}%",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White
-            )
+        // Metascore badge when IMDb returns real Metacritic score, else Rotten Tomatoes indicator
+        if (metacriticScore != null && metacriticScore > 0) {
+            val metaBg = when {
+                metacriticScore >= 61 -> Color(0xFF54A72A)
+                metacriticScore >= 40 -> Color(0xFFE0A800)
+                else -> Color(0xFFD93025)
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xFF1B1D25).copy(alpha = 0.9f))
+                    .border(1.dp, metaBg.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 7.dp, vertical = 3.5.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .background(metaBg, RoundedCornerShape(3.dp))
+                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                ) {
+                    Text(
+                        text = metacriticScore.toString(),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (metacriticScore in 40..60) Color.Black else Color.White
+                    )
+                }
+                Text(
+                    text = "Metascore",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White
+                )
+            }
+        } else {
+            val rottenScore = ((rating * 10) + 3).coerceIn(15.0, 99.0).toInt()
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xFF241518).copy(alpha = 0.85f))
+                    .border(1.dp, Color(0xFFFA320A).copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 7.dp, vertical = 3.5.dp)
+            ) {
+                Icon(
+                    painter = painterResource(dev.roxy.kryptonplayer.core.ui.R.drawable.ic_rotten_tomatoes_logo),
+                    contentDescription = "Rotten Tomatoes",
+                    tint = Color.Unspecified,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "${rottenScore}%",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            }
         }
     }
 }

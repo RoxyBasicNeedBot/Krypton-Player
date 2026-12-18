@@ -40,8 +40,24 @@ object NetworkModule {
             .retryOnConnectionFailure(true)
             .addInterceptor { chain ->
                 val original = chain.request()
+                val originalUrl = original.url
+                val primaryHost = try {
+                    java.net.URI(BASE_URL).host ?: "your-worker.domain.workers.dev"
+                } catch (_: Exception) {
+                    "your-worker.domain.workers.dev"
+                }
+                val backupHost = "your-backup.onrender.com"
+                val isGatewayRequest = originalUrl.host == primaryHost || originalUrl.host == backupHost
+
+                if (!isGatewayRequest) {
+                    val cleanExternalReq = original.newBuilder()
+                        .header("User-Agent", "KryptonPlayer/1.0 (Linux; Android 14; Mobile)")
+                        .build()
+                    return@addInterceptor chain.proceed(cleanExternalReq)
+                }
+
                 val token = prefs.getString("approval_token", null)
-                val deviceId = prefs.getString("stable_device_id", null) 
+                val deviceId = prefs.getString("stable_device_id", null)
                     ?: android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.ANDROID_ID)
                     ?: ""
                 val builder = original.newBuilder()
@@ -54,31 +70,34 @@ object NetworkModule {
                 }
 
                 val request = builder.build()
-                val originalUrl = request.url
-                val primaryHost = try {
-                    java.net.URI(BASE_URL).host ?: "your-worker.domain.workers.dev"
-                } catch (_: Exception) {
-                    "your-worker.domain.workers.dev"
-                }
-                val backupHost = "your-backup.onrender.com"
-
-                val isGatewayRequest = originalUrl.host == primaryHost || originalUrl.host == backupHost
-
-                if (!isGatewayRequest) {
-                    return@addInterceptor chain.proceed(request)
-                }
 
                 try {
                     val response = chain.proceed(request)
+                    val isImdbPath = originalUrl.pathSegments.contains("imdb")
                     if (!response.isSuccessful && response.code in 502..504) {
                         response.close()
                         val altHost = if (originalUrl.host == primaryHost) backupHost else primaryHost
                         val altUrl = originalUrl.newBuilder().host(altHost).build()
                         val altRequest = request.newBuilder().url(altUrl).build()
                         return@addInterceptor try {
-                            chain.proceed(altRequest)
+                            val altResponse = chain.proceed(altRequest)
+                            if (isImdbPath && !altResponse.isSuccessful && altResponse.code in 500..504) {
+                                altResponse.close()
+                                tryDirectImdbIfApplicable(chain, request, originalUrl) ?: chain.proceed(altRequest)
+                            } else {
+                                altResponse
+                            }
                         } catch (e: java.io.IOException) {
-                            tryDirectTmdbIfApplicable(chain, request, originalUrl) ?: throw e
+                            tryDirectTmdbIfApplicable(chain, request, originalUrl)
+                                ?: tryDirectImdbIfApplicable(chain, request, originalUrl)
+                                ?: throw e
+                        }
+                    } else if (isImdbPath && response.code == 404) {
+                        // Gateway may not proxy all api.imdbapi.dev subpaths (e.g. /awardNominations)
+                        val directImdb = tryDirectImdbIfApplicable(chain, request, originalUrl)
+                        if (directImdb != null) {
+                            response.close()
+                            return@addInterceptor directImdb
                         }
                     }
                     response
@@ -87,9 +106,19 @@ object NetworkModule {
                     val altUrl = originalUrl.newBuilder().host(altHost).build()
                     val altRequest = request.newBuilder().url(altUrl).build()
                     try {
-                        chain.proceed(altRequest)
+                        val altResponse = chain.proceed(altRequest)
+                        if (originalUrl.pathSegments.contains("imdb") && altResponse.code == 404) {
+                            val directImdb = tryDirectImdbIfApplicable(chain, request, originalUrl)
+                            if (directImdb != null) {
+                                altResponse.close()
+                                return@addInterceptor directImdb
+                            }
+                        }
+                        altResponse
                     } catch (e2: java.io.IOException) {
-                        tryDirectTmdbIfApplicable(chain, request, originalUrl) ?: throw e2
+                        tryDirectTmdbIfApplicable(chain, request, originalUrl)
+                            ?: tryDirectImdbIfApplicable(chain, request, originalUrl)
+                            ?: throw e2
                     }
                 }
             }
@@ -144,6 +173,50 @@ object NetworkModule {
 
         val directReq = originalRequest.newBuilder()
             .url(directApiUrl.build())
+            .removeHeader("X-Arch-Client-Key")
+            .removeHeader("X-Device-Id")
+            .removeHeader("X-Approval-Token")
+            .build()
+
+        return try { chain.proceed(directReq) } catch (_: Exception) { null }
+    }
+
+    private fun tryDirectImdbIfApplicable(
+        chain: okhttp3.Interceptor.Chain,
+        originalRequest: okhttp3.Request,
+        originalUrl: okhttp3.HttpUrl
+    ): okhttp3.Response? {
+        val pathSegments = originalUrl.pathSegments
+        val imdbIndex = pathSegments.indexOf("imdb")
+        if (imdbIndex == -1 || imdbIndex == pathSegments.size - 1) return null
+
+        val remainingPath = pathSegments.subList(imdbIndex + 1, pathSegments.size)
+        val urlBuilder = if (remainingPath.isNotEmpty() && remainingPath[0] == "image") {
+            val builder = okhttp3.HttpUrl.Builder()
+                .scheme("https")
+                .host("m.media-amazon.com")
+                .addPathSegment("images")
+            for (seg in remainingPath.subList(1, remainingPath.size)) {
+                builder.addPathSegment(seg)
+            }
+            builder
+        } else {
+            val builder = okhttp3.HttpUrl.Builder()
+                .scheme("https")
+                .host("api.imdbapi.dev")
+            for (seg in remainingPath) {
+                builder.addPathSegment(seg)
+            }
+            for (i in 0 until originalUrl.querySize) {
+                val name = originalUrl.queryParameterName(i)
+                val value = originalUrl.queryParameterValue(i) ?: ""
+                builder.addQueryParameter(name, value)
+            }
+            builder
+        }
+
+        val directReq = originalRequest.newBuilder()
+            .url(urlBuilder.build())
             .removeHeader("X-Arch-Client-Key")
             .removeHeader("X-Device-Id")
             .removeHeader("X-Approval-Token")

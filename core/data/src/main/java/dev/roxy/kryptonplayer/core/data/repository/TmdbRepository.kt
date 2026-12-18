@@ -26,6 +26,13 @@ interface TmdbRepository {
     suspend fun getParentsGuide(id: Int): Result<ImdbParentsGuideResponse>
     suspend fun getBoxOffice(id: Int): Result<ImdbBoxOffice>
     suspend fun getCertificates(id: Int): Result<List<ImdbCertificate>>
+    suspend fun getImdbTitleExtras(
+        tmdbId: Int,
+        isTvShow: Boolean,
+        title: String,
+        releaseYear: String? = null,
+        knownImdbId: String? = null
+    ): Result<ImdbTitleExtras>
     suspend fun getTrivia(personId: Int): Result<List<ImdbTriviaItem>>
     suspend fun getRelationships(personId: Int): Result<List<ImdbRelationshipItem>>
 
@@ -35,7 +42,8 @@ interface TmdbRepository {
         isTvShow: Boolean,
         title: String,
         releaseYear: String?,
-        imdbId: String? = null
+        imdbId: String? = null,
+        tvdbId: Int? = null
     ): Result<List<MediaStill>>
 
     suspend fun getFancapsFrames(

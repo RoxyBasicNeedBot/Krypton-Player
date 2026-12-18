@@ -170,14 +170,6 @@ fun ExploreHighlightsSubNavBar(
                     },
                 )
 
-                // Hairline monochrome divider matching Telegram Cloud's floating pill
-                Box(
-                    modifier = Modifier
-                        .width(1.dp)
-                        .height(16.dp)
-                        .background(Color.White.copy(alpha = 0.11f)),
-                )
-
                 ExploreSubNavSlot(
                     label = "Highlights",
                     unlitIcon = HighlightIcons.HighlightsTwinOutline,
@@ -290,12 +282,11 @@ private fun Modifier.subNavSlidingHighlight(selectedIndex: Int): Modifier {
     }
 
     return drawBehind {
-        val dividerWidthPx = 1.dp.toPx()
-        val slot = ((size.width - dividerWidthPx).coerceAtLeast(0f)) / 2f
+        val slot = size.width / 2f
         val inset = SubNavHighlightInset.toPx()
         val halfGap = SubNavHighlightGap.toPx() / 2f
-        val left = (start.value * (slot + dividerWidthPx) + halfGap).coerceAtLeast(0f)
-        val right = (end.value * (slot + dividerWidthPx) + slot - halfGap).coerceAtMost(size.width)
+        val left = (start.value * slot + halfGap).coerceAtLeast(0f)
+        val right = (end.value * slot + slot - halfGap).coerceAtMost(size.width)
         val pillWidth = (right - left).coerceAtLeast(0f)
         val pillHeight = (size.height - inset * 2f).coerceAtLeast(0f)
         val radius = CornerRadius(pillHeight / 2f)
