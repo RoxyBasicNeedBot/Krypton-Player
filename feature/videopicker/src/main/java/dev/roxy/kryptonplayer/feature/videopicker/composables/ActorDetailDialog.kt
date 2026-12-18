@@ -103,7 +103,7 @@ class ActorDetailViewModel @Inject constructor(
                 val filmography = mutableListOf<FilmographyItem>()
 
                 val movieCast = (details.movie_credits?.cast ?: emptyList())
-                    .filter { it.adult != true && (it.vote_count == null || it.vote_count > 5) }
+                    .filter { it.adult != true && (it.vote_count ?: 100) > 5 }
                 val tvCast = (details.tv_credits?.cast ?: emptyList())
                     .filter { it.adult != true }
 
