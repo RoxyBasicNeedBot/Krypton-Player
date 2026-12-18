@@ -608,28 +608,6 @@ internal fun TmdbMovieDetails.sanitized(): TmdbMovieDetails = copy(
     reviews = reviews?.sanitized(TmdbReview::sanitized)
 )
 
-data class BestOfProviderBadge(
-    val providerId: Int,
-    val name: String,
-    val logoPath: String?
-)
-
-data class BestOfCastPreview(
-    val id: Int,
-    val name: String,
-    val profilePath: String?,
-    val character: String? = null
-)
-
-data class BestOfCardEnrichment(
-    val streamingProviders: List<BestOfProviderBadge> = emptyList(),
-    val seasonRangeLabel: String? = null,
-    val runtimeOrSeasonsLabel: String? = null,
-    val certification: String? = null,
-    val tags: List<String> = emptyList(),
-    val featuringCast: List<BestOfCastPreview> = emptyList()
-)
-
 internal fun TmdbTvShowDetails.sanitized(): TmdbTvShowDetails = copy(
     name = gsonSafeString(name).ifBlank { gsonSafeString(original_name) },
     episode_run_time = episode_run_time?.let { gsonSafeList<Int>(it) },
