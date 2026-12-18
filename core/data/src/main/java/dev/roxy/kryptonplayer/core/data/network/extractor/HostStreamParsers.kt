@@ -117,7 +117,8 @@ object HostStreamParsers {
 
         fun addSource(rawUrl: String, label: String?, qualityHint: String?) {
             val cleaned = resolveRelativeOrProtocolUrl(pageUrl, JsUnpacker.cleanExtractedUrl(rawUrl))
-            if (!isLikelyPlayableVideoUrl(cleaned)) return
+            val allowPrivate = !StreamSecurityGuard.isPublicOriginUrl(pageUrl)
+            if (!isLikelyPlayableVideoUrl(cleaned, allowPrivateNetwork = allowPrivate)) return
             val existing = sources[cleaned]
             if (existing != null && existing.qualityLabel != "Auto") return
             val lower = cleaned.lowercase()
@@ -179,16 +180,22 @@ object HostStreamParsers {
             val subUrl = resolveRelativeOrProtocolUrl(pageUrl, JsUnpacker.cleanExtractedUrl(match.groupValues[1]))
             val label = SUBTITLE_LABEL_REGEX.find(block)?.groupValues?.getOrNull(1)?.trim()
                 ?.takeIf { it.isNotBlank() } ?: "Subtitle"
-            if (subUrl.startsWith("http") && subUrl !in subtitles) {
+            val allowPrivate = !StreamSecurityGuard.isPublicOriginUrl(pageUrl)
+            if (subUrl.startsWith("http") &&
+                StreamSecurityGuard.isSafeExtractedStreamUrl(subUrl, allowPrivateNetwork = allowPrivate) &&
+                subUrl !in subtitles
+            ) {
                 subtitles[subUrl] = ResolvedSubtitleTrack(url = subUrl, label = label)
             }
         }
 
+        val allowPrivateIframe = !StreamSecurityGuard.isPublicOriginUrl(pageUrl)
         val iframes = IFRAME_SRC_REGEX.findAll(html)
             .map { resolveRelativeOrProtocolUrl(pageUrl, JsUnpacker.cleanExtractedUrl(it.groupValues[1])) }
             .filter { src ->
                 src.startsWith("http") &&
                     AD_OR_ASSET_FRAGMENTS.none { it in src.lowercase() } &&
+                    !StreamSecurityGuard.inspectRequestUrl(src, blockPrivateNetwork = !allowPrivateIframe).isBlocked &&
                     src != pageUrl
             }
             .distinct()
@@ -245,9 +252,10 @@ object HostStreamParsers {
     fun parseMixDropHtml(pageUrl: String, html: String, headers: Map<String, String>): List<ResolvedStreamSource> {
         val combined = (listOf(html) + JsUnpacker.unpackAll(html)).joinToString("\n")
         val results = mutableListOf<ResolvedStreamSource>()
+        val allowPrivate = !StreamSecurityGuard.isPublicOriginUrl(pageUrl)
         MIXDROP_WURL_REGEX.findAll(combined).forEach { match ->
             val cleaned = resolveRelativeOrProtocolUrl(pageUrl, JsUnpacker.cleanExtractedUrl(match.groupValues[1]))
-            if (cleaned.startsWith("http")) {
+            if (cleaned.startsWith("http") && isLikelyPlayableVideoUrl(cleaned, allowPrivate)) {
                 results.add(
                     ResolvedStreamSource(
                         url = cleaned,
@@ -309,10 +317,14 @@ object HostStreamParsers {
         val scrambled = MEDIAFIRE_SCRAMBLED_REGEX.find(html)?.groupValues?.getOrNull(1)?.let { raw ->
             decodeBase64Utf8(raw)?.takeIf { it.startsWith("http") }
         }
-        val url = directHref ?: scrambled ?: return emptyList()
+        val rawUrl = directHref ?: scrambled ?: return emptyList()
+        val url = JsUnpacker.cleanExtractedUrl(rawUrl)
+        if (!StreamSecurityGuard.isSafeExtractedStreamUrl(url, allowPrivateNetwork = false)) {
+            return emptyList()
+        }
         return listOf(
             ResolvedStreamSource(
-                url = JsUnpacker.cleanExtractedUrl(url),
+                url = url,
                 label = "MediaFire • Direct Stream",
                 qualityLabel = "Original",
                 isHls = false,
@@ -324,7 +336,11 @@ object HostStreamParsers {
     fun parseMp4UploadHtml(pageUrl: String, html: String, headers: Map<String, String>): List<ResolvedStreamSource> {
         val combined = (listOf(html) + JsUnpacker.unpackAll(html)).joinToString("\n")
         val urls = LinkedHashSet<String>()
-        MP4UPLOAD_SRC_REGEX.findAll(combined).forEach { urls.add(it.groupValues[1]) }
+        val allowPrivate = !StreamSecurityGuard.isPublicOriginUrl(pageUrl)
+        MP4UPLOAD_SRC_REGEX.findAll(combined).forEach {
+            val candidate = it.groupValues[1]
+            if (isLikelyPlayableVideoUrl(candidate, allowPrivate)) urls.add(candidate)
+        }
         parseStandardPackedOrEmbedHtml(pageUrl, combined, headers, "Mp4Upload").sources.forEach { urls.add(it.url) }
         return urls.map { url ->
             ResolvedStreamSource(
@@ -358,10 +374,13 @@ object HostStreamParsers {
             ?: runCatching { Base64.UrlSafe.decode(clean).decodeToString() }.getOrNull()
     }
 
-    fun isLikelyPlayableVideoUrl(url: String): Boolean {
+    fun isLikelyPlayableVideoUrl(url: String, allowPrivateNetwork: Boolean = false): Boolean {
         val lower = url.lowercase()
         if (!lower.startsWith("http://") && !lower.startsWith("https://")) return false
         if (AD_OR_ASSET_FRAGMENTS.any { it in lower }) return false
+        if (!StreamSecurityGuard.isSafeExtractedStreamUrl(url, allowPrivateNetwork = allowPrivateNetwork)) {
+            return false
+        }
         val path = lower.substringBefore("?").substringBefore("#")
         if (path.endsWith(".jpg") || path.endsWith(".jpeg") || path.endsWith(".png") ||
             path.endsWith(".webp") || path.endsWith(".gif") || path.endsWith(".css") ||

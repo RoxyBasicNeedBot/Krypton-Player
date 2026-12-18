@@ -416,5 +416,6 @@ enum class Setting {
     BACKUP_RESTORE,
     STORAGE,
     WATCH_PARTY,
+    DISCORD,
     ABOUT,
 }

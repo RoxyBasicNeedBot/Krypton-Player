@@ -421,6 +421,34 @@ fun MochyHubContent(
                     }
                 }
 
+                item(key = "hub_bento_row_3") {
+                    MochyStaggeredReveal(index = 6) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            HubBentoTile(
+                                title = "Discord RPC",
+                                subtitle = "Live watching status",
+                                iconRes = NextIcons.Discord,
+                                texture = MochyCardTexture.CONCENTRIC_RADAR,
+                                testTag = "hub_tile_discord",
+                                onClick = { onSettingClick(Setting.DISCORD) },
+                                modifier = Modifier.weight(1f),
+                            )
+                            HubBentoTile(
+                                title = "Audio & EQ",
+                                subtitle = "Volume boost & tracks",
+                                iconRes = R.drawable.mochy_ic_graphic_eq,
+                                texture = MochyCardTexture.DIAGONAL_GRAIN,
+                                testTag = "hub_tile_audio",
+                                onClick = { onSettingClick(Setting.AUDIO) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+
                 // 4b. Diagnostics, Dump Log & Create Issue
                 item(key = "hub_dump_log_header") {
                     MochyStaggeredReveal(index = 6) {

@@ -69,6 +69,9 @@ android {
 
         val openSubtitlesApiKey = getSecret("OPENSUBTITLES_API_KEY", "")
         buildConfigField("String", "OPENSUBTITLES_API_KEY", "\"$openSubtitlesApiKey\"")
+
+        val discordClientId = getSecret("DISCORD_CLIENT_ID", "")
+        buildConfigField("String", "DISCORD_CLIENT_ID", "\"$discordClientId\"")
     }
 
     compileOptions {

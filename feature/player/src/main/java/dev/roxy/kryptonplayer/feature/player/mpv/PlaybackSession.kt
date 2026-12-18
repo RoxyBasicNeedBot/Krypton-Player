@@ -169,6 +169,7 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
                 }
                 MPVLib.setOptionString("config", "no")
                 MPVLib.setOptionString("ytdl", "no")
+                MPVLib.setOptionString("load-scripts", "no")
                 MPVLib.setOptionString("config-dir", configDir)
                 MPVLib.setOptionString("gpu-shader-cache-dir", cacheDir)
                 MPVLib.setOptionString("icc-cache-dir", cacheDir)
@@ -756,6 +757,16 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
     private fun ensureAssetsCopiedLocked(context: Context) {
         if (assetsCopied) return
         runCatching { Utils.copyAssets(context) }
+        val cacertFile = File(context.filesDir, "cacert.pem")
+        if (!cacertFile.exists() || cacertFile.length() == 0L) {
+            runCatching {
+                context.assets.open("cacert.pem").use { input ->
+                    cacertFile.outputStream().use { output ->
+                        input.copyTo(output)
+                    }
+                }
+            }
+        }
         assetsCopied = true
     }
 

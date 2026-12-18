@@ -12,6 +12,7 @@ import dev.roxy.kryptonplayer.settings.navigation.aboutPreferencesScreen
 import dev.roxy.kryptonplayer.settings.navigation.appearancePreferencesScreen
 import dev.roxy.kryptonplayer.settings.navigation.audioPreferencesScreen
 import dev.roxy.kryptonplayer.settings.navigation.decoderPreferencesScreen
+import dev.roxy.kryptonplayer.settings.navigation.discordPreferencesScreen
 import dev.roxy.kryptonplayer.settings.navigation.folderPreferencesScreen
 import dev.roxy.kryptonplayer.settings.navigation.generalPreferencesScreen
 import dev.roxy.kryptonplayer.settings.navigation.librariesScreen
@@ -21,6 +22,7 @@ import dev.roxy.kryptonplayer.settings.navigation.navigateToAppearancePreference
 import dev.roxy.kryptonplayer.settings.navigation.gesturePreferencesScreen
 import dev.roxy.kryptonplayer.settings.navigation.navigateToAudioPreferences
 import dev.roxy.kryptonplayer.settings.navigation.navigateToDecoderPreferences
+import dev.roxy.kryptonplayer.settings.navigation.navigateToDiscordPreferences
 import dev.roxy.kryptonplayer.settings.navigation.navigateToGesturePreferences
 import dev.roxy.kryptonplayer.settings.navigation.navigateToFolderPreferencesScreen
 import dev.roxy.kryptonplayer.settings.navigation.navigateToGeneralPreferences
@@ -97,6 +99,7 @@ fun NavGraphBuilder.settingsNavGraph(
                     Setting.BACKUP_RESTORE -> navController.navigateToBackupRestore()
                     Setting.STORAGE -> navController.navigateToStorage()
                     Setting.WATCH_PARTY -> navController.navigateToTelegramCloud()
+                    Setting.DISCORD -> navController.navigateToDiscordPreferences()
                     Setting.ABOUT -> navController.navigateToAboutPreferences()
                 }
             },
@@ -158,6 +161,9 @@ fun NavGraphBuilder.settingsNavGraph(
             onNavigateUp = navController::navigateUp,
         )
         librariesScreen(
+            onNavigateUp = navController::navigateUp,
+        )
+        discordPreferencesScreen(
             onNavigateUp = navController::navigateUp,
         )
     }

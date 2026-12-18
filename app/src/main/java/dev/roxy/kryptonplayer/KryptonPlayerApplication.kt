@@ -7,6 +7,8 @@ import coil3.SingletonImageLoader
 import dagger.hilt.android.HiltAndroidApp
 import dev.roxy.kryptonplayer.core.common.CrashBreadcrumbs
 import dev.roxy.kryptonplayer.core.common.di.ApplicationScope
+import dev.roxy.kryptonplayer.core.common.playback.PlaybackController
+import dev.roxy.kryptonplayer.core.data.discord.DiscordPresenceManager
 import dev.roxy.kryptonplayer.core.data.repository.PreferencesRepository
 
 import javax.inject.Inject
@@ -33,8 +35,15 @@ class KryptonPlayerApplication : Application(), SingletonImageLoader.Factory {
     @Inject
     lateinit var tdlibManager: dev.roxy.kryptonplayer.core.data.tdlib.TdlibManager
 
+    @Inject
+    lateinit var playbackController: PlaybackController
+
+    @Inject
+    lateinit var discordPresenceManager: DiscordPresenceManager
+
     override fun onCreate() {
         super.onCreate()
+        discordPresenceManager.observePlayback(playbackController.state)
 
 
 

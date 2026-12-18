@@ -315,6 +315,15 @@ fun AllSettingsContent(
                         testTag = "setting_watch_party",
                         onClick = { onItemClick(Setting.WATCH_PARTY) },
                     ),
+                    AllSettingsRowItem(
+                        title = "Discord Rich Presence",
+                        subtitle = "Live Watching status, profile & custom RPC layout",
+                        keywords = "discord rpc rich presence status watching playing profile oauth",
+                        iconRes = NextIcons.Discord,
+                        animation = SettingsIconAnimation.PULSE,
+                        testTag = "setting_discord",
+                        onClick = { onItemClick(Setting.DISCORD) },
+                    ),
                 ),
             ),
             AllSettingsGroup(
@@ -1098,6 +1107,16 @@ private fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<AllSet
             highlightKey = "general_maintenance",
             iconRes = R.drawable.mochy_ic_replay,
             animation = SettingsIconAnimation.SPIN,
+        ),
+        sub(
+            title = "Discord Rich Presence Toggle & Customization",
+            subtitle = "Live Watching activity, quality placeholders & buttons",
+            categoryLabel = "Discord",
+            keywords = "discord rpc rich presence status oauth token watching playing",
+            setting = Setting.DISCORD,
+            highlightKey = "discord_rpc_toggle",
+            iconRes = NextIcons.Discord,
+            animation = SettingsIconAnimation.PULSE,
         ),
     )
 }

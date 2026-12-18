@@ -40,6 +40,7 @@ data class ResolvedStreamSource(
     val isHls: Boolean = false,
     val isDash: Boolean = false,
     val headers: Map<String, String> = emptyMap(),
+    val isMediaVerified: Boolean = false,
 )
 
 data class ResolvedStreamResult(

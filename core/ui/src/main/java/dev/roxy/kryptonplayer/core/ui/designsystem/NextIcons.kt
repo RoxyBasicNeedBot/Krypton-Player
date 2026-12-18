@@ -235,6 +235,7 @@ object NextIcons {
     val XRayCustom = R.drawable.ic_xray_custom
     val SoundtrackCustom = R.drawable.ic_soundtrack_custom
     val UsbCastCustom = R.drawable.ic_usb_cast_custom
+    val Discord = R.drawable.ic_discord
     val Lyrics = R.drawable.lyrics
 }
 

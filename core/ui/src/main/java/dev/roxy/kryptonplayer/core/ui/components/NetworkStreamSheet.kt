@@ -30,6 +30,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -67,6 +68,7 @@ import dev.roxy.kryptonplayer.core.data.network.extractor.ResolvedStreamResult
 import dev.roxy.kryptonplayer.core.data.network.extractor.ResolvedStreamSource
 import dev.roxy.kryptonplayer.core.data.network.extractor.StreamHostDetector
 import dev.roxy.kryptonplayer.core.data.network.extractor.StreamHostKind
+import dev.roxy.kryptonplayer.core.data.network.extractor.StreamSecurityGuard
 import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
 import dev.roxy.kryptonplayer.core.ui.liquidglass.PlatformBackdrop
 import kotlinx.coroutines.launch
@@ -120,7 +122,16 @@ fun launchNetworkStreamIntent(
     context: Context,
     payload: NetworkStreamPlayPayload,
 ) {
-    val parsedUri = Uri.parse(payload.url)
+    val normalized = StreamHostDetector.normalizeUrl(payload.url)
+    val lower = normalized.lowercase()
+    if (lower.startsWith("http://") || lower.startsWith("https://")) {
+        val threat = StreamSecurityGuard.inspectRequestUrl(normalized, blockPrivateNetwork = false)
+        if (threat.isBlocked) {
+            Toast.makeText(context, threat.reason ?: "Blocked unsafe URL", Toast.LENGTH_SHORT).show()
+            return
+        }
+    }
+    val parsedUri = Uri.parse(normalized)
     val intent = Intent(Intent.ACTION_VIEW).apply {
         setDataAndType(parsedUri, "video/*")
         component = ComponentName(context.packageName, "dev.roxy.kryptonplayer.feature.player.PlayerActivity")
@@ -276,8 +287,25 @@ fun MochyNetworkStreamSheet(
             Toast.makeText(context, "Enter a valid stream URL", Toast.LENGTH_SHORT).show()
             return
         }
+        val lowerCleaned = cleaned.lowercase()
+        if (lowerCleaned.startsWith("http://") || lowerCleaned.startsWith("https://")) {
+            val threat = StreamSecurityGuard.inspectRequestUrl(cleaned, blockPrivateNetwork = false)
+            if (threat.isBlocked) {
+                clearResolutionState()
+                resolvedResult = ResolvedStreamResult(
+                    originalUrl = cleaned,
+                    hostKind = StreamHostDetector.detectHostKind(cleaned),
+                    hostDisplayName = "Security Shield",
+                    needsBrowserSniff = false,
+                    diagnosticMessage = threat.reason ?: "Blocked unsafe URL",
+                )
+                statusMessage = threat.reason ?: "Blocked unsafe URL"
+                return
+            }
+        }
         val detectedKind = StreamHostDetector.detectHostKind(cleaned)
-        if (!detectedKind.supportsExtraction && autoPlayOnSuccess) {
+        val isHttpScheme = lowerCleaned.startsWith("http://") || lowerCleaned.startsWith("https://")
+        if (!detectedKind.supportsExtraction && !isHttpScheme && autoPlayOnSuccess) {
             recentUrls = NetworkStreamHistoryStore.record(context, cleaned)
             onDismiss()
             onPlayStream(cleaned)
@@ -286,7 +314,11 @@ fun MochyNetworkStreamSheet(
 
         clearResolutionState()
         isResolving = true
-        statusMessage = "Extracting stream from ${detectedKind.displayName}..."
+        statusMessage = if (detectedKind == StreamHostKind.DIRECT) {
+            "Verifying video stream & SSL safety..."
+        } else {
+            "Zero-JS extracting from ${detectedKind.displayName}..."
+        }
 
         scope.launch {
             val result = resolver.resolve(cleaned)
@@ -301,13 +333,13 @@ fun MochyNetworkStreamSheet(
                 if (autoPlayOnSuccess && !isMultiFileCloudFolder) {
                     dispatchPlayback(cleaned, result.sources.first(), result.title, subUrls)
                 }
-            } else {
-                // Auto-engage WebView Smart Sniffer if static extraction hit JS/Cloudflare
+            } else if (result.needsBrowserSniff) {
+                // Zero-JS default: never run page JavaScript automatically; let user opt in via "Sandboxed Sniff"
                 statusMessage = result.diagnosticMessage
-                    ?: "Switching to Smart Browser Sniffer for ${result.hostDisplayName}..."
-                sniffAutoPlayPending = autoPlayOnSuccess
-                sniffTargetUrl = cleaned
-                sniffInteractiveMode = false
+                    ?: "Needs JS player check — tap Sandboxed Sniff to run isolated browser"
+            } else {
+                // Explicitly blocked by StreamSecurityGuard / StreamMediaVerifier (e.g. .apk trap / HTML / SSRF)
+                statusMessage = result.diagnosticMessage ?: "Blocked unsafe URL"
             }
         }
     }
@@ -724,12 +756,43 @@ fun MochyNetworkStreamSheet(
             }
         }
 
+        // Privacy & Security Shield status strip
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color(0xFF10B981).copy(alpha = 0.08f))
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Shield,
+                contentDescription = null,
+                tint = Color(0xFF34D399),
+                modifier = Modifier.size(13.dp),
+            )
+            Text(
+                text = "Shield Active • Zero telemetry · TLS + 64-byte video verify · Zero auto-JS",
+                fontSize = 10.5.sp,
+                color = Color(0xFFA7F3D0),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
         // Extraction Status / Manual Web Sniffer Trigger
         AnimatedVisibility(visible = !statusMessage.isNullOrBlank() && sniffTargetUrl == null) {
+            val isSecurityBlock = resolvedResult != null &&
+                resolvedResult?.sources?.isEmpty() == true &&
+                resolvedResult?.needsBrowserSniff == false
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = MochiTokens.ElevatedSurface,
-                border = BorderStroke(0.6.dp, MochiTokens.HairlineBorder),
+                border = BorderStroke(
+                    0.6.dp,
+                    if (isSecurityBlock) Color(0xFFEF4444).copy(alpha = 0.55f) else MochiTokens.HairlineBorder,
+                ),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -742,21 +805,27 @@ fun MochyNetworkStreamSheet(
                     Text(
                         text = statusMessage.orEmpty(),
                         fontSize = 11.5.sp,
-                        color = MochiTokens.SubtleText,
+                        color = if (isSecurityBlock) Color(0xFFFCA5A5) else MochiTokens.SubtleText,
                         modifier = Modifier.weight(1f),
                     )
-                    if (descriptor.isPlayable && !isResolving) {
+                    if (descriptor.isPlayable && !isResolving && !isSecurityBlock) {
                         Surface(
                             onClick = {
-                                sniffAutoPlayPending = false
-                                sniffTargetUrl = normalizeStreamInput(url)
-                                sniffInteractiveMode = true
+                                val normalized = normalizeStreamInput(url)
+                                val threat = StreamSecurityGuard.inspectRequestUrl(normalized, blockPrivateNetwork = false)
+                                if (threat.isBlocked) {
+                                    statusMessage = threat.reason ?: "Blocked unsafe URL"
+                                } else {
+                                    sniffAutoPlayPending = false
+                                    sniffTargetUrl = normalized
+                                    sniffInteractiveMode = true
+                                }
                             },
                             shape = CircleShape,
                             color = STREAM_ACCENT.copy(alpha = 0.2f),
                         ) {
                             Text(
-                                text = "Browser Sniff",
+                                text = "Sandboxed Sniff",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Color.White,
@@ -780,26 +849,44 @@ fun MochyNetworkStreamSheet(
                     val current = resolvedResult
                     val mergedTitle = current?.title ?: sniffedTitle
                     val mergedSubs = current?.subtitles.orEmpty()
-                    if (sniffAutoPlayPending && capturedSources.isNotEmpty()) {
-                        sniffTargetUrl = null
-                        dispatchPlayback(
-                            rawPageUrl = normalizeStreamInput(url),
-                            source = capturedSources.first(),
-                            resolvedTitle = mergedTitle,
-                            subtitles = mergedSubs.map { it.url },
-                        )
-                    } else {
-                        sniffTargetUrl = null
-                        statusMessage = null
-                        resolvedResult = ResolvedStreamResult(
-                            originalUrl = activeSniffUrl,
-                            hostKind = descriptor.hostKind,
-                            hostDisplayName = descriptor.hostKind.displayName,
-                            title = mergedTitle,
-                            thumbnailUrl = current?.thumbnailUrl,
-                            sources = capturedSources,
-                            subtitles = mergedSubs,
-                        )
+                    val shouldAutoPlay = sniffAutoPlayPending
+                    sniffTargetUrl = null
+                    isResolving = true
+                    statusMessage = "Verifying captured video bytes..."
+
+                    scope.launch {
+                        val (verifiedSources, blockedMsg) = resolver.verifyCapturedSources(activeSniffUrl, capturedSources)
+                        isResolving = false
+                        if (verifiedSources.isEmpty()) {
+                            resolvedResult = ResolvedStreamResult(
+                                originalUrl = activeSniffUrl,
+                                hostKind = descriptor.hostKind,
+                                hostDisplayName = descriptor.hostKind.displayName,
+                                title = mergedTitle,
+                                needsBrowserSniff = false,
+                                diagnosticMessage = blockedMsg ?: "Blocked non-video / unsafe response from captured stream",
+                            )
+                            statusMessage = blockedMsg ?: "Blocked non-video / unsafe response"
+                        } else if (shouldAutoPlay) {
+                            statusMessage = null
+                            dispatchPlayback(
+                                rawPageUrl = normalizeStreamInput(url),
+                                source = verifiedSources.first(),
+                                resolvedTitle = mergedTitle,
+                                subtitles = mergedSubs.map { it.url },
+                            )
+                        } else {
+                            statusMessage = null
+                            resolvedResult = ResolvedStreamResult(
+                                originalUrl = activeSniffUrl,
+                                hostKind = descriptor.hostKind,
+                                hostDisplayName = descriptor.hostKind.displayName,
+                                title = mergedTitle,
+                                thumbnailUrl = current?.thumbnailUrl,
+                                sources = verifiedSources,
+                                subtitles = mergedSubs,
+                            )
+                        }
                     }
                 },
                 onCancel = {
@@ -914,14 +1001,28 @@ fun MochyNetworkStreamSheet(
                                     )
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = src.label,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color.White,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
+                                        Text(
+                                            text = src.label,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        if (src.isMediaVerified) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Shield,
+                                                contentDescription = "Verified video bytes",
+                                                tint = Color(0xFF34D399),
+                                                modifier = Modifier.size(13.dp),
+                                            )
+                                        }
+                                    }
                                     Text(
                                         text = src.url,
                                         fontSize = 10.5.sp,

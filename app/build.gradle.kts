@@ -59,6 +59,8 @@ android {
         buildConfigField("boolean", "ENABLE_SELF_UPDATE", "true")
 
         manifestPlaceholders["syncHost"] = syncHost
+        val rawDiscordClientId = (System.getenv("DISCORD_CLIENT_ID") ?: localProperties.getProperty("DISCORD_CLIENT_ID") ?: "").trim()
+        manifestPlaceholders["discordRedirectScheme"] = if (rawDiscordClientId.isNotBlank()) "discord-$rawDiscordClientId" else "kryptonplayer-discord-oauth"
 
         if (isBuildingBundle || !isReleaseBuild) {
             ndk {

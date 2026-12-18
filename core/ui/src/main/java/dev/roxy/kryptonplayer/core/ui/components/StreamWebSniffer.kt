@@ -1,18 +1,24 @@
 package dev.roxy.kryptonplayer.core.ui.components
 
 import android.annotation.SuppressLint
+import android.os.Build
+import android.os.Message
 import android.webkit.CookieManager
+import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
-import androidx.annotation.Keep
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
+import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.annotation.Keep
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +30,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -47,37 +55,25 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import dev.roxy.kryptonplayer.core.data.network.extractor.BlockedThreatCategory
 import dev.roxy.kryptonplayer.core.data.network.extractor.NetworkStreamHostResolver
 import dev.roxy.kryptonplayer.core.data.network.extractor.ResolvedStreamSource
 import dev.roxy.kryptonplayer.core.data.network.extractor.StreamHostDetector
+import dev.roxy.kryptonplayer.core.data.network.extractor.StreamSecurityGuard
 import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
 import kotlinx.coroutines.delay
 import java.io.ByteArrayInputStream
 
-private val SNIFF_AD_DOMAINS = listOf(
-    "doubleclick.net",
-    "googlesyndication.com",
-    "googleadservices.com",
-    "googletagmanager.com",
-    "popads.net",
-    "popcash.net",
-    "exoclick.com",
-    "juicyads.com",
-    "adsterra",
-    "propellerads",
-    "monetag",
-    "hilltopads",
-    "onclick",
-    "tsyndicate.com",
-    "realsrv.com",
-    "acscdn.com",
-    "highperformanceformat.com",
-    "a-ads.com",
-)
-
 /**
- * Embedded WebView stream interceptor used as fallback when hosters (LuluStream, Streamtape,
+ * Sandboxed WebView stream interceptor used as fallback when hosters (LuluStream, Streamtape,
  * DoodStream, StreamWish, FileMoon, etc.) require live JavaScript execution or Cloudflare challenge.
+ *
+ * Security hardening:
+ * - Blocks all adware/popups, analytics/telemetry beacons, crypto-miners, and `.apk`/`.exe` traps
+ * - Blocks `intent://`, `market://`, `file://`, `javascript:` redirects & private LAN SSRF hops
+ * - Disables file/content access, geolocation, camera/mic permissions, popup windows, and JS spam alerts
+ * - Intercepts & cancels all browser file downloads cleanly
+ * - Wipes session cookies, cache, WebStorage, and history when closed
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -93,8 +89,10 @@ fun StreamWebSnifferPanel(
     val currentOnCaptured by rememberUpdatedState(onStreamCaptured)
     val currentOnTitle by rememberUpdatedState(onTitleDetected)
 
+    val allowPrivate = remember(targetUrl) { !StreamSecurityGuard.isPublicOriginUrl(targetUrl) }
     val capturedSources = remember(targetUrl) { linkedMapOf<String, ResolvedStreamSource>() }
     var capturedCount by remember(targetUrl) { mutableIntStateOf(0) }
+    var blockedThreatsCount by remember(targetUrl) { mutableIntStateOf(0) }
     var currentPageTitle by remember(targetUrl) { mutableStateOf("") }
     var elapsedSeconds by remember(targetUrl) { mutableIntStateOf(0) }
     var emittedOnce by remember(targetUrl) { mutableStateOf(false) }
@@ -105,12 +103,19 @@ fun StreamWebSnifferPanel(
         while (true) {
             delay(1000L)
             elapsedSeconds++
-            // Gently prod JS DOM & players every 2s until at least 1 stream is captured
             if (!emittedOnce) {
                 webViewRef.value?.post {
                     webViewRef.value?.evaluateJavascript(DOM_PROBE_AND_PLAY_JS, null)
                 }
             }
+        }
+    }
+
+    fun recordBlockedThreat() {
+        webViewRef.value?.post {
+            blockedThreatsCount++
+        } ?: run {
+            blockedThreatsCount++
         }
     }
 
@@ -120,7 +125,7 @@ fun StreamWebSnifferPanel(
         fromDom: Boolean = false,
     ) {
         val url = rawUrl.trim()
-        if (!isPlayableSniffedMedia(url)) return
+        if (!isPlayableSniffedMedia(url, allowPrivate)) return
         val lower = url.lowercase()
         val pageUrl = webViewRef.value?.url?.takeIf { it.startsWith("http") } ?: targetUrl
         val cookieStr = runCatching {
@@ -188,7 +193,7 @@ fun StreamWebSnifferPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -205,7 +210,7 @@ fun StreamWebSnifferPanel(
                         text = if (capturedCount > 0) {
                             "Captured $capturedCount stream${if (capturedCount > 1) "s" else ""}"
                         } else {
-                            "Smart Browser Sniffer (${elapsedSeconds}s)"
+                            "Sandboxed Sniffer (${elapsedSeconds}s)"
                         },
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -213,7 +218,7 @@ fun StreamWebSnifferPanel(
                     )
                     Text(
                         text = currentPageTitle.ifBlank {
-                            "Running embed script & watching for .m3u8 / .mp4"
+                            "Running isolated embed player & watching for .m3u8 / .mp4"
                         },
                         fontSize = 11.sp,
                         color = MochiTokens.SubtleText,
@@ -252,6 +257,35 @@ fun StreamWebSnifferPanel(
                 }
             }
 
+            // Live Security Shield telemetry bar
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xFF10B981).copy(alpha = 0.10f))
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Shield,
+                    contentDescription = null,
+                    tint = Color(0xFF34D399),
+                    modifier = Modifier.size(13.dp),
+                )
+                Text(
+                    text = if (blockedThreatsCount > 0) {
+                        "Shield Active • Blocked $blockedThreatsCount tracker/ad/popup requests · APKs & telemetry disabled"
+                    } else {
+                        "Shield Active • Ads, telemetry, popups & APK downloads strictly blocked"
+                    },
+                    fontSize = 10.5.sp,
+                    color = Color(0xFFA7F3D0),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
             // Stealth 1dp when background sniffing, or 210dp interactive card if Cloudflare / Play tap needed
             Box(
                 modifier = if (interactiveMode) {
@@ -274,14 +308,34 @@ fun StreamWebSnifferPanel(
                             CookieManager.getInstance().setAcceptCookie(true)
                             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 
+                            @Suppress("DEPRECATION")
                             settings.apply {
                                 javaScriptEnabled = true
                                 domStorageEnabled = true
                                 mediaPlaybackRequiresUserGesture = false
                                 userAgentString = NetworkStreamHostResolver.CHROME_UA
-                                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                 setSupportMultipleWindows(false)
                                 javaScriptCanOpenWindowsAutomatically = false
+                                allowFileAccess = false
+                                allowContentAccess = false
+                                allowFileAccessFromFileURLs = false
+                                allowUniversalAccessFromFileURLs = false
+                                databaseEnabled = false
+                                setGeolocationEnabled(false)
+                                saveFormData = false
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                    safeBrowsingEnabled = true
+                                }
+                            }
+
+                            setDownloadListener { dlUrl, _, contentDisposition, mimeType, _ ->
+                                val isDangerous = StreamSecurityGuard.isDangerousPayloadResponse(mimeType, contentDisposition, dlUrl)
+                                if (!isDangerous && isPlayableSniffedMedia(dlUrl, allowPrivate)) {
+                                    recordCandidate(dlUrl)
+                                } else {
+                                    recordBlockedThreat()
+                                }
                             }
 
                             addJavascriptInterface(
@@ -299,6 +353,58 @@ fun StreamWebSnifferPanel(
                                         currentOnTitle(clean)
                                     }
                                 }
+
+                                override fun onPermissionRequest(request: PermissionRequest?) {
+                                    request?.deny()
+                                }
+
+                                override fun onGeolocationPermissionsShowPrompt(
+                                    origin: String?,
+                                    callback: GeolocationPermissions.Callback?,
+                                ) {
+                                    callback?.invoke(origin, false, false)
+                                }
+
+                                override fun onCreateWindow(
+                                    view: WebView?,
+                                    isDialog: Boolean,
+                                    isUserGesture: Boolean,
+                                    resultMsg: Message?,
+                                ): Boolean = false
+
+                                override fun onJsAlert(
+                                    view: WebView?,
+                                    url: String?,
+                                    message: String?,
+                                    result: JsResult?,
+                                ): Boolean {
+                                    result?.cancel()
+                                    recordBlockedThreat()
+                                    return true
+                                }
+
+                                override fun onJsConfirm(
+                                    view: WebView?,
+                                    url: String?,
+                                    message: String?,
+                                    result: JsResult?,
+                                ): Boolean {
+                                    result?.cancel()
+                                    recordBlockedThreat()
+                                    return true
+                                }
+
+                                override fun onJsPrompt(
+                                    view: WebView?,
+                                    url: String?,
+                                    message: String?,
+                                    defaultValue: String?,
+                                    result: JsPromptResult?,
+                                ): Boolean {
+                                    result?.cancel()
+                                    recordBlockedThreat()
+                                    return true
+                                }
                             }
 
                             webViewClient = object : WebViewClient() {
@@ -307,16 +413,23 @@ fun StreamWebSnifferPanel(
                                     request: WebResourceRequest?,
                                 ): Boolean {
                                     val nextUrl = request?.url?.toString().orEmpty()
-                                    val nextHost = StreamHostDetector.extractHost(nextUrl)
-                                    val origHost = StreamHostDetector.extractHost(targetUrl)
-                                    // Block ad redirects to unrelated external hosts unless CDN/same root domain
-                                    if (SNIFF_AD_DOMAINS.any { it in nextHost }) return true
-                                    if (isPlayableSniffedMedia(nextUrl)) {
+                                    val threat = StreamSecurityGuard.inspectRequestUrl(
+                                        rawUrl = nextUrl,
+                                        blockPrivateNetwork = !allowPrivate,
+                                    )
+                                    if (threat.isBlocked) {
+                                        recordBlockedThreat()
+                                        return true
+                                    }
+                                    if (isPlayableSniffedMedia(nextUrl, allowPrivate)) {
                                         recordCandidate(nextUrl, request?.requestHeaders.orEmpty())
                                         return true
                                     }
+                                    val nextHost = StreamHostDetector.extractHost(nextUrl)
+                                    val origHost = StreamHostDetector.extractHost(targetUrl)
                                     val origRoot = origHost.split('.').takeLast(2).joinToString(".")
                                     if (request?.isForMainFrame == true && origRoot.isNotEmpty() && origRoot !in nextHost) {
+                                        recordBlockedThreat()
                                         return true
                                     }
                                     return false
@@ -327,11 +440,15 @@ fun StreamWebSnifferPanel(
                                     request: WebResourceRequest?,
                                 ): WebResourceResponse? {
                                     val reqUrl = request?.url?.toString().orEmpty()
-                                    val lower = reqUrl.lowercase()
-                                    if (SNIFF_AD_DOMAINS.any { it in lower }) {
-                                        return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                                    val threat = StreamSecurityGuard.inspectRequestUrl(
+                                        rawUrl = reqUrl,
+                                        blockPrivateNetwork = !allowPrivate,
+                                    )
+                                    if (threat.isBlocked) {
+                                        recordBlockedThreat()
+                                        return emptyBlockedResponse()
                                     }
-                                    if (isPlayableSniffedMedia(reqUrl)) {
+                                    if (isPlayableSniffedMedia(reqUrl, allowPrivate)) {
                                         recordCandidate(reqUrl, request?.requestHeaders.orEmpty())
                                     }
                                     return super.shouldInterceptRequest(view, request)
@@ -343,15 +460,19 @@ fun StreamWebSnifferPanel(
                                 }
                             }
 
-                            val headers = buildMap {
-                                val origin = StreamHostDetector.extractOrigin(targetUrl)
-                                if (origin.isNotBlank()) put("Referer", "$origin/")
+                            if (!StreamSecurityGuard.inspectRequestUrl(targetUrl, blockPrivateNetwork = !allowPrivate).isBlocked) {
+                                val headers = buildMap {
+                                    val origin = StreamHostDetector.extractOrigin(targetUrl)
+                                    if (origin.isNotBlank()) put("Referer", "$origin/")
+                                }
+                                loadUrl(targetUrl, headers)
                             }
-                            loadUrl(targetUrl, headers)
                         }
                     },
                     update = { webView ->
-                        if (webView.tag != targetUrl) {
+                        if (webView.tag != targetUrl &&
+                            !StreamSecurityGuard.inspectRequestUrl(targetUrl, blockPrivateNetwork = !allowPrivate).isBlocked
+                        ) {
                             webView.tag = targetUrl
                             val origin = StreamHostDetector.extractOrigin(targetUrl)
                             val headers = if (origin.isNotBlank()) mapOf("Referer" to "$origin/") else emptyMap()
@@ -369,28 +490,31 @@ fun StreamWebSnifferPanel(
                 stopLoading()
                 removeJavascriptInterface("KryptonSniffer")
                 clearHistory()
+                clearFormData()
+                clearCache(true)
                 removeAllViews()
                 destroy()
             }
             webViewRef.value = null
+            runCatching {
+                CookieManager.getInstance().removeSessionCookies(null)
+                CookieManager.getInstance().removeAllCookies(null)
+                CookieManager.getInstance().flush()
+                WebStorage.getInstance().deleteAllData()
+            }
         }
     }
 }
 
-@Keep
-private class SnifferJsBridge(
-    private val onUrlFound: (String) -> Unit,
-) {
-    @JavascriptInterface
-    fun onDomStreamFound(foundUrl: String) {
-        onUrlFound(foundUrl)
-    }
-}
+private fun emptyBlockedResponse(): WebResourceResponse =
+    WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
 
-private fun isPlayableSniffedMedia(rawUrl: String): Boolean {
+private fun isPlayableSniffedMedia(rawUrl: String, allowPrivateNetwork: Boolean): Boolean {
     val lower = rawUrl.lowercase()
-    if (!lower.startsWith("http://") && !lower.startsWith("https://")) return false
-    if (SNIFF_AD_DOMAINS.any { it in lower }) return false
+    val threat = StreamSecurityGuard.inspectRequestUrl(rawUrl, blockPrivateNetwork = !allowPrivateNetwork)
+    if (threat.isBlocked || threat.category == BlockedThreatCategory.EXECUTABLE_MALWARE) {
+        return false
+    }
 
     val path = lower.substringBefore("?").substringBefore("#")
     if (path.endsWith(".jpg") || path.endsWith(".jpeg") || path.endsWith(".png") ||
@@ -439,3 +563,13 @@ private val DOM_PROBE_AND_PLAY_JS = """
         } catch(err) {}
     })();
 """.trimIndent()
+
+@Keep
+private class SnifferJsBridge(
+    private val onUrlFound: (String) -> Unit,
+) {
+    @JavascriptInterface
+    fun onDomStreamFound(foundUrl: String) {
+        onUrlFound(foundUrl)
+    }
+}
