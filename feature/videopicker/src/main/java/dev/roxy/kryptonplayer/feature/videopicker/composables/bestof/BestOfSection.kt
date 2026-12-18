@@ -500,7 +500,7 @@ private fun BestOfHomeOverview(
                         .fillMaxWidth()
                         .height(210.dp)
                         .clip(RoundedCornerShape(20.dp))
-                        .shimmer(true),
+                        .shimmer(),
                 )
             }
         }
@@ -920,7 +920,7 @@ private fun BestOfTitleList(
                         .fillMaxWidth()
                         .height(310.dp)
                         .clip(RoundedCornerShape(20.dp))
-                        .shimmer(true),
+                        .shimmer(),
                 )
             }
         }
@@ -1362,7 +1362,7 @@ private fun BestOfStarsGrid(
                                 .weight(1f)
                                 .aspectRatio(0.68f)
                                 .clip(RoundedCornerShape(18.dp))
-                                .shimmer(true),
+                                .shimmer(),
                         )
                     }
                 }
