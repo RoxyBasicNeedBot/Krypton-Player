@@ -260,5 +260,7 @@ data class ImdbTitleExtras(
     val parentsGuide: ImdbParentsGuideResponse? = null,
     val awardNominations: ImdbAwardNominationsResponse? = null,
     val boxOffice: ImdbBoxOffice? = null,
-    val certificates: List<ImdbCertificate> = emptyList()
+    val certificates: List<ImdbCertificate> = emptyList(),
+    val criticOutlets: List<String> = emptyList(),
+    val criticReviewsCount: Int = 0
 )

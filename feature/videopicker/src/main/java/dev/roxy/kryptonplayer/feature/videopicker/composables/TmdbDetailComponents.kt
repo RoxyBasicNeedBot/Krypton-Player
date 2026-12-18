@@ -1265,17 +1265,17 @@ fun TmdbCastAndCrewSection(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Top Billed Cast: Circular Avatars
+        // Top Billed Cast: Larger Circular Avatars
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            items(cast.take(12)) { actor ->
-                val profileUrl = actor.profilePath?.let { dev.roxy.kryptonplayer.core.data.network.NetworkConfig.tmdbImageUrl("w185", it) }
+            items(cast.take(15)) { actor ->
+                val profileUrl = actor.profilePath?.let { dev.roxy.kryptonplayer.core.data.network.NetworkConfig.tmdbImageUrl("w342", it) }
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .width(104.dp)
+                        .width(128.dp)
                         .clickable { onActorClick(actor.id) }
                 ) {
                     // Circular Avatar
@@ -1285,7 +1285,7 @@ fun TmdbCastAndCrewSection(
                         color = Color(0xFF1E2028),
                         border = BorderStroke(1.5.dp, Color(0xFF00D6FF).copy(alpha = 0.35f)),
                         shadowElevation = 6.dp,
-                        modifier = Modifier.size(92.dp)
+                        modifier = Modifier.size(116.dp)
                     ) {
                         if (profileUrl != null) {
                             AsyncImage(
@@ -1301,7 +1301,7 @@ fun TmdbCastAndCrewSection(
                             ) {
                                 Text(
                                     text = actor.name.take(2).uppercase(Locale.US),
-                                    fontSize = 24.sp,
+                                    fontSize = 28.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
                                 )
@@ -1313,7 +1313,7 @@ fun TmdbCastAndCrewSection(
 
                     Text(
                         text = actor.name,
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
                         maxLines = 1,
@@ -1324,7 +1324,7 @@ fun TmdbCastAndCrewSection(
                     if (!actor.character.isNullOrBlank()) {
                         Text(
                             text = actor.character,
-                            fontSize = 12.sp,
+                            fontSize = 12.5.sp,
                             color = Color(0xFFA0A0AB),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

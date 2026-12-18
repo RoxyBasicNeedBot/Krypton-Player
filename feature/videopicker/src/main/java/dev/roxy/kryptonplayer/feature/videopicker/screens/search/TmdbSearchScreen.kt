@@ -460,7 +460,10 @@ private fun TmdbSearchItemRow(
     isCircle: Boolean,
     onClick: () -> Unit
 ) {
-    val imageUrl = imagePath?.let { dev.roxy.kryptonplayer.core.data.network.NetworkConfig.tmdbImageUrl("w185", it) }
+    val imageUrl = imagePath?.let {
+        dev.roxy.kryptonplayer.core.data.network.NetworkConfig.tmdbImageUrl(if (isCircle) "w342" else "w185", it)
+    }
+    val thumbSize = if (isCircle) 58.dp else 48.dp
 
     NextSegmentedListItem(
         onClick = onClick,
@@ -470,7 +473,7 @@ private fun TmdbSearchItemRow(
                     model = imageUrl,
                     contentDescription = title,
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(thumbSize)
                         .let { 
                             if (isCircle) it.clip(CircleShape) else it.clip(RoundedCornerShape(6.dp)) 
                         }
@@ -480,7 +483,7 @@ private fun TmdbSearchItemRow(
             } else {
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(thumbSize)
                         .let { 
                             if (isCircle) it.clip(CircleShape) else it.clip(RoundedCornerShape(6.dp)) 
                         }

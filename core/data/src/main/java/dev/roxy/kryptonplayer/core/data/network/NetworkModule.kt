@@ -74,51 +74,39 @@ object NetworkModule {
                 try {
                     val response = chain.proceed(request)
                     val isImdbPath = originalUrl.pathSegments.contains("imdb")
+                    if (isImdbPath && !response.isSuccessful) {
+                        val directImdb = tryDirectImdbIfApplicable(chain, request, originalUrl)
+                        if (directImdb != null) {
+                            response.close()
+                            return@addInterceptor directImdb
+                        }
+                        return@addInterceptor response
+                    }
                     if (!response.isSuccessful && response.code in 502..504) {
                         response.close()
                         val altHost = if (originalUrl.host == primaryHost) backupHost else primaryHost
                         val altUrl = originalUrl.newBuilder().host(altHost).build()
                         val altRequest = request.newBuilder().url(altUrl).build()
                         return@addInterceptor try {
-                            val altResponse = chain.proceed(altRequest)
-                            if (isImdbPath && !altResponse.isSuccessful && altResponse.code in 500..504) {
-                                altResponse.close()
-                                tryDirectImdbIfApplicable(chain, request, originalUrl) ?: chain.proceed(altRequest)
-                            } else {
-                                altResponse
-                            }
+                            chain.proceed(altRequest)
                         } catch (e: java.io.IOException) {
-                            tryDirectTmdbIfApplicable(chain, request, originalUrl)
-                                ?: tryDirectImdbIfApplicable(chain, request, originalUrl)
-                                ?: throw e
-                        }
-                    } else if (isImdbPath && response.code == 404) {
-                        // Gateway may not proxy all api.imdbapi.dev subpaths (e.g. /awardNominations)
-                        val directImdb = tryDirectImdbIfApplicable(chain, request, originalUrl)
-                        if (directImdb != null) {
-                            response.close()
-                            return@addInterceptor directImdb
+                            tryDirectTmdbIfApplicable(chain, request, originalUrl) ?: throw e
                         }
                     }
                     response
                 } catch (e: java.io.IOException) {
+                    if (originalUrl.pathSegments.contains("imdb")) {
+                        val directImdb = tryDirectImdbIfApplicable(chain, request, originalUrl)
+                        if (directImdb != null) return@addInterceptor directImdb
+                        throw e
+                    }
                     val altHost = if (originalUrl.host == primaryHost) backupHost else primaryHost
                     val altUrl = originalUrl.newBuilder().host(altHost).build()
                     val altRequest = request.newBuilder().url(altUrl).build()
                     try {
-                        val altResponse = chain.proceed(altRequest)
-                        if (originalUrl.pathSegments.contains("imdb") && altResponse.code == 404) {
-                            val directImdb = tryDirectImdbIfApplicable(chain, request, originalUrl)
-                            if (directImdb != null) {
-                                altResponse.close()
-                                return@addInterceptor directImdb
-                            }
-                        }
-                        altResponse
+                        chain.proceed(altRequest)
                     } catch (e2: java.io.IOException) {
-                        tryDirectTmdbIfApplicable(chain, request, originalUrl)
-                            ?: tryDirectImdbIfApplicable(chain, request, originalUrl)
-                            ?: throw e2
+                        tryDirectTmdbIfApplicable(chain, request, originalUrl) ?: throw e2
                     }
                 }
             }

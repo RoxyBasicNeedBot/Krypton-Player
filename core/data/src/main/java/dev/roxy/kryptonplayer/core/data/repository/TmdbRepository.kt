@@ -9,6 +9,16 @@ interface TmdbRepository {
     suspend fun getTrendingMovies(page: Int = 1): Result<List<TmdbMovie>>
     suspend fun getTrendingTvShows(page: Int = 1): Result<List<TmdbTvShow>>
     suspend fun getPopularPeople(page: Int = 1): Result<List<TmdbPerson>>
+    suspend fun getTrendingPeople(timeWindow: String = "day", page: Int = 1): Result<List<TmdbPerson>>
+    suspend fun getBestOfSeries(page: Int = 1): Result<List<TmdbTvShow>>
+    suspend fun getBestOfMovies(page: Int = 1): Result<List<TmdbMovie>>
+    suspend fun getBestOfRegionalSeries(countryCode: String, page: Int = 1): Result<List<TmdbTvShow>>
+    suspend fun getBestOfRegionalMovies(countryCode: String, page: Int = 1): Result<List<TmdbMovie>>
+    suspend fun getBestOfCardEnrichment(
+        tmdbId: Int,
+        isTvShow: Boolean,
+        countryCode: String
+    ): Result<BestOfCardEnrichment>
     suspend fun discoverMovies(genreId: String, page: Int = 1): Result<List<TmdbMovie>>
     suspend fun searchMulti(query: String, page: Int = 1): Result<List<TmdbSearchResult>>
     suspend fun getMovieDetails(id: Int): Result<TmdbMovieDetails>

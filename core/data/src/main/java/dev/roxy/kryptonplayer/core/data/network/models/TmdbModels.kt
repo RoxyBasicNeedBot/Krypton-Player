@@ -20,7 +20,10 @@ data class TmdbMovie(
     val backdrop_path: String?,
     val vote_average: Double,
     val release_date: String?,
-    val overview: String?
+    val overview: String?,
+    val genre_ids: List<Int>? = null,
+    val vote_count: Int? = null,
+    val popularity: Double? = null
 )
 
 data class TmdbTvShow(
@@ -30,14 +33,29 @@ data class TmdbTvShow(
     val backdrop_path: String?,
     val vote_average: Double,
     val first_air_date: String?,
-    val overview: String?
+    val overview: String?,
+    val genre_ids: List<Int>? = null,
+    val vote_count: Int? = null,
+    val popularity: Double? = null
+)
+
+data class TmdbKnownForCredit(
+    val id: Int = 0,
+    val title: String? = null,
+    val name: String? = null,
+    val media_type: String? = null,
+    val backdrop_path: String? = null,
+    val poster_path: String? = null
 )
 
 data class TmdbPerson(
     val id: Int,
     val name: String,
     val profile_path: String?,
-    val known_for_department: String?
+    val known_for_department: String?,
+    val popularity: Double? = null,
+    val adult: Boolean? = null,
+    val known_for: List<TmdbKnownForCredit>? = null
 )
 
 sealed class TmdbSearchResult {
@@ -414,7 +432,10 @@ internal fun TmdbTvShow.sanitized(): TmdbTvShow = copy(
 internal fun TmdbPerson.sanitized(): TmdbPerson = copy(
     name = gsonSafeString(name),
     profile_path = profile_path,
-    known_for_department = known_for_department
+    known_for_department = known_for_department,
+    popularity = popularity,
+    adult = adult,
+    known_for = known_for
 )
 
 internal fun TmdbSearchResult.sanitized(): TmdbSearchResult = when (this) {
@@ -587,6 +608,28 @@ internal fun TmdbMovieDetails.sanitized(): TmdbMovieDetails = copy(
     reviews = reviews?.sanitized(TmdbReview::sanitized)
 )
 
+data class BestOfProviderBadge(
+    val providerId: Int,
+    val name: String,
+    val logoPath: String?
+)
+
+data class BestOfCastPreview(
+    val id: Int,
+    val name: String,
+    val profilePath: String?,
+    val character: String? = null
+)
+
+data class BestOfCardEnrichment(
+    val streamingProviders: List<BestOfProviderBadge> = emptyList(),
+    val seasonRangeLabel: String? = null,
+    val runtimeOrSeasonsLabel: String? = null,
+    val certification: String? = null,
+    val tags: List<String> = emptyList(),
+    val featuringCast: List<BestOfCastPreview> = emptyList()
+)
+
 internal fun TmdbTvShowDetails.sanitized(): TmdbTvShowDetails = copy(
     name = gsonSafeString(name).ifBlank { gsonSafeString(original_name) },
     episode_run_time = episode_run_time?.let { gsonSafeList<Int>(it) },
@@ -604,5 +647,27 @@ internal fun TmdbTvShowDetails.sanitized(): TmdbTvShowDetails = copy(
     alternative_titles = alternative_titles?.sanitized(),
     production_countries = production_countries?.let { gsonSafeList<TmdbCountry>(it).map(TmdbCountry::sanitized) },
     reviews = reviews?.sanitized(TmdbReview::sanitized)
+)
+
+data class BestOfProviderBadge(
+    val providerId: Int,
+    val name: String,
+    val logoPath: String?
+)
+
+data class BestOfCastPreview(
+    val id: Int,
+    val name: String,
+    val profilePath: String?,
+    val character: String? = null
+)
+
+data class BestOfCardEnrichment(
+    val streamingProviders: List<BestOfProviderBadge> = emptyList(),
+    val seasonRangeLabel: String? = null,
+    val runtimeOrSeasonsLabel: String? = null,
+    val certification: String? = null,
+    val tags: List<String> = emptyList(),
+    val featuringCast: List<BestOfCastPreview> = emptyList()
 )
 

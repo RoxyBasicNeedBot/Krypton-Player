@@ -36,6 +36,13 @@ interface TmdbApi {
         @Query("language") language: String = "en-US"
     ): TmdbResponse<TmdbPerson>
 
+    @GET("trending/person/{time_window}")
+    suspend fun getTrendingPeople(
+        @Path("time_window") timeWindow: String = "day",
+        @Query("page") page: Int = 1,
+        @Query("language") language: String = "en-US"
+    ): TmdbResponse<TmdbPerson>
+
     @GET("discover/movie")
     suspend fun discoverMovies(
         @Query("with_genres") genreId: String,
@@ -44,6 +51,27 @@ interface TmdbApi {
         @Query("page") page: Int = 1,
         @Query("language") language: String = "en-US"
     ): TmdbResponse<TmdbMovie>
+
+    @GET("discover/movie")
+    suspend fun discoverMoviesChart(
+        @Query("sort_by") sortBy: String = "popularity.desc",
+        @Query("with_origin_country") originCountry: String? = null,
+        @Query("primary_release_date.gte") releaseDateGte: String? = null,
+        @Query("vote_count.gte") minVotes: Int = 15,
+        @Query("page") page: Int = 1,
+        @Query("language") language: String = "en-US"
+    ): TmdbResponse<TmdbMovie>
+
+    @GET("discover/tv")
+    suspend fun discoverTvChart(
+        @Query("sort_by") sortBy: String = "popularity.desc",
+        @Query("with_origin_country") originCountry: String? = null,
+        @Query("air_date.gte") airDateGte: String? = null,
+        @Query("first_air_date.gte") firstAirDateGte: String? = null,
+        @Query("vote_count.gte") minVotes: Int = 10,
+        @Query("page") page: Int = 1,
+        @Query("language") language: String = "en-US"
+    ): TmdbResponse<TmdbTvShow>
 
     @GET("search/person")
     suspend fun searchPerson(

@@ -3,6 +3,8 @@ package dev.roxy.kryptonplayer.feature.videopicker.screens.mediapicker
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.roxy.kryptonplayer.core.data.network.models.BestOfCardEnrichment
+import dev.roxy.kryptonplayer.core.data.repository.CountryInfo
 import dev.roxy.kryptonplayer.core.data.repository.ForYouRepository
 import dev.roxy.kryptonplayer.core.data.repository.HighlightsRepository
 import dev.roxy.kryptonplayer.core.data.repository.PreferencesRepository
@@ -12,6 +14,7 @@ import dev.roxy.kryptonplayer.core.model.EntertainmentHighlight
 import dev.roxy.kryptonplayer.core.model.ForYouFeaturedItem
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,12 +22,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import javax.inject.Inject
 
 enum class ExploreCategory(val displayName: String) {
     POPULAR_MOVIES("Popular Movies"),
     TRENDING_TV("Your Next Watch"),
-    POPULAR_ACTORS("Popular Cast & Stars"),
+    POPULAR_ACTORS("Trending & Popular Artists"),
     UPCOMING_MOVIES("Worth The Wait"),
     TOP_RATED_MOVIES("Critically Acclaimed Movies"),
     TOP_RATED_TV("Top Rated TV Series"),
@@ -32,6 +37,95 @@ enum class ExploreCategory(val displayName: String) {
     COMEDY_MOVIES("Comedies & Fun"),
     SCIFI_MOVIES("Sci-Fi & Supernatural")
 }
+
+enum class BestOfCategory(
+    val defaultLabel: String,
+    val badgePrefix: String,
+    val subtitle: String,
+) {
+    HOME(
+        defaultLabel = "Home",
+        badgePrefix = "BEST OF",
+        subtitle = "Most popular movies, series, stars & regional hits synced live from TMDB",
+    ),
+    MOVIES(
+        defaultLabel = "Most Popular Movies",
+        badgePrefix = "MOST POPULAR MOVIES",
+        subtitle = "Global trending films & breakout releases updated live via TMDB",
+    ),
+    SERIES(
+        defaultLabel = "Most Popular Series",
+        badgePrefix = "MOST POPULAR SERIES",
+        subtitle = "Global shows with active new seasons & highest TMDB popularity",
+    ),
+    STARS(
+        defaultLabel = "Most Popular Stars",
+        badgePrefix = "MOST POPULAR STARS",
+        subtitle = "Breakout actors, actresses & trending artists worldwide",
+    ),
+    REGIONAL_MOVIES(
+        defaultLabel = "Indian Movies",
+        badgePrefix = "POPULAR REGIONAL MOVIES",
+        subtitle = "Most popular theatrical & OTT films detected for your region",
+    ),
+    REGIONAL_SERIES(
+        defaultLabel = "Indian Series",
+        badgePrefix = "POPULAR REGIONAL SERIES",
+        subtitle = "Most-watched web series & new seasons in your region",
+    );
+
+    fun resolveTabLabel(regionalAdjective: String): String = when (this) {
+        REGIONAL_MOVIES -> "$regionalAdjective Movies"
+        REGIONAL_SERIES -> "$regionalAdjective Series"
+        else -> defaultLabel
+    }
+
+    fun resolveBadgePrefix(regionalAdjective: String): String = when (this) {
+        REGIONAL_MOVIES -> "POPULAR ${regionalAdjective.uppercase()} MOVIES"
+        REGIONAL_SERIES -> "POPULAR ${regionalAdjective.uppercase()} SERIES"
+        else -> badgePrefix
+    }
+
+    fun resolveSubtitle(countryName: String, regionalAdjective: String): String = when (this) {
+        REGIONAL_MOVIES -> "Live TMDB trending & popular $regionalAdjective movies based on your region ($countryName)"
+        REGIONAL_SERIES -> "Live TMDB trending & popular $regionalAdjective series based on your region ($countryName)"
+        else -> subtitle
+    }
+}
+
+private fun countryToAdjective(country: CountryInfo): String {
+    return when (country.countryCode.uppercase()) {
+        "IN" -> "Indian"
+        "US" -> "US"
+        "GB", "UK" -> "British"
+        "JP" -> "Japanese"
+        "KR" -> "Korean"
+        "CN" -> "Chinese"
+        "FR" -> "French"
+        "DE" -> "German"
+        "ES" -> "Spanish"
+        "IT" -> "Italian"
+        "CA" -> "Canadian"
+        "AU" -> "Australian"
+        "BR" -> "Brazilian"
+        "MX" -> "Mexican"
+        "RU" -> "Russian"
+        "TR" -> "Turkish"
+        "ID" -> "Indonesian"
+        "TH" -> "Thai"
+        else -> country.countryName.ifBlank { country.countryCode }
+    }
+}
+
+data class BestOfStarUi(
+    val id: Int,
+    val name: String,
+    val profilePath: String?,
+    val department: String?,
+    val knownForTitles: List<String> = emptyList(),
+    val isBreakout: Boolean = false,
+    val popularity: Double = 0.0,
+)
 
 sealed interface ExploreItem {
     val id: Int
@@ -49,7 +143,9 @@ sealed interface ExploreItem {
         val rating: Double,
         val releaseDate: String?,
         val backdropPath: String? = null,
-        val overview: String? = null
+        val overview: String? = null,
+        val genreIds: List<Int> = emptyList(),
+        val voteCount: Int = 0
     ) : ExploreItem
 
     data class TvShowItem(
@@ -59,7 +155,9 @@ sealed interface ExploreItem {
         val rating: Double,
         val firstAirDate: String?,
         val backdropPath: String? = null,
-        val overview: String? = null
+        val overview: String? = null,
+        val genreIds: List<Int> = emptyList(),
+        val voteCount: Int = 0
     ) : ExploreItem
 
     data class ActorItem(
@@ -90,6 +188,10 @@ class TmdbExploreViewModel @Inject constructor(
 
     private var highlightEnrichJob: Job? = null
     private var highlightsRefreshJob: Job? = null
+    private var bestOfRefreshJob: Job? = null
+    private val loadedBestOfTabs = mutableSetOf<BestOfCategory>()
+    private val enrichSemaphore = Semaphore(4)
+    private val enrichingCardKeys = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     init {
         viewModelScope.launch {
@@ -114,6 +216,201 @@ class TmdbExploreViewModel @Inject constructor(
 
     fun clearSeeAll() {
         _uiState.update { it.copy(activeSeeAllCategory = null) }
+    }
+
+    fun selectBestOfCategory(category: BestOfCategory) {
+        _uiState.update { it.copy(selectedBestOfCategory = category) }
+        val state = _uiState.value
+        val needsLoad = category !in loadedBestOfTabs || when (category) {
+            BestOfCategory.HOME -> state.bestOfMovies.isEmpty() || state.bestOfSeries.isEmpty() ||
+                state.bestOfRegionalMovies.isEmpty() || state.bestOfRegionalSeries.isEmpty()
+            BestOfCategory.SERIES -> state.bestOfSeries.isEmpty()
+            BestOfCategory.MOVIES -> state.bestOfMovies.isEmpty()
+            BestOfCategory.STARS -> state.bestOfStars.isEmpty()
+            BestOfCategory.REGIONAL_MOVIES -> state.bestOfRegionalMovies.isEmpty()
+            BestOfCategory.REGIONAL_SERIES -> state.bestOfRegionalSeries.isEmpty()
+        }
+        if (needsLoad) {
+            refreshBestOf(targetCategory = category)
+        }
+    }
+
+    fun ensureBestOfCardEnriched(id: Int, isTvShow: Boolean) {
+        if (id == 0) return
+        val key = "${if (isTvShow) "tv" else "movie"}_$id"
+        if (_uiState.value.bestOfEnrichments.containsKey(key) || !enrichingCardKeys.add(key)) return
+
+        viewModelScope.launch {
+            try {
+                enrichSemaphore.withPermit {
+                    val region = _uiState.value.countryCode.ifBlank {
+                        highlightsRepository.getCurrentCountry().countryCode
+                    }
+                    val enrichment = tmdbRepository.getBestOfCardEnrichment(id, isTvShow, region).getOrNull()
+                    if (enrichment != null) {
+                        _uiState.update { st ->
+                            st.copy(bestOfEnrichments = st.bestOfEnrichments + (key to enrichment))
+                        }
+                    }
+                }
+            } finally {
+                enrichingCardKeys.remove(key)
+            }
+        }
+    }
+
+    private suspend fun fetchMoviesChart(regionalCode: String? = null): List<ExploreItem.MovieItem> {
+        val res = if (regionalCode != null) {
+            tmdbRepository.getBestOfRegionalMovies(regionalCode)
+        } else {
+            tmdbRepository.getBestOfMovies()
+        }
+        return res.getOrNull().orEmpty()
+            .map {
+                ExploreItem.MovieItem(
+                    id = it.id,
+                    title = it.title,
+                    posterPath = it.poster_path,
+                    rating = it.vote_average,
+                    releaseDate = it.release_date,
+                    backdropPath = it.backdrop_path,
+                    overview = it.overview,
+                    genreIds = it.genre_ids.orEmpty(),
+                    voteCount = it.vote_count ?: 0
+                )
+            }.distinctBy { it.uniqueKey }.take(25)
+    }
+
+    private suspend fun fetchSeriesChart(regionalCode: String? = null): List<ExploreItem.TvShowItem> {
+        val res = if (regionalCode != null) {
+            tmdbRepository.getBestOfRegionalSeries(regionalCode)
+        } else {
+            tmdbRepository.getBestOfSeries()
+        }
+        return res.getOrNull().orEmpty()
+            .map {
+                ExploreItem.TvShowItem(
+                    id = it.id,
+                    name = it.name,
+                    posterPath = it.poster_path,
+                    rating = it.vote_average,
+                    firstAirDate = it.first_air_date,
+                    backdropPath = it.backdrop_path,
+                    overview = it.overview,
+                    genreIds = it.genre_ids.orEmpty(),
+                    voteCount = it.vote_count ?: 0
+                )
+            }.distinctBy { it.uniqueKey }.take(25)
+    }
+
+    private suspend fun fetchStarsChart(): List<BestOfStarUi> {
+        val dailyIds = tmdbRepository.getTrendingPeople("day", 1).getOrNull()
+            .orEmpty().take(12).map { it.id }.toSet()
+        return tmdbRepository.getPopularPeople(1).getOrNull().orEmpty()
+            .mapIndexed { idx, p ->
+                val knownFor = p.known_for.orEmpty()
+                    .mapNotNull { credit -> (credit.title ?: credit.name)?.takeIf { t -> t.isNotBlank() } }
+                    .distinct()
+                    .take(2)
+                BestOfStarUi(
+                    id = p.id,
+                    name = p.name,
+                    profilePath = p.profile_path,
+                    department = p.known_for_department,
+                    knownForTitles = knownFor,
+                    isBreakout = (p.id in dailyIds && idx < 15) || idx < 3,
+                    popularity = p.popularity ?: 0.0,
+                )
+            }.distinctBy { it.id }.take(30)
+    }
+
+    fun refreshBestOf(targetCategory: BestOfCategory? = null) {
+        bestOfRefreshJob?.cancel()
+        bestOfRefreshJob = viewModelScope.launch {
+            _uiState.update { it.copy(isRefreshingBestOf = true) }
+            try {
+                val country = highlightsRepository.getCurrentCountry()
+                val regionalAdjective = countryToAdjective(country)
+                _uiState.update {
+                    it.copy(
+                        countryCode = country.countryCode,
+                        countryName = country.countryName,
+                        regionalAdjective = regionalAdjective,
+                    )
+                }
+
+                val categoryToFetch = targetCategory ?: _uiState.value.selectedBestOfCategory
+                when (categoryToFetch) {
+                    BestOfCategory.HOME -> coroutineScope {
+                        val seriesDef = async { fetchSeriesChart() }
+                        val moviesDef = async { fetchMoviesChart() }
+                        val starsDef = async { fetchStarsChart() }
+                        val regMoviesDef = async { fetchMoviesChart(country.countryCode) }
+                        val regSeriesDef = async { fetchSeriesChart(country.countryCode) }
+
+                        val sList = seriesDef.await()
+                        val mList = moviesDef.await()
+                        val stList = starsDef.await()
+                        val rmList = regMoviesDef.await()
+                        val rsList = regSeriesDef.await()
+
+                        if (sList.isNotEmpty()) loadedBestOfTabs.add(BestOfCategory.SERIES)
+                        if (mList.isNotEmpty()) loadedBestOfTabs.add(BestOfCategory.MOVIES)
+                        if (stList.isNotEmpty()) loadedBestOfTabs.add(BestOfCategory.STARS)
+                        if (rmList.isNotEmpty()) loadedBestOfTabs.add(BestOfCategory.REGIONAL_MOVIES)
+                        if (rsList.isNotEmpty()) loadedBestOfTabs.add(BestOfCategory.REGIONAL_SERIES)
+                        loadedBestOfTabs.add(BestOfCategory.HOME)
+
+                        _uiState.update { st ->
+                            st.copy(
+                                bestOfSeries = sList.ifEmpty { st.bestOfSeries },
+                                bestOfMovies = mList.ifEmpty { st.bestOfMovies },
+                                bestOfStars = stList.ifEmpty { st.bestOfStars },
+                                bestOfRegionalMovies = rmList.ifEmpty { st.bestOfRegionalMovies },
+                                bestOfRegionalSeries = rsList.ifEmpty { st.bestOfRegionalSeries },
+                            )
+                        }
+                    }
+                    BestOfCategory.SERIES -> {
+                        val list = fetchSeriesChart()
+                        if (list.isNotEmpty()) {
+                            loadedBestOfTabs.add(BestOfCategory.SERIES)
+                            _uiState.update { it.copy(bestOfSeries = list) }
+                        }
+                    }
+                    BestOfCategory.MOVIES -> {
+                        val list = fetchMoviesChart()
+                        if (list.isNotEmpty()) {
+                            loadedBestOfTabs.add(BestOfCategory.MOVIES)
+                            _uiState.update { it.copy(bestOfMovies = list) }
+                        }
+                    }
+                    BestOfCategory.STARS -> {
+                        val list = fetchStarsChart()
+                        if (list.isNotEmpty()) {
+                            loadedBestOfTabs.add(BestOfCategory.STARS)
+                            _uiState.update { it.copy(bestOfStars = list) }
+                        }
+                    }
+                    BestOfCategory.REGIONAL_MOVIES -> {
+                        val list = fetchMoviesChart(country.countryCode)
+                        if (list.isNotEmpty()) {
+                            loadedBestOfTabs.add(BestOfCategory.REGIONAL_MOVIES)
+                            _uiState.update { it.copy(bestOfRegionalMovies = list) }
+                        }
+                    }
+                    BestOfCategory.REGIONAL_SERIES -> {
+                        val list = fetchSeriesChart(country.countryCode)
+                        if (list.isNotEmpty()) {
+                            loadedBestOfTabs.add(BestOfCategory.REGIONAL_SERIES)
+                            _uiState.update { it.copy(bestOfRegionalSeries = list) }
+                        }
+                    }
+                }
+            } finally {
+                _uiState.update { it.copy(isRefreshingBestOf = false) }
+            }
+        }
     }
 
     fun toggleInterest(interest: String) {
@@ -257,6 +554,7 @@ class TmdbExploreViewModel @Inject constructor(
         _uiState.update { it.copy(isLoading = it.trending.isEmpty(), error = null) }
         viewModelScope.launch {
             try {
+                val countryDeferred = async { highlightsRepository.getCurrentCountry() }
                 val forYouDeferred = async { forYouRepository.getForYouFeaturedItems().getOrElse { emptyList() } }
                 val highlightsDeferred = async { highlightsRepository.getHighlights(activeInterests).getOrElse { emptyList() } }
                 val celebritiesDeferred = async { highlightsRepository.getCelebritySpotlights().getOrElse { emptyList() } }
@@ -270,6 +568,13 @@ class TmdbExploreViewModel @Inject constructor(
                 val actionMoviesDeferred = async { tmdbRepository.discoverMovies("28") }
                 val comedyMoviesDeferred = async { tmdbRepository.discoverMovies("35") }
                 val scifiMoviesDeferred = async { tmdbRepository.discoverMovies("878") }
+                val bestOfSeriesDeferred = async { tmdbRepository.getBestOfSeries().getOrElse { emptyList() } }
+
+                val detectedCountry = countryDeferred.await()
+                val regionalAdj = countryToAdjective(detectedCountry)
+                val bestOfMoviesDeferred = async { fetchMoviesChart() }
+                val regionalMoviesDeferred = async { fetchMoviesChart(detectedCountry.countryCode) }
+                val regionalSeriesDeferred = async { fetchSeriesChart(detectedCountry.countryCode) }
 
                 val forYouRes = forYouDeferred.await()
                 val highlightsRes = highlightsDeferred.await()
@@ -285,6 +590,10 @@ class TmdbExploreViewModel @Inject constructor(
                 val actionMoviesRes = actionMoviesDeferred.await()
                 val comedyMoviesRes = comedyMoviesDeferred.await()
                 val scifiMoviesRes = scifiMoviesDeferred.await()
+                val bestOfSeriesRaw = bestOfSeriesDeferred.await()
+                val bestOfMoviesFetched = bestOfMoviesDeferred.await()
+                val bestOfRegionalMoviesFetched = regionalMoviesDeferred.await()
+                val bestOfRegionalSeriesFetched = regionalSeriesDeferred.await()
 
                 var hasError = false
                 var errorMessage = ""
@@ -347,7 +656,46 @@ class TmdbExploreViewModel @Inject constructor(
                     hasError = true
                     errorMessage = it.localizedMessage ?: "Failed to fetch sci-fi movies"
                     emptyList()
-                }.map { ExploreItem.MovieItem(it.id, it.title, it.poster_path, it.vote_average, it.release_date, it.backdrop_path, it.overview) }.distinctBy { it.uniqueKey }
+                }.map { ExploreItem.MovieItem(it.id, it.title, it.poster_path, it.vote_average, it.release_date, it.backdrop_path, it.overview, it.genre_ids.orEmpty(), it.vote_count ?: 0) }.distinctBy { it.uniqueKey }
+
+                val bestOfSeriesItems = bestOfSeriesRaw.map {
+                    ExploreItem.TvShowItem(
+                        id = it.id,
+                        name = it.name,
+                        posterPath = it.poster_path,
+                        rating = it.vote_average,
+                        firstAirDate = it.first_air_date,
+                        backdropPath = it.backdrop_path,
+                        overview = it.overview,
+                        genreIds = it.genre_ids.orEmpty(),
+                        voteCount = it.vote_count ?: 0
+                    )
+                }.distinctBy { it.uniqueKey }.take(25)
+
+                val bestOfStarItems = popularActorsRes.getOrElse { emptyList() }.mapIndexed { idx, p ->
+                    val knownFor = p.known_for.orEmpty()
+                        .mapNotNull { credit -> (credit.title ?: credit.name)?.takeIf { t -> t.isNotBlank() } }
+                        .distinct()
+                        .take(2)
+                    BestOfStarUi(
+                        id = p.id,
+                        name = p.name,
+                        profilePath = p.profile_path,
+                        department = p.known_for_department,
+                        knownForTitles = knownFor,
+                        isBreakout = idx < 8,
+                        popularity = p.popularity ?: 0.0,
+                    )
+                }.distinctBy { it.id }.take(30)
+
+                if (bestOfSeriesItems.isNotEmpty()) loadedBestOfTabs.add(BestOfCategory.SERIES)
+                if (bestOfMoviesFetched.isNotEmpty()) loadedBestOfTabs.add(BestOfCategory.MOVIES)
+                if (bestOfStarItems.isNotEmpty()) loadedBestOfTabs.add(BestOfCategory.STARS)
+                if (bestOfRegionalMoviesFetched.isNotEmpty()) loadedBestOfTabs.add(BestOfCategory.REGIONAL_MOVIES)
+                if (bestOfRegionalSeriesFetched.isNotEmpty()) loadedBestOfTabs.add(BestOfCategory.REGIONAL_SERIES)
+                if (bestOfSeriesItems.isNotEmpty() || bestOfMoviesFetched.isNotEmpty()) {
+                    loadedBestOfTabs.add(BestOfCategory.HOME)
+                }
 
                 if (hasError && trendingItems.isEmpty() && popularMoviesItems.isEmpty()) {
                     _uiState.update {
@@ -372,6 +720,14 @@ class TmdbExploreViewModel @Inject constructor(
                             actionMovies = actionMoviesItems,
                             comedyMovies = comedyMoviesItems,
                             scifiMovies = scifiMoviesItems,
+                            bestOfSeries = if (bestOfSeriesItems.isNotEmpty()) bestOfSeriesItems else popularTvShowsItems.take(20),
+                            bestOfMovies = bestOfMoviesFetched.ifEmpty { popularMoviesItems.take(20) },
+                            bestOfStars = bestOfStarItems,
+                            bestOfRegionalMovies = bestOfRegionalMoviesFetched,
+                            bestOfRegionalSeries = bestOfRegionalSeriesFetched,
+                            countryCode = detectedCountry.countryCode,
+                            countryName = detectedCountry.countryName,
+                            regionalAdjective = regionalAdj,
                             isLoading = false,
                             error = null,
                             categoryPages = ExploreCategory.values().associateWith { 1 },
@@ -505,4 +861,15 @@ data class TmdbExploreUiState(
     val activeHighlightDetail: EntertainmentHighlight? = null,
     val isLoadingHighlightDetail: Boolean = false,
     val relatedHighlights: List<EntertainmentHighlight> = emptyList(),
+    val countryCode: String = "IN",
+    val countryName: String = "India",
+    val regionalAdjective: String = "Indian",
+    val selectedBestOfCategory: BestOfCategory = BestOfCategory.HOME,
+    val bestOfSeries: List<ExploreItem.TvShowItem> = emptyList(),
+    val bestOfMovies: List<ExploreItem.MovieItem> = emptyList(),
+    val bestOfStars: List<BestOfStarUi> = emptyList(),
+    val bestOfRegionalMovies: List<ExploreItem.MovieItem> = emptyList(),
+    val bestOfRegionalSeries: List<ExploreItem.TvShowItem> = emptyList(),
+    val bestOfEnrichments: Map<String, BestOfCardEnrichment> = emptyMap(),
+    val isRefreshingBestOf: Boolean = false,
 )

@@ -71,9 +71,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.platform.LocalConfiguration
 import dev.roxy.kryptonplayer.core.model.EntertainmentHighlight
+import dev.roxy.kryptonplayer.feature.videopicker.composables.bestof.BestOfSection
 import dev.roxy.kryptonplayer.feature.videopicker.composables.highlights.ExploreSubMode
 import dev.roxy.kryptonplayer.feature.videopicker.composables.highlights.HighlightDetailModal
 import dev.roxy.kryptonplayer.feature.videopicker.composables.highlights.HighlightsSection
+import dev.roxy.kryptonplayer.feature.videopicker.screens.mediapicker.BestOfCategory
 import dev.roxy.kryptonplayer.core.data.network.NetworkConfig
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -104,8 +106,12 @@ fun TmdbExploreView(
     onDismissHighlightsIntro: () -> Unit = {},
     onRefreshHighlights: () -> Unit = {},
     onCloseHighlightDetail: () -> Unit = {},
+    bestOfScrollState: ScrollState = rememberScrollState(),
+    onSelectBestOfCategory: (BestOfCategory) -> Unit = {},
+    onEnsureBestOfCardEnriched: (Int, Boolean) -> Unit = { _, _ -> },
+    onRefreshBestOf: () -> Unit = {},
 ) {
-    val actorMinWidth = 110.dp
+    val actorMinWidth = 136.dp
     val mediaMinWidth = 125.dp
     val contentHorizontalPadding = 8.dp
     val itemSpacing = 2.dp
@@ -350,7 +356,7 @@ fun TmdbExploreView(
         AnimatedContent(
             targetState = subMode,
             transitionSpec = {
-                if (targetState == ExploreSubMode.HIGHLIGHTS) {
+                if (targetState.ordinal > initialState.ordinal) {
                     (slideInHorizontally(
                         animationSpec = spring(dampingRatio = 0.85f, stiffness = 450f),
                     ) { width -> width / 4 } + fadeIn(tween(240)))
@@ -418,7 +424,16 @@ fun TmdbExploreView(
                             onActorClick = onTmdbActorClick
                         )
 
-                        // Section 3: Critically Acclaimed Movies (Top Rated)
+                        // Section 3: Trending & Popular Artists
+                        ExploreSection(
+                            title = ExploreCategory.POPULAR_ACTORS.displayName,
+                            items = tmdbExploreState.popularActors,
+                            onSeeAllClick = { onSeeAllCategoryClick(ExploreCategory.POPULAR_ACTORS) },
+                            onMediaClick = onTmdbMediaClick,
+                            onActorClick = onTmdbActorClick
+                        )
+
+                        // Section 4: Critically Acclaimed Movies (Top Rated)
                         ExploreSection(
                             title = ExploreCategory.TOP_RATED_MOVIES.displayName,
                             items = tmdbExploreState.topRatedMovies,
@@ -427,7 +442,7 @@ fun TmdbExploreView(
                             onActorClick = onTmdbActorClick
                         )
 
-                        // Section 4: Action & Adventure
+                        // Section 5: Action & Adventure
                         ExploreSection(
                             title = ExploreCategory.ACTION_MOVIES.displayName,
                             items = tmdbExploreState.actionMovies,
@@ -436,20 +451,11 @@ fun TmdbExploreView(
                             onActorClick = onTmdbActorClick
                         )
 
-                        // Section 5: Top Rated TV Series
+                        // Section 6: Top Rated TV Series
                         ExploreSection(
                             title = ExploreCategory.TOP_RATED_TV.displayName,
                             items = tmdbExploreState.topRatedTvShows,
                             onSeeAllClick = { onSeeAllCategoryClick(ExploreCategory.TOP_RATED_TV) },
-                            onMediaClick = onTmdbMediaClick,
-                            onActorClick = onTmdbActorClick
-                        )
-
-                        // Section 6: Popular Cast & Stars
-                        ExploreSection(
-                            title = ExploreCategory.POPULAR_ACTORS.displayName,
-                            items = tmdbExploreState.popularActors,
-                            onSeeAllClick = { onSeeAllCategoryClick(ExploreCategory.POPULAR_ACTORS) },
                             onMediaClick = onTmdbMediaClick,
                             onActorClick = onTmdbActorClick
                         )
@@ -511,6 +517,41 @@ fun TmdbExploreView(
                             onRefreshHighlights = onRefreshHighlights,
                             onActorClick = onTmdbActorClick,
                             onTmdbTitleClick = onTmdbMediaClick,
+                        )
+
+                        Spacer(modifier = Modifier.height(contentPadding.calculateBottomPadding() + 48.dp))
+                    }
+                }
+
+                ExploreSubMode.BEST_OF -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(0xFF07080A))
+                            .verticalScroll(bestOfScrollState)
+                            .padding(
+                                start = contentPadding.calculateStartPadding(layoutDirection),
+                                end = contentPadding.calculateEndPadding(layoutDirection),
+                            ),
+                    ) {
+                        Spacer(modifier = Modifier.height(contentPadding.calculateTopPadding() + 4.dp))
+
+                        BestOfSection(
+                            selectedCategory = tmdbExploreState.selectedBestOfCategory,
+                            countryName = tmdbExploreState.countryName,
+                            regionalAdjective = tmdbExploreState.regionalAdjective,
+                            seriesItems = tmdbExploreState.bestOfSeries,
+                            movieItems = tmdbExploreState.bestOfMovies,
+                            starItems = tmdbExploreState.bestOfStars,
+                            regionalMovieItems = tmdbExploreState.bestOfRegionalMovies,
+                            regionalSeriesItems = tmdbExploreState.bestOfRegionalSeries,
+                            enrichments = tmdbExploreState.bestOfEnrichments,
+                            isRefreshing = tmdbExploreState.isRefreshingBestOf || tmdbExploreState.isLoading,
+                            onSelectCategory = onSelectBestOfCategory,
+                            onEnsureCardEnriched = onEnsureBestOfCardEnriched,
+                            onRefresh = onRefreshBestOf,
+                            onMediaClick = onTmdbMediaClick,
+                            onActorClick = onTmdbActorClick,
                         )
 
                         Spacer(modifier = Modifier.height(contentPadding.calculateBottomPadding() + 48.dp))
@@ -966,25 +1007,25 @@ fun ExploreSection(
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
-                                .width(110.dp)
+                                .width(136.dp)
                                 .clickable { onActorClick(item.id) }
                         ) {
-                            val imageUrl = item.profilePath?.let { dev.roxy.kryptonplayer.core.data.network.NetworkConfig.tmdbImageUrl("w185", it) }
+                            val imageUrl = item.profilePath?.let { dev.roxy.kryptonplayer.core.data.network.NetworkConfig.tmdbImageUrl("w342", it) }
                             if (imageUrl != null) {
                                 AsyncImage(
                                     model = imageUrl,
                                     contentDescription = item.name,
                                     modifier = Modifier
-                                        .size(100.dp)
+                                        .size(124.dp)
                                         .clip(CircleShape)
                                         .background(MaterialTheme.colorScheme.surfaceVariant)
-                                        .border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), CircleShape),
+                                        .border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), CircleShape),
                                     contentScale = ContentScale.Crop
                                 )
                             } else {
                                 Box(
                                     modifier = Modifier
-                                        .size(100.dp)
+                                        .size(124.dp)
                                         .clip(CircleShape)
                                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                         .border(2.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), CircleShape),
@@ -992,17 +1033,17 @@ fun ExploreSection(
                                 ) {
                                     Text(
                                         text = item.name.take(2),
-                                        style = MaterialTheme.typography.titleLarge,
+                                        style = MaterialTheme.typography.headlineSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.height(6.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = item.name,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -1011,7 +1052,7 @@ fun ExploreSection(
                             if (item.department != null) {
                                 Text(
                                     text = item.department,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,

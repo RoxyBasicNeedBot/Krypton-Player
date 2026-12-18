@@ -706,15 +706,15 @@ fun CelebrityStoryItem(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .width(70.dp)
+            .width(92.dp)
             .clickable { onClick() },
     ) {
         Box(
             modifier = Modifier
-                .size(60.dp)
+                .size(82.dp)
                 .clip(CircleShape)
                 .border(
-                    width = 1.6.dp,
+                    width = 1.8.dp,
                     brush = Brush.verticalGradient(
                         colors = listOf(
                             Color.White.copy(alpha = 0.65f),
@@ -759,8 +759,8 @@ fun CelebrityStoryItem(
         Text(
             text = celebrity.name,
             fontFamily = JioHotstarFontFamily,
-            color = Color.White.copy(alpha = 0.84f),
-            fontSize = 11.sp,
+            color = Color.White.copy(alpha = 0.88f),
+            fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

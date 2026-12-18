@@ -71,6 +71,7 @@ import kotlinx.coroutines.launch
 enum class ExploreSubMode {
     EXPLORE,
     HIGHLIGHTS,
+    BEST_OF,
 }
 
 private val SubNavHeight = 46.dp
@@ -99,7 +100,11 @@ fun ExploreHighlightsSubNavBar(
     backdrop: PlatformBackdrop? = null,
 ) {
     val haptic = LocalHapticFeedback.current
-    val selectedIndex = if (selectedMode == ExploreSubMode.HIGHLIGHTS) 1 else 0
+    val selectedIndex = when (selectedMode) {
+        ExploreSubMode.EXPLORE -> 0
+        ExploreSubMode.HIGHLIGHTS -> 1
+        ExploreSubMode.BEST_OF -> 2
+    }
 
     val pillGlassModifier = if (backdrop != null) {
         Modifier.drawBackdrop(
@@ -130,12 +135,12 @@ fun ExploreHighlightsSubNavBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
-                .widthIn(min = 216.dp, max = 264.dp)
+                .widthIn(min = 290.dp, max = 356.dp)
                 .height(SubNavHeight)
                 .press3D(maxTilt = 3.5f, pressedScale = 0.975f)
                 .dropShadow(SubNavShape, SubNavShadow)
@@ -156,7 +161,7 @@ fun ExploreHighlightsSubNavBar(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 4.dp)
-                    .subNavSlidingHighlight(selectedIndex = selectedIndex),
+                    .subNavSlidingHighlight(selectedIndex = selectedIndex, slotCount = 3),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ExploreSubNavSlot(
@@ -178,6 +183,17 @@ fun ExploreHighlightsSubNavBar(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onModeSelected(ExploreSubMode.HIGHLIGHTS)
+                    },
+                )
+
+                ExploreSubNavSlot(
+                    label = "Best Of",
+                    unlitIcon = HighlightIcons.BestOfTrophyOutline,
+                    litIcon = HighlightIcons.BestOfTrophyFilled,
+                    isSelected = selectedIndex == 2,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onModeSelected(ExploreSubMode.BEST_OF)
                     },
                 )
             }
@@ -227,7 +243,7 @@ private fun RowScope.ExploreSubNavSlot(
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp),
+            modifier = Modifier.padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -236,7 +252,7 @@ private fun RowScope.ExploreSubNavSlot(
                     contentDescription = null,
                     tint = contentColor,
                     modifier = Modifier
-                        .size(16.dp)
+                        .size(15.dp)
                         .graphicsLayer {
                             alpha = 0.72f * (1f - lit)
                             compositingStrategy = CompositingStrategy.ModulateAlpha
@@ -247,18 +263,18 @@ private fun RowScope.ExploreSubNavSlot(
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier
-                        .size(16.dp)
+                        .size(15.dp)
                         .graphicsLayer {
                             alpha = lit
                             compositingStrategy = CompositingStrategy.ModulateAlpha
                         },
                 )
             }
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(4.dp))
             Text(
                 text = label,
                 fontFamily = JioHotstarFontFamily,
-                fontSize = 12.sp,
+                fontSize = 11.5.sp,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                 color = contentColor,
                 maxLines = 1,
@@ -270,7 +286,10 @@ private fun RowScope.ExploreSubNavSlot(
 }
 
 @Composable
-private fun Modifier.subNavSlidingHighlight(selectedIndex: Int): Modifier {
+private fun Modifier.subNavSlidingHighlight(
+    selectedIndex: Int,
+    slotCount: Int = 3,
+): Modifier {
     val start = remember { Animatable(selectedIndex.toFloat()) }
     val end = remember { Animatable(selectedIndex.toFloat()) }
 
@@ -282,7 +301,7 @@ private fun Modifier.subNavSlidingHighlight(selectedIndex: Int): Modifier {
     }
 
     return drawBehind {
-        val slot = size.width / 2f
+        val slot = size.width / slotCount.coerceAtLeast(1).toFloat()
         val inset = SubNavHighlightInset.toPx()
         val halfGap = SubNavHighlightGap.toPx() / 2f
         val left = (start.value * slot + halfGap).coerceAtLeast(0f)

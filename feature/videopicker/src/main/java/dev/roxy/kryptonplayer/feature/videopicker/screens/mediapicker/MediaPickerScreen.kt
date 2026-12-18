@@ -373,6 +373,7 @@ internal fun MediaPickerScreen(
     val homeLazyGridState = rememberLazyGridState()
     val exploreScrollState = rememberScrollState()
     val highlightsScrollState = rememberScrollState()
+    val bestOfScrollState = rememberScrollState()
     val exploreSeeAllGridState = rememberLazyGridState()
     val folderLazyGridState = remember(uiState.folderName) { LazyGridState() }
     val lazyGridState = if (uiState.folderName == null) homeLazyGridState else folderLazyGridState
@@ -380,6 +381,7 @@ internal fun MediaPickerScreen(
     val homeCollapseProgress by rememberMochyCollapseProgress(homeLazyGridState, enterDp = 24.dp, exitDp = 6.dp)
     val exploreMainCollapseProgress by rememberMochyCollapseProgress(exploreScrollState, enterDp = 24.dp, exitDp = 6.dp)
     val highlightsCollapseProgress by rememberMochyCollapseProgress(highlightsScrollState, enterDp = 24.dp, exitDp = 6.dp)
+    val bestOfCollapseProgress by rememberMochyCollapseProgress(bestOfScrollState, enterDp = 24.dp, exitDp = 6.dp)
     val exploreSeeAllCollapseProgress by rememberMochyCollapseProgress(exploreSeeAllGridState, enterDp = 24.dp, exitDp = 6.dp)
 
     val folderScrollOffset by remember(folderLazyGridState) {
@@ -581,11 +583,15 @@ internal fun MediaPickerScreen(
         tmdbExploreViewModel.clearSeeAll()
     }
 
-    BackHandler(enabled = selectedTab == MediaPickerTab.EXPLORE && exploreSubMode == ExploreSubMode.HIGHLIGHTS && tmdbExploreState.activeSeeAllCategory == null && tmdbExploreState.activeHighlightDetail == null && detailBackStack.isEmpty()) {
-        exploreSubMode = ExploreSubMode.EXPLORE
+    BackHandler(enabled = selectedTab == MediaPickerTab.EXPLORE && exploreSubMode != ExploreSubMode.EXPLORE && tmdbExploreState.activeSeeAllCategory == null && tmdbExploreState.activeHighlightDetail == null && detailBackStack.isEmpty()) {
+        if (exploreSubMode == ExploreSubMode.BEST_OF && tmdbExploreState.selectedBestOfCategory != BestOfCategory.HOME) {
+            tmdbExploreViewModel.selectBestOfCategory(BestOfCategory.HOME)
+        } else {
+            exploreSubMode = ExploreSubMode.EXPLORE
+        }
     }
 
-    BackHandler(enabled = selectedTab != MediaPickerTab.HOME && !(selectedTab == MediaPickerTab.EXPLORE && exploreSubMode == ExploreSubMode.HIGHLIGHTS) && tmdbExploreState.activeSeeAllCategory == null && detailBackStack.isEmpty()) {
+    BackHandler(enabled = selectedTab != MediaPickerTab.HOME && !(selectedTab == MediaPickerTab.EXPLORE && exploreSubMode != ExploreSubMode.EXPLORE) && tmdbExploreState.activeSeeAllCategory == null && detailBackStack.isEmpty()) {
         selectedTab = MediaPickerTab.HOME
     }
 
@@ -673,6 +679,7 @@ internal fun MediaPickerScreen(
                 val exploreCollapseProgress = when {
                     tmdbExploreState.activeSeeAllCategory != null -> exploreSeeAllCollapseProgress
                     exploreSubMode == ExploreSubMode.HIGHLIGHTS -> highlightsCollapseProgress
+                    exploreSubMode == ExploreSubMode.BEST_OF -> bestOfCollapseProgress
                     else -> exploreMainCollapseProgress
                 }
 
@@ -1396,7 +1403,12 @@ internal fun MediaPickerScreen(
                             isWideScreen = isWideScreen,
                             showHighlightsSubNav = selectedTab == MediaPickerTab.EXPLORE && tmdbExploreState.activeSeeAllCategory == null,
                             exploreSubMode = exploreSubMode,
-                            onExploreSubModeSelected = { exploreSubMode = it },
+                            onExploreSubModeSelected = { nextMode ->
+                                exploreSubMode = nextMode
+                                if (nextMode == ExploreSubMode.BEST_OF) {
+                                    tmdbExploreViewModel.selectBestOfCategory(tmdbExploreState.selectedBestOfCategory)
+                                }
+                            },
                         )
                     }
                 },
@@ -1707,6 +1719,10 @@ internal fun MediaPickerScreen(
                         onDismissHighlightsIntro = tmdbExploreViewModel::dismissHighlightsIntro,
                         onRefreshHighlights = { tmdbExploreViewModel.refreshHighlights() },
                         onCloseHighlightDetail = tmdbExploreViewModel::closeHighlight,
+                        bestOfScrollState = bestOfScrollState,
+                        onSelectBestOfCategory = tmdbExploreViewModel::selectBestOfCategory,
+                        onEnsureBestOfCardEnriched = tmdbExploreViewModel::ensureBestOfCardEnriched,
+                        onRefreshBestOf = { tmdbExploreViewModel.refreshBestOf() },
                     )
                 } else {
                     LaunchedEffect(currentTab) {

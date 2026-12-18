@@ -396,6 +396,8 @@ class MovieDetailViewModel @Inject constructor(
                 parentsGuide = extras?.parentsGuide ?: currentData.parentsGuide,
                 boxOffice = extras?.boxOffice ?: currentData.boxOffice,
                 certificates = extras?.certificates?.takeIf { it.isNotEmpty() } ?: currentData.certificates,
+                criticOutlets = extras?.criticOutlets?.takeIf { it.isNotEmpty() } ?: currentData.criticOutlets,
+                criticReviewsCount = extras?.criticReviewsCount?.takeIf { it > 0 } ?: currentData.criticReviewsCount,
                 isLoadingImdbExtras = false
             )
             val updatedState = MovieDetailUiState.Success(updatedData)
@@ -608,6 +610,8 @@ data class MovieDetailData(
     val parentsGuide: ImdbParentsGuideResponse? = null,
     val boxOffice: ImdbBoxOffice? = null,
     val certificates: List<ImdbCertificate>? = null,
+    val criticOutlets: List<String> = emptyList(),
+    val criticReviewsCount: Int = 0,
     val posterImages: List<String> = emptyList(),
     val similar: List<dev.roxy.kryptonplayer.feature.videopicker.screens.mediapicker.ExploreItem> = emptyList(),
     val tagline: String? = null,
@@ -1632,6 +1636,71 @@ fun MovieDetailDialog(
                                     }
                                 )
 
+                                // ── IMDb Awards, Critic Reviews & Parents' Guide ────────────────
+                                if (data.isLoadingImdbExtras) {
+                                    Spacer(modifier = Modifier.height(22.dp))
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                            color = Color(0xFFF5C518)
+                                        )
+                                        Text(
+                                            text = "Loading IMDb Awards, Critic Reviews & Parents' Guide...",
+                                            fontSize = 12.sp,
+                                            color = Color(0xFFA0A0AB)
+                                        )
+                                    }
+                                }
+
+                                data.awardNominations?.let { awards ->
+                                    ImdbAwardsSection(
+                                        awards = awards,
+                                        onSeeAll = { showAllAwardsDialog = true }
+                                    )
+                                }
+
+                                if (data.metacritic != null || effectiveReviews.isNotEmpty() || data.criticOutlets.isNotEmpty() || data.criticReviewsCount > 0 || !data.imdbId.isNullOrBlank()) {
+                                    ImdbCriticReviewsSection(
+                                        imdbId = data.imdbId,
+                                        metacritic = data.metacritic,
+                                        reviews = effectiveReviews,
+                                        criticOutlets = data.criticOutlets,
+                                        criticReviewsCount = data.criticReviewsCount,
+                                        onSeeAllReviews = { showCommentsDialog = true },
+                                        onOpenExternalUrl = { targetUrl ->
+                                            runCatching {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                                            }
+                                        }
+                                    )
+                                }
+
+                                val activeGuide = data.parentsGuide
+                                if (activeGuide != null || !data.imdbId.isNullOrBlank()) {
+                                    ImdbParentsGuideSection(
+                                        parentsGuide = activeGuide ?: ImdbParentsGuideResponse(emptyList()),
+                                        imdbId = data.imdbId,
+                                        isLoading = data.isLoadingImdbExtras,
+                                        onOpenExternalUrl = { targetUrl ->
+                                            runCatching {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                                            }
+                                        },
+                                        onSeeAll = { showAllParentsGuideDialog = true }
+                                    )
+                                }
+
+                                data.boxOffice?.let { boxOffice ->
+                                    ImdbBoxOfficeSection(boxOffice = boxOffice)
+                                }
+
                                 Spacer(modifier = Modifier.height(28.dp))
 
                                 // ── 9. Related Carousel (Screenshot 4) ─────────────────────────
@@ -2125,62 +2194,6 @@ fun MovieDetailDialog(
                                 }
 
                                 Spacer(modifier = Modifier.height(24.dp))
-
-                                // ── IMDb Awards, Critic Reviews & Parents' Guide ────────────────
-                                if (data.isLoadingImdbExtras) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(16.dp),
-                                            strokeWidth = 2.dp,
-                                            color = Color(0xFFF5C518)
-                                        )
-                                        Text(
-                                            text = "Loading IMDb Awards, Critic Reviews & Parents' Guide...",
-                                            fontSize = 12.sp,
-                                            color = Color(0xFFA0A0AB)
-                                        )
-                                    }
-                                }
-
-                                data.awardNominations?.let { awards ->
-                                    ImdbAwardsSection(
-                                        awards = awards,
-                                        onSeeAll = { showAllAwardsDialog = true }
-                                    )
-                                }
-
-                                if (data.metacritic != null || effectiveReviews.isNotEmpty() || !data.imdbId.isNullOrBlank()) {
-                                    ImdbCriticReviewsSection(
-                                        imdbId = data.imdbId,
-                                        metacritic = data.metacritic,
-                                        reviews = effectiveReviews,
-                                        onSeeAllReviews = { showCommentsDialog = true },
-                                        onOpenExternalUrl = { targetUrl ->
-                                            runCatching {
-                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
-                                            }
-                                        }
-                                    )
-                                }
-
-                                data.parentsGuide?.let { guide ->
-                                    ImdbParentsGuideSection(
-                                        parentsGuide = guide,
-                                        onSeeAll = { showAllParentsGuideDialog = true }
-                                    )
-                                }
-
-                                data.boxOffice?.let { boxOffice ->
-                                    ImdbBoxOfficeSection(boxOffice = boxOffice)
-                                }
-
-                                Spacer(modifier = Modifier.height(24.dp))
                             }
 
                             Spacer(modifier = Modifier.navigationBarsPadding())
@@ -2499,11 +2512,13 @@ fun ImdbCriticReviewsSection(
     imdbId: String?,
     metacritic: ImdbMetacritic?,
     reviews: List<TmdbReview>,
+    criticOutlets: List<String> = emptyList(),
+    criticReviewsCount: Int = 0,
     onSeeAllReviews: () -> Unit,
     onOpenExternalUrl: (String) -> Unit
 ) {
     val externalCriticUrl = metacritic?.url?.takeIf { it.startsWith("http") }
-        ?: imdbId?.let { "https://www.imdb.com/title/$it/criticreviews/" }
+        ?: imdbId?.let { "https://www.imdb.com/title/$it/externalreviews/" }
 
     Spacer(modifier = Modifier.height(22.dp))
     ImdbSectionHeader(
@@ -2541,6 +2556,30 @@ fun ImdbCriticReviewsSection(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (criticOutlets.isNotEmpty() || criticReviewsCount > 0) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = if (criticReviewsCount > 0) {
+                            "Critic reviews ($criticReviewsCount)"
+                        } else {
+                            "Critic reviews"
+                        },
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                    val summaryLine = criticOutlets.takeIf { it.isNotEmpty() }?.joinToString(", ")
+                        ?: "$criticReviewsCount external critic reviews on IMDb"
+                    Text(
+                        text = summaryLine,
+                        fontSize = 13.sp,
+                        color = Color(0xFFC2C6D2),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
             if (metacritic != null && ((metacritic.score ?: 0) > 0 || (metacritic.reviewCount ?: 0) > 0)) {
                 val score = metacritic.score ?: 0
                 val metaBg = when {
@@ -2687,12 +2726,20 @@ private fun dominantSeverityLevel(item: ImdbParentsGuideItem?): String {
 @Composable
 fun ImdbParentsGuideSection(
     parentsGuide: ImdbParentsGuideResponse,
+    imdbId: String? = null,
+    isLoading: Boolean = false,
+    onOpenExternalUrl: (String) -> Unit = {},
     onSeeAll: () -> Unit = {}
 ) {
     val items = parentsGuide.parentsGuide.orEmpty()
-    if (items.isEmpty()) return
+    val externalGuideUrl = imdbId?.takeIf { it.isNotBlank() }
+        ?.let { "https://www.imdb.com/title/$it/parentalguide/" }
+    if (items.isEmpty() && externalGuideUrl == null) return
 
     var isExpanded by remember(parentsGuide) { mutableStateOf(true) }
+    var expandedCategoryKey by remember(parentsGuide) { mutableStateOf<String?>(null) }
+    var revealedSpoilerKeys by remember(parentsGuide) { mutableStateOf(setOf<String>()) }
+
     val itemsByCategory = remember(items) { items.associateBy { it.category } }
     val orderedRows = remember(items, itemsByCategory) {
         val extras = items.filter { item -> CANONICAL_PARENTS_GUIDE_ORDER.none { it.first == item.category } }
@@ -2703,11 +2750,23 @@ fun ImdbParentsGuideSection(
         }
     }
 
+    val openDetailsAction = {
+        if (items.isNotEmpty()) {
+            onSeeAll()
+        } else if (externalGuideUrl != null) {
+            onOpenExternalUrl(externalGuideUrl)
+        }
+    }
+
     Spacer(modifier = Modifier.height(22.dp))
     ImdbSectionHeader(
         title = "Parents' Guide",
-        actionLabel = "See all",
-        onActionClick = onSeeAll
+        actionLabel = when {
+            items.isNotEmpty() -> "See all"
+            externalGuideUrl != null -> "On IMDb"
+            else -> null
+        },
+        onActionClick = openDetailsAction
     )
     Spacer(modifier = Modifier.height(10.dp))
 
@@ -2720,90 +2779,186 @@ fun ImdbParentsGuideSection(
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
-            AnimatedVisibility(
-                visible = isExpanded,
-                enter = expandVertically(),
-                exit = shrinkVertically()
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    orderedRows.forEach { (_, displayName, guideItem) ->
-                        val severityLabel = if (guideItem != null) dominantSeverityLevel(guideItem) else "None"
-                        val barColor = parentsGuideSeverityColor(severityLabel)
-                        val totalVotes = guideItem?.severityBreakdowns?.sumOf { it.voteCount } ?: 0
+            if (items.isEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = openDetailsAction)
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = if (isLoading) {
+                            "Fetching IMDb content advisories..."
+                        } else {
+                            "View community content advisories on IMDb"
+                        },
+                        fontSize = 13.5.sp,
+                        color = Color(0xFFD4D4D8),
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (externalGuideUrl != null && !isLoading) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = "Open IMDb Parents' Guide",
+                            tint = Color(0xFF4BA3FF),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            } else {
+                AnimatedVisibility(
+                    visible = isExpanded,
+                    enter = expandVertically(),
+                    exit = shrinkVertically()
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        orderedRows.forEach { (catKey, displayName, guideItem) ->
+                            val severityLabel = if (guideItem != null) dominantSeverityLevel(guideItem) else "None"
+                            val barColor = parentsGuideSeverityColor(severityLabel)
+                            val totalVotes = guideItem?.severityBreakdowns?.sumOf { it.voteCount } ?: 0
+                            val categoryReviews = guideItem?.reviews.orEmpty()
+                            val isCatExpanded = expandedCategoryKey == catKey
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(onClick = onSeeAll)
-                                .padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(4.dp)
-                                    .height(18.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(barColor)
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = "$displayName: ",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color.White,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            Text(
-                                text = severityLabel,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = Color(0xFFD4D4D8)
-                            )
-                            if (totalVotes > 0) {
-                                Spacer(modifier = Modifier.weight(1f))
-                                Text(
-                                    text = "$totalVotes",
-                                    fontSize = 11.5.sp,
-                                    color = Color(0xFF8E8E99)
-                                )
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            if (categoryReviews.isNotEmpty()) {
+                                                expandedCategoryKey = if (isCatExpanded) null else catKey
+                                            } else {
+                                                openDetailsAction()
+                                            }
+                                        }
+                                        .padding(vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(4.dp)
+                                            .height(18.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(barColor)
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Text(
+                                        text = "$displayName: ",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    Text(
+                                        text = severityLabel,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Normal,
+                                        color = Color(0xFFD4D4D8)
+                                    )
+                                    Spacer(modifier = Modifier.weight(1f))
+                                    if (categoryReviews.isNotEmpty()) {
+                                        Text(
+                                            text = if (isCatExpanded) "Hide" else "${categoryReviews.size} notes",
+                                            fontSize = 11.5.sp,
+                                            color = Color(0xFF4BA3FF),
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    } else if (totalVotes > 1) {
+                                        Text(
+                                            text = "$totalVotes",
+                                            fontSize = 11.5.sp,
+                                            color = Color(0xFF8E8E99)
+                                        )
+                                    }
+                                }
+
+                                AnimatedVisibility(visible = isCatExpanded && categoryReviews.isNotEmpty()) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 16.dp, top = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        categoryReviews.take(4).forEachIndexed { idx, rev ->
+                                            val spoilerKey = "$catKey:$idx"
+                                            val isSpoilerShown = !rev.isSpoiler || spoilerKey in revealedSpoilerKeys
+                                            Surface(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable {
+                                                        if (rev.isSpoiler && !isSpoilerShown) {
+                                                            revealedSpoilerKeys = revealedSpoilerKeys + spoilerKey
+                                                        } else {
+                                                            onSeeAll()
+                                                        }
+                                                    },
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = Color.White.copy(alpha = 0.04f)
+                                            ) {
+                                                Text(
+                                                    text = if (isSpoilerShown) rev.text else "Spoiler advisory — Tap to reveal",
+                                                    fontSize = 12.5.sp,
+                                                    lineHeight = 18.sp,
+                                                    color = if (isSpoilerShown) Color(0xFFD4D4D8) else Color(0xFFFFB74D),
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                                )
+                                            }
+                                        }
+                                        if (categoryReviews.size > 4) {
+                                            Text(
+                                                text = "See all ${categoryReviews.size} advisories →",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = Color(0xFF4BA3FF),
+                                                modifier = Modifier
+                                                    .clickable(onClick = onSeeAll)
+                                                    .padding(vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            if (!isExpanded) {
-                Row(
+                if (!isExpanded) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = openDetailsAction),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Content advisories across 5 categories",
+                            fontSize = 13.5.sp,
+                            color = Color(0xFFD4D4D8)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(onClick = onSeeAll),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { isExpanded = !isExpanded }
+                        .padding(vertical = 4.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "Content advisories across 5 categories",
-                        fontSize = 13.5.sp,
-                        color = Color(0xFFD4D4D8)
+                    Icon(
+                        imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = if (isExpanded) "Collapse Parents' Guide" else "Expand Parents' Guide",
+                        tint = Color(0xFFA0A0AB),
+                        modifier = Modifier.size(22.dp)
                     )
                 }
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable { isExpanded = !isExpanded }
-                    .padding(vertical = 4.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = if (isExpanded) "Collapse Parents' Guide" else "Expand Parents' Guide",
-                    tint = Color(0xFFA0A0AB),
-                    modifier = Modifier.size(22.dp)
-                )
             }
         }
     }

@@ -324,4 +324,88 @@ object HighlightIcons {
             }
         }.build()
     }
+
+    val BestOfTrophyFilled: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "BestOfTrophyFilled",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(
+                fill = SolidColor(Color.White),
+                pathFillType = PathFillType.NonZero,
+            ) {
+                moveTo(6f, 3f)
+                horizontalLineTo(18f)
+                verticalLineTo(5f)
+                horizontalLineTo(21f)
+                verticalLineTo(8f)
+                curveTo(21f, 10.2f, 19.2f, 12f, 17f, 12f)
+                horizontalLineTo(16.6f)
+                curveTo(15.8f, 13.7f, 14.3f, 14.9f, 13f, 15.3f)
+                verticalLineTo(18.5f)
+                horizontalLineTo(16f)
+                verticalLineTo(21f)
+                horizontalLineTo(8f)
+                verticalLineTo(18.5f)
+                horizontalLineTo(11f)
+                verticalLineTo(15.3f)
+                curveTo(9.7f, 14.9f, 8.2f, 13.7f, 7.4f, 12f)
+                horizontalLineTo(7f)
+                curveTo(4.8f, 12f, 3f, 10.2f, 3f, 8f)
+                verticalLineTo(5f)
+                horizontalLineTo(6f)
+                close()
+                moveTo(5f, 7f)
+                verticalLineTo(8f)
+                curveTo(5f, 9.1f, 5.9f, 10f, 7f, 10f)
+                verticalLineTo(7f)
+                close()
+                moveTo(19f, 7f)
+                horizontalLineTo(17f)
+                verticalLineTo(10f)
+                curveTo(18.1f, 10f, 19f, 9.1f, 19f, 8f)
+                close()
+            }
+        }.build()
+    }
+
+    val BestOfTrophyOutline: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "BestOfTrophyOutline",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.7f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(7f, 4f)
+                horizontalLineTo(17f)
+                verticalLineTo(10f)
+                curveTo(17f, 12.8f, 14.8f, 15f, 12f, 15f)
+                curveTo(9.2f, 15f, 7f, 12.8f, 7f, 10f)
+                close()
+                moveTo(7f, 6f)
+                horizontalLineTo(4f)
+                verticalLineTo(8.5f)
+                curveTo(4f, 10.2f, 5.3f, 11.5f, 7f, 11.5f)
+                moveTo(17f, 6f)
+                horizontalLineTo(20f)
+                verticalLineTo(8.5f)
+                curveTo(20f, 10.2f, 18.7f, 11.5f, 17f, 11.5f)
+                moveTo(12f, 15f)
+                verticalLineTo(20f)
+                moveTo(8.5f, 20f)
+                horizontalLineTo(15.5f)
+            }
+        }.build()
+    }
 }
