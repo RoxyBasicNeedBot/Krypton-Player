@@ -67,6 +67,8 @@ data class ApplicationPreferences(
     val downloadPlayerClient: String = "default",
     val metadataProvider: String = "TMDB",
     val navigationBarStyle: String = "CURVED_DOCK",
+    val highlightInterests: List<String> = emptyList(),
+    val hideHighlightsIntroCard: Boolean = false,
 ) {
 
     companion object {

@@ -5,14 +5,18 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.roxy.kryptonplayer.core.data.repository.ForYouRepository
 import dev.roxy.kryptonplayer.core.data.repository.HighlightsRepository
+import dev.roxy.kryptonplayer.core.data.repository.PreferencesRepository
 import dev.roxy.kryptonplayer.core.data.repository.TmdbRepository
 import dev.roxy.kryptonplayer.core.model.CelebritySpotlight
 import dev.roxy.kryptonplayer.core.model.EntertainmentHighlight
 import dev.roxy.kryptonplayer.core.model.ForYouFeaturedItem
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -71,13 +75,36 @@ sealed interface ExploreItem {
 class TmdbExploreViewModel @Inject constructor(
     private val tmdbRepository: TmdbRepository,
     private val forYouRepository: ForYouRepository,
-    private val highlightsRepository: HighlightsRepository
+    private val highlightsRepository: HighlightsRepository,
+    private val preferencesRepository: PreferencesRepository,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(TmdbExploreUiState())
+    private val initialPrefs = preferencesRepository.applicationPreferences.value
+    private val _uiState = MutableStateFlow(
+        TmdbExploreUiState(
+            selectedInterests = initialPrefs.highlightInterests,
+            hideHighlightsIntro = initialPrefs.hideHighlightsIntroCard,
+        )
+    )
     val uiState: StateFlow<TmdbExploreUiState> = _uiState.asStateFlow()
 
+    private var highlightEnrichJob: Job? = null
+    private var highlightsRefreshJob: Job? = null
+
     init {
+        viewModelScope.launch {
+            preferencesRepository.applicationPreferences
+                .map { it.highlightInterests to it.hideHighlightsIntroCard }
+                .distinctUntilChanged()
+                .collect { (interests, hideIntro) ->
+                    _uiState.update {
+                        it.copy(
+                            selectedInterests = interests,
+                            hideHighlightsIntro = hideIntro,
+                        )
+                    }
+                }
+        }
         fetchAllData()
     }
 
@@ -89,15 +116,149 @@ class TmdbExploreViewModel @Inject constructor(
         _uiState.update { it.copy(activeSeeAllCategory = null) }
     }
 
+    fun toggleInterest(interest: String) {
+        val clean = interest.trim()
+        if (clean.isBlank()) return
+        viewModelScope.launch {
+            var updatedList = emptyList<String>()
+            preferencesRepository.updateApplicationPreferences { prefs ->
+                val exists = prefs.highlightInterests.any { it.equals(clean, ignoreCase = true) }
+                updatedList = if (exists) {
+                    prefs.highlightInterests.filterNot { it.equals(clean, ignoreCase = true) }
+                } else {
+                    (prefs.highlightInterests + clean).distinctBy { it.lowercase() }
+                }
+                prefs.copy(highlightInterests = updatedList)
+            }
+            refreshHighlights(updatedList)
+        }
+    }
+
+    fun addCustomInterest(rawInterest: String) {
+        val clean = rawInterest.trim()
+        if (clean.isBlank()) return
+        viewModelScope.launch {
+            var updatedList = emptyList<String>()
+            preferencesRepository.updateApplicationPreferences { prefs ->
+                val exists = prefs.highlightInterests.any { it.equals(clean, ignoreCase = true) }
+                updatedList = if (exists) {
+                    prefs.highlightInterests
+                } else {
+                    prefs.highlightInterests + clean
+                }
+                prefs.copy(highlightInterests = updatedList)
+            }
+            refreshHighlights(updatedList)
+        }
+    }
+
+    fun dismissHighlightsIntro() {
+        viewModelScope.launch {
+            preferencesRepository.updateApplicationPreferences { prefs ->
+                prefs.copy(hideHighlightsIntroCard = true)
+            }
+        }
+    }
+
+    fun refreshHighlights(interestsOverride: List<String>? = null) {
+        val targetInterests = interestsOverride ?: _uiState.value.selectedInterests
+        highlightsRefreshJob?.cancel()
+        highlightsRefreshJob = viewModelScope.launch {
+            _uiState.update { it.copy(isRefreshingHighlights = true) }
+            try {
+                val highlightsDeferred = async { highlightsRepository.getHighlights(targetInterests).getOrElse { _uiState.value.highlights } }
+                val celebsDeferred = async { highlightsRepository.getCelebritySpotlights().getOrElse { _uiState.value.celebrities } }
+                val refreshedHighlights = highlightsDeferred.await()
+                val refreshedCelebs = celebsDeferred.await()
+                _uiState.update {
+                    it.copy(
+                        highlights = refreshedHighlights,
+                        celebrities = refreshedCelebs,
+                        isRefreshingHighlights = false,
+                    )
+                }
+            } catch (_: Exception) {
+                _uiState.update { it.copy(isRefreshingHighlights = false) }
+            }
+        }
+    }
+
+    fun openHighlight(highlight: EntertainmentHighlight) {
+        val currentFeed = _uiState.value.highlights
+        val related = computeRelatedHighlights(highlight, currentFeed)
+        _uiState.update {
+            it.copy(
+                activeHighlightDetail = highlight,
+                relatedHighlights = related,
+                isLoadingHighlightDetail = true,
+            )
+        }
+        highlightEnrichJob?.cancel()
+        highlightEnrichJob = viewModelScope.launch {
+            try {
+                val enriched = highlightsRepository.enrichHighlightDetails(highlight)
+                _uiState.update { state ->
+                    // Only apply if user still has this same highlight open
+                    val isStillOpen = state.activeHighlightDetail?.id == highlight.id
+                    state.copy(
+                        highlights = state.highlights.map { item -> if (item.id == enriched.id) enriched else item },
+                        activeHighlightDetail = if (isStillOpen) enriched else state.activeHighlightDetail,
+                        relatedHighlights = if (isStillOpen) computeRelatedHighlights(enriched, state.highlights) else state.relatedHighlights,
+                        isLoadingHighlightDetail = if (isStillOpen) false else state.isLoadingHighlightDetail,
+                    )
+                }
+            } catch (_: Exception) {
+                _uiState.update { it.copy(isLoadingHighlightDetail = false) }
+            }
+        }
+    }
+
+    fun closeHighlight() {
+        highlightEnrichJob?.cancel()
+        _uiState.update {
+            it.copy(
+                activeHighlightDetail = null,
+                isLoadingHighlightDetail = false,
+            )
+        }
+    }
+
+    private fun computeRelatedHighlights(
+        target: EntertainmentHighlight,
+        pool: List<EntertainmentHighlight>,
+    ): List<EntertainmentHighlight> {
+        val targetTags = (target.tags + target.matchedInterests + listOf(target.topicChip))
+            .map { it.trim().lowercase() }
+            .filter { it.isNotBlank() }
+            .toSet()
+
+        return pool.asSequence()
+            .filter { it.id != target.id }
+            .sortedByDescending { candidate ->
+                var score = 0
+                if (target.tmdbId != null && candidate.tmdbId == target.tmdbId) score += 100
+                if (!target.topicChip.isBlank() && candidate.topicChip.equals(target.topicChip, ignoreCase = true)) score += 60
+                val candTags = (candidate.tags + candidate.matchedInterests + listOf(candidate.topicChip))
+                    .map { it.trim().lowercase() }
+                score += candTags.count { it in targetTags } * 20
+                if (candidate.category == target.category) score += 10
+                if (!candidate.bannerUrl.isNullOrBlank()) score += 5
+                score
+            }
+            .take(5)
+            .toList()
+    }
+
     fun fetchAllData(forceRefresh: Boolean = false) {
         if (!forceRefresh && _uiState.value.trending.isNotEmpty()) {
             return
         }
+        val activeInterests = _uiState.value.selectedInterests
         _uiState.update { it.copy(isLoading = it.trending.isEmpty(), error = null) }
         viewModelScope.launch {
             try {
                 val forYouDeferred = async { forYouRepository.getForYouFeaturedItems().getOrElse { emptyList() } }
-                val highlightsDeferred = async { highlightsRepository.getHighlights().getOrElse { emptyList() } }
+                val highlightsDeferred = async { highlightsRepository.getHighlights(activeInterests).getOrElse { emptyList() } }
                 val celebritiesDeferred = async { highlightsRepository.getCelebritySpotlights().getOrElse { emptyList() } }
                 val trendingDeferred = async { tmdbRepository.getTrendingMovies() }
                 val popularMoviesDeferred = async { tmdbRepository.getPopularMovies() }
@@ -337,5 +498,11 @@ data class TmdbExploreUiState(
     val error: String? = null,
     val activeSeeAllCategory: ExploreCategory? = null,
     val categoryPages: Map<ExploreCategory, Int> = ExploreCategory.values().associateWith { 1 },
-    val hasReachedEnd: Map<ExploreCategory, Boolean> = emptyMap()
+    val hasReachedEnd: Map<ExploreCategory, Boolean> = emptyMap(),
+    val selectedInterests: List<String> = emptyList(),
+    val hideHighlightsIntro: Boolean = false,
+    val isRefreshingHighlights: Boolean = false,
+    val activeHighlightDetail: EntertainmentHighlight? = null,
+    val isLoadingHighlightDetail: Boolean = false,
+    val relatedHighlights: List<EntertainmentHighlight> = emptyList(),
 )

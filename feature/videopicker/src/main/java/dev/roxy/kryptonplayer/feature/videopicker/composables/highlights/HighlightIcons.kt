@@ -10,9 +10,125 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
 /**
- * Handcrafted, crystal-clear line SVG icons matching JioHotstar's aesthetic.
+ * Monochrome vector icons for Krypton Player's Highlights feed & curved frosted sub-nav bar.
  */
 object HighlightIcons {
+
+    /**
+     * Twin 4-point sparkle icon (Google TV Highlights motif) — Filled active variant.
+     */
+    val HighlightsTwinFilled: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "HighlightsTwinFilled",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            // Primary 4-point star
+            path(
+                fill = SolidColor(Color.White),
+                pathFillType = PathFillType.NonZero,
+            ) {
+                moveTo(9.5f, 3f)
+                curveTo(9.5f, 7.2f, 12.8f, 10.5f, 17f, 10.5f)
+                curveTo(12.8f, 10.5f, 9.5f, 13.8f, 9.5f, 18f)
+                curveTo(9.5f, 13.8f, 6.2f, 10.5f, 2f, 10.5f)
+                curveTo(6.2f, 10.5f, 9.5f, 7.2f, 9.5f, 3f)
+                close()
+            }
+            // Secondary companion sparkle
+            path(
+                fill = SolidColor(Color.White),
+                pathFillType = PathFillType.NonZero,
+            ) {
+                moveTo(18.5f, 13.5f)
+                curveTo(18.5f, 15.6f, 20.1f, 17.2f, 22.2f, 17.2f)
+                curveTo(20.1f, 17.2f, 18.5f, 18.8f, 18.5f, 20.9f)
+                curveTo(18.5f, 18.8f, 16.9f, 17.2f, 14.8f, 17.2f)
+                curveTo(16.9f, 17.2f, 18.5f, 15.6f, 18.5f, 13.5f)
+                close()
+            }
+        }.build()
+    }
+
+    /**
+     * Twin 4-point sparkle icon — Crisp outline variant for unselected frosted dock state.
+     */
+    val HighlightsTwinOutline: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "HighlightsTwinOutline",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.65f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(9.5f, 3.2f)
+                curveTo(9.5f, 7.1f, 12.6f, 10.5f, 16.6f, 10.5f)
+                curveTo(12.6f, 10.5f, 9.5f, 13.9f, 9.5f, 17.8f)
+                curveTo(9.5f, 13.9f, 6.4f, 10.5f, 2.4f, 10.5f)
+                curveTo(6.4f, 10.5f, 9.5f, 7.1f, 9.5f, 3.2f)
+                close()
+            }
+            path(
+                fill = null,
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.5f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(18.5f, 13.6f)
+                curveTo(18.5f, 15.6f, 20.0f, 17.1f, 21.8f, 17.1f)
+                curveTo(20.0f, 17.1f, 18.5f, 18.6f, 18.5f, 20.6f)
+                curveTo(18.5f, 18.6f, 17.0f, 17.1f, 15.2f, 17.1f)
+                curveTo(17.0f, 17.1f, 18.5f, 15.6f, 18.5f, 13.6f)
+                close()
+            }
+        }.build()
+    }
+
+    /**
+     * Stacked cards icon for opening "Related highlights" (matches Google TV Highlights cards).
+     */
+    val StackedCards: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "StackedCards",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.75f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(7f, 4f)
+                horizontalLineTo(17f)
+                moveTo(5f, 7.5f)
+                horizontalLineTo(19f)
+                moveTo(5f, 11f)
+                horizontalLineTo(19f)
+                arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, 21f, 13f)
+                verticalLineTo(18f)
+                arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, 19f, 20f)
+                horizontalLineTo(5f)
+                arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, 3f, 18f)
+                verticalLineTo(13f)
+                arcTo(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, 5f, 11f)
+                close()
+            }
+        }.build()
+    }
 
     val SparkleStar: ImageVector by lazy {
         ImageVector.Builder(
@@ -20,13 +136,13 @@ object HighlightIcons {
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
             viewportWidth = 24f,
-            viewportHeight = 24f
+            viewportHeight = 24f,
         ).apply {
             path(
                 fill = SolidColor(Color.White),
                 fillAlpha = 1f,
                 stroke = null,
-                pathFillType = PathFillType.NonZero
+                pathFillType = PathFillType.NonZero,
             ) {
                 moveTo(12f, 2f)
                 curveTo(12f, 7.52f, 16.48f, 12f, 22f, 12f)
@@ -44,14 +160,14 @@ object HighlightIcons {
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
             viewportWidth = 24f,
-            viewportHeight = 24f
+            viewportHeight = 24f,
         ).apply {
             path(
                 fill = null,
                 stroke = SolidColor(Color.White),
                 strokeLineWidth = 1.8f,
                 strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
+                strokeLineJoin = StrokeJoin.Round,
             ) {
                 moveTo(12f, 22f)
                 curveTo(16.97f, 22f, 20f, 18.5f, 20f, 14f)
@@ -70,14 +186,14 @@ object HighlightIcons {
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
             viewportWidth = 24f,
-            viewportHeight = 24f
+            viewportHeight = 24f,
         ).apply {
             path(
                 fill = null,
                 stroke = SolidColor(Color.White),
                 strokeLineWidth = 1.8f,
                 strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
+                strokeLineJoin = StrokeJoin.Round,
             ) {
                 moveTo(4f, 8f)
                 lineTo(20f, 8f)
@@ -107,14 +223,14 @@ object HighlightIcons {
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
             viewportWidth = 24f,
-            viewportHeight = 24f
+            viewportHeight = 24f,
         ).apply {
             path(
                 fill = null,
                 stroke = SolidColor(Color.White),
                 strokeLineWidth = 1.8f,
                 strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
+                strokeLineJoin = StrokeJoin.Round,
             ) {
                 moveTo(19f, 20f)
                 horizontalLineTo(5f)
@@ -142,11 +258,11 @@ object HighlightIcons {
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
             viewportWidth = 24f,
-            viewportHeight = 24f
+            viewportHeight = 24f,
         ).apply {
             path(
                 fill = SolidColor(Color.White),
-                stroke = null
+                stroke = null,
             ) {
                 moveTo(9f, 6.5f)
                 verticalLineTo(17.5f)
@@ -162,14 +278,14 @@ object HighlightIcons {
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
             viewportWidth = 24f,
-            viewportHeight = 24f
+            viewportHeight = 24f,
         ).apply {
             path(
                 fill = null,
                 stroke = SolidColor(Color.White),
                 strokeLineWidth = 1.8f,
                 strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
+                strokeLineJoin = StrokeJoin.Round,
             ) {
                 moveTo(15f, 8f)
                 lineTo(19f, 4f)
@@ -192,14 +308,14 @@ object HighlightIcons {
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
             viewportWidth = 24f,
-            viewportHeight = 24f
+            viewportHeight = 24f,
         ).apply {
             path(
                 fill = null,
                 stroke = SolidColor(Color.White),
                 strokeLineWidth = 2f,
                 strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
+                strokeLineJoin = StrokeJoin.Round,
             ) {
                 moveTo(18f, 6f)
                 lineTo(6f, 18f)

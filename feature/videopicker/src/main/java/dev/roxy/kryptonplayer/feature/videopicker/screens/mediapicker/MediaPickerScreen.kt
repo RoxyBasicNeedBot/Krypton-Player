@@ -73,6 +73,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import dev.roxy.kryptonplayer.feature.videopicker.composables.FolderInfoDialog
+import dev.roxy.kryptonplayer.feature.videopicker.composables.highlights.ExploreHighlightsSubNavBar
+import dev.roxy.kryptonplayer.feature.videopicker.composables.highlights.ExploreSubMode
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -370,12 +372,14 @@ internal fun MediaPickerScreen(
     }
     val homeLazyGridState = rememberLazyGridState()
     val exploreScrollState = rememberScrollState()
+    val highlightsScrollState = rememberScrollState()
     val exploreSeeAllGridState = rememberLazyGridState()
     val folderLazyGridState = remember(uiState.folderName) { LazyGridState() }
     val lazyGridState = if (uiState.folderName == null) homeLazyGridState else folderLazyGridState
 
     val homeCollapseProgress by rememberMochyCollapseProgress(homeLazyGridState, enterDp = 24.dp, exitDp = 6.dp)
     val exploreMainCollapseProgress by rememberMochyCollapseProgress(exploreScrollState, enterDp = 24.dp, exitDp = 6.dp)
+    val highlightsCollapseProgress by rememberMochyCollapseProgress(highlightsScrollState, enterDp = 24.dp, exitDp = 6.dp)
     val exploreSeeAllCollapseProgress by rememberMochyCollapseProgress(exploreSeeAllGridState, enterDp = 24.dp, exitDp = 6.dp)
 
     val folderScrollOffset by remember(folderLazyGridState) {
@@ -495,6 +499,7 @@ internal fun MediaPickerScreen(
 
     var detailBackStack by remember { mutableStateOf<List<TmdbDetailDestination>>(emptyList()) }
     var selectedTab by rememberSaveable { mutableStateOf(MediaPickerTab.HOME) }
+    var exploreSubMode by rememberSaveable { mutableStateOf(ExploreSubMode.EXPLORE) }
 
     val profilePrefs = remember { context.getSharedPreferences("krypton_profile_prefs", Context.MODE_PRIVATE) }
     var profilePicUri by remember { mutableStateOf(profilePrefs.getString("profile_pic_uri", null)) }
@@ -568,11 +573,19 @@ internal fun MediaPickerScreen(
         detailBackStack = detailBackStack.dropLast(1)
     }
 
-    BackHandler(enabled = selectedTab == MediaPickerTab.EXPLORE && tmdbExploreState.activeSeeAllCategory != null && detailBackStack.isEmpty()) {
+    BackHandler(enabled = selectedTab == MediaPickerTab.EXPLORE && tmdbExploreState.activeHighlightDetail != null && detailBackStack.isEmpty()) {
+        tmdbExploreViewModel.closeHighlight()
+    }
+
+    BackHandler(enabled = selectedTab == MediaPickerTab.EXPLORE && tmdbExploreState.activeSeeAllCategory != null && tmdbExploreState.activeHighlightDetail == null && detailBackStack.isEmpty()) {
         tmdbExploreViewModel.clearSeeAll()
     }
 
-    BackHandler(enabled = selectedTab != MediaPickerTab.HOME && tmdbExploreState.activeSeeAllCategory == null && detailBackStack.isEmpty()) {
+    BackHandler(enabled = selectedTab == MediaPickerTab.EXPLORE && exploreSubMode == ExploreSubMode.HIGHLIGHTS && tmdbExploreState.activeSeeAllCategory == null && tmdbExploreState.activeHighlightDetail == null && detailBackStack.isEmpty()) {
+        exploreSubMode = ExploreSubMode.EXPLORE
+    }
+
+    BackHandler(enabled = selectedTab != MediaPickerTab.HOME && !(selectedTab == MediaPickerTab.EXPLORE && exploreSubMode == ExploreSubMode.HIGHLIGHTS) && tmdbExploreState.activeSeeAllCategory == null && detailBackStack.isEmpty()) {
         selectedTab = MediaPickerTab.HOME
     }
 
@@ -657,10 +670,10 @@ internal fun MediaPickerScreen(
                 val isHomeRoot = selectedTab == MediaPickerTab.HOME && uiState.folderName == null && !selectionManager.isInSelectionMode
                 val isExploreRoot = selectedTab == MediaPickerTab.EXPLORE && !selectionManager.isInSelectionMode
                 val isSearchRoot = selectedTab == MediaPickerTab.SEARCH && uiState.folderName == null && !selectionManager.isInSelectionMode
-                val exploreCollapseProgress = if (tmdbExploreState.activeSeeAllCategory != null) {
-                    exploreSeeAllCollapseProgress
-                } else {
-                    exploreMainCollapseProgress
+                val exploreCollapseProgress = when {
+                    tmdbExploreState.activeSeeAllCategory != null -> exploreSeeAllCollapseProgress
+                    exploreSubMode == ExploreSubMode.HIGHLIGHTS -> highlightsCollapseProgress
+                    else -> exploreMainCollapseProgress
                 }
 
                 Scaffold(
@@ -1381,6 +1394,9 @@ internal fun MediaPickerScreen(
                             },
                             backdrop = backdrop,
                             isWideScreen = isWideScreen,
+                            showHighlightsSubNav = selectedTab == MediaPickerTab.EXPLORE && tmdbExploreState.activeSeeAllCategory == null,
+                            exploreSubMode = exploreSubMode,
+                            onExploreSubModeSelected = { exploreSubMode = it },
                         )
                     }
                 },
@@ -1683,6 +1699,14 @@ internal fun MediaPickerScreen(
                         onRetry = tmdbExploreViewModel::fetchAllData,
                         scrollState = exploreScrollState,
                         seeAllGridState = exploreSeeAllGridState,
+                        subMode = exploreSubMode,
+                        highlightsScrollState = highlightsScrollState,
+                        onHighlightClick = tmdbExploreViewModel::openHighlight,
+                        onToggleInterest = tmdbExploreViewModel::toggleInterest,
+                        onAddCustomInterest = tmdbExploreViewModel::addCustomInterest,
+                        onDismissHighlightsIntro = tmdbExploreViewModel::dismissHighlightsIntro,
+                        onRefreshHighlights = { tmdbExploreViewModel.refreshHighlights() },
+                        onCloseHighlightDetail = tmdbExploreViewModel::closeHighlight,
                     )
                 } else {
                     LaunchedEffect(currentTab) {
@@ -1694,7 +1718,10 @@ internal fun MediaPickerScreen(
         }
 
         val isBottomNavVisible = uiState.folderName == null && currentDestination == null && !selectionManager.isInSelectionMode
-        val updatePillBottomPadding = (if (isBottomNavVisible) 88.dp else 12.dp) + (if (isMiniPlayerVisible) 76.dp else 0.dp)
+        val isExploreSubNavVisible = isBottomNavVisible && selectedTab == MediaPickerTab.EXPLORE && tmdbExploreState.activeSeeAllCategory == null
+        val updatePillBottomPadding = (if (isBottomNavVisible) 88.dp else 12.dp) +
+            (if (isExploreSubNavVisible) 54.dp else 0.dp) +
+            (if (isMiniPlayerVisible) 76.dp else 0.dp)
 
         AnimatedVisibility(
             visible = shouldShowUpdatePill,
@@ -2550,6 +2577,9 @@ private fun MediaNavigationBar(
     navigationBarStyle: String = "CURVED_DOCK",
     backdrop: PlatformBackdrop? = null,
     isWideScreen: Boolean = false,
+    showHighlightsSubNav: Boolean = false,
+    exploreSubMode: ExploreSubMode = ExploreSubMode.EXPLORE,
+    onExploreSubModeSelected: (ExploreSubMode) -> Unit = {},
 ) {
     val selectedIndex = when (selectedTab) {
         MediaPickerTab.HOME -> 0
@@ -2575,22 +2605,46 @@ private fun MediaNavigationBar(
                     )
                 )
         )
-        MochyNavigationDock(
-            selectedTabIndex = selectedIndex,
-            onTabSelected = { index ->
-                when (index) {
-                    0 -> onTabSelected(MediaPickerTab.HOME)
-                    1 -> onTabSelected(MediaPickerTab.SEARCH)
-                    2 -> onTabSelected(MediaPickerTab.EXPLORE)
-                    3 -> onSettingsClick()
-                }
-            },
-            onSearchDoubleTap = onSearchClick,
-            backdrop = backdrop,
-            modifier = modifier.then(
-                if (isWideScreen) Modifier.widthIn(max = 520.dp) else Modifier.fillMaxWidth()
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            AnimatedVisibility(
+                visible = showHighlightsSubNav,
+                enter = slideInVertically(
+                    initialOffsetY = { it / 2 },
+                    animationSpec = spring(dampingRatio = 0.82f, stiffness = 460f),
+                ) + fadeIn(animationSpec = tween(220)),
+                exit = slideOutVertically(
+                    targetOffsetY = { it / 2 },
+                    animationSpec = tween(180),
+                ) + fadeOut(animationSpec = tween(160)),
+            ) {
+                ExploreHighlightsSubNavBar(
+                    selectedMode = exploreSubMode,
+                    onModeSelected = onExploreSubModeSelected,
+                    backdrop = backdrop,
+                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+                )
+            }
+
+            MochyNavigationDock(
+                selectedTabIndex = selectedIndex,
+                onTabSelected = { index ->
+                    when (index) {
+                        0 -> onTabSelected(MediaPickerTab.HOME)
+                        1 -> onTabSelected(MediaPickerTab.SEARCH)
+                        2 -> onTabSelected(MediaPickerTab.EXPLORE)
+                        3 -> onSettingsClick()
+                    }
+                },
+                onSearchDoubleTap = onSearchClick,
+                backdrop = backdrop,
+                modifier = modifier.then(
+                    if (isWideScreen) Modifier.widthIn(max = 520.dp) else Modifier.fillMaxWidth()
+                )
             )
-        )
+        }
     }
 }
 

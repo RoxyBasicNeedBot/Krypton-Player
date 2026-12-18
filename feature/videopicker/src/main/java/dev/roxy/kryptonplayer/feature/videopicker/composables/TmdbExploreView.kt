@@ -54,8 +54,15 @@ import dev.roxy.kryptonplayer.core.ui.components.shimmer
 import dev.roxy.kryptonplayer.feature.videopicker.screens.mediapicker.ExploreCategory
 import dev.roxy.kryptonplayer.feature.videopicker.screens.mediapicker.ExploreItem
 import dev.roxy.kryptonplayer.feature.videopicker.screens.mediapicker.TmdbExploreUiState
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -63,6 +70,10 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.platform.LocalConfiguration
+import dev.roxy.kryptonplayer.core.model.EntertainmentHighlight
+import dev.roxy.kryptonplayer.feature.videopicker.composables.highlights.ExploreSubMode
+import dev.roxy.kryptonplayer.feature.videopicker.composables.highlights.HighlightDetailModal
+import dev.roxy.kryptonplayer.feature.videopicker.composables.highlights.HighlightsSection
 import dev.roxy.kryptonplayer.core.data.network.NetworkConfig
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -85,6 +96,14 @@ fun TmdbExploreView(
     onRetry: () -> Unit = {},
     scrollState: ScrollState = rememberScrollState(),
     seeAllGridState: LazyGridState = rememberLazyGridState(),
+    subMode: ExploreSubMode = ExploreSubMode.EXPLORE,
+    highlightsScrollState: ScrollState = rememberScrollState(),
+    onHighlightClick: (EntertainmentHighlight) -> Unit = {},
+    onToggleInterest: (String) -> Unit = {},
+    onAddCustomInterest: (String) -> Unit = {},
+    onDismissHighlightsIntro: () -> Unit = {},
+    onRefreshHighlights: () -> Unit = {},
+    onCloseHighlightDetail: () -> Unit = {},
 ) {
     val actorMinWidth = 110.dp
     val mediaMinWidth = 125.dp
@@ -224,11 +243,11 @@ fun TmdbExploreView(
                 }
             }
         }
-    } else if (tmdbExploreState.isLoading && tmdbExploreState.popularMovies.isEmpty()) {
+    } else if (tmdbExploreState.isLoading && tmdbExploreState.popularMovies.isEmpty() && subMode == ExploreSubMode.EXPLORE) {
         Column(
             modifier = modifier
                 .fillMaxSize()
-                .background(Color(0xFF07090E))
+                .background(Color(0xFF07080A))
                 .verticalScroll(rememberScrollState())
                 .padding(contentPadding)
         ) {
@@ -253,11 +272,11 @@ fun TmdbExploreView(
                 dev.roxy.kryptonplayer.core.ui.components.ExploreGridSkeleton(cardWidth = 125.dp)
             }
         }
-    } else if (tmdbExploreState.error != null && tmdbExploreState.popularMovies.isEmpty()) {
+    } else if (tmdbExploreState.error != null && tmdbExploreState.popularMovies.isEmpty() && subMode == ExploreSubMode.EXPLORE) {
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(Color(0xFF07090E))
+                .background(Color(0xFF07080A))
                 .padding(contentPadding),
             contentAlignment = Alignment.Center
         ) {
@@ -328,114 +347,188 @@ fun TmdbExploreView(
         }
     } else {
         val layoutDirection = LocalLayoutDirection.current
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .background(Color(0xFF07090E))
-                .verticalScroll(scrollState)
-                .padding(
-                    start = contentPadding.calculateStartPadding(layoutDirection),
-                    end = contentPadding.calculateEndPadding(layoutDirection),
-                )
-        ) {
-            val billboardItems = remember(tmdbExploreState.trending, tmdbExploreState.popularMovies) {
-                (tmdbExploreState.trending + tmdbExploreState.popularMovies).distinctBy { it.uniqueKey }.take(8)
+        AnimatedContent(
+            targetState = subMode,
+            transitionSpec = {
+                if (targetState == ExploreSubMode.HIGHLIGHTS) {
+                    (slideInHorizontally(
+                        animationSpec = spring(dampingRatio = 0.85f, stiffness = 450f),
+                    ) { width -> width / 4 } + fadeIn(tween(240)))
+                        .togetherWith(
+                            slideOutHorizontally(
+                                animationSpec = spring(dampingRatio = 0.85f, stiffness = 450f),
+                            ) { width -> -width / 4 } + fadeOut(tween(200))
+                        )
+                } else {
+                    (slideInHorizontally(
+                        animationSpec = spring(dampingRatio = 0.85f, stiffness = 450f),
+                    ) { width -> -width / 4 } + fadeIn(tween(240)))
+                        .togetherWith(
+                            slideOutHorizontally(
+                                animationSpec = spring(dampingRatio = 0.85f, stiffness = 450f),
+                            ) { width -> width / 4 } + fadeOut(tween(200))
+                        )
+                }
+            },
+            label = "ExploreSubModeTransition",
+            modifier = modifier.fillMaxSize(),
+        ) { mode ->
+            when (mode) {
+                ExploreSubMode.EXPLORE -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(0xFF07080A))
+                            .verticalScroll(scrollState)
+                            .padding(
+                                start = contentPadding.calculateStartPadding(layoutDirection),
+                                end = contentPadding.calculateEndPadding(layoutDirection),
+                            )
+                    ) {
+                        val billboardItems = remember(tmdbExploreState.trending, tmdbExploreState.popularMovies) {
+                            (tmdbExploreState.trending + tmdbExploreState.popularMovies).distinctBy { it.uniqueKey }.take(8)
+                        }
+
+                        if (billboardItems.isNotEmpty()) {
+                            JioHotstarHeroBillboard(
+                                items = billboardItems,
+                                topInsetPadding = contentPadding.calculateTopPadding(),
+                                onMediaClick = onTmdbMediaClick,
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                        } else {
+                            Spacer(modifier = Modifier.height(contentPadding.calculateTopPadding()))
+                        }
+
+                        // Section 1: Popular Movies
+                        ExploreSection(
+                            title = ExploreCategory.POPULAR_MOVIES.displayName,
+                            items = tmdbExploreState.popularMovies,
+                            onSeeAllClick = { onSeeAllCategoryClick(ExploreCategory.POPULAR_MOVIES) },
+                            onMediaClick = onTmdbMediaClick,
+                            onActorClick = onTmdbActorClick
+                        )
+
+                        // Section 2: Your Next Watch (Trending TV)
+                        ExploreSection(
+                            title = ExploreCategory.TRENDING_TV.displayName,
+                            items = tmdbExploreState.popularTvShows,
+                            onSeeAllClick = { onSeeAllCategoryClick(ExploreCategory.TRENDING_TV) },
+                            onMediaClick = onTmdbMediaClick,
+                            onActorClick = onTmdbActorClick
+                        )
+
+                        // Section 3: Critically Acclaimed Movies (Top Rated)
+                        ExploreSection(
+                            title = ExploreCategory.TOP_RATED_MOVIES.displayName,
+                            items = tmdbExploreState.topRatedMovies,
+                            onSeeAllClick = { onSeeAllCategoryClick(ExploreCategory.TOP_RATED_MOVIES) },
+                            onMediaClick = onTmdbMediaClick,
+                            onActorClick = onTmdbActorClick
+                        )
+
+                        // Section 4: Action & Adventure
+                        ExploreSection(
+                            title = ExploreCategory.ACTION_MOVIES.displayName,
+                            items = tmdbExploreState.actionMovies,
+                            onSeeAllClick = { onSeeAllCategoryClick(ExploreCategory.ACTION_MOVIES) },
+                            onMediaClick = onTmdbMediaClick,
+                            onActorClick = onTmdbActorClick
+                        )
+
+                        // Section 5: Top Rated TV Series
+                        ExploreSection(
+                            title = ExploreCategory.TOP_RATED_TV.displayName,
+                            items = tmdbExploreState.topRatedTvShows,
+                            onSeeAllClick = { onSeeAllCategoryClick(ExploreCategory.TOP_RATED_TV) },
+                            onMediaClick = onTmdbMediaClick,
+                            onActorClick = onTmdbActorClick
+                        )
+
+                        // Section 6: Popular Cast & Stars
+                        ExploreSection(
+                            title = ExploreCategory.POPULAR_ACTORS.displayName,
+                            items = tmdbExploreState.popularActors,
+                            onSeeAllClick = { onSeeAllCategoryClick(ExploreCategory.POPULAR_ACTORS) },
+                            onMediaClick = onTmdbMediaClick,
+                            onActorClick = onTmdbActorClick
+                        )
+
+                        // Section 7: Comedies & Fun
+                        ExploreSection(
+                            title = ExploreCategory.COMEDY_MOVIES.displayName,
+                            items = tmdbExploreState.comedyMovies,
+                            onSeeAllClick = { onSeeAllCategoryClick(ExploreCategory.COMEDY_MOVIES) },
+                            onMediaClick = onTmdbMediaClick,
+                            onActorClick = onTmdbActorClick
+                        )
+
+                        // Section 8: Sci-Fi & Supernatural
+                        ExploreSection(
+                            title = ExploreCategory.SCIFI_MOVIES.displayName,
+                            items = tmdbExploreState.scifiMovies,
+                            onSeeAllClick = { onSeeAllCategoryClick(ExploreCategory.SCIFI_MOVIES) },
+                            onMediaClick = onTmdbMediaClick,
+                            onActorClick = onTmdbActorClick
+                        )
+
+                        // Section 9: Worth The Wait (Upcoming Movies)
+                        ExploreSection(
+                            title = ExploreCategory.UPCOMING_MOVIES.displayName,
+                            items = tmdbExploreState.upcomingMovies,
+                            onSeeAllClick = { onSeeAllCategoryClick(ExploreCategory.UPCOMING_MOVIES) },
+                            onMediaClick = onTmdbMediaClick,
+                            onActorClick = onTmdbActorClick
+                        )
+
+                        Spacer(modifier = Modifier.height(contentPadding.calculateBottomPadding() + 24.dp))
+                    }
+                }
+
+                ExploreSubMode.HIGHLIGHTS -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(0xFF07080A))
+                            .verticalScroll(highlightsScrollState)
+                            .padding(
+                                start = contentPadding.calculateStartPadding(layoutDirection),
+                                end = contentPadding.calculateEndPadding(layoutDirection),
+                            ),
+                    ) {
+                        Spacer(modifier = Modifier.height(contentPadding.calculateTopPadding() + 4.dp))
+
+                        HighlightsSection(
+                            highlights = tmdbExploreState.highlights,
+                            celebrities = tmdbExploreState.celebrities,
+                            onHighlightClick = onHighlightClick,
+                            selectedInterests = tmdbExploreState.selectedInterests,
+                            onToggleInterest = onToggleInterest,
+                            onAddCustomInterest = onAddCustomInterest,
+                            hideIntroCard = tmdbExploreState.hideHighlightsIntro,
+                            onDismissIntro = onDismissHighlightsIntro,
+                            isRefreshing = tmdbExploreState.isRefreshingHighlights || tmdbExploreState.isLoading,
+                            onRefreshHighlights = onRefreshHighlights,
+                            onActorClick = onTmdbActorClick,
+                            onTmdbTitleClick = onTmdbMediaClick,
+                        )
+
+                        Spacer(modifier = Modifier.height(contentPadding.calculateBottomPadding() + 24.dp))
+                    }
+                }
             }
-
-            if (billboardItems.isNotEmpty()) {
-                JioHotstarHeroBillboard(
-                    items = billboardItems,
-                    topInsetPadding = contentPadding.calculateTopPadding(),
-                    onMediaClick = onTmdbMediaClick,
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-            } else {
-                Spacer(modifier = Modifier.height(contentPadding.calculateTopPadding()))
-            }
-
-            // Section 1: Popular Movies
-            ExploreSection(
-                title = ExploreCategory.POPULAR_MOVIES.displayName,
-                items = tmdbExploreState.popularMovies,
-                onSeeAllClick = { onSeeAllCategoryClick(ExploreCategory.POPULAR_MOVIES) },
-                onMediaClick = onTmdbMediaClick,
-                onActorClick = onTmdbActorClick
-            )
-
-            // Section 2: Your Next Watch (Trending TV)
-            ExploreSection(
-                title = ExploreCategory.TRENDING_TV.displayName,
-                items = tmdbExploreState.popularTvShows,
-                onSeeAllClick = { onSeeAllCategoryClick(ExploreCategory.TRENDING_TV) },
-                onMediaClick = onTmdbMediaClick,
-                onActorClick = onTmdbActorClick
-            )
-
-            // Section 3: Critically Acclaimed Movies (Top Rated)
-            ExploreSection(
-                title = ExploreCategory.TOP_RATED_MOVIES.displayName,
-                items = tmdbExploreState.topRatedMovies,
-                onSeeAllClick = { onSeeAllCategoryClick(ExploreCategory.TOP_RATED_MOVIES) },
-                onMediaClick = onTmdbMediaClick,
-                onActorClick = onTmdbActorClick
-            )
-
-            // Section 4: Action & Adventure
-            ExploreSection(
-                title = ExploreCategory.ACTION_MOVIES.displayName,
-                items = tmdbExploreState.actionMovies,
-                onSeeAllClick = { onSeeAllCategoryClick(ExploreCategory.ACTION_MOVIES) },
-                onMediaClick = onTmdbMediaClick,
-                onActorClick = onTmdbActorClick
-            )
-
-            // Section 5: Top Rated TV Series
-            ExploreSection(
-                title = ExploreCategory.TOP_RATED_TV.displayName,
-                items = tmdbExploreState.topRatedTvShows,
-                onSeeAllClick = { onSeeAllCategoryClick(ExploreCategory.TOP_RATED_TV) },
-                onMediaClick = onTmdbMediaClick,
-                onActorClick = onTmdbActorClick
-            )
-
-            // Section 6: Popular Cast & Stars
-            ExploreSection(
-                title = ExploreCategory.POPULAR_ACTORS.displayName,
-                items = tmdbExploreState.popularActors,
-                onSeeAllClick = { onSeeAllCategoryClick(ExploreCategory.POPULAR_ACTORS) },
-                onMediaClick = onTmdbMediaClick,
-                onActorClick = onTmdbActorClick
-            )
-
-            // Section 7: Comedies & Fun
-            ExploreSection(
-                title = ExploreCategory.COMEDY_MOVIES.displayName,
-                items = tmdbExploreState.comedyMovies,
-                onSeeAllClick = { onSeeAllCategoryClick(ExploreCategory.COMEDY_MOVIES) },
-                onMediaClick = onTmdbMediaClick,
-                onActorClick = onTmdbActorClick
-            )
-
-            // Section 8: Sci-Fi & Supernatural
-            ExploreSection(
-                title = ExploreCategory.SCIFI_MOVIES.displayName,
-                items = tmdbExploreState.scifiMovies,
-                onSeeAllClick = { onSeeAllCategoryClick(ExploreCategory.SCIFI_MOVIES) },
-                onMediaClick = onTmdbMediaClick,
-                onActorClick = onTmdbActorClick
-            )
-
-            // Section 9: Worth The Wait (Upcoming Movies)
-            ExploreSection(
-                title = ExploreCategory.UPCOMING_MOVIES.displayName,
-                items = tmdbExploreState.upcomingMovies,
-                onSeeAllClick = { onSeeAllCategoryClick(ExploreCategory.UPCOMING_MOVIES) },
-                onMediaClick = onTmdbMediaClick,
-                onActorClick = onTmdbActorClick
-            )
-
-            Spacer(modifier = Modifier.height(contentPadding.calculateBottomPadding() + 24.dp))
         }
+    }
+
+    tmdbExploreState.activeHighlightDetail?.let { activeHighlight ->
+        HighlightDetailModal(
+            highlight = activeHighlight,
+            onDismiss = onCloseHighlightDetail,
+            isLoadingDetails = tmdbExploreState.isLoadingHighlightDetail,
+            relatedHighlights = tmdbExploreState.relatedHighlights,
+            onSelectRelatedHighlight = onHighlightClick,
+            onOpenTmdbTitle = onTmdbMediaClick,
+        )
     }
 }
 
@@ -579,24 +672,24 @@ fun JioHotstarHeroBillboard(
                                 .fillMaxSize()
                                 .background(
                                     Brush.linearGradient(
-                                        colors = listOf(Color(0xFF1A1E2E), Color(0xFF07090E))
+                                        colors = listOf(Color(0xFF1A1B20), Color(0xFF07080A))
                                     )
                                 )
                         )
                     }
 
-                    // Mochy-calibrated multi-stop scrim melting seamlessly into top bar and #07090E page surface
+                    // Mochy-calibrated multi-stop scrim melting seamlessly into top bar and #07080A obsidian surface
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .drawWithCache {
                                 val scrim = Brush.verticalGradient(
-                                    0.0f to Color(0xC007090E),
-                                    0.22f to Color(0x6607090E),
-                                    0.46f to Color(0x3D07090E),
-                                    0.64f to Color(0x6607090E),
-                                    0.86f to Color(0xEB07090E),
-                                    1.0f to Color(0xFF07090E),
+                                    0.0f to Color(0xC007080A),
+                                    0.22f to Color(0x6607080A),
+                                    0.46f to Color(0x3D07080A),
+                                    0.64f to Color(0x6607080A),
+                                    0.86f to Color(0xEB07080A),
+                                    1.0f to Color(0xFF07080A),
                                     startY = 0f,
                                     endY = size.height,
                                 )
