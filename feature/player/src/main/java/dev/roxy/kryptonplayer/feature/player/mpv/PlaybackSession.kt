@@ -330,15 +330,32 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
             )
         }
 
-        val userAgent = headers.entries.firstOrNull { it.key.equals("user-agent", ignoreCase = true) }?.value
+        val sanitizedHeaders = headers.entries
+            .mapNotNull { (rawKey, rawValue) ->
+                val cleanKey = rawKey.replace("\r", "").replace("\n", "").trim()
+                val cleanVal = rawValue.replace("\r", "").replace("\n", "").trim()
+                if (cleanKey.isEmpty() || cleanVal.isEmpty()) null else cleanKey to cleanVal
+            }
+
+        val userAgent = sanitizedHeaders.firstOrNull { it.first.equals("user-agent", ignoreCase = true) }?.second
             ?: defaultUserAgent.orEmpty()
         if (userAgent != appliedUserAgent) {
             runCatching { MPVLib.setPropertyString("user-agent", userAgent) }
             appliedUserAgent = userAgent
         }
-        val extraHeaders = headers.entries
-            .filterNot { it.key.equals("user-agent", ignoreCase = true) }
-            .joinToString(",") { "${it.key}:${it.value}" }
+
+        val referer = sanitizedHeaders.firstOrNull {
+            it.first.equals("referer", ignoreCase = true) || it.first.equals("referrer", ignoreCase = true)
+        }?.second.orEmpty()
+        runCatching { MPVLib.setPropertyString("referrer", referer) }
+
+        val extraHeaders = sanitizedHeaders
+            .filterNot {
+                it.first.equals("user-agent", ignoreCase = true) ||
+                    it.first.equals("referer", ignoreCase = true) ||
+                    it.first.equals("referrer", ignoreCase = true)
+            }
+            .joinToString(",") { "${it.first}: ${it.second}" }
         runCatching { MPVLib.setPropertyString("http-header-fields", extraHeaders) }
         runCatching { MPVLib.setPropertyString("force-media-title", title) }
 

@@ -45,7 +45,27 @@ data class PlaybackMediaItem(
     val subtitleDelayMs: Long? = null,
     val subtitleSpeed: Float? = null,
     val externalSubtitles: List<Uri> = emptyList(),
+    val httpHeaders: Map<String, String> = emptyMap(),
 )
+
+/**
+ * Shared intent extra keys for passing stream metadata, headers, and subtitles into PlayerActivity.
+ * Matches standard MX/VLC intent conventions (`headers`, `subs`, `title`).
+ */
+object PlaybackIntentExtras {
+    const val EXTRA_TITLE = "title"
+    const val EXTRA_HEADERS = "headers"
+    const val EXTRA_HTTP_HEADERS_JSON = "http_headers_json"
+    const val EXTRA_SUBS = "subs"
+    const val EXTRA_SUBS_NAME = "subs.name"
+    const val EXTRA_SUBS_ENABLE = "subs.enable"
+
+    /** Converts a header map into alternating `[key, value, ...]` pairs expected by `EXTRA_HEADERS`. */
+    fun toHeaderArray(headers: Map<String, String>): Array<String> {
+        if (headers.isEmpty()) return emptyArray()
+        return headers.entries.flatMap { listOf(it.key, it.value) }.toTypedArray()
+    }
+}
 
 data class PlaybackFailure(
     val message: String,

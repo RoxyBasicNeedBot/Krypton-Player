@@ -3,8 +3,10 @@ package dev.roxy.kryptonplayer.feature.player.utils
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import dev.roxy.kryptonplayer.core.common.playback.PlaybackIntentExtras
 import dev.roxy.kryptonplayer.feature.player.PlayerActivity
 import dev.roxy.kryptonplayer.feature.player.extensions.getParcelableUriArray
+import org.json.JSONObject
 
 class PlayerApi(val activity: PlayerActivity) {
     private val extras: Bundle? = activity.intent.extras
@@ -41,6 +43,43 @@ class PlayerApi(val activity: PlayerActivity) {
         if (extras == null) return emptyList()
         val videoList = extras.getParcelableUriArray(API_VIDEO_LIST) ?: return emptyList()
         return videoList.map { it.toString() }
+    }
+
+    /**
+     * Reads optional HTTP request headers passed via standard MX-style `headers` StringArray
+     * (`[key, value, ...]`) or `http_headers_json` map JSON string.
+     */
+    fun getHeaders(): Map<String, String> {
+        if (extras == null) return emptyMap()
+        val result = linkedMapOf<String, String>()
+
+        val rawArray = extras.getStringArray(PlaybackIntentExtras.EXTRA_HEADERS)
+        if (rawArray != null) {
+            var i = 0
+            while (i + 1 < rawArray.size) {
+                val key = rawArray[i].trim()
+                val value = rawArray[i + 1].trim()
+                if (key.isNotEmpty() && value.isNotEmpty()) {
+                    result[key] = value
+                }
+                i += 2
+            }
+        }
+
+        val rawJson = extras.getString(PlaybackIntentExtras.EXTRA_HTTP_HEADERS_JSON)
+        if (!rawJson.isNullOrBlank()) {
+            runCatching {
+                val json = JSONObject(rawJson)
+                json.keys().forEach { key ->
+                    val valStr = json.optString(key).trim()
+                    if (key.isNotBlank() && valStr.isNotEmpty()) {
+                        result[key.trim()] = valStr
+                    }
+                }
+            }
+        }
+
+        return result
     }
 
     fun getResult(isPlaybackFinished: Boolean, duration: Long, position: Long): Intent {

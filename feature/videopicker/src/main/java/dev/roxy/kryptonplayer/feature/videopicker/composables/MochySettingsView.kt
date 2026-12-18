@@ -99,7 +99,9 @@ import dev.roxy.kryptonplayer.core.data.update.AppUpdateInfo
 import dev.roxy.kryptonplayer.core.data.update.AppUpdateManager
 import dev.roxy.kryptonplayer.core.data.update.UpdateState
 import dev.roxy.kryptonplayer.core.ui.components.MochyNetworkStreamSheet
+import dev.roxy.kryptonplayer.core.ui.components.NetworkStreamPlayPayload
 import dev.roxy.kryptonplayer.core.ui.components.UpdateBottomSheet
+import dev.roxy.kryptonplayer.core.ui.components.launchNetworkStreamIntent
 import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -1004,16 +1006,11 @@ fun MochySettingsView(
             onDismiss = { showNetworkStreamDialog = false },
             onPlayStream = { trimmed ->
                 showNetworkStreamDialog = false
-                try {
-                    val intent = Intent(Intent.ACTION_VIEW).apply {
-                        setDataAndType(Uri.parse(trimmed), "video/*")
-                        setPackage(context.packageName)
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    context.startActivity(intent)
-                } catch (_: Exception) {
-                    Toast.makeText(context, "Could not open stream", Toast.LENGTH_SHORT).show()
-                }
+                launchNetworkStreamIntent(context, NetworkStreamPlayPayload(url = trimmed))
+            },
+            onPlayResolvedStream = { payload ->
+                showNetworkStreamDialog = false
+                launchNetworkStreamIntent(context, payload)
             },
         )
     }

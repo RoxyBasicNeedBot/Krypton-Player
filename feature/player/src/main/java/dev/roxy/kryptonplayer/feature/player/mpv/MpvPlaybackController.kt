@@ -582,6 +582,7 @@ class MpvPlaybackController @Inject constructor(
             initialPositionSeconds = startSeconds,
             startPaused = !playWhenReady,
             title = resolvedItem.title,
+            headers = resolvedItem.httpHeaders,
         )
         applyLoopFileProperty(_state.value.repeatMode)
         if (playWhenReady) {

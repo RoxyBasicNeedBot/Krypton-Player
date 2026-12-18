@@ -222,9 +222,12 @@ class PlayerActivity : ComponentActivity() {
 
         val snap = playbackController.state.value
         val currentItem = snap.currentItem
+        val incomingHeaders = playerApi.getHeaders()
         val isSessionActive = !snap.isEnded && !snap.isIdle && snap.error == null && snap.playlist.isNotEmpty()
         val returningFromBackground = !isIntentNew && currentItem != null && isSessionActive
-        val isNewUriTheCurrentMediaItem = currentItem?.uri?.toString() == uri.toString() && isSessionActive
+        val isNewUriTheCurrentMediaItem = currentItem?.uri?.toString() == uri.toString() &&
+            currentItem.httpHeaders == incomingHeaders &&
+            isSessionActive
 
         if (returningFromBackground || isNewUriTheCurrentMediaItem) {
             isIntentNew = false
@@ -269,6 +272,7 @@ class PlayerActivity : ComponentActivity() {
         val apiTitle = playerApi.title
         val apiPosition = playerApi.position?.toLong()
         val apiSubs = playerApi.getSubs().map { it.uri }
+        val apiHeaders = playerApi.getHeaders()
 
         val mediaContentUri = if (isTelegramMedia) {
             null
@@ -307,12 +311,14 @@ class PlayerActivity : ComponentActivity() {
                     parsedUri.lastPathSegment ?: ""
                 }
                 val itemSubs = if (index == indexToPlay) apiSubs else emptyList()
+                val itemHeaders = if (index == indexToPlay) apiHeaders else emptyMap()
                 dev.roxy.kryptonplayer.core.common.playback.PlaybackMediaItem(
                     mediaId = itemUriStr,
                     uri = parsedUri,
                     title = streamTitle,
                     positionMs = if (index == indexToPlay) apiPosition ?: 0L else 0L,
                     externalSubtitles = itemSubs,
+                    httpHeaders = itemHeaders,
                 )
             }
             indexToPlay to items

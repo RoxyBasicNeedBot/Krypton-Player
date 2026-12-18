@@ -2,7 +2,6 @@ package dev.roxy.kryptonplayer.settings
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -53,6 +52,8 @@ import dev.roxy.kryptonplayer.core.ui.components.MochiActionSheetHeader
 import dev.roxy.kryptonplayer.core.ui.components.MochiActionSheetRow
 import dev.roxy.kryptonplayer.core.ui.components.MochyMotion
 import dev.roxy.kryptonplayer.core.ui.components.MochyNetworkStreamSheet
+import dev.roxy.kryptonplayer.core.ui.components.NetworkStreamPlayPayload
+import dev.roxy.kryptonplayer.core.ui.components.launchNetworkStreamIntent
 import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
 import dev.roxy.kryptonplayer.settings.composables.AllSettingsContent
 import dev.roxy.kryptonplayer.settings.composables.DumpLogIssueSheet
@@ -216,15 +217,11 @@ fun SettingsScreen(
             onDismiss = { showNetworkStreamDialog = false },
             onDone = { url ->
                 showNetworkStreamDialog = false
-                runCatching {
-                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                        setPackage(context.packageName)
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    context.startActivity(intent)
-                }.onFailure {
-                    Toast.makeText(context, "Unable to open stream URL", Toast.LENGTH_SHORT).show()
-                }
+                launchNetworkStreamIntent(context, NetworkStreamPlayPayload(url = url))
+            },
+            onResolved = { payload ->
+                showNetworkStreamDialog = false
+                launchNetworkStreamIntent(context, payload)
             },
         )
     }
@@ -387,10 +384,12 @@ private fun SettingsQuickMenu(
 private fun SettingsNetworkUrlDialog(
     onDismiss: () -> Unit,
     onDone: (String) -> Unit,
+    onResolved: (NetworkStreamPlayPayload) -> Unit,
 ) {
     MochyNetworkStreamSheet(
         onDismiss = onDismiss,
         onPlayStream = onDone,
+        onPlayResolvedStream = onResolved,
     )
 }
 
