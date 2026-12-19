@@ -328,11 +328,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`f00fef9`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/f00fef9fffcbaf00a6e8b9aa82c4eb9cba8da39d) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 19, 2026 |
 | [`1ded07f`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/1ded07f7bfafc728be325f95a921766dc63b1f8f) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 19, 2026 |
 | [`4e7c927`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/4e7c927d76ed7ff223f0fefbd59b292a9ab64656) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 19, 2026 |
 | [`620025d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/620025d507979a228e1e6e290135d53b15fa2c57) | perf(nav,settings): eliminate 4th-nav tab transition lag | `@RoxyBasicNeedBot` | Dec 19, 2026 |
 | [`0c79eb9`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/0c79eb9afab650f97f487307d6a66968399407fd) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 19, 2026 |
-| [`e89123f`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/e89123f3b221086410a98c41a154dd713ca2421a) | feat(settings,player): remove rotating icons, match Mochi card layout... | `@RoxyBasicNeedBot` | Dec 19, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
