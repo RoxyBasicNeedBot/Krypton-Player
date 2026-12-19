@@ -381,7 +381,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `█████████████████░░░` **84%** (21 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 19, 2026 • 11:14 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 19, 2026 • 12:50 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -392,11 +392,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`de99585`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/de995856b7e30d2a0c4a6bb35482abcf7305d374) | feat(stream,skip,discord): CloudStream/Vidara extractors, Telegram Cl... | `@RoxyBasicNeedBot` | Dec 19, 2026 |
+| [`580764e`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/580764e3bb42d6224013fde9c13877867c5078f9) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 19, 2026 |
 | [`4b6bce6`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/4b6bce6ce3135a5d7bf433658a6127db8c981feb) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 19, 2026 |
 | [`971f1db`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/971f1db4dc01d312694954196225c99f753f26c9) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 19, 2026 |
 | [`ce8f3ed`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/ce8f3eddc70414582f320a542f95e0542bed8104) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 18, 2026 |
-| [`d51af3f`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/d51af3f60df7c064d07611c135e4910fd5df5770) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 18, 2026 |
-| [`c9e6651`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c9e66512f1e1f2a595bfeadacc428d0b5b09f912) | fix(settings): restore missing android.net.Uri import in SettingsScreen | `@RoxyBasicNeedBot` | Dec 18, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
