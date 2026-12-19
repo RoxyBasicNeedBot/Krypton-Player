@@ -89,4 +89,36 @@ class DiscordPresenceTest {
         assertTrue(parsed.avatarUrl?.endsWith(".gif?size=256") == true)
         assertEquals(parsed, DiscordProfile.fromJsonString(parsed.toJsonString()))
     }
+
+    @Test
+    fun `public http url filter rejects local and loopback uris`() {
+        assertTrue(NowPlayingVideo.isPublicHttpUrl("https://a.uguu.se/thumb.jpg"))
+        assertTrue(NowPlayingVideo.isPublicHttpUrl("http://example.com/poster.png"))
+        assertTrue(!NowPlayingVideo.isPublicHttpUrl("http://127.0.0.1:8080/thumb.jpg"))
+        assertTrue(!NowPlayingVideo.isPublicHttpUrl("http://localhost/thumb.jpg"))
+        assertTrue(!NowPlayingVideo.isPublicHttpUrl("http://192.168.1.5/thumb.jpg"))
+        assertTrue(!NowPlayingVideo.isPublicHttpUrl("content://media/external/video/media/42"))
+        assertTrue(!NowPlayingVideo.isPublicHttpUrl("file:///storage/emulated/0/thumb.jpg"))
+        assertTrue(!NowPlayingVideo.isPublicHttpUrl("tdlib://stream?chatId=1&messageId=2"))
+    }
+
+    @Test
+    fun `hosted thumbnail override applies and playing mode omits end timestamp`() {
+        val settings = PresenceSettings(
+            enabled = true,
+            kind = PresenceKind.PLAYING,
+            largeImage = PresenceImage.ARTWORK,
+            smallImage = PresenceImage.PLAYBACK_STATUS,
+        )
+        val payload = PresenceActivityPayload.build(
+            video = sampleVideo,
+            settings = settings,
+            nowMs = 1_700_000_000_000L,
+            hostedLargeOverride = "https://a.uguu.se/sample.jpg",
+        )
+        assertEquals("https://a.uguu.se/sample.jpg", payload.largeImageUrl)
+        assertEquals(PresenceFormatter.STATUS_PLAY_URL, payload.smallImageUrl)
+        assertNotNull(payload.startMs)
+        assertNull(payload.endMs)
+    }
 }

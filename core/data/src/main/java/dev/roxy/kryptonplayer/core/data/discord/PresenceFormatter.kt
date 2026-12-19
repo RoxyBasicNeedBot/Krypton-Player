@@ -8,11 +8,11 @@ import kotlin.math.abs
 object PresenceFormatter {
     const val APP_NAME = "Krypton Player"
 
-    /** Default public image assets Discord can proxy safely over HTTPS. */
+    /** Default public image assets verified present on GitHub main branch for Discord proxying. */
     const val LOGO_URL =
         "https://raw.githubusercontent.com/RoxyBasicNeedBot/Krypton-Player/main/assets/logo.png"
     const val STATUS_PLAY_URL =
-        "https://raw.githubusercontent.com/RoxyBasicNeedBot/Krypton-Player/main/assets/icons/play.png"
+        "https://raw.githubusercontent.com/RoxyBasicNeedBot/Krypton-Player/main/assets/icons/play-logo-badge.png"
 
     val Placeholders: List<Pair<String, String>> = listOf(
         "{title}" to "Video / Movie title",
@@ -133,18 +133,22 @@ data class PresenceActivityPayload(
             video: NowPlayingVideo,
             settings: PresenceSettings,
             nowMs: Long = System.currentTimeMillis(),
+            hostedLargeOverride: String? = null,
+            hostedSmallOverride: String? = null,
         ): PresenceActivityPayload {
-            val (start, end) = calculateTimestamps(video, nowMs)
+            val (start, end) = calculateTimestamps(video, settings.kind, nowMs)
             val resolvedLarge = resolvePictureUrl(
                 choice = settings.largeImage,
                 customUrl = settings.largeCustomImage,
                 video = video,
+                hostedOverride = hostedLargeOverride,
                 defaultFallback = PresenceFormatter.LOGO_URL,
             )
             val resolvedSmall = resolvePictureUrl(
                 choice = settings.smallImage,
                 customUrl = settings.smallCustomImage,
                 video = video,
+                hostedOverride = hostedSmallOverride,
                 defaultFallback = null,
             )
             val buttons = listOf(settings.button1, settings.button2).mapNotNull { config ->
@@ -171,23 +175,31 @@ data class PresenceActivityPayload(
             choice: PresenceImage,
             customUrl: String,
             video: NowPlayingVideo,
+            hostedOverride: String?,
             defaultFallback: String?,
         ): String? = when (choice) {
             PresenceImage.OFF -> null
-            PresenceImage.ARTWORK -> video.artworkUrl ?: defaultFallback ?: PresenceFormatter.LOGO_URL
+            PresenceImage.ARTWORK -> hostedOverride?.takeIf(NowPlayingVideo::isPublicHttpUrl)
+                ?: video.artworkUrl?.takeIf(NowPlayingVideo::isPublicHttpUrl)
+                ?: defaultFallback
+                ?: PresenceFormatter.LOGO_URL
             PresenceImage.APP_LOGO -> PresenceFormatter.LOGO_URL
-            PresenceImage.PLAYBACK_STATUS -> PresenceFormatter.LOGO_URL
-            PresenceImage.CUSTOM -> customUrl.trim().takeIf {
-                it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)
-            } ?: defaultFallback
+            PresenceImage.PLAYBACK_STATUS -> PresenceFormatter.STATUS_PLAY_URL
+            PresenceImage.CUSTOM -> hostedOverride?.takeIf(NowPlayingVideo::isPublicHttpUrl)
+                ?: customUrl.trim().takeIf(NowPlayingVideo::isPublicHttpUrl)
+                ?: defaultFallback
         }
 
-        private fun calculateTimestamps(video: NowPlayingVideo, nowMs: Long): Pair<Long?, Long?> {
+        private fun calculateTimestamps(
+            video: NowPlayingVideo,
+            kind: PresenceKind,
+            nowMs: Long,
+        ): Pair<Long?, Long?> {
             if (!video.isPlaying || video.durationMs <= 0L) return null to null
             val speed = video.speed.coerceAtLeast(0.1f)
             val start = nowMs - (video.positionAt(nowMs) / speed).toLong()
             val end = start + (video.durationMs / speed).toLong()
-            return start to end
+            return start to end.takeIf { kind != PresenceKind.PLAYING }
         }
     }
 }

@@ -274,6 +274,8 @@ data class NowPlayingVideo(
     val title: String,
     val subtitle: String? = null,
     val artworkUrl: String? = null,
+    val videoUri: String? = null,
+    val localArtworkSource: String? = null,
     val durationMs: Long = 0L,
     val positionMs: Long = 0L,
     val isPlaying: Boolean = false,
@@ -334,7 +336,9 @@ data class NowPlayingVideo(
                 else -> ""
             }
             val sourceLabel = when {
-                uriStr.contains("127.0.0.1") && uriStr.contains("telegram", ignoreCase = true) -> "Telegram Cloud"
+                uriStr.startsWith("tdlib://", ignoreCase = true) ||
+                    uriStr.contains("offline_media", ignoreCase = true) ||
+                    (uriStr.contains("127.0.0.1") && uriStr.contains("telegram", ignoreCase = true)) -> "Telegram Cloud"
                 uriStr.startsWith("http://", ignoreCase = true) || uriStr.startsWith("https://", ignoreCase = true) -> "Network Stream"
                 uriStr.startsWith("smb://", ignoreCase = true) || uriStr.startsWith("webdav", ignoreCase = true) -> "LAN Cinema"
                 else -> "Local Cinema"
@@ -342,15 +346,18 @@ data class NowPlayingVideo(
 
             val qualityParts = listOf(resBadge, codecBadge, hdrBadge).filter { it.isNotBlank() }
             val qualitySummary = if (qualityParts.isNotEmpty()) qualityParts.joinToString(" · ") else "libmpv Engine"
-            val art = item.artworkUri?.toString()?.takeIf {
-                it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)
-            }
+            val rawArt = item.artworkUri?.toString()?.takeIf { it.isNotBlank() }
+            val isPublicWebArt = rawArt != null && isPublicHttpUrl(rawArt)
+            val publicArtUrl = if (isPublicWebArt) rawArt else null
+            val localArtSource = if (rawArt != null && !isPublicWebArt) rawArt else null
 
             return NowPlayingVideo(
                 mediaId = item.mediaId.ifBlank { uriStr },
                 title = cleanTitle,
                 subtitle = item.artist?.takeIf { it.isNotBlank() },
-                artworkUrl = art,
+                artworkUrl = publicArtUrl,
+                videoUri = uriStr,
+                localArtworkSource = localArtSource,
                 durationMs = snapshot.durationMs.coerceAtLeast(item.durationMs),
                 positionMs = snapshot.currentPositionMs.coerceAtLeast(0L),
                 isPlaying = snapshot.isPlaying,
@@ -362,6 +369,19 @@ data class NowPlayingVideo(
                 sourceLabel = sourceLabel,
                 readAtMs = System.currentTimeMillis(),
             )
+        }
+
+        fun isPublicHttpUrl(raw: String): Boolean {
+            val lower = raw.trim().lowercase()
+            if (!lower.startsWith("https://") && !lower.startsWith("http://")) return false
+            val host = lower.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore(':')
+            return host.isNotBlank() &&
+                host != "localhost" &&
+                !host.startsWith("127.") &&
+                !host.startsWith("10.") &&
+                !host.startsWith("192.168.") &&
+                !host.startsWith("169.254.") &&
+                host != "::1"
         }
 
         private fun cleanVideoTitle(raw: String): String {

@@ -7,6 +7,8 @@ import com.google.gson.JsonParser
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.roxy.kryptonplayer.core.common.di.ApplicationScope
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackStateSnapshot
+import dev.roxy.kryptonplayer.core.data.cache.TelegramImageDiskCache
+import dev.roxy.kryptonplayer.core.data.tdlib.TdlibMediaResolver
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +43,8 @@ class DiscordPresenceManager @Inject constructor(
     @ApplicationScope private val applicationScope: CoroutineScope,
     private val auth: DiscordAuthManager,
     private val http: DiscordHttpClient,
+    private val telegramImageDiskCache: TelegramImageDiskCache,
+    private val tdlibMediaResolver: TdlibMediaResolver,
 ) {
     private val prefs by lazy {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -79,6 +83,33 @@ class DiscordPresenceManager @Inject constructor(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > 256
     }
     private val refusedUrls = ConcurrentHashMap.newKeySet<String>()
+    private val thumbnailUploader = DiscordThumbnailUploader(
+        context = context,
+        scope = applicationScope,
+        resolveTelegramThumbnail = ::resolveTelegramThumbnailPath,
+        onReady = ::nudge,
+    )
+
+    private suspend fun resolveTelegramThumbnailPath(
+        chatId: Long?,
+        messageId: Long?,
+        thumbFileId: String?,
+        videoFileId: String?,
+    ): String? {
+        val msgKey = if (chatId != null && messageId != null) "thumb_${chatId}_$messageId" else null
+        val thumbKey = thumbFileId?.takeIf { it.isNotBlank() }?.let { "thumb_$it" }
+        val fileKey = videoFileId?.takeIf { it.isNotBlank() }?.let { "thumb_$it" }
+        val cached = (msgKey?.let { telegramImageDiskCache.getCachedFile(it) })
+            ?: (thumbKey?.let { telegramImageDiskCache.getCachedFile(it) })
+            ?: (fileKey?.let { telegramImageDiskCache.getCachedFile(it) })
+        if (cached != null) return cached.absolutePath
+        if (chatId == null && messageId == null && thumbFileId.isNullOrBlank()) return null
+        return tdlibMediaResolver.resolveThumbnail(
+            chatId = chatId,
+            messageId = messageId,
+            thumbFileId = thumbFileId,
+        )
+    }
 
     private data class SentFrame(
         val activity: PresenceActivityPayload,
@@ -157,7 +188,7 @@ class DiscordPresenceManager @Inject constructor(
                 _connection.value = PresenceConnection.IDLE
                 return
             }
-            dispatchActivity(PresenceActivityPayload.build(video, currentSettings, now), currentSettings.refreshSeconds)
+            dispatchActivity(buildActivityWithThumbnails(video, currentSettings, now), currentSettings.refreshSeconds)
             delay(remaining)
             clearAndDisconnect()
             _connection.value = PresenceConnection.IDLE
@@ -166,9 +197,33 @@ class DiscordPresenceManager @Inject constructor(
 
         while (true) {
             val now = System.currentTimeMillis()
-            dispatchActivity(PresenceActivityPayload.build(video, currentSettings, now), currentSettings.refreshSeconds)
+            dispatchActivity(buildActivityWithThumbnails(video, currentSettings, now), currentSettings.refreshSeconds)
             delay(currentSettings.refreshSeconds.coerceIn(3, 60) * 1000L)
         }
+    }
+
+    private fun buildActivityWithThumbnails(
+        video: NowPlayingVideo,
+        currentSettings: PresenceSettings,
+        nowMs: Long,
+    ): PresenceActivityPayload {
+        val hostedLarge = when (currentSettings.largeImage) {
+            PresenceImage.ARTWORK -> thumbnailUploader.urlForVideo(video)
+            PresenceImage.CUSTOM -> thumbnailUploader.urlForLocalImage(currentSettings.largeCustomImage)
+            else -> null
+        }
+        val hostedSmall = when (currentSettings.smallImage) {
+            PresenceImage.ARTWORK -> thumbnailUploader.urlForVideo(video)
+            PresenceImage.CUSTOM -> thumbnailUploader.urlForLocalImage(currentSettings.smallCustomImage)
+            else -> null
+        }
+        return PresenceActivityPayload.build(
+            video = video,
+            settings = currentSettings,
+            nowMs = nowMs,
+            hostedLargeOverride = hostedLarge,
+            hostedSmallOverride = hostedSmall,
+        )
     }
 
     private suspend fun dispatchActivity(activity: PresenceActivityPayload, refreshSeconds: Int) {
@@ -185,6 +240,8 @@ class DiscordPresenceManager @Inject constructor(
             lastSent = SentFrame(activity, largeAsset, smallAsset)
             recentSendTimestamps.addLast(System.currentTimeMillis())
             _connection.value = PresenceConnection.LIVE
+        } else {
+            _connection.value = PresenceConnection.RETRYING
         }
     }
 
@@ -231,7 +288,13 @@ class DiscordPresenceManager @Inject constructor(
             identifyToken = authHeader,
             onClosed = { code -> handleGatewayClosed(client, code, authHeader) },
         )
-        return if (client.connect()) {
+        val connected = try {
+            client.connect()
+        } catch (e: CancellationException) {
+            client.close()
+            throw e
+        }
+        return if (connected) {
             connectFailures = 0
             nextConnectAtMs = 0L
             gateway = client
@@ -278,16 +341,18 @@ class DiscordPresenceManager @Inject constructor(
         authHeader: String,
     ): Pair<String?, String?> {
         if (clientId.isNullOrBlank()) return null to null
-        val candidates = listOfNotNull(activity.largeImageUrl, activity.smallImageUrl).distinct()
+        val candidates = listOfNotNull(activity.largeImageUrl, activity.smallImageUrl)
+            .filter(NowPlayingVideo::isPublicHttpUrl)
+            .distinct()
         val missing = candidates.filter { url ->
             url !in refusedUrls && synchronized(assetCache) { url !in assetCache }
         }
         if (missing.isNotEmpty()) {
             registerExternalAssets(clientId, missing, authHeader)
         }
-        return synchronized(assetCache) {
-            activity.largeImageUrl?.let { assetCache[it] } to activity.smallImageUrl?.let { assetCache[it] }
-        }
+        val resolvedLarge = activity.largeImageUrl?.let { synchronized(assetCache) { assetCache[it] } }
+        val resolvedSmall = activity.smallImageUrl?.let { synchronized(assetCache) { assetCache[it] } }
+        return resolvedLarge to resolvedSmall
     }
 
     private suspend fun registerExternalAssets(
@@ -312,7 +377,15 @@ class DiscordPresenceManager @Inject constructor(
             registerExternalAssets(clientId, urls, "Bearer $refreshed", retriedAfterRefresh = true)
             return
         }
-        if (!reply.ok) return
+        if (!reply.ok) {
+            // If a batch failed (e.g. Discord rejected one custom host), retry individually so valid images still appear
+            if (urls.size > 1) {
+                urls.forEach { singleUrl ->
+                    registerExternalAssets(clientId, listOf(singleUrl), authHeader, retriedAfterRefresh = true)
+                }
+            }
+            return
+        }
 
         val registered = runCatching { JsonParser.parseString(reply.body).asJsonArray }.getOrNull() ?: return
         synchronized(assetCache) {

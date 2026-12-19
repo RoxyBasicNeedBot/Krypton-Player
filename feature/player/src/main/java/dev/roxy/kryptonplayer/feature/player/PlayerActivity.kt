@@ -273,6 +273,9 @@ class PlayerActivity : ComponentActivity() {
         val apiPosition = playerApi.position?.toLong()
         val apiSubs = playerApi.getSubs().map { it.uri }
         val apiHeaders = playerApi.getHeaders()
+        val apiArtworkUri = currentIntent.getStringExtra("artwork_uri")
+            ?.takeIf { it.isNotBlank() }
+            ?.toUri()
 
         val mediaContentUri = if (isTelegramMedia) {
             null
@@ -316,6 +319,7 @@ class PlayerActivity : ComponentActivity() {
                     mediaId = itemUriStr,
                     uri = parsedUri,
                     title = streamTitle,
+                    artworkUri = if (index == indexToPlay) apiArtworkUri else null,
                     positionMs = if (index == indexToPlay) apiPosition ?: 0L else 0L,
                     externalSubtitles = itemSubs,
                     httpHeaders = itemHeaders,

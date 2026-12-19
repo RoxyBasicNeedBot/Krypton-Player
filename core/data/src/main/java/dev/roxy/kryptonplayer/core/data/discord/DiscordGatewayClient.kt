@@ -21,7 +21,7 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.random.Random
 
-/** Single WebSocket session with Discord's v10 Gateway supporting Rich Presence frames. */
+/** Single WebSocket session with Discord's v9 Gateway supporting Social SDK Rich Presence frames. */
 internal class DiscordGatewayClient(
     private val http: DiscordHttpClient,
     private val identifyToken: String,
@@ -123,7 +123,7 @@ internal class DiscordGatewayClient(
         val payload = JsonObject().apply {
             addProperty("token", identifyToken)
             addProperty("capabilities", CAPABILITIES)
-            addProperty("intents", 0)
+            addProperty("intents", INTENTS)
             add("properties", properties)
         }
         sendFrame(OP_IDENTIFY, payload)
@@ -156,6 +156,10 @@ internal class DiscordGatewayClient(
             onMessage(text)
         }
 
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            close(code)
+        }
+
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
             close(code)
         }
@@ -181,8 +185,11 @@ internal class DiscordGatewayClient(
         private const val OP_HELLO = 10
         private const val OP_HEARTBEAT_ACK = 11
 
-        private const val CAPABILITIES = 16381
+        // Exact Discord Social SDK capability & intent bitmasks required for OAuth2 Rich Presence
+        private const val CAPABILITIES = (1 shl 4) or (1 shl 5) or (1 shl 12) or (1 shl 16)
+        private const val INTENTS = (1 shl 12) or (1 shl 18) or (1 shl 19) or (1 shl 22) or
+            (1 shl 27) or (1 shl 28) or (1 shl 29)
         private const val DEFAULT_HEARTBEAT_MS = 41_250L
-        private const val READY_TIMEOUT_MS = 15_000L
+        private const val READY_TIMEOUT_MS = 20_000L
     }
 }

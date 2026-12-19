@@ -320,7 +320,8 @@ object IntroSkipParser {
         if (segments.isEmpty()) return emptyList()
         val valid = segments.mapNotNull { seg ->
             // Reject explicitly low-confidence crowdsourced timestamps
-            if (seg.confidence != null && seg.confidence < MIN_CONFIDENCE) return@mapNotNull null
+            val conf = seg.confidence
+            if (conf != null && conf < MIN_CONFIDENCE) return@mapNotNull null
 
             val clampedStart = if (durationMs > 0L) seg.startMs.coerceIn(0L, durationMs) else seg.startMs.coerceAtLeast(0L)
             val clampedEnd = if (durationMs > 0L) seg.endMs.coerceIn(0L, durationMs) else seg.endMs.coerceAtLeast(0L)

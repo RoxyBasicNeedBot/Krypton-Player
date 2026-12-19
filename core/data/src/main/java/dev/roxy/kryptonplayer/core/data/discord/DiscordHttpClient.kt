@@ -106,7 +106,7 @@ class DiscordHttpClient @Inject constructor() {
 
     companion object {
         const val API_BASE = "https://discord.com/api/v10"
-        const val GATEWAY_URL = "wss://gateway.discord.gg/?v=10&encoding=json"
+        const val GATEWAY_URL = "wss://gateway.discord.gg/?v=9&encoding=json"
         private const val USER_AGENT = "KryptonPlayer-DiscordRPC/1.0 (Android)"
     }
 }
