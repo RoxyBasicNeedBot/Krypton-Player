@@ -93,6 +93,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackController
+import dev.roxy.kryptonplayer.core.model.SkipSegment
 import dev.roxy.kryptonplayer.core.model.VideoContentScale
 import dev.roxy.kryptonplayer.core.ui.R
 import dev.roxy.kryptonplayer.core.ui.extensions.copy
@@ -151,6 +152,7 @@ fun ControlsBottomView(
     thumbnailState: SeekbarThumbnailState? = null,
     audioOutputDevice: AudioOutputDevice? = null,
     onAudioOutputClick: () -> Unit = {},
+    skipSegments: List<SkipSegment> = emptyList(),
 ) {
 
     val systemBarsPadding = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
@@ -220,6 +222,7 @@ fun ControlsBottomView(
             isPlaying = mediaPresentationState.isPlaying,
             showThumbnails = showThumbnails,
             thumbnailState = thumbnailState,
+            skipSegments = skipSegments,
         )
 
         // Bottom Actions Row: primary controls on main row + expandable arrow tray for secondary tools
@@ -454,6 +457,7 @@ private fun PlayerSeekbar(
     isPlaying: Boolean,
     showThumbnails: Boolean = false,
     thumbnailState: SeekbarThumbnailState? = null,
+    skipSegments: List<SkipSegment> = emptyList(),
 ) {
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubPosition by remember { mutableFloatStateOf(0f) }
@@ -543,6 +547,30 @@ private fun PlayerSeekbar(
                         }
                     }
                 }
+                }
+                // Overlay subtle colored Intro / Recap / Outro / Credits / Preview markers across ALL slider styles
+                if (skipSegments.isNotEmpty() && duration > 0f) {
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp)
+                            .height(4.dp)
+                            .align(Alignment.Center),
+                    ) {
+                        val w = size.width
+                        val h = size.height
+                        skipSegments.forEach { seg ->
+                            val startF = (seg.startMs.toFloat() / duration).coerceIn(0f, 1f)
+                            val endF = (seg.endMs.toFloat() / duration).coerceIn(startF, 1f)
+                            val segWidth = ((endF - startF) * w).coerceAtLeast(3.dp.toPx())
+                            drawRoundRect(
+                                color = Color(seg.type.colorArgb).copy(alpha = 0.88f),
+                                topLeft = Offset(startF * w, 0f),
+                                size = Size(segWidth, h),
+                                cornerRadius = CornerRadius(h / 2f, h / 2f),
+                            )
+                        }
+                    }
                 }
             }
         }

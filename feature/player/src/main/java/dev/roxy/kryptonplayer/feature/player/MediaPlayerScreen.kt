@@ -113,6 +113,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -219,7 +221,60 @@ fun MediaPlayerScreen(
     val audioOutputState = rememberAudioOutputState()
     var showAudioOutputSheet by rememberSaveable { mutableStateOf(false) }
     val hasLyrics by viewModel.hasLyrics.collectAsStateWithLifecycle()
+    val skipSegments by viewModel.skipSegments.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
+
+    // Trigger multi-provider Intro / Outro / Recap / Credits / Preview lookup once duration is known
+    LaunchedEffect(
+        mediaPresentationState.currentUri,
+        metadataState.title,
+        mediaPresentationState.duration,
+        playerPreferences.enableIntroSkip,
+        playerPreferences.introSkipProvider,
+    ) {
+        viewModel.loadSkipSegmentsForMedia(
+            mediaUri = mediaPresentationState.currentUri?.toString(),
+            mediaTitle = metadataState.title,
+            fileName = mediaPresentationState.currentUri?.lastPathSegment,
+            durationMs = mediaPresentationState.duration,
+            enabled = playerPreferences.enableIntroSkip,
+            providerId = playerPreferences.introSkipProvider,
+        )
+    }
+
+    val handledAutoSkipKeys = remember(mediaPresentationState.currentUri) { mutableSetOf<String>() }
+    val dismissedSkipKeys = remember(mediaPresentationState.currentUri) { mutableSetOf<String>() }
+    var dismissedVersion by remember(mediaPresentationState.currentUri) { mutableStateOf(0) }
+
+    val activeSkipSegment by remember(skipSegments, mediaPresentationState.position, dismissedVersion) {
+        derivedStateOf {
+            val pos = mediaPresentationState.position
+            skipSegments.firstOrNull { seg ->
+                pos in seg.startMs until (seg.endMs - 1000L).coerceAtLeast(seg.startMs + 1000L) &&
+                    seg.uniqueKey !in dismissedSkipKeys
+            }
+        }
+    }
+
+    LaunchedEffect(
+        activeSkipSegment?.uniqueKey,
+        playerPreferences.autoSkipIntro,
+        playerPreferences.autoSkipOutro,
+        playerPreferences.autoSkipRecap,
+    ) {
+        val seg = activeSkipSegment ?: return@LaunchedEffect
+        val shouldAutoSkip = when (seg.type) {
+            dev.roxy.kryptonplayer.core.model.SkipSegmentType.INTRO -> playerPreferences.autoSkipIntro
+            dev.roxy.kryptonplayer.core.model.SkipSegmentType.OUTRO,
+            dev.roxy.kryptonplayer.core.model.SkipSegmentType.CREDITS -> playerPreferences.autoSkipOutro
+            dev.roxy.kryptonplayer.core.model.SkipSegmentType.RECAP -> playerPreferences.autoSkipRecap
+            dev.roxy.kryptonplayer.core.model.SkipSegmentType.PREVIEW -> false
+        }
+        if (shouldAutoSkip && handledAutoSkipKeys.add(seg.uniqueKey)) {
+            player.seekTo(seg.endMs)
+            Toast.makeText(context, "Skipped ${seg.type.displayName}", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     LaunchedEffect(mediaPresentationState.currentUri, metadataState.title, metadataState.artist) {
         val currentTitle = metadataState.title
@@ -634,6 +689,7 @@ fun MediaPlayerScreen(
                                     onAudioOutputClick = {
                                         showAudioOutputSheet = true
                                     },
+                                    skipSegments = skipSegments,
                                 )
                             }
                         },
@@ -641,6 +697,76 @@ fun MediaPlayerScreen(
                 }
 
                 DoubleTapIndicator(tapGestureState = tapGestureState)
+
+                // Floating One-Tap Skip Intro / Recap / Outro / Credits / Preview Pill (mpvRx / Mpv∞ style)
+                val skipBottomPadding = if (controlsVisibilityState.controlsVisible && !controlsVisibilityState.controlsLocked) 142.dp else 32.dp
+                AnimatedVisibility(
+                    visible = playerPreferences.enableIntroSkip && activeSkipSegment != null && !controlsVisibilityState.controlsLocked,
+                    enter = fadeIn(tween(200)) + slideInHorizontally(initialOffsetX = { it / 2 }, animationSpec = tween(260, easing = FastOutSlowInEasing)),
+                    exit = fadeOut(tween(180)) + slideOutHorizontally(targetOffsetX = { it / 2 }, animationSpec = tween(200)),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .safeDrawingPadding()
+                        .padding(end = 18.dp, bottom = skipBottomPadding),
+                ) {
+                    val seg = activeSkipSegment
+                    if (seg != null) {
+                        val remainingSec = ((seg.endMs - mediaPresentationState.position).coerceAtLeast(0L) / 1000L)
+                        val accentColor = Color(seg.type.colorArgb)
+                        Surface(
+                            onClick = {
+                                handledAutoSkipKeys.add(seg.uniqueKey)
+                                dismissedSkipKeys.add(seg.uniqueKey)
+                                dismissedVersion++
+                                player.seekTo(seg.endMs)
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color(0xE0111319),
+                            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.72f)),
+                            shadowElevation = 8.dp,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SkipNext,
+                                    contentDescription = seg.type.buttonLabel,
+                                    tint = accentColor,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Column {
+                                    Text(
+                                        text = seg.type.buttonLabel,
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text(
+                                        text = "${seg.provider.displayName} · ${remainingSec}s left",
+                                        color = Color.White.copy(alpha = 0.65f),
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        dismissedSkipKeys.add(seg.uniqueKey)
+                                        dismissedVersion++
+                                    },
+                                    modifier = Modifier.size(28.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Dismiss skip prompt",
+                                        tint = Color.White.copy(alpha = 0.65f),
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
 
                 val systemBarsPadding = WindowInsets.systemBars.asPaddingValues()
                 Box(

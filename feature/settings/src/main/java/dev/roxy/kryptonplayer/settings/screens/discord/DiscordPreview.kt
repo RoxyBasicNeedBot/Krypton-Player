@@ -1,6 +1,12 @@
 package dev.roxy.kryptonplayer.settings.screens.discord
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -14,13 +20,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,11 +31,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,202 +53,201 @@ import coil3.compose.AsyncImage
 import dev.roxy.kryptonplayer.core.data.discord.DiscordProfile
 import dev.roxy.kryptonplayer.core.data.discord.NowPlayingVideo
 import dev.roxy.kryptonplayer.core.data.discord.PresenceActivityPayload
-import dev.roxy.kryptonplayer.core.data.discord.PresenceConnection
 import dev.roxy.kryptonplayer.core.data.discord.PresenceImage
 import dev.roxy.kryptonplayer.core.data.discord.PresenceKind
 import dev.roxy.kryptonplayer.core.data.discord.PresenceSettings
 import dev.roxy.kryptonplayer.core.ui.R
-import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsCard
-import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsColors
+import dev.roxy.kryptonplayer.core.ui.components.MochiSwitch
 import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
 import kotlinx.coroutines.delay
 
-internal object DiscordColors {
-    val Blurple = Color(0xFF5865F2)
-    val OnlineGreen = Color(0xFF23A55A)
-    val IdleAmber = Color(0xFFF0B232)
-    val CardSurface = Color(0xFF111216)
-    val ActivityCard = Color(0xFF191B22)
-    val BannerDefault = Color(0xFF1C2038)
+private val BannerHeight = 104.dp
+private val AvatarSize = 72.dp
+private val AvatarRing = 5.dp
+
+/** Exact Mochy top toggle pill card (#232323, 20.dp radius). */
+@Composable
+internal fun DiscordToggleCard(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    status: String,
+    enabled: Boolean,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(DiscordColors.ToggleCard)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(DiscordColors.Blurple),
+        ) {
+            Icon(
+                painter = painterResource(id = NextIcons.Discord),
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 12.dp),
+        ) {
+            Text(
+                text = "Enable rich presence",
+                color = DiscordColors.Primary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = status,
+                color = DiscordColors.Secondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        MochiSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+        )
+    }
 }
 
+/** Exact Mochy Discord profile card: solid banner, overlapping avatar, bio & embedded activity preview. */
 @Composable
-internal fun DiscordProfilePreviewCard(
+internal fun DiscordProfileCard(
     profile: DiscordProfile?,
-    signedIn: Boolean,
-    connection: PresenceConnection,
-    nowPlaying: NowPlayingVideo?,
+    video: NowPlayingVideo,
     settings: PresenceSettings,
     modifier: Modifier = Modifier,
 ) {
-    val displayVideo = nowPlaying ?: NowPlayingVideo.SamplePreview
-    val isLiveVideo = nowPlaying != null
-
-    MochiSettingsCard(
-        modifier = modifier,
-        containerColor = DiscordColors.CardSurface,
-        borderColor = if (connection == PresenceConnection.LIVE) {
-            DiscordColors.OnlineGreen.copy(alpha = 0.45f)
-        } else {
-            MochiSettingsColors.Border
-        },
-        cornerRadius = 24.dp,
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(DiscordColors.Profile),
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            // Banner + overlapping avatar header modeled after Discord native profile card
-            Box(
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(BannerHeight + AvatarSize / 2),
+        ) {
+            DiscordBanner(profile)
+            DiscordAvatar(
+                url = profile?.avatarUrl,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(106.dp),
-            ) {
-                val bannerTint = profile?.bannerColor?.let { Color(0xFF000000 or it.toLong()) }
-                    ?: DiscordColors.BannerDefault
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(82.dp)
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    bannerTint,
-                                    DiscordColors.Blurple.copy(alpha = 0.42f),
-                                ),
-                            ),
-                        ),
-                ) {
-                    if (!profile?.bannerUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = profile?.bannerUrl,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                    // Status pill top-right
-                    Surface(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(10.dp),
-                        shape = RoundedCornerShape(50),
-                        color = Color.Black.copy(alpha = 0.58f),
-                        border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.14f)),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        when (connection) {
-                                            PresenceConnection.LIVE -> DiscordColors.OnlineGreen
-                                            PresenceConnection.IDLE, PresenceConnection.CONNECTING -> DiscordColors.IdleAmber
-                                            PresenceConnection.RETRYING -> DiscordColors.Blurple
-                                            PresenceConnection.OFF -> MochiSettingsColors.TextMuted
-                                        },
-                                    ),
-                            )
-                            Text(
-                                text = if (signedIn) connection.label else "Not Connected",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                color = Color.White,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                }
-
-                // Avatar badge overlapping banner
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(start = 18.dp)
-                        .size(68.dp)
-                        .clip(CircleShape)
-                        .background(DiscordColors.CardSurface)
-                        .padding(4.dp)
-                        .clip(CircleShape)
-                        .background(DiscordColors.Blurple.copy(alpha = 0.22f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (!profile?.avatarUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = profile?.avatarUrl,
-                            contentDescription = "Discord avatar",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        Icon(
-                            painter = painterResource(id = NextIcons.Discord),
-                            contentDescription = null,
-                            tint = DiscordColors.Blurple,
-                            modifier = Modifier.size(30.dp),
-                        )
-                    }
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 8.dp),
-            ) {
+                    .padding(start = 22.dp)
+                    .align(Alignment.BottomStart),
+            )
+        }
+        Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 10.dp)) {
+            Text(
+                text = profile?.displayName ?: "Not connected",
+                color = DiscordColors.Primary,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = profile?.let { listOfNotNull(it.username, it.pronouns).joinToString(" · ") }
+                    ?: "Log in to show your profile here",
+                color = DiscordColors.Secondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            profile?.bio?.takeIf { it.isNotBlank() }?.let { bio ->
                 Text(
-                    text = profile?.displayName ?: "Connect your Discord",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MochiSettingsColors.TextPrimary,
-                    maxLines = 1,
+                    text = bio,
+                    color = DiscordColors.Secondary,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    fontWeight = FontWeight.Normal,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 10.dp),
                 )
-                val handleLine = when {
-                    profile != null && !profile.pronouns.isNullOrBlank() ->
-                        "@${profile.username}  •  ${profile.pronouns}"
-                    profile != null -> "@${profile.username}"
-                    else -> "Show live 4K cinema & Cloud status on your profile"
-                }
-                Text(
-                    text = handleLine,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MochiSettingsColors.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (!profile?.bio.isNullOrBlank()) {
-                    Text(
-                        text = profile?.bio.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
-                        color = MochiSettingsColors.TextSecondary.copy(alpha = 0.85f),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                DiscordActivityCardPreview(
-                    video = displayVideo,
-                    isSample = !isLiveVideo,
-                    settings = settings,
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
             }
+        }
+        DiscordActivityPreview(
+            video = video,
+            settings = settings,
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 24.dp),
+        )
+    }
+}
+
+@Composable
+private fun DiscordBanner(profile: DiscordProfile?) {
+    val color = profile?.bannerColor?.let { Color(0xFF000000 or it.toLong()) } ?: DiscordColors.Banner
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(BannerHeight)
+            .background(color),
+    ) {
+        profile?.bannerUrl?.takeIf { it.isNotBlank() }?.let { url ->
+            AsyncImage(
+                model = url,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }
 
 @Composable
-private fun DiscordActivityCardPreview(
+private fun DiscordAvatar(
+    url: String?,
+    modifier: Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(AvatarSize)
+            .clip(CircleShape)
+            .background(DiscordColors.Banner)
+            .padding(AvatarRing)
+            .clip(CircleShape)
+            .background(Color(0xFFD9D9D9)),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!url.isNullOrBlank()) {
+            AsyncImage(
+                model = url,
+                contentDescription = "Your Discord picture",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Icon(
+                painter = painterResource(id = NextIcons.Discord),
+                contentDescription = null,
+                tint = Color(0xFF4F545C),
+                modifier = Modifier.size(30.dp),
+            )
+        }
+    }
+}
+
+/** Exact Mochy activity card rendered from the same PresenceActivityPayload sent to Discord Gateway. */
+@Composable
+internal fun DiscordActivityPreview(
     video: NowPlayingVideo,
-    isSample: Boolean,
     settings: PresenceSettings,
+    modifier: Modifier = Modifier,
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val nowMs by produceState(System.currentTimeMillis(), lifecycle) {
@@ -251,211 +258,73 @@ private fun DiscordActivityCardPreview(
             }
         }
     }
-
     val activity = remember(video, settings, nowMs) {
         PresenceActivityPayload.build(video, settings, nowMs)
     }
 
-    val headerLabel = when (activity.kind) {
-        PresenceKind.WATCHING -> "Watching ${activity.name}"
-        PresenceKind.LISTENING -> "Listening to ${activity.name}"
-        PresenceKind.PLAYING -> "Playing ${activity.name}"
-    }
-
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(DiscordColors.ActivityCard)
-            .border(0.75.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(DiscordColors.Activity)
             .padding(14.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = headerLabel,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                fontWeight = FontWeight.Bold,
-                color = MochiSettingsColors.TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (isSample) {
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = DiscordColors.Blurple.copy(alpha = 0.2f),
-                ) {
-                    Text(
-                        text = "PREVIEW",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFFB5BFFF),
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
-            }
+        val prefix = when (activity.kind) {
+            PresenceKind.WATCHING -> "Watching"
+            PresenceKind.LISTENING -> "Listening to"
+            PresenceKind.PLAYING -> "Playing"
         }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (settings.largeImage != PresenceImage.OFF) {
-                Box(modifier = Modifier.size(62.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFF0A0B0E))
-                            .border(0.6.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        val useRealPoster = settings.largeImage == PresenceImage.ARTWORK &&
-                            !video.artworkUrl.isNullOrBlank()
-                        val useCustomUrl = settings.largeImage == PresenceImage.CUSTOM &&
-                            settings.largeCustomImage.startsWith("http", ignoreCase = true)
-
-                        when {
-                            useRealPoster -> AsyncImage(
-                                model = video.artworkUrl,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                            useCustomUrl -> AsyncImage(
-                                model = settings.largeCustomImage,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                            else -> Icon(
-                                painter = painterResource(id = R.drawable.ic_launcher_monochrome),
-                                contentDescription = null,
-                                tint = MochiSettingsColors.TextPrimary,
-                                modifier = Modifier.size(34.dp),
-                            )
-                        }
-                    }
-
-                    if (settings.smallImage != PresenceImage.OFF) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .offset(x = 3.dp, y = 3.dp)
-                                .size(22.dp)
-                                .clip(CircleShape)
-                                .background(DiscordColors.ActivityCard)
-                                .padding(2.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (video.isPlaying) DiscordColors.OnlineGreen else DiscordColors.IdleAmber,
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painter = painterResource(id = NextIcons.Discord),
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(11.dp),
-                            )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-            }
-
+        Text(
+            text = "$prefix ${activity.name}",
+            color = DiscordColors.Primary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            DiscordPictures(
+                largeChoice = settings.largeImage,
+                smallChoice = settings.smallImage,
+                video = video,
+                largeCustom = settings.largeCustomImage,
+                smallCustom = settings.smallCustomImage,
+                nowMs = nowMs,
+            )
             Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = activity.details ?: video.title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp),
-                    fontWeight = FontWeight.Bold,
-                    color = MochiSettingsColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                activity.state?.let { stateLine ->
-                    Text(
-                        text = stateLine,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                        color = MochiSettingsColors.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                activity.largeText?.let { subText ->
-                    Text(
-                        text = subText,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                        color = MochiSettingsColors.TextMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-
-        if (video.durationMs > 0L) {
-            val posMs = video.positionAt(nowMs)
-            val progress = (posMs.toFloat() / video.durationMs.toFloat()).coerceIn(0f, 1f)
-            Spacer(modifier = Modifier.height(10.dp))
-            LinearProgressIndicator(
-                progress = { progress },
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(50)),
-                color = Color.White,
-                trackColor = Color.White.copy(alpha = 0.14f),
-                strokeCap = StrokeCap.Round,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .weight(1f)
+                    .padding(start = 14.dp),
             ) {
-                Text(
-                    text = formatDurationClock(posMs),
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = MochiSettingsColors.TextSecondary,
-                )
-                Text(
-                    text = formatDurationClock(video.durationMs),
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = MochiSettingsColors.TextSecondary,
-                )
+                activity.details?.let {
+                    PreviewLine(it, size = 16, weight = FontWeight.Bold, color = DiscordColors.Primary)
+                }
+                activity.state?.let { PreviewLine(it) }
+                activity.largeText?.let { PreviewLine(it) }
+                DiscordTimes(activity = activity, nowMs = nowMs)
             }
         }
-
         if (activity.buttons.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            Spacer(Modifier.height(12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 activity.buttons.forEach { button ->
-                    Surface(
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp),
-                        color = Color(0xFF2B2D36),
-                        border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.08f)),
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(30.dp)
+                            .clip(CircleShape)
+                            .background(DiscordColors.Profile),
                     ) {
                         Text(
                             text = button.label,
-                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
-                            fontWeight = FontWeight.SemiBold,
-                            color = MochiSettingsColors.TextPrimary,
+                            color = DiscordColors.Primary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp),
                         )
                     }
                 }
@@ -464,10 +333,279 @@ private fun DiscordActivityCardPreview(
     }
 }
 
-private fun formatDurationClock(ms: Long): String {
-    val totalSec = (ms / 1000L).coerceAtLeast(0L)
-    val h = totalSec / 3600L
-    val m = (totalSec % 3600L) / 60L
-    val s = totalSec % 60L
-    return if (h > 0L) "%d:%02d:%02d".format(h, m, s) else "%02d:%02d".format(m, s)
+@Composable
+private fun PreviewLine(
+    text: String,
+    size: Int = 11,
+    weight: FontWeight = FontWeight.Normal,
+    color: Color = DiscordColors.Secondary,
+) {
+    Text(
+        text = text,
+        color = color,
+        fontSize = size.sp,
+        fontWeight = weight,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun DiscordTimes(
+    activity: PresenceActivityPayload,
+    nowMs: Long,
+) {
+    val start = activity.startMs ?: return
+    val monoModifier = Modifier.padding(top = 6.dp)
+    val end = activity.endMs
+    if (activity.kind == PresenceKind.PLAYING || end == null) {
+        Text(
+            text = "${formatClock(nowMs - start)} elapsed",
+            color = DiscordColors.Secondary,
+            fontSize = 10.sp,
+            fontFamily = FontFamily.Monospace,
+            modifier = monoModifier,
+        )
+        return
+    }
+    val total = (end - start).coerceAtLeast(1L)
+    val elapsed = (nowMs - start).coerceIn(0L, total)
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = monoModifier) {
+        Text(
+            text = formatClock(elapsed),
+            color = DiscordColors.Secondary,
+            fontSize = 9.sp,
+            fontFamily = FontFamily.Monospace,
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 8.dp)
+                .height(3.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.2f)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(elapsed.toFloat() / total)
+                    .height(3.dp)
+                    .background(Color.White),
+            )
+        }
+        Text(
+            text = formatClock(total),
+            color = DiscordColors.Secondary,
+            fontSize = 9.sp,
+            fontFamily = FontFamily.Monospace,
+        )
+    }
+}
+
+private fun formatClock(ms: Long): String {
+    val seconds = (ms / 1000L).coerceAtLeast(0L)
+    val hours = seconds / 3600L
+    val mins = (seconds % 3600L) / 60L
+    val secs = seconds % 60L
+    return if (hours > 0L) "%d:%02d:%02d".format(hours, mins, secs) else "%d:%02d".format(mins, secs)
+}
+
+@Composable
+private fun DiscordPictures(
+    largeChoice: PresenceImage,
+    smallChoice: PresenceImage,
+    video: NowPlayingVideo,
+    largeCustom: String,
+    smallCustom: String,
+    nowMs: Long,
+) {
+    Box(Modifier.size(66.dp)) {
+        Box(
+            modifier = Modifier
+                .size(60.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(DiscordColors.Cover),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (largeChoice != PresenceImage.OFF) {
+                PictureSlot(
+                    choice = largeChoice,
+                    video = video,
+                    customUrl = largeCustom,
+                    nowMs = nowMs,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        if (largeChoice != PresenceImage.OFF && smallChoice != PresenceImage.OFF) {
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 2.dp, y = 2.dp)
+                    .clip(CircleShape)
+                    .background(DiscordColors.Activity)
+                    .padding(3.dp)
+                    .clip(CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                PictureSlot(
+                    choice = smallChoice,
+                    video = video,
+                    customUrl = smallCustom,
+                    nowMs = nowMs,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PictureSlot(
+    choice: PresenceImage,
+    video: NowPlayingVideo,
+    customUrl: String,
+    nowMs: Long,
+    modifier: Modifier,
+) {
+    when (choice) {
+        PresenceImage.OFF -> Unit
+        PresenceImage.ARTWORK -> {
+            if (!video.artworkUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = video.artworkUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = modifier,
+                )
+            } else {
+                KryptonMarkFallback(modifier)
+            }
+        }
+        PresenceImage.APP_LOGO -> KryptonMarkFallback(modifier)
+        PresenceImage.CUSTOM -> {
+            if (customUrl.isNotBlank()) {
+                AsyncImage(
+                    model = customUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = modifier,
+                )
+            } else {
+                KryptonMarkFallback(modifier)
+            }
+        }
+        PresenceImage.PLAYBACK_STATUS -> {
+            val fraction = if (video.durationMs > 0L) {
+                (video.positionAt(nowMs).toFloat() / video.durationMs.toFloat()).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+            MochyStatusBadge(
+                playing = video.isPlaying,
+                progress = fraction,
+                modifier = modifier,
+            )
+        }
+    }
+}
+
+@Composable
+private fun KryptonMarkFallback(modifier: Modifier) {
+    Box(
+        modifier = modifier.background(Color(0xFF1A1A1A)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(id = R.drawable.ic_launcher_monochrome),
+            contentDescription = "Krypton Player",
+            tint = Color.White,
+            modifier = Modifier.fillMaxSize(0.7f),
+        )
+    }
+}
+
+/** Exact circular progress + play/pause badge from Mochy's DiscordPreview.kt. */
+@Composable
+private fun MochyStatusBadge(
+    playing: Boolean,
+    progress: Float,
+    modifier: Modifier,
+) {
+    Canvas(modifier) {
+        val s = size.minDimension
+        drawCircle(Color(0xFF1E1F22))
+        val stroke = s * 0.085f
+        val inset = s * 0.16f + stroke / 2
+        val arcSize = Size(s - inset * 2, s - inset * 2)
+        drawArc(
+            color = Color.White.copy(alpha = 0.22f),
+            startAngle = 0f,
+            sweepAngle = 360f,
+            useCenter = false,
+            topLeft = Offset(inset, inset),
+            size = arcSize,
+            style = Stroke(stroke),
+        )
+        val sweep = 360f * progress.coerceIn(0f, 1f)
+        if (sweep > 0f) {
+            drawArc(
+                color = Color.White,
+                startAngle = -90f,
+                sweepAngle = sweep,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(stroke, cap = StrokeCap.Round),
+            )
+        }
+        val glyph = s * 0.30f
+        val cx = s / 2
+        val cy = s / 2
+        if (playing) {
+            val left = cx - glyph * 0.38f
+            val triangle = Path().apply {
+                moveTo(left, cy - glyph / 2)
+                lineTo(left, cy + glyph / 2)
+                lineTo(left + glyph * 0.9f, cy)
+                close()
+            }
+            drawPath(triangle, Color.White)
+        } else {
+            val bar = glyph * 0.3f
+            val gap = glyph * 0.26f
+            listOf(cx - gap / 2 - bar, cx + gap / 2).forEach { x ->
+                drawRoundRect(
+                    color = Color.White,
+                    topLeft = Offset(x, cy - glyph / 2),
+                    size = Size(bar, glyph),
+                    cornerRadius = CornerRadius(bar / 2),
+                )
+            }
+        }
+    }
+}
+
+/** Floating live preview card sliding in when the top profile card scrolls under the header. */
+@Composable
+internal fun DiscordFloatingPreview(
+    visible: Boolean,
+    video: NowPlayingVideo,
+    settings: PresenceSettings,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 3 },
+        exit = fadeOut(tween(160)) + slideOutVertically(tween(200)) { it / 3 },
+        modifier = modifier,
+    ) {
+        DiscordActivityPreview(
+            video = video,
+            settings = settings,
+            modifier = Modifier
+                .shadow(elevation = 18.dp, shape = RoundedCornerShape(14.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(14.dp)),
+        )
+    }
 }

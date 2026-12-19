@@ -1,13 +1,16 @@
 package dev.roxy.kryptonplayer.core.data.network.extractor
 
+import com.google.gson.JsonObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.FormBody
 import okhttp3.HttpUrl
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -137,7 +140,8 @@ class NetworkStreamHostResolver private constructor(
             StreamHostKind.DOODSTREAM -> resolveDoodStream(normalized, scopedHttp, allowPrivateInput)
             StreamHostKind.STREAMWISH -> resolveEmbedHost(normalized, StreamHostKind.STREAMWISH, scopedHttp, allowPrivateInput)
             StreamHostKind.VIDHIDE -> resolveEmbedHost(normalized, StreamHostKind.VIDHIDE, scopedHttp, allowPrivateInput)
-            StreamHostKind.FILEMOON -> resolveEmbedHost(normalized, StreamHostKind.FILEMOON, scopedHttp, allowPrivateInput)
+            StreamHostKind.FILEMOON -> resolveFileMoon(normalized, scopedHttp, allowPrivateInput)
+            StreamHostKind.VIDARA -> resolveVidara(normalized, scopedHttp, allowPrivateInput)
             StreamHostKind.MIXDROP -> resolveMixDrop(normalized, scopedHttp, allowPrivateInput)
             StreamHostKind.VOE -> resolveVoe(normalized, scopedHttp, allowPrivateInput)
             StreamHostKind.PIXELDRAIN -> resolvePixeldrain(normalized, scopedHttp)
@@ -163,19 +167,6 @@ class NetworkStreamHostResolver private constructor(
             )
         }
         rawResult.copy(sources = safeSources)
-    }
-
-    /**
-     * Validates sources captured by the WebView sniffer against URL security rules,
-     * magic video bytes, and HLS/DASH playlist URIs before playback.
-     */
-    suspend fun verifyCapturedSources(
-        originalUrl: String,
-        sources: List<ResolvedStreamSource>,
-    ): Pair<List<ResolvedStreamSource>, String?> = withContext(Dispatchers.IO) {
-        val allowPrivate = !StreamSecurityGuard.isPublicOriginUrl(StreamHostDetector.normalizeUrl(originalUrl))
-        val scopedHttp = httpClient.newBuilder().cookieJar(createEphemeralCookieJar()).build()
-        verifyAndFilterSourcesInternal(sources, scopedHttp, allowPrivate)
     }
 
     private fun verifyAndFilterSourcesInternal(
@@ -226,6 +217,51 @@ class NetworkStreamHostResolver private constructor(
         var lastTitle: String? = null
         var lastThumb: String? = null
         var cloudflareBlocked = false
+
+        // CloudStream LuluStream.kt: try direct POST /dl (`op=embed`) first if we have a file_code
+        val origin = StreamHostDetector.extractOrigin(url)
+        val fileCode = Regex("""/(?:e|d|f|v)/([A-Za-z0-9]+)""").find(url)?.groupValues?.getOrNull(1)
+            ?: url.substringBefore("?").substringBefore("#").trimEnd('/').substringAfterLast("/")
+                .takeIf { it.isNotBlank() && !it.contains('.') }
+        if (origin.isNotBlank() && fileCode != null) {
+            val dlResp = postForm(
+                url = "$origin/dl",
+                params = mapOf(
+                    "op" to "embed",
+                    "file_code" to fileCode,
+                    "auto" to "1",
+                    "referer" to "$origin/",
+                ),
+                headers = buildHtmlHeaders("$origin/"),
+                scopedHttp = scopedHttp,
+                allowPrivate = allowPrivate,
+            )
+            if (dlResp != null && dlResp.body.isNotBlank()) {
+                if (JsUnpacker.looksLikeCloudflareChallenge(dlResp.code, dlResp.body)) {
+                    cloudflareBlocked = true
+                } else {
+                    lastTitle = lastTitle ?: JsUnpacker.extractHtmlTitle(dlResp.body)
+                    lastThumb = lastThumb ?: JsUnpacker.extractHtmlPoster(dlResp.body)
+                    val dlBundle = HostStreamParsers.parseStandardPackedOrEmbedHtml(
+                        pageUrl = dlResp.finalUrl,
+                        html = dlResp.body,
+                        headers = buildPlaybackHeaders("$origin/"),
+                        hostLabelPrefix = "LuluStream",
+                    )
+                    if (dlBundle.sources.isNotEmpty()) {
+                        return ResolvedStreamResult(
+                            originalUrl = url,
+                            hostKind = StreamHostKind.LULUSTREAM,
+                            hostDisplayName = StreamHostKind.LULUSTREAM.displayName,
+                            title = lastTitle,
+                            thumbnailUrl = lastThumb,
+                            sources = dlBundle.sources,
+                            subtitles = dlBundle.subtitles,
+                        )
+                    }
+                }
+            }
+        }
 
         for (candidate in candidates) {
             val resp = fetchPage(candidate, buildHtmlHeaders(candidate), scopedHttp, allowPrivate) ?: continue
@@ -311,11 +347,11 @@ class NetworkStreamHostResolver private constructor(
             hostDisplayName = StreamHostKind.LULUSTREAM.displayName,
             title = lastTitle,
             thumbnailUrl = lastThumb,
-            needsBrowserSniff = true,
+            needsBrowserSniff = false,
             diagnosticMessage = if (cloudflareBlocked) {
-                "LuluStream triggered a browser check — switching to Smart Browser Sniffer"
+                "LuluStream blocked direct HTTP access (Cloudflare challenge) — try a mirror link"
             } else {
-                "LuluStream link needs JS player execution — tap Smart Browser Sniff"
+                "No direct LuluStream source found — the file may be removed or protected"
             },
         )
     }
@@ -374,11 +410,11 @@ class NetworkStreamHostResolver private constructor(
             hostDisplayName = StreamHostKind.STREAMTAPE.displayName,
             title = lastTitle,
             thumbnailUrl = lastThumb,
-            needsBrowserSniff = true,
+            needsBrowserSniff = false,
             diagnosticMessage = if (cloudflareBlocked) {
-                "Streamtape requires browser verification — use Smart Browser Sniff"
+                "Streamtape blocked direct HTTP access (Cloudflare challenge) — try a mirror link"
             } else {
-                "Streamtape token obfuscation changed — use Smart Browser Sniff"
+                "Could not extract Streamtape direct MP4 link — file may be deleted or changed"
             },
         )
     }
@@ -395,8 +431,8 @@ class NetworkStreamHostResolver private constructor(
                 originalUrl = url,
                 hostKind = StreamHostKind.DOODSTREAM,
                 hostDisplayName = StreamHostKind.DOODSTREAM.displayName,
-                needsBrowserSniff = true,
-                diagnosticMessage = "DoodStream uses Cloudflare protection — use Smart Browser Sniff",
+                needsBrowserSniff = false,
+                diagnosticMessage = "DoodStream blocked direct HTTP access (Cloudflare challenge) — try a mirror link",
             )
         }
 
@@ -456,8 +492,174 @@ class NetworkStreamHostResolver private constructor(
             hostDisplayName = StreamHostKind.DOODSTREAM.displayName,
             title = title,
             thumbnailUrl = thumb,
-            needsBrowserSniff = true,
-            diagnosticMessage = "DoodStream pass_md5 protected by challenge — use Smart Browser Sniff",
+            needsBrowserSniff = false,
+            diagnosticMessage = "Could not extract DoodStream pass_md5 link — try a mirror or check if removed",
+        )
+    }
+
+    /**
+     * CloudStream Vidara.kt + Decryptor vidara.js:
+     * `POST $origin/api/stream` with JSON `{"filecode": "<id>", "device": "web"}` (fallback `"desktop"`).
+     */
+    private fun resolveVidara(
+        url: String,
+        scopedHttp: OkHttpClient,
+        allowPrivate: Boolean,
+    ): ResolvedStreamResult {
+        val origin = StreamHostDetector.extractOrigin(url).ifBlank { "https://vidara.to" }
+        val fileCode = HostStreamParsers.extractVidaraFileCode(url)
+        if (fileCode.isNullOrBlank()) {
+            return ResolvedStreamResult(
+                originalUrl = url,
+                hostKind = StreamHostKind.VIDARA,
+                hostDisplayName = StreamHostKind.VIDARA.displayName,
+                needsBrowserSniff = false,
+                diagnosticMessage = "Could not parse Vidara filecode from URL",
+            )
+        }
+
+        val apiUrl = "$origin/api/stream"
+        val apiHeaders = buildMap {
+            put("User-Agent", CHROME_UA)
+            put("Referer", "$origin/")
+            put("Origin", origin)
+            put("Accept", "application/json")
+            put("X-Requested-With", "XMLHttpRequest")
+        }
+        var lastStatus: Int? = null
+        var cloudflareBlocked = false
+
+        for (device in listOf("web", "desktop")) {
+            val payload = JsonObject().apply {
+                addProperty("filecode", fileCode)
+                addProperty("device", device)
+            }.toString()
+            val resp = postJson(apiUrl, payload, apiHeaders, scopedHttp, allowPrivate) ?: continue
+            lastStatus = resp.code
+            if (JsUnpacker.looksLikeCloudflareChallenge(resp.code, resp.body)) {
+                cloudflareBlocked = true
+                continue
+            }
+            if (resp.code in 200..299 && resp.body.isNotBlank()) {
+                val parsed = HostStreamParsers.parseVidaraJson(
+                    pageUrl = url,
+                    jsonBody = resp.body,
+                    headers = buildPlaybackHeaders("$origin/"),
+                )
+                if (parsed != null && parsed.sources.isNotEmpty()) {
+                    return ResolvedStreamResult(
+                        originalUrl = url,
+                        hostKind = StreamHostKind.VIDARA,
+                        hostDisplayName = StreamHostKind.VIDARA.displayName,
+                        title = parsed.title,
+                        thumbnailUrl = parsed.thumbnailUrl,
+                        sources = parsed.sources,
+                        subtitles = parsed.subtitles,
+                    )
+                }
+            }
+        }
+
+        return ResolvedStreamResult(
+            originalUrl = url,
+            hostKind = StreamHostKind.VIDARA,
+            hostDisplayName = StreamHostKind.VIDARA.displayName,
+            needsBrowserSniff = false,
+            diagnosticMessage = when {
+                cloudflareBlocked -> "Vidara blocked direct API access (Cloudflare challenge) — try a mirror link"
+                lastStatus != null -> "Vidara API returned no playable stream (HTTP $lastStatus)"
+                else -> "Could not reach Vidara stream API — check connection or try a mirror link"
+            },
+        )
+    }
+
+    /**
+     * CloudStream Filemoon.kt: uses Firefox 137 UA + Sec-Fetch iframe navigation headers and
+     * follows embedded iframe src with Accept-Language before Dean Edwards unpacking.
+     */
+    private fun resolveFileMoon(
+        url: String,
+        scopedHttp: OkHttpClient,
+        allowPrivate: Boolean,
+    ): ResolvedStreamResult {
+        val fmHeaders = mapOf(
+            "Referer" to url,
+            "Sec-Fetch-Dest" to "iframe",
+            "Sec-Fetch-Mode" to "navigate",
+            "Sec-Fetch-Site" to "cross-site",
+            "User-Agent" to FIREFOX_137_UA,
+        )
+        val resp = fetchPage(url, fmHeaders, scopedHttp, allowPrivate)
+        if (resp == null || JsUnpacker.looksLikeCloudflareChallenge(resp.code, resp.body)) {
+            return ResolvedStreamResult(
+                originalUrl = url,
+                hostKind = StreamHostKind.FILEMOON,
+                hostDisplayName = StreamHostKind.FILEMOON.displayName,
+                needsBrowserSniff = false,
+                diagnosticMessage = "FileMoon blocked direct HTTP fetch (Cloudflare/mirror issue) — try a mirror link",
+            )
+        }
+
+        val title = JsUnpacker.extractHtmlTitle(resp.body)
+        val thumb = JsUnpacker.extractHtmlPoster(resp.body)
+        val initialBundle = HostStreamParsers.parseStandardPackedOrEmbedHtml(
+            pageUrl = resp.finalUrl,
+            html = resp.body,
+            headers = fmHeaders,
+            hostLabelPrefix = StreamHostKind.FILEMOON.displayName,
+        )
+
+        if (initialBundle.iframeCandidates.isNotEmpty()) {
+            val iframeHeaders = fmHeaders + ("Accept-Language" to "en-US,en;q=0.5")
+            for (iframeUrl in initialBundle.iframeCandidates.take(2)) {
+                val iframeResp = fetchPage(iframeUrl, iframeHeaders, scopedHttp, allowPrivate) ?: continue
+                if (JsUnpacker.looksLikeCloudflareChallenge(iframeResp.code, iframeResp.body)) continue
+                val iframeBundle = HostStreamParsers.parseStandardPackedOrEmbedHtml(
+                    pageUrl = iframeResp.finalUrl,
+                    html = iframeResp.body,
+                    headers = buildMap {
+                        put("User-Agent", FIREFOX_137_UA)
+                        put("Referer", iframeResp.finalUrl)
+                        StreamHostDetector.extractOrigin(iframeResp.finalUrl)
+                            .takeIf { it.isNotBlank() }
+                            ?.let { put("Origin", it) }
+                    },
+                    hostLabelPrefix = StreamHostKind.FILEMOON.displayName,
+                )
+                if (iframeBundle.sources.isNotEmpty()) {
+                    return ResolvedStreamResult(
+                        originalUrl = url,
+                        hostKind = StreamHostKind.FILEMOON,
+                        hostDisplayName = StreamHostKind.FILEMOON.displayName,
+                        title = title ?: JsUnpacker.extractHtmlTitle(iframeResp.body),
+                        thumbnailUrl = thumb ?: JsUnpacker.extractHtmlPoster(iframeResp.body),
+                        sources = iframeBundle.sources,
+                        subtitles = iframeBundle.subtitles,
+                    )
+                }
+            }
+        }
+
+        if (initialBundle.sources.isNotEmpty()) {
+            return ResolvedStreamResult(
+                originalUrl = url,
+                hostKind = StreamHostKind.FILEMOON,
+                hostDisplayName = StreamHostKind.FILEMOON.displayName,
+                title = title,
+                thumbnailUrl = thumb,
+                sources = initialBundle.sources,
+                subtitles = initialBundle.subtitles,
+            )
+        }
+
+        return ResolvedStreamResult(
+            originalUrl = url,
+            hostKind = StreamHostKind.FILEMOON,
+            hostDisplayName = StreamHostKind.FILEMOON.displayName,
+            title = title,
+            thumbnailUrl = thumb,
+            needsBrowserSniff = false,
+            diagnosticMessage = "FileMoon did not expose a direct unpacked HLS/MP4 source",
         )
     }
 
@@ -467,58 +669,102 @@ class NetworkStreamHostResolver private constructor(
         scopedHttp: OkHttpClient,
         allowPrivate: Boolean,
     ): ResolvedStreamResult {
-        val resp = fetchPage(url, buildHtmlHeaders(url), scopedHttp, allowPrivate)
-        if (resp == null || JsUnpacker.looksLikeCloudflareChallenge(resp.code, resp.body)) {
-            return ResolvedStreamResult(
-                originalUrl = url,
-                hostKind = kind,
-                hostDisplayName = kind.displayName,
-                needsBrowserSniff = true,
-                diagnosticMessage = "${kind.displayName} blocked direct fetch — use Smart Browser Sniff",
-            )
+        val origin = StreamHostDetector.extractOrigin(url)
+        val candidates = buildList {
+            val normalized = when (kind) {
+                StreamHostKind.VIDHIDE -> rewritePathPrefix(url, listOf("/d/", "/download/", "/file/", "/f/"), "/v/")
+                StreamHostKind.STREAMWISH -> when {
+                    "/f/" in url && origin.isNotBlank() -> "$origin/${url.substringAfter("/f/")}"
+                    "/e/" in url && origin.isNotBlank() -> "$origin/${url.substringAfter("/e/")}"
+                    else -> url
+                }
+                else -> url
+            }
+            add(normalized)
+            if (normalized != url) add(url)
         }
 
-        val title = JsUnpacker.extractHtmlTitle(resp.body)
-        val thumb = JsUnpacker.extractHtmlPoster(resp.body)
-        val playHeaders = buildPlaybackHeaders(resp.finalUrl)
-        val bundle = HostStreamParsers.parseStandardPackedOrEmbedHtml(
-            pageUrl = resp.finalUrl,
-            html = resp.body,
-            headers = playHeaders,
-            hostLabelPrefix = kind.displayName,
-        )
+        var lastTitle: String? = null
+        var lastThumb: String? = null
+        var cloudflareBlocked = false
 
-        if (bundle.sources.isNotEmpty()) {
-            return ResolvedStreamResult(
-                originalUrl = url,
-                hostKind = kind,
-                hostDisplayName = kind.displayName,
-                title = title,
-                thumbnailUrl = thumb,
-                sources = bundle.sources,
-                subtitles = bundle.subtitles,
-            )
+        val corsPlayHeaders: (String) -> Map<String, String> = { finalUrl ->
+            val finalOrigin = StreamHostDetector.extractOrigin(finalUrl)
+            buildMap {
+                put("User-Agent", CHROME_UA)
+                put("Accept", "*/*")
+                put("Sec-Fetch-Dest", "empty")
+                put("Sec-Fetch-Mode", "cors")
+                put("Sec-Fetch-Site", "cross-site")
+                put("Referer", if (finalOrigin.isNotBlank()) "$finalOrigin/" else finalUrl)
+                if (finalOrigin.isNotBlank()) put("Origin", finalOrigin)
+            }
         }
 
-        // Try 1-level nested iframe if embed wraps another host player
-        for (iframeUrl in bundle.iframeCandidates.take(2)) {
-            val iframeResp = fetchPage(iframeUrl, buildHtmlHeaders(resp.finalUrl), scopedHttp, allowPrivate) ?: continue
-            val iframeBundle = HostStreamParsers.parseStandardPackedOrEmbedHtml(
-                pageUrl = iframeResp.finalUrl,
-                html = iframeResp.body,
-                headers = buildPlaybackHeaders(iframeResp.finalUrl),
+        for (candidate in candidates) {
+            val resp = fetchPage(candidate, buildHtmlHeaders(candidate), scopedHttp, allowPrivate) ?: continue
+            if (JsUnpacker.looksLikeCloudflareChallenge(resp.code, resp.body)) {
+                cloudflareBlocked = true
+                continue
+            }
+
+            val title = JsUnpacker.extractHtmlTitle(resp.body)
+            val thumb = JsUnpacker.extractHtmlPoster(resp.body)
+            lastTitle = lastTitle ?: title
+            lastThumb = lastThumb ?: thumb
+            val playHeaders = if (kind == StreamHostKind.VIDHIDE || kind == StreamHostKind.STREAMWISH) {
+                corsPlayHeaders(resp.finalUrl)
+            } else {
+                buildPlaybackHeaders(resp.finalUrl)
+            }
+            val bundle = HostStreamParsers.parseStandardPackedOrEmbedHtml(
+                pageUrl = resp.finalUrl,
+                html = resp.body,
+                headers = playHeaders,
                 hostLabelPrefix = kind.displayName,
             )
-            if (iframeBundle.sources.isNotEmpty()) {
+
+            if (bundle.sources.isNotEmpty()) {
                 return ResolvedStreamResult(
                     originalUrl = url,
                     hostKind = kind,
                     hostDisplayName = kind.displayName,
-                    title = title ?: JsUnpacker.extractHtmlTitle(iframeResp.body),
-                    thumbnailUrl = thumb ?: JsUnpacker.extractHtmlPoster(iframeResp.body),
-                    sources = iframeBundle.sources,
-                    subtitles = iframeBundle.subtitles,
+                    title = title,
+                    thumbnailUrl = thumb,
+                    sources = bundle.sources,
+                    subtitles = bundle.subtitles,
                 )
+            }
+
+            // Try 1-level nested iframe if embed wraps another host player
+            for (iframeUrl in bundle.iframeCandidates.take(2)) {
+                val iframeResp = fetchPage(iframeUrl, buildHtmlHeaders(resp.finalUrl), scopedHttp, allowPrivate) ?: continue
+                if (JsUnpacker.looksLikeCloudflareChallenge(iframeResp.code, iframeResp.body)) {
+                    cloudflareBlocked = true
+                    continue
+                }
+                val iframeHeaders = if (kind == StreamHostKind.VIDHIDE || kind == StreamHostKind.STREAMWISH) {
+                    corsPlayHeaders(iframeResp.finalUrl)
+                } else {
+                    buildPlaybackHeaders(iframeResp.finalUrl)
+                }
+                val iframeBundle = HostStreamParsers.parseStandardPackedOrEmbedHtml(
+                    pageUrl = iframeResp.finalUrl,
+                    html = iframeResp.body,
+                    headers = iframeHeaders,
+                    hostLabelPrefix = kind.displayName,
+                )
+                if (iframeBundle.sources.isNotEmpty()) {
+                    return ResolvedStreamResult(
+                        originalUrl = url,
+                        hostKind = kind,
+                        hostDisplayName = kind.displayName,
+                        title = title ?: JsUnpacker.extractHtmlTitle(iframeResp.body),
+                        thumbnailUrl = thumb ?: JsUnpacker.extractHtmlPoster(iframeResp.body),
+                        sources = iframeBundle.sources,
+                        subtitles = iframeBundle.subtitles,
+                    )
+                }
             }
         }
 
@@ -526,10 +772,14 @@ class NetworkStreamHostResolver private constructor(
             originalUrl = url,
             hostKind = kind,
             hostDisplayName = kind.displayName,
-            title = title,
-            thumbnailUrl = thumb,
-            needsBrowserSniff = true,
-            diagnosticMessage = "${kind.displayName} uses dynamic JS — tap Smart Browser Sniff",
+            title = lastTitle,
+            thumbnailUrl = lastThumb,
+            needsBrowserSniff = false,
+            diagnosticMessage = if (cloudflareBlocked) {
+                "${kind.displayName} blocked direct HTTP access (Cloudflare challenge) — try a mirror link"
+            } else {
+                "${kind.displayName} did not return a playable direct stream"
+            },
         )
     }
 
@@ -558,8 +808,8 @@ class NetworkStreamHostResolver private constructor(
             originalUrl = url,
             hostKind = StreamHostKind.MIXDROP,
             hostDisplayName = StreamHostKind.MIXDROP.displayName,
-            needsBrowserSniff = true,
-            diagnosticMessage = "MixDrop embed protected — tap Smart Browser Sniff",
+            needsBrowserSniff = false,
+            diagnosticMessage = "MixDrop did not expose a direct MP4 URL (challenge or removed file)",
         )
     }
 
@@ -568,42 +818,45 @@ class NetworkStreamHostResolver private constructor(
         scopedHttp: OkHttpClient,
         allowPrivate: Boolean,
     ): ResolvedStreamResult {
-        val resp = fetchPage(url, buildHtmlHeaders(url), scopedHttp, allowPrivate)
-        if (resp != null) {
-            val initialParsed = HostStreamParsers.parseVoeHtml(resp.finalUrl, resp.body, buildPlaybackHeaders(resp.finalUrl))
-            val redirectUrl = initialParsed.redirectUrl
-            val nextResp = if (initialParsed.sources.isEmpty() && redirectUrl != null) {
-                fetchPage(redirectUrl, buildHtmlHeaders(resp.finalUrl), scopedHttp, allowPrivate)
-            } else {
-                null
-            }
-            val finalParsed = if (nextResp != null) {
-                HostStreamParsers.parseVoeHtml(
-                    nextResp.finalUrl,
-                    nextResp.body,
-                    buildPlaybackHeaders(nextResp.finalUrl),
-                )
-            } else {
-                initialParsed
-            }
-            val effectiveResp = nextResp ?: resp
-            if (finalParsed.sources.isNotEmpty()) {
+        var currentUrl = url
+        var refererUrl = url
+        var lastResp: HttpPageResponse? = null
+
+        repeat(3) {
+            val resp = fetchPage(currentUrl, buildHtmlHeaders(refererUrl), scopedHttp, allowPrivate) ?: return@repeat
+            lastResp = resp
+            val parsed = HostStreamParsers.parseVoeHtml(
+                resp.finalUrl,
+                resp.body,
+                buildPlaybackHeaders(resp.finalUrl),
+            )
+            if (parsed.sources.isNotEmpty()) {
                 return ResolvedStreamResult(
                     originalUrl = url,
                     hostKind = StreamHostKind.VOE,
                     hostDisplayName = StreamHostKind.VOE.displayName,
-                    title = JsUnpacker.extractHtmlTitle(effectiveResp.body),
-                    thumbnailUrl = JsUnpacker.extractHtmlPoster(effectiveResp.body),
-                    sources = finalParsed.sources,
+                    title = JsUnpacker.extractHtmlTitle(resp.body),
+                    thumbnailUrl = JsUnpacker.extractHtmlPoster(resp.body),
+                    sources = parsed.sources,
                 )
             }
+            val nextUrl = parsed.redirectUrl ?: return@repeat
+            if (nextUrl == currentUrl) return@repeat
+            refererUrl = resp.finalUrl
+            currentUrl = nextUrl
         }
+
+        val cloudflareBlocked = lastResp?.let { JsUnpacker.looksLikeCloudflareChallenge(it.code, it.body) } == true
         return ResolvedStreamResult(
             originalUrl = url,
             hostKind = StreamHostKind.VOE,
             hostDisplayName = StreamHostKind.VOE.displayName,
-            needsBrowserSniff = true,
-            diagnosticMessage = "VOE link requires JS execution — tap Smart Browser Sniff",
+            needsBrowserSniff = false,
+            diagnosticMessage = if (cloudflareBlocked) {
+                "VOE blocked direct HTTP access (Cloudflare challenge) — try a mirror link"
+            } else {
+                "Could not decode VOE obfuscated stream payload"
+            },
         )
     }
 
@@ -611,10 +864,12 @@ class NetworkStreamHostResolver private constructor(
         url: String,
         scopedHttp: OkHttpClient,
     ): ResolvedStreamResult {
-        val fileId = Regex("""pixeldrain\.com/(?:u|api/file)/([A-Za-z0-9]+)""").find(url)?.groupValues?.getOrNull(1)
-        if (fileId != null) {
+        val fileMatch = Regex("""pixeldrain\.(com|dev)/(?:u|api/file)/([A-Za-z0-9]+)""").find(url)
+        if (fileMatch != null) {
+            val baseOrigin = "https://pixeldrain.${fileMatch.groupValues[1]}"
+            val fileId = fileMatch.groupValues[2]
             val infoResp = fetchPage(
-                "https://pixeldrain.com/api/file/$fileId/info",
+                "$baseOrigin/api/file/$fileId/info",
                 mapOf("User-Agent" to CHROME_UA),
                 scopedHttp,
                 allowPrivate = false,
@@ -639,23 +894,28 @@ class NetworkStreamHostResolver private constructor(
                 hostKind = StreamHostKind.PIXELDRAIN,
                 hostDisplayName = StreamHostKind.PIXELDRAIN.displayName,
                 title = fileName,
-                thumbnailUrl = "https://pixeldrain.com/api/file/$fileId/thumbnail",
+                thumbnailUrl = "$baseOrigin/api/file/$fileId/thumbnail",
                 sources = listOf(
                     ResolvedStreamSource(
-                        url = "https://pixeldrain.com/api/file/$fileId",
+                        url = "$baseOrigin/api/file/$fileId?download",
                         label = "Pixeldrain • Direct Original",
                         qualityLabel = "Original",
                         isHls = false,
-                        headers = mapOf("User-Agent" to CHROME_UA),
+                        headers = mapOf(
+                            "User-Agent" to CHROME_UA,
+                            "Referer" to url,
+                        ),
                     ),
                 ),
             )
         }
 
-        val listId = Regex("""pixeldrain\.com/l/([A-Za-z0-9]+)""").find(url)?.groupValues?.getOrNull(1)
-        if (listId != null) {
+        val listMatch = Regex("""pixeldrain\.(com|dev)/l/([A-Za-z0-9]+)""").find(url)
+        if (listMatch != null) {
+            val baseOrigin = "https://pixeldrain.${listMatch.groupValues[1]}"
+            val listId = listMatch.groupValues[2]
             val listResp = fetchPage(
-                "https://pixeldrain.com/api/list/$listId",
+                "$baseOrigin/api/list/$listId",
                 mapOf("User-Agent" to CHROME_UA),
                 scopedHttp,
                 allowPrivate = false,
@@ -676,10 +936,13 @@ class NetworkStreamHostResolver private constructor(
                             if (id.isNotBlank() && (mime.startsWith("video") || mime.isBlank())) {
                                 sources.add(
                                     ResolvedStreamSource(
-                                        url = "https://pixeldrain.com/api/file/$id",
+                                        url = "$baseOrigin/api/file/$id?download",
                                         label = name,
                                         qualityLabel = "File ${i + 1}",
-                                        headers = mapOf("User-Agent" to CHROME_UA),
+                                        headers = mapOf(
+                                            "User-Agent" to CHROME_UA,
+                                            "Referer" to url,
+                                        ),
                                     ),
                                 )
                             }
@@ -702,8 +965,8 @@ class NetworkStreamHostResolver private constructor(
             originalUrl = url,
             hostKind = StreamHostKind.PIXELDRAIN,
             hostDisplayName = StreamHostKind.PIXELDRAIN.displayName,
-            needsBrowserSniff = true,
-            diagnosticMessage = "Could not read Pixeldrain link — try Smart Browser Sniff",
+            needsBrowserSniff = false,
+            diagnosticMessage = "Could not read Pixeldrain link — verify the file ID or try again",
         )
     }
 
@@ -711,14 +974,14 @@ class NetworkStreamHostResolver private constructor(
         url: String,
         scopedHttp: OkHttpClient,
     ): ResolvedStreamResult {
-        val contentId = Regex("""gofile\.io/d/([A-Za-z0-9_-]+)""").find(url)?.groupValues?.getOrNull(1)
+        val contentId = HostStreamParsers.extractGoFileContentId(url)
         if (contentId == null) {
             return ResolvedStreamResult(
                 originalUrl = url,
                 hostKind = StreamHostKind.GOFILE,
                 hostDisplayName = StreamHostKind.GOFILE.displayName,
-                needsBrowserSniff = true,
-                diagnosticMessage = "Invalid GoFile folder URL",
+                needsBrowserSniff = false,
+                diagnosticMessage = "Invalid GoFile folder URL (expected /d/<id> or ?c=<id>)",
             )
         }
 
@@ -728,21 +991,25 @@ class NetworkStreamHostResolver private constructor(
                 originalUrl = url,
                 hostKind = StreamHostKind.GOFILE,
                 hostDisplayName = StreamHostKind.GOFILE.displayName,
-                needsBrowserSniff = true,
-                diagnosticMessage = "GoFile API rate-limited — tap Smart Browser Sniff",
+                needsBrowserSniff = false,
+                diagnosticMessage = "GoFile guest token API failed or rate-limited — try again shortly",
             )
         }
 
-        val req = Request.Builder()
-            .url("https://api.gofile.io/contents/$contentId?wt=4fd6sg89d7s6")
+        // CloudStream Gofile.kt: dynamically fetch current X-Website-Token (`appdata.wt`) from config.js
+        val websiteToken = fetchGoFileWebsiteToken(scopedHttp)
+        val reqBuilder = Request.Builder()
+            .url("https://api.gofile.io/contents/$contentId?contentFilter=&page=1&pageSize=1000&sortField=name&sortDirection=1")
             .header("User-Agent", CHROME_UA)
             .header("Authorization", "Bearer $token")
             .header("Origin", "https://gofile.io")
             .header("Referer", "https://gofile.io/")
-            .build()
+        if (!websiteToken.isNullOrBlank()) {
+            reqBuilder.header("X-Website-Token", websiteToken)
+        }
 
         val body = runCatching {
-            scopedHttp.newCall(req).execute().use { resp ->
+            scopedHttp.newCall(reqBuilder.build()).execute().use { resp ->
                 if (resp.isSuccessful) readBoundedBody(resp.body) else null
             }
         }.getOrNull()
@@ -758,17 +1025,22 @@ class NetworkStreamHostResolver private constructor(
                     val children = data?.optJSONObject("children")
                     children?.keys()?.forEach { key ->
                         val child = children.optJSONObject(key) ?: return@forEach
+                        val type = child.optString("type")
+                        if (type.isNotBlank() && type != "file") return@forEach
                         val link = child.optString("link")
                         val name = child.optString("name").ifBlank { "GoFile Video" }
+                        val sizeBytes = child.optLong("size", 0L)
                         val mime = child.optString("mimetype").lowercase()
                         val isSafe = StreamSecurityGuard.isSafeExtractedStreamUrl(link, allowPrivateNetwork = false) &&
                             !StreamSecurityGuard.isDangerousPayloadResponse(mime, name, name)
                         if (isSafe && link.startsWith("http") && ("video" in mime || mime.isEmpty() || name.endsWith(".mp4", true) || name.endsWith(".mkv", true))) {
+                            val qualityHint = Regex("""(\d{3,4}[pP])""").find(name)?.groupValues?.getOrNull(1) ?: "Direct"
+                            val sizeSuffix = if (sizeBytes > 0L) " [${formatBytes(sizeBytes)}]" else ""
                             sources.add(
                                 ResolvedStreamSource(
                                     url = link,
-                                    label = name,
-                                    qualityLabel = "Direct",
+                                    label = "$name$sizeSuffix",
+                                    qualityLabel = qualityHint,
                                     isHls = false,
                                     headers = mapOf(
                                         "User-Agent" to CHROME_UA,
@@ -796,9 +1068,36 @@ class NetworkStreamHostResolver private constructor(
             originalUrl = url,
             hostKind = StreamHostKind.GOFILE,
             hostDisplayName = StreamHostKind.GOFILE.displayName,
-            needsBrowserSniff = true,
-            diagnosticMessage = "GoFile protected folder or non-video content — tap Smart Browser Sniff",
+            needsBrowserSniff = false,
+            diagnosticMessage = if (websiteToken.isNullOrBlank()) {
+                "GoFile website token unavailable — try again later"
+            } else {
+                "GoFile folder is private, expired, or contains no playable videos"
+            },
         )
+    }
+
+    private fun fetchGoFileWebsiteToken(scopedHttp: OkHttpClient): String? {
+        val resp = fetchPage(
+            url = "https://gofile.io/dist/js/config.js",
+            headers = mapOf(
+                "User-Agent" to CHROME_UA,
+                "Referer" to "https://gofile.io/",
+            ),
+            scopedHttp = scopedHttp,
+            allowPrivate = false,
+        ) ?: return null
+        return HostStreamParsers.parseGoFileConfigWebsiteToken(resp.body)
+    }
+
+    private fun formatBytes(bytes: Long): String {
+        val mb = 1024.0 * 1024.0
+        val gb = mb * 1024.0
+        return if (bytes >= gb) {
+            String.format(java.util.Locale.US, "%.2f GB", bytes / gb)
+        } else {
+            String.format(java.util.Locale.US, "%.1f MB", bytes / mb)
+        }
     }
 
     private fun createGoFileGuestToken(scopedHttp: OkHttpClient): String? {
@@ -852,8 +1151,8 @@ class NetworkStreamHostResolver private constructor(
             originalUrl = url,
             hostKind = StreamHostKind.MEDIAFIRE,
             hostDisplayName = StreamHostKind.MEDIAFIRE.displayName,
-            needsBrowserSniff = true,
-            diagnosticMessage = "Could not extract MediaFire direct link — tap Smart Browser Sniff",
+            needsBrowserSniff = false,
+            diagnosticMessage = "Could not extract MediaFire direct video link",
         )
     }
 
@@ -862,7 +1161,7 @@ class NetworkStreamHostResolver private constructor(
         scopedHttp: OkHttpClient,
         allowPrivate: Boolean,
     ): ResolvedStreamResult {
-        val embedUrl = rewritePathPrefix(url, listOf("/v/"), "/embed-")
+        val embedUrl = HostStreamParsers.normalizeMp4UploadEmbedUrl(url)
         val resp = fetchPage(embedUrl, buildHtmlHeaders(embedUrl), scopedHttp, allowPrivate)
         if (resp != null) {
             val sources = HostStreamParsers.parseMp4UploadHtml(
@@ -885,8 +1184,8 @@ class NetworkStreamHostResolver private constructor(
             originalUrl = url,
             hostKind = StreamHostKind.MP4UPLOAD,
             hostDisplayName = StreamHostKind.MP4UPLOAD.displayName,
-            needsBrowserSniff = true,
-            diagnosticMessage = "Mp4Upload stream requires browser verification",
+            needsBrowserSniff = false,
+            diagnosticMessage = "Could not extract Mp4Upload direct MP4 source",
         )
     }
 
@@ -901,8 +1200,8 @@ class NetworkStreamHostResolver private constructor(
                 originalUrl = url,
                 hostKind = StreamHostKind.GENERIC_WEB,
                 hostDisplayName = StreamHostKind.GENERIC_WEB.displayName,
-                needsBrowserSniff = true,
-                diagnosticMessage = "Page may need JavaScript playback detection — tap Smart Browser Sniff",
+                needsBrowserSniff = false,
+                diagnosticMessage = "Page blocked direct HTTP fetch (Cloudflare or network error)",
             )
         }
 
@@ -928,8 +1227,8 @@ class NetworkStreamHostResolver private constructor(
             hostKind = StreamHostKind.GENERIC_WEB,
             hostDisplayName = StreamHostDetector.extractHost(url).ifBlank { "Web Page" },
             title = JsUnpacker.extractHtmlTitle(resp.body),
-            needsBrowserSniff = true,
-            diagnosticMessage = "No static video tag found — use Smart Browser Sniff to capture the live player",
+            needsBrowserSniff = false,
+            diagnosticMessage = "No supported direct video source found on this page",
         )
     }
 
@@ -997,6 +1296,36 @@ class NetworkStreamHostResolver private constructor(
                 val cd = resp.header("Content-Disposition")
                 if (StreamSecurityGuard.inspectRequestUrl(finalUrl, blockPrivateNetwork = !allowPrivate).isBlocked ||
                     StreamSecurityGuard.isDangerousPayloadResponse(ct, cd, finalUrl)
+                ) {
+                    return@use null
+                }
+                HttpPageResponse(
+                    code = resp.code,
+                    finalUrl = finalUrl,
+                    body = readBoundedBody(resp.body),
+                )
+            }
+        }.getOrNull()
+    }
+
+    private fun postJson(
+        url: String,
+        jsonBody: String,
+        headers: Map<String, String>,
+        scopedHttp: OkHttpClient,
+        allowPrivate: Boolean,
+    ): HttpPageResponse? {
+        if (StreamSecurityGuard.inspectRequestUrl(url, blockPrivateNetwork = !allowPrivate).isBlocked) {
+            return null
+        }
+        val body = jsonBody.toRequestBody("application/json; charset=utf-8".toMediaType())
+        val builder = Request.Builder().url(url).post(body)
+        headers.forEach { (k, v) -> builder.header(k, v) }
+        return runCatching {
+            scopedHttp.newCall(builder.build()).execute().use { resp ->
+                val finalUrl = resp.request.url.toString()
+                if (StreamSecurityGuard.inspectRequestUrl(finalUrl, blockPrivateNetwork = !allowPrivate).isBlocked ||
+                    StreamSecurityGuard.isDangerousPayloadResponse(resp.header("Content-Type"), resp.header("Content-Disposition"), finalUrl)
                 ) {
                     return@use null
                 }
@@ -1138,6 +1467,8 @@ class NetworkStreamHostResolver private constructor(
     companion object {
         const val CHROME_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        const val FIREFOX_137_UA =
+            "Mozilla/5.0 (X11; Linux x86_64; rv:137.0) Gecko/20100101 Firefox/137.0"
         private const val MAX_HTML_BYTES = 2 * 1024 * 1024
 
         val shared: NetworkStreamHostResolver by lazy { NetworkStreamHostResolver() }

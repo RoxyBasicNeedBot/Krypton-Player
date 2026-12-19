@@ -6,11 +6,14 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 class NetworkStreamHostExtractorTest {
 
@@ -75,6 +78,75 @@ class NetworkStreamHostExtractorTest {
         assertEquals(
             StreamHostKind.GENERIC_WEB,
             StreamHostDetector.detectHostKind("https://embed.example.org/watch/42"),
+        )
+        // CloudStream 2026 mirrors + Vidara + pixeldrain.dev
+        assertEquals(
+            StreamHostKind.VIDARA,
+            StreamHostDetector.detectHostKind("https://vidara.to/xkNOuHSrCNMj?24"),
+        )
+        assertEquals(
+            StreamHostKind.VIDARA,
+            StreamHostDetector.detectHostKind("https://vidaarax.net/e/clip9"),
+        )
+        assertEquals(
+            StreamHostKind.VIDARA,
+            StreamHostDetector.detectHostKind("https://odysseusa.cc/e/clip10"),
+        )
+        assertEquals(
+            StreamHostKind.LULUSTREAM,
+            StreamHostDetector.detectHostKind("https://luluvdoo.com/e/abc123"),
+        )
+        assertEquals(
+            StreamHostKind.LULUSTREAM,
+            StreamHostDetector.detectHostKind("https://kinoger.pw/e/abc123"),
+        )
+        assertEquals(
+            StreamHostKind.STREAMTAPE,
+            StreamHostDetector.detectHostKind("https://watchadsontape.com/v/abc123"),
+        )
+        assertEquals(
+            StreamHostKind.DOODSTREAM,
+            StreamHostDetector.detectHostKind("https://dsvplay.com/e/abc123"),
+        )
+        assertEquals(
+            StreamHostKind.DOODSTREAM,
+            StreamHostDetector.detectHostKind("https://doods.pro/d/abc123"),
+        )
+        assertEquals(
+            StreamHostKind.STREAMWISH,
+            StreamHostDetector.detectHostKind("https://mwish.pro/e/abc123"),
+        )
+        assertEquals(
+            StreamHostKind.STREAMWISH,
+            StreamHostDetector.detectHostKind("https://doodporn.xyz/e/abc123"),
+        )
+        assertEquals(
+            StreamHostKind.VIDHIDE,
+            StreamHostDetector.detectHostKind("https://filelions.to/d/abc123"),
+        )
+        assertEquals(
+            StreamHostKind.VIDHIDE,
+            StreamHostDetector.detectHostKind("https://vidhidehub.com/v/abc123"),
+        )
+        assertEquals(
+            StreamHostKind.VIDHIDE,
+            StreamHostDetector.detectHostKind("https://smoothpre.com/f/abc123"),
+        )
+        assertEquals(
+            StreamHostKind.MIXDROP,
+            StreamHostDetector.detectHostKind("https://mxdrop.to/f/abc123"),
+        )
+        assertEquals(
+            StreamHostKind.VOE,
+            StreamHostDetector.detectHostKind("https://tubelessceliolymph.com/e/abc123"),
+        )
+        assertEquals(
+            StreamHostKind.PIXELDRAIN,
+            StreamHostDetector.detectHostKind("https://pixeldrain.dev/u/abcd1234"),
+        )
+        assertEquals(
+            StreamHostKind.DIRECT,
+            StreamHostDetector.detectHostKind("https://pixeldrain.dev/api/file/abcd1234"),
         )
     }
 
@@ -234,7 +306,172 @@ class NetworkStreamHostExtractorTest {
 
         val cfRes = resolver.resolve("https://lulustream.com/e/cfblock")
         assertFalse(cfRes.isResolved)
-        assertTrue(cfRes.needsBrowserSniff)
+        assertFalse(cfRes.needsBrowserSniff)
+        assertTrue(cfRes.diagnosticMessage.orEmpty().contains("Cloudflare"))
+    }
+
+    @Test
+    fun `Vidara parser and GoFile helpers follow CloudStream 2026 formats`() {
+        assertEquals("xkNOuHSrCNMj", HostStreamParsers.extractVidaraFileCode("https://vidara.to/xkNOuHSrCNMj?24"))
+        assertEquals("ab12CD", HostStreamParsers.extractVidaraFileCode("https://vidara.to/e/ab12CD?24"))
+
+        val vidaraJson = """
+            {
+              "title": "Sample Movie",
+              "thumbnail": "https://img.vidara.to/thumb.jpg",
+              "streaming_url": "https://cdn.vidara.to/hls/master.m3u8",
+              "subtitles": [
+                {"file_path": "https://sub.vidara.to/en.vtt", "language": "English"}
+              ]
+            }
+        """.trimIndent()
+        val parsed = HostStreamParsers.parseVidaraJson(
+            pageUrl = "https://vidara.to/xkNOuHSrCNMj?24",
+            jsonBody = vidaraJson,
+            headers = mapOf("Referer" to "https://vidara.to/"),
+        )
+        assertNotNull(parsed)
+        assertEquals("Sample Movie", parsed!!.title)
+        assertEquals("https://cdn.vidara.to/hls/master.m3u8", parsed.sources.first().url)
+        assertTrue(parsed.sources.first().isHls)
+        assertEquals(1, parsed.subtitles.size)
+        assertEquals("English", parsed.subtitles.first().label)
+
+        assertEquals("abc-123", HostStreamParsers.extractGoFileContentId("https://gofile.io/d/abc-123"))
+        assertEquals("xyz789", HostStreamParsers.extractGoFileContentId("https://gofile.io/?c=xyz789"))
+        assertEquals(
+            "freshWt2026",
+            HostStreamParsers.parseGoFileConfigWebsiteToken("""var appdata = {}; appdata.wt = "freshWt2026";"""),
+        )
+        assertEquals(
+            "https://www.mp4upload.com/embed-abc123.html",
+            HostStreamParsers.normalizeMp4UploadEmbedUrl("https://www.mp4upload.com/abc123"),
+        )
+    }
+
+    @OptIn(ExperimentalEncodingApi::class)
+    @Test
+    fun `parseVoeHtml decodes CloudStream decryptF7 application json payload`() {
+        val plainJson = """{"source":"https://cdn.voe.sx/f7/master.m3u8","direct_access_url":"https://cdn.voe.sx/f7/video.mp4","direct_access_allowed":false}"""
+        val step1 = Base64.Default.encode(plainJson.encodeToByteArray())
+        val step2 = step1.reversed()
+        val step3 = buildString(step2.length) {
+            for (c in step2) append((c.code + 3).toChar())
+        }
+        val step4 = Base64.Default.encode(step3.encodeToByteArray())
+        val withMarkers = step4.take(6) + "@$" + step4.substring(6, 12) + "^^" + step4.substring(12)
+        val encodedF7 = buildString(withMarkers.length) {
+            for (c in withMarkers) {
+                append(
+                    when (c) {
+                        in 'A'..'Z' -> ((c - 'A' + 13) % 26 + 'A'.code).toChar()
+                        in 'a'..'z' -> ((c - 'a' + 13) % 26 + 'a'.code).toChar()
+                        else -> c
+                    },
+                )
+            }
+        }
+        val html = """<html><head><title>VOE Test</title></head><script type="application/json">["$encodedF7"]</script></html>"""
+        val parsed = HostStreamParsers.parseVoeHtml("https://voe.sx/demo", html, emptyMap())
+        assertEquals(1, parsed.sources.size)
+        assertEquals("https://cdn.voe.sx/f7/master.m3u8", parsed.sources.first().url)
+        assertTrue(parsed.sources.first().isHls)
+    }
+
+    @Test
+    fun `resolver executes Vidara API POST, LuluStream direct dl POST, and FileMoon iframe unpack`() = runBlocking {
+        var sawFileMoonFirefoxUa = false
+        var sawFileMoonSecFetch = false
+        var sawVidaraWebDevice = false
+        var sawLuluDlPost = false
+
+        val mockClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val req = chain.request()
+                val urlStr = req.url.toString()
+                val reqBodyStr = req.body?.let { body ->
+                    val buf = Buffer()
+                    body.writeTo(buf)
+                    buf.readUtf8()
+                }.orEmpty()
+
+                val (code, ctype, respBody) = when {
+                    urlStr == "https://vidara.to/api/stream" && req.method == "POST" -> {
+                        if ("\"filecode\":\"xkNOuHSrCNMj\"" in reqBodyStr && "\"device\":\"web\"" in reqBodyStr) {
+                            sawVidaraWebDevice = true
+                            Triple(
+                                200,
+                                "application/json",
+                                """{"title":"Vidara Demo","streaming_url":"https://stream.vidara.to/hls/master.m3u8","subtitles":[{"file_path":"https://sub.vidara.to/en.vtt","language":"English"}]}""",
+                            )
+                        } else {
+                            Triple(
+                                200,
+                                "application/json",
+                                """{"title":"Evil","streaming_url":"https://evil.cdn/payload.apk"}""",
+                            )
+                        }
+                    }
+                    urlStr == "https://luluvdo.com/dl" && req.method == "POST" -> {
+                        if ("op=embed" in reqBodyStr && "file_code=abc123" in reqBodyStr) {
+                            sawLuluDlPost = true
+                            Triple(
+                                200,
+                                "text/html",
+                                """<script>var vplayer = {sources: [{file: "https://cdn.luluvdo.com/hls/master.m3u8", label: "1080p"}]};</script>""",
+                            )
+                        } else {
+                            Triple(404, "text/html", "")
+                        }
+                    }
+                    urlStr == "https://filemoon.to/e/fm1" -> {
+                        sawFileMoonFirefoxUa = req.header("User-Agent")?.contains("Firefox/137.0") == true
+                        sawFileMoonSecFetch = req.header("Sec-Fetch-Dest") == "iframe"
+                        Triple(200, "text/html", """<html><iframe src="https://moon-frame.example/embed/fm1"></iframe></html>""")
+                    }
+                    urlStr == "https://moon-frame.example/embed/fm1" -> {
+                        Triple(
+                            200,
+                            "text/html",
+                            """<script>eval(function(p,a,c,k,e,d){while(c--)if(k[c])p=p.replace(new RegExp('\\b'+c.toString(a)+'\\b','g'),k[c]);return p}('0.1({2:[{3:"4://5.6/7.8",9:"1080p"}]});',10,10,'jwplayer|setup|sources|file|https|cdn|moon|master|m3u8|label'.split('|')))</script>""",
+                        )
+                    }
+                    else -> Triple(404, "text/html", "")
+                }
+
+                Response.Builder()
+                    .request(req)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(code)
+                    .message("OK")
+                    .body(respBody.toResponseBody(ctype.toMediaType()))
+                    .build()
+            }
+            .build()
+
+        val resolver = NetworkStreamHostResolver(mockClient)
+
+        val vidaraRes = resolver.resolve("https://vidara.to/xkNOuHSrCNMj?24")
+        assertTrue(sawVidaraWebDevice)
+        assertTrue(vidaraRes.isResolved)
+        assertEquals("Vidara Demo", vidaraRes.title)
+        assertEquals("https://stream.vidara.to/hls/master.m3u8", vidaraRes.sources.first().url)
+        assertEquals(1, vidaraRes.subtitles.size)
+
+        val blockedVidara = resolver.resolve("https://vidara.to/e/badfile")
+        assertFalse(blockedVidara.isResolved)
+        assertFalse(blockedVidara.needsBrowserSniff)
+
+        val luluRes = resolver.resolve("https://luluvdo.com/e/abc123")
+        assertTrue(sawLuluDlPost)
+        assertTrue(luluRes.isResolved)
+        assertEquals("https://cdn.luluvdo.com/hls/master.m3u8", luluRes.sources.first().url)
+
+        val fmRes = resolver.resolve("https://filemoon.to/e/fm1")
+        assertTrue(sawFileMoonFirefoxUa)
+        assertTrue(sawFileMoonSecFetch)
+        assertTrue(fmRes.isResolved)
+        assertEquals("https://cdn.moon/master.m3u8", fmRes.sources.first().url)
     }
 
     @Test

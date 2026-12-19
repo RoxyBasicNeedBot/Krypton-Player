@@ -917,6 +917,65 @@ private fun AutomationBehaviourTab(
                 onClick = onShowResumeDialog
             )
         }
+
+        // Anime & TV Intro / Outro / Recap Skip Controls (AniSkip, IntroDB, TheIntroDB, SkipDB)
+        SheetCard {
+            val currentProvider = dev.roxy.kryptonplayer.core.model.IntroSkipProvider.fromId(
+                playerPreferences.introSkipProvider,
+            )
+            SheetToggleRow(
+                icon = Icons.Rounded.FastForward,
+                title = "Intro & Outro Skip Markers",
+                subtitle = "Detect intros, recaps, outros & previews on seekbar",
+                checked = playerPreferences.enableIntroSkip,
+                onCheckedChange = { onUpdatePlayerPreferences { pref -> pref.copy(enableIntroSkip = it) } }
+            )
+
+            SheetDivider()
+
+            SheetRow(
+                icon = Icons.Rounded.SkipNext,
+                title = "Skip Provider",
+                subtitle = currentProvider.displayName,
+                onClick = {
+                    val providers = dev.roxy.kryptonplayer.core.model.IntroSkipProvider.entries
+                    val nextIdx = (providers.indexOf(currentProvider) + 1) % providers.size
+                    onUpdatePlayerPreferences { pref ->
+                        pref.copy(introSkipProvider = providers[nextIdx].id)
+                    }
+                }
+            )
+
+            SheetDivider()
+
+            SheetToggleRow(
+                icon = Icons.Rounded.SkipNext,
+                title = "Auto-Skip Intro",
+                subtitle = "Jump straight past detected OP / opening themes",
+                checked = playerPreferences.autoSkipIntro,
+                onCheckedChange = { onUpdatePlayerPreferences { pref -> pref.copy(autoSkipIntro = it) } }
+            )
+
+            SheetDivider()
+
+            SheetToggleRow(
+                icon = Icons.Rounded.SkipNext,
+                title = "Auto-Skip Outro & Credits",
+                subtitle = "Automatically skip ED / ending credits segments",
+                checked = playerPreferences.autoSkipOutro,
+                onCheckedChange = { onUpdatePlayerPreferences { pref -> pref.copy(autoSkipOutro = it) } }
+            )
+
+            SheetDivider()
+
+            SheetToggleRow(
+                icon = Icons.Rounded.History,
+                title = "Auto-Skip Recap",
+                subtitle = "Skip previously-on recap segments automatically",
+                checked = playerPreferences.autoSkipRecap,
+                onCheckedChange = { onUpdatePlayerPreferences { pref -> pref.copy(autoSkipRecap = it) } }
+            )
+        }
     }
 }
 

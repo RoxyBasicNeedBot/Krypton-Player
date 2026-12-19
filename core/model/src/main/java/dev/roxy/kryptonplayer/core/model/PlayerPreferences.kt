@@ -101,6 +101,13 @@ data class PlayerPreferences(
     val autoSavePhotosToGallery: Boolean = false,
     val autoDownloadMobileData: Boolean = false,
     val autoDownloadWifi: Boolean = false,
+
+    // Anime & TV Intro / Outro / Recap Skip Settings (AniSkip, IntroDB, TheIntroDB, SkipDB)
+    val enableIntroSkip: Boolean = true,
+    val introSkipProvider: String = "HYBRID",
+    val autoSkipIntro: Boolean = false,
+    val autoSkipOutro: Boolean = false,
+    val autoSkipRecap: Boolean = false,
 ) {
 
     companion object {

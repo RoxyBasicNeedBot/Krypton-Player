@@ -63,6 +63,7 @@ class PlayerViewModel @Inject constructor(
     private val soundtrackRepository: dev.roxy.kryptonplayer.core.data.repository.SoundtrackRepository,
     private val imdbSuggestApi: dev.roxy.kryptonplayer.core.data.network.subtitles.ImdbSuggestApi,
     private val lyricsRepository: dev.roxy.kryptonplayer.core.data.lyrics.LyricsRepository,
+    private val introSkipRepository: dev.roxy.kryptonplayer.core.data.skip.IntroSkipRepository,
     val telegramLikedRepository: dev.roxy.kryptonplayer.core.data.repository.TelegramLikedRepository
 ) : ViewModel() {
 
@@ -126,6 +127,52 @@ class PlayerViewModel @Inject constructor(
 
     private val _hasLyrics = MutableStateFlow(false)
     val hasLyrics = _hasLyrics.asStateFlow()
+
+    // ── Anime & TV Intro / Outro / Recap Skip Segments ──────
+    private val _skipSegments = MutableStateFlow<List<dev.roxy.kryptonplayer.core.model.SkipSegment>>(emptyList())
+    val skipSegments = _skipSegments.asStateFlow()
+
+    private var introSkipJob: Job? = null
+    private var lastIntroSkipKey: String? = null
+
+    fun loadSkipSegmentsForMedia(
+        mediaUri: String?,
+        mediaTitle: String?,
+        fileName: String?,
+        durationMs: Long,
+        enabled: Boolean,
+        providerId: String,
+    ) {
+        if (!enabled) {
+            introSkipJob?.cancel()
+            lastIntroSkipKey = null
+            _skipSegments.value = emptyList()
+            return
+        }
+        val queryTitle = mediaTitle?.takeIf { it.isNotBlank() } ?: fileName?.takeIf { it.isNotBlank() } ?: return
+        if (durationMs <= 15_000L) return
+
+        val key = "$mediaUri|$queryTitle|$providerId|${durationMs / 10_000L}"
+        if (key == lastIntroSkipKey) return
+        lastIntroSkipKey = key
+
+        _skipSegments.value = emptyList()
+        introSkipJob?.cancel()
+        introSkipJob = viewModelScope.launch(Dispatchers.IO) {
+            val provider = dev.roxy.kryptonplayer.core.model.IntroSkipProvider.fromId(providerId)
+            val result = runCatching {
+                introSkipRepository.findSkipSegments(
+                    title = queryTitle,
+                    fileName = fileName,
+                    durationMs = durationMs,
+                    preferredProvider = provider,
+                )
+            }.getOrNull()
+            if (key == lastIntroSkipKey) {
+                _skipSegments.value = result?.segments.orEmpty()
+            }
+        }
+    }
 
     private var lyricsSearchJob: kotlinx.coroutines.Job? = null
     private var currentLyricsMediaUri: String? = null

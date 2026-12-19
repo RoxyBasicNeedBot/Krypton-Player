@@ -16,6 +16,7 @@ enum class StreamHostKind(
     STREAMWISH("WISH", "StreamWish", true),
     VIDHIDE("HIDE", "VidHide", true),
     FILEMOON("MOON", "FileMoon", true),
+    VIDARA("VIDARA", "Vidara", true),
     MIXDROP("MIX", "MixDrop", true),
     VOE("VOE", "VOE", true),
     PIXELDRAIN("PIXEL", "Pixeldrain", true),
@@ -62,14 +63,31 @@ object StreamHostDetector {
     private val DIRECT_SCHEMES = setOf("tdlib", "rtsp", "rtmp", "rtmps", "rtmpe", "rtp", "udp", "mms", "mmst", "mmsh", "httplive", "content", "file")
     private val DIRECT_EXTENSIONS = listOf(".m3u8", ".mpd", ".mp4", ".mkv", ".webm", ".mov", ".avi", ".flv", ".ts", ".m4v", ".3gp")
 
-    private val LULU_HOSTS = listOf("lulustream", "luluvdo", "luluvid", "lulust", "lulu.st", "732eg54de")
-    private val STREAMTAPE_HOSTS = listOf("streamtape", "streamta.pe", "shavetape", "strtape", "stapadblock", "tapeblocker", "gettapeads", "adblockeronstreamtape", "stape.")
-    private val DOOD_HOSTS = listOf("doodstream", "dood.", "d000d", "d0000d", "do0od", "ds2play", "ds2video", "doodcdn", "vidply", "myvidplay", "doply", "vide0")
-    private val STREAMWISH_HOSTS = listOf("streamwish", "wishfast", "wishembed", "awish.", "dwish.", "embedwish", "flaswish", "obeywish", "cdnwish", "sfastwish", "hlswish", "strwish", "wishonly", "playerwish")
-    private val VIDHIDE_HOSTS = listOf("vidhide", "dhtpre", "peytonepre", "niikaptx", "callistanise", "mivalyo", "ryderjet")
+    private val LULU_HOSTS = listOf("lulustream", "luluvdo", "luluvdoo", "luluvid", "lulust", "lulu.st", "kinoger.pw", "732eg54de")
+    private val STREAMTAPE_HOSTS = listOf("streamtape", "streamta.pe", "shavetape", "watchadsontape", "strtape", "stapadblock", "tapeblocker", "gettapeads", "adblockeronstreamtape", "stape.")
+    private val DOOD_HOSTS = listOf("doodstream", "dood.", "doods.pro", "dsvplay", "dooood", "d000d", "d0000d", "do0od", "ds2play", "ds2video", "doodcdn", "vidply", "myvidplay", "doply", "vide0", "playmogo")
+    private val STREAMWISH_HOSTS = listOf(
+        "streamwish", "wishfast", "wishembed", "mwish.", "awish.", "dwish.", "hgcloud.",
+        "kswplayer.", "embedwish", "flaswish", "obeywish", "jodwish.", "swhoi.",
+        "multimovies.", "uqloads.", "doodporn.", "cdnwish", "asnwish.", "nekowish.",
+        "neko-stream.", "swdyu.", "sfastwish", "hlswish", "strwish", "wishonly",
+        "playerwish", "streamhls.",
+    )
+    private val VIDHIDE_HOSTS = listOf("vidhide", "filelions.", "kinoger.be", "smoothpre", "dhtpre", "peytonepre", "niikaptx", "callistanise", "mivalyo", "ryderjet")
     private val FILEMOON_HOSTS = listOf("filemoon", "moonmov", "byse", "ico3c", "kerapoxy")
-    private val MIXDROP_HOSTS = listOf("mixdrop", "mdy48tn97", "md3b0j6hj", "mdbekjwqa", "mdfx9dc8n", "mixdroop")
-    private val VOE_HOSTS = listOf("voe.sx", "voe.", "jilliandescribecompany", "mikaylaarealike", "christopheruntilpoint", "walterprettytheir", "alejandrocenturyon", "richardsarabia", "dianaavoidthey", "lauradaydo")
+    private val VIDARA_HOSTS = listOf(
+        "vidara.", "vidaarax.", "vidavaca.", "vidaratem.", "vidaraw.", "vidarax.",
+        "vidaraa.", "odysseusa.", "handfacesnap.", "namefacesnap.", "thebesthosterv.",
+        "vidmatrixa.", "vidchampions.", "antarcticadocs.", "nameitweb.",
+    )
+    private val MIXDROP_HOSTS = listOf("mixdrop", "mxdrop.", "mdy48tn97", "md3b0j6hj", "mdbekjwqa", "mdfx9dc8n", "mixdroop")
+    private val VOE_HOSTS = listOf(
+        "voe.sx", "voe.", "tubelessceliolymph", "simpulumlamerop", "urochsunloath",
+        "nathanfromsubject", "yip.su", "metagnathtuggers", "donaldlineelse",
+        "charlestoughrace", "jilliandescribecompany", "mikaylaarealike",
+        "christopheruntilpoint", "walterprettytheir", "alejandrocenturyon",
+        "richardsarabia", "dianaavoidthey", "lauradaydo",
+    )
     private val VIDOZA_HOSTS = listOf("vidoza", "videzz")
 
     fun normalizeUrl(raw: String): String {
@@ -111,7 +129,7 @@ object StreamHostDetector {
         val pathPart = normalized.substringBefore("?").substringBefore("#")
         if (DIRECT_EXTENSIONS.any { pathPart.endsWith(it) }) return true
         if ("/get_video" in pathPart && "streamtape" !in pathPart) return true
-        if ("pixeldrain.com/api/file/" in normalized) return true
+        if ("pixeldrain.com/api/file/" in normalized || "pixeldrain.dev/api/file/" in normalized) return true
         return false
     }
 
@@ -126,15 +144,16 @@ object StreamHostDetector {
         val lower = normalized.lowercase()
 
         // Already a Pixeldrain direct binary endpoint? Play directly.
-        if ("pixeldrain.com/api/file/" in lower) return StreamHostKind.DIRECT
+        if ("pixeldrain.com/api/file/" in lower || "pixeldrain.dev/api/file/" in lower) return StreamHostKind.DIRECT
 
         return when {
             LULU_HOSTS.any { it in host } -> StreamHostKind.LULUSTREAM
             STREAMTAPE_HOSTS.any { it in host } -> StreamHostKind.STREAMTAPE
-            DOOD_HOSTS.any { it in host } -> StreamHostKind.DOODSTREAM
             STREAMWISH_HOSTS.any { it in host } -> StreamHostKind.STREAMWISH
+            DOOD_HOSTS.any { it in host } -> StreamHostKind.DOODSTREAM
             VIDHIDE_HOSTS.any { it in host } -> StreamHostKind.VIDHIDE
             FILEMOON_HOSTS.any { it in host } -> StreamHostKind.FILEMOON
+            VIDARA_HOSTS.any { it in host } -> StreamHostKind.VIDARA
             MIXDROP_HOSTS.any { it in host } -> StreamHostKind.MIXDROP
             VOE_HOSTS.any { it in host } -> StreamHostKind.VOE
             "pixeldrain." in host -> StreamHostKind.PIXELDRAIN

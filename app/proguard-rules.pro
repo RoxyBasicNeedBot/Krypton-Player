@@ -265,8 +265,3 @@
 -keep class dev.roxy.kryptonplayer.core.data.update.WhatsNewPayload { *; }
 -keep class dev.roxy.kryptonplayer.core.data.update.UpdateState** { *; }
 
-## WebView JavascriptInterface Bridge (StreamWebSniffer)
--keepclassmembers class * {
-    @android.webkit.JavascriptInterface <methods>;
-}
-

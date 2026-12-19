@@ -1,5 +1,6 @@
 package dev.roxy.kryptonplayer.core.data.network.extractor
 
+import com.google.gson.JsonParser
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
@@ -58,10 +59,22 @@ object HostStreamParsers {
         """['"](?:hls|mp4|file)['"]\s*:\s*['"]((?:https?:)//[^"']+)['"]""",
         RegexOption.IGNORE_CASE,
     )
+    private val VOE_APP_JSON_REGEX = Regex(
+        """<script[^>]+type=["']application/json["'][^>]*>(.*?)</script>""",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+    )
+    private val VOE_MKGMA_REGEX = Regex("""MKGMa\s*=\s*["']([^"']+)["']""", RegexOption.DOT_MATCHES_ALL)
+    private val VOE_A168C_REGEX = Regex("""a168c\s*=\s*['"]([^'"]+)['"]""", RegexOption.DOT_MATCHES_ALL)
     private val VOE_REDIRECT_REGEX = Regex(
         """window\.location\.href\s*=\s*['"](https?://[^'"]+)['"]""",
         RegexOption.IGNORE_CASE,
     )
+    private val GOFILE_ID_REGEX = Regex("""gofile\.io(?:/\?c=|/d/|\?c=)([\da-zA-Z-]+)""")
+    private val GOFILE_WT_REGEX = Regex("""appdata\.wt\s*=\s*["']([^"']+)["']""")
+    private val GOFILE_WT_FALLBACK_REGEX = Regex("""\bwt\s*[:=]\s*["']([A-Za-z0-9_-]{8,})["']""")
+    private val VIDARA_CODE_REGEX = Regex("""/(?:e|v|d)/([A-Za-z0-9_-]+)""")
+    private val MP4UPLOAD_ID_REGEX = Regex("""mp4upload\.[a-z]+/(?:embed-|)([A-Za-z0-9]+)""", RegexOption.IGNORE_CASE)
+    private val VOE_F7_PATTERNS = listOf("@$", "^^", "~@", "%?", "*~", "!!", "#&")
     private val MEDIAFIRE_DL_HREF_REGEX = Regex(
         """<a[^>]+(?:id=["']downloadButton["']|aria-label=["']Download file["'])[^>]+href=["'](https?://download[^"']+)["']""",
         setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
@@ -270,45 +283,207 @@ object HostStreamParsers {
         return results.distinctBy { it.url }
     }
 
-    @OptIn(ExperimentalEncodingApi::class)
-    fun parseVoeHtml(pageUrl: String, html: String, headers: Map<String, String>): VoeParsed {
-        val redirect = VOE_REDIRECT_REGEX.find(html)?.groupValues?.getOrNull(1)
-        val sources = LinkedHashMap<String, ResolvedStreamSource>()
+    fun extractVidaraFileCode(url: String): String? {
+        val fromPath = VIDARA_CODE_REGEX.find(url)?.groupValues?.getOrNull(1)
+        if (!fromPath.isNullOrBlank()) return fromPath
+        val tail = url.substringBefore("?").substringBefore("#").trimEnd('/').substringAfterLast("/")
+        return tail.takeIf { it.isNotBlank() && '.' !in it }
+    }
 
-        VOE_DIRECT_REGEX.findAll(html).forEach { match ->
-            val url = JsUnpacker.cleanExtractedUrl(match.groupValues[1])
-            if (isLikelyPlayableVideoUrl(url)) {
-                val isHls = ".m3u8" in url.lowercase()
-                sources[url] = ResolvedStreamSource(
-                    url = url,
-                    label = if (isHls) "VOE • Master HLS" else "VOE • Direct MP4",
-                    qualityLabel = if (isHls) "HLS" else "MP4",
-                    isHls = isHls,
-                    headers = headers,
-                )
+    fun parseVidaraJson(
+        pageUrl: String,
+        jsonBody: String,
+        headers: Map<String, String>,
+    ): VidaraParsed? {
+        val root = runCatching { JsonParser.parseString(jsonBody) }.getOrNull()
+            ?.takeIf { it.isJsonObject }
+            ?.asJsonObject ?: return null
+
+        val rawStream = root.optString("streaming_url")?.takeIf { it.isNotBlank() }
+            ?: root.optString("file")?.takeIf { it.isNotBlank() }
+            ?: return null
+        val cleanedUrl = resolveRelativeOrProtocolUrl(pageUrl, JsUnpacker.cleanExtractedUrl(rawStream))
+        val allowPrivate = !StreamSecurityGuard.isPublicOriginUrl(pageUrl)
+        if (!isLikelyPlayableVideoUrl(cleanedUrl, allowPrivateNetwork = allowPrivate)) return null
+
+        val isHls = ".m3u8" in cleanedUrl.lowercase() || "master.txt" in cleanedUrl.lowercase()
+        val isDash = ".mpd" in cleanedUrl.lowercase()
+        val source = ResolvedStreamSource(
+            url = cleanedUrl,
+            label = when {
+                isHls -> "Vidara • Master HLS"
+                isDash -> "Vidara • DASH"
+                else -> "Vidara • Direct MP4"
+            },
+            qualityLabel = when {
+                isHls -> "HLS"
+                isDash -> "DASH"
+                else -> "MP4"
+            },
+            isHls = isHls,
+            isDash = isDash,
+            headers = headers,
+        )
+
+        val subtitles = mutableListOf<ResolvedSubtitleTrack>()
+        root.get("subtitles")?.takeIf { it.isJsonArray }?.asJsonArray?.forEach { elem ->
+            val obj = elem.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
+            val subRaw = obj.optString("file_path")?.takeIf { it.isNotBlank() }
+                ?: obj.optString("file")?.takeIf { it.isNotBlank() }
+                ?: return@forEach
+            val subUrl = resolveRelativeOrProtocolUrl(pageUrl, JsUnpacker.cleanExtractedUrl(subRaw))
+            val lang = obj.optString("language")?.takeIf { it.isNotBlank() }
+                ?: obj.optString("label")?.takeIf { it.isNotBlank() }
+                ?: "Subtitle"
+            if (subUrl.startsWith("http") &&
+                StreamSecurityGuard.isSafeExtractedStreamUrl(subUrl, allowPrivateNetwork = allowPrivate)
+            ) {
+                subtitles.add(ResolvedSubtitleTrack(url = subUrl, label = lang, language = lang))
             }
         }
 
-        VOE_BASE64_REGEX.findAll(html).forEach { match ->
-            val b64 = match.groupValues[1]
-            val decoded = decodeBase64Utf8(b64).orEmpty()
-            val cleaned = JsUnpacker.cleanExtractedUrl(decoded)
-            if (cleaned.startsWith("http") && isLikelyPlayableVideoUrl(cleaned)) {
-                val isHls = ".m3u8" in cleaned.lowercase()
-                sources[cleaned] = ResolvedStreamSource(
-                    url = cleaned,
-                    label = if (isHls) "VOE • Decoded HLS" else "VOE • Decoded MP4",
-                    qualityLabel = if (isHls) "HLS" else "MP4",
-                    isHls = isHls,
-                    headers = headers,
-                )
+        val thumb = root.optString("thumbnail")
+            ?.takeIf { it.isNotBlank() }
+            ?.let { resolveRelativeOrProtocolUrl(pageUrl, JsUnpacker.cleanExtractedUrl(it)) }
+            ?.takeIf { it.startsWith("http") }
+
+        return VidaraParsed(
+            title = root.optString("title")?.takeIf { it.isNotBlank() },
+            thumbnailUrl = thumb,
+            sources = listOf(source),
+            subtitles = subtitles.distinctBy { it.url },
+        )
+    }
+
+    fun extractGoFileContentId(url: String): String? {
+        return GOFILE_ID_REGEX.find(url)?.groupValues?.getOrNull(1)
+    }
+
+    fun parseGoFileConfigWebsiteToken(configJs: String): String? {
+        return GOFILE_WT_REGEX.find(configJs)?.groupValues?.getOrNull(1)
+            ?: GOFILE_WT_FALLBACK_REGEX.find(configJs)?.groupValues?.getOrNull(1)
+    }
+
+    fun normalizeMp4UploadEmbedUrl(url: String): String {
+        val id = MP4UPLOAD_ID_REGEX.find(url)?.groupValues?.getOrNull(1) ?: return url
+        val origin = StreamHostDetector.extractOrigin(url).ifBlank { "https://www.mp4upload.com" }
+        return "$origin/embed-$id.html"
+    }
+
+    @OptIn(ExperimentalEncodingApi::class)
+    fun parseVoeHtml(pageUrl: String, html: String, headers: Map<String, String>): VoeParsed {
+        val redirect = VOE_REDIRECT_REGEX.find(html)?.groupValues?.getOrNull(1)
+        val allowPrivate = !StreamSecurityGuard.isPublicOriginUrl(pageUrl)
+        val sources = LinkedHashMap<String, ResolvedStreamSource>()
+
+        fun addVoeSource(rawUrl: String, labelPrefix: String) {
+            val cleaned = resolveRelativeOrProtocolUrl(pageUrl, JsUnpacker.cleanExtractedUrl(rawUrl))
+            if (!cleaned.startsWith("http") || !isLikelyPlayableVideoUrl(cleaned, allowPrivate)) return
+            if (cleaned in sources) return
+            val isHls = ".m3u8" in cleaned.lowercase()
+            sources[cleaned] = ResolvedStreamSource(
+                url = cleaned,
+                label = if (isHls) "VOE • $labelPrefix HLS" else "VOE • $labelPrefix MP4",
+                qualityLabel = if (isHls) "HLS" else "MP4",
+                isHls = isHls,
+                headers = headers,
+            )
+        }
+
+        fun consumeDecodedVoePayload(decoded: String, labelPrefix: String) {
+            val jsonObj = runCatching { JsonParser.parseString(decoded) }.getOrNull()
+                ?.takeIf { it.isJsonObject }
+                ?.asJsonObject
+            if (jsonObj != null) {
+                val directAllowed = !jsonObj.has("direct_access_allowed") ||
+                    runCatching { jsonObj.get("direct_access_allowed").asBoolean }.getOrDefault(true)
+                jsonObj.optString("source")?.takeIf { it.isNotBlank() }?.let { addVoeSource(it, labelPrefix) }
+                jsonObj.optString("hls")?.takeIf { it.isNotBlank() }?.let { addVoeSource(it, labelPrefix) }
+                if (directAllowed) {
+                    jsonObj.optString("direct_access_url")?.takeIf { it.isNotBlank() }?.let { addVoeSource(it, labelPrefix) }
+                    jsonObj.optString("mp4")?.takeIf { it.isNotBlank() }?.let { addVoeSource(it, labelPrefix) }
+                }
+                if (sources.isNotEmpty()) return
             }
+            RAW_MEDIA_URL_REGEX.findAll(decoded).forEach { addVoeSource(it.value, labelPrefix) }
+        }
+
+        // 1. CloudStream Voe.kt decryptF7 (application/json obfuscated array)
+        VOE_APP_JSON_REGEX.findAll(html).forEach { match ->
+            val rawScript = match.groupValues[1].trim()
+            val encoded = if ("[\"" in rawScript && "\"]" in rawScript) {
+                rawScript.substringAfter("[\"").substringBeforeLast("\"]")
+            } else {
+                rawScript.trim('"', '\'', '[', ']')
+            }
+            if (encoded.length >= 16) {
+                decryptVoeF7(encoded)?.let { consumeDecodedVoePayload(it, "Decoded") }
+            }
+        }
+
+        // 2. voe-dl Method 7: MKGMa="..."
+        VOE_MKGMA_REGEX.findAll(html).forEach { match ->
+            decryptVoeF7(match.groupValues[1], replaceSymbolPatterns = false)
+                ?.let { consumeDecodedVoePayload(it, "Decoded") }
+        }
+
+        // 3. voe-dl Method 6: a168c='...' (base64 -> reverse)
+        VOE_A168C_REGEX.findAll(html).forEach { match ->
+            decodeBase64Utf8(match.groupValues[1])?.reversed()
+                ?.let { consumeDecodedVoePayload(it, "Decoded") }
+        }
+
+        // 4. Legacy direct URLs & plain base64 sources
+        VOE_DIRECT_REGEX.findAll(html).forEach { match ->
+            addVoeSource(match.groupValues[1], "Master")
+        }
+
+        VOE_BASE64_REGEX.findAll(html).forEach { match ->
+            decodeBase64Utf8(match.groupValues[1])?.let { addVoeSource(it, "Decoded") }
         }
 
         return VoeParsed(
             sources = sources.values.toList(),
             redirectUrl = redirect?.let { resolveRelativeOrProtocolUrl(pageUrl, it) },
         )
+    }
+
+    /**
+     * Exact CloudStream Voe.kt `decryptF7` pipeline:
+     * rot13 -> replace marker patterns with "_" -> strip "_" -> base64 -> char shift -3 -> reverse -> base64.
+     */
+    internal fun decryptVoeF7(encoded: String, replaceSymbolPatterns: Boolean = true): String? {
+        return runCatching {
+            val v1 = buildString(encoded.length) {
+                for (c in encoded) {
+                    append(
+                        when (c) {
+                            in 'A'..'Z' -> ((c - 'A' + 13) % 26 + 'A'.code).toChar()
+                            in 'a'..'z' -> ((c - 'a' + 13) % 26 + 'a'.code).toChar()
+                            else -> c
+                        },
+                    )
+                }
+            }
+            val v2 = if (replaceSymbolPatterns) {
+                VOE_F7_PATTERNS.fold(v1) { acc, pat -> acc.replace(pat, "_") }
+            } else {
+                v1
+            }
+            val v3 = v2.replace("_", "")
+            val v4 = decodeBase64Utf8(v3) ?: return null
+            val v5 = buildString(v4.length) {
+                for (c in v4) append((c.code - 3).toChar())
+            }
+            val v6 = v5.reversed()
+            decodeBase64Utf8(v6)
+        }.getOrNull()
+    }
+
+    private fun com.google.gson.JsonObject.optString(key: String): String? {
+        val elem = get(key) ?: return null
+        if (!elem.isJsonPrimitive) return null
+        return runCatching { elem.asString }.getOrNull()
     }
 
     @OptIn(ExperimentalEncodingApi::class)
@@ -366,7 +541,7 @@ object HostStreamParsers {
 
     @OptIn(ExperimentalEncodingApi::class)
     private fun decodeBase64Utf8(raw: String): String? {
-        val clean = raw.trim().let {
+        val clean = raw.filterNot(Char::isWhitespace).let {
             val rem = it.length % 4
             if (rem == 0) it else it + "=".repeat(4 - rem)
         }
@@ -420,6 +595,13 @@ object HostStreamParsers {
         val passMd5Url: String,
         val token: String,
         val iframeUrl: String?,
+    )
+
+    data class VidaraParsed(
+        val title: String?,
+        val thumbnailUrl: String?,
+        val sources: List<ResolvedStreamSource>,
+        val subtitles: List<ResolvedSubtitleTrack>,
     )
 
     data class VoeParsed(

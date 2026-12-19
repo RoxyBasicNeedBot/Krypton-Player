@@ -42,6 +42,12 @@ class DiscordViewModel @Inject constructor(
     fun buildAuthorizeUri(clientIdOverride: String? = null): Uri? =
         authManager.buildAuthorizeUri(clientIdOverride)
 
+    fun saveClientId(clientId: String) {
+        val cleaned = clientId.trim().filter(Char::isDigit)
+        authManager.updateCustomClientId(cleaned)
+        presenceManager.updateSettings { copy(customClientId = cleaned) }
+    }
+
     suspend fun connectWithToken(rawToken: String): Result<DiscordProfile> =
         authManager.connectWithToken(rawToken)
 
