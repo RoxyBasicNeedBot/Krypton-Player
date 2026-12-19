@@ -644,7 +644,7 @@ class MpvPlaybackController @Inject constructor(
                     isBuffering = false,
                     isPlaying = false,
                     isIdle = true,
-                    error = PlaybackError(
+                    error = PlaybackFailure(
                         message = "Failed to initialize playback engine for this media",
                         errorCodeName = "MPV_LOAD_FAILED",
                         uri = resolvedItem.uri.toString(),
