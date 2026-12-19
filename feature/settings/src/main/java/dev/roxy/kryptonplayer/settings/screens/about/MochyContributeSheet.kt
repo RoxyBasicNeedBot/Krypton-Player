@@ -721,7 +721,7 @@ fun MochyCreditsModalSheet(
                         color = MochiSettingsColors.TextSecondary,
                     )
                 }
-                IconButton(onClick = dismissSmoothly) {
+                IconButton(onClick = { dismissSmoothly() }) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_close),
                         contentDescription = "Close",
@@ -763,7 +763,7 @@ fun MochyCreditsModalSheet(
             Spacer(Modifier.height(8.dp))
             MochyQuietPillButton(
                 text = "Done",
-                onClick = dismissSmoothly,
+                onClick = { dismissSmoothly() },
             )
             Spacer(Modifier.height(12.dp))
         }
