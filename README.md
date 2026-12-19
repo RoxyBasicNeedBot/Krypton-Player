@@ -317,7 +317,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `█████████████████░░░` **84%** (21 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 19, 2026 • 15:11 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 19, 2026 • 15:52 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -328,11 +328,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`8417c77`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8417c771fca4e3be155e9474572db6cad0bbdfe7) | feat(settings,explore,player): port Mochi v10.4 Settings/Stats/About/... | `@RoxyBasicNeedBot` | Dec 19, 2026 |
+| [`8d0d563`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8d0d563a54377f45c82ad293ea30ad085f10e2f5) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 19, 2026 |
 | [`8d1ee5f`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8d1ee5f7ccf970d205ed6eb4e0c8bee653e76564) | fix(player): replace PlaybackError with PlaybackFailure in MpvPlaybac... | `@RoxyBasicNeedBot` | Dec 19, 2026 |
 | [`a6b2ac3`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a6b2ac35e75e7ce83cfd4099819f5fa051884321) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 19, 2026 |
 | [`d1b8758`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/d1b8758d5f6411a95e77458d211d49d7e4f566b0) | feat(player,discord,stream,settings): aspect/EQ/cache HUD, MiniPlayer... | `@RoxyBasicNeedBot` | Dec 19, 2026 |
-| [`7f78d1c`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/7f78d1c950d452f9fb2639dbae31909f455e0984) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 19, 2026 |
-| [`89281e5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/89281e546104810c50422a83aaed086b97393f2d) | fix(discord,skip): align v9 gateway RPC, upload Telegram/video thumbs... | `@RoxyBasicNeedBot` | Dec 19, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
