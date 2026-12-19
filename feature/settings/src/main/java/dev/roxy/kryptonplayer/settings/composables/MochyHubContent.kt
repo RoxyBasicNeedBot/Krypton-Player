@@ -1109,7 +1109,7 @@ fun MochyHubContent(
                                             HubShortcutTile(
                                                 title = "Watch Party",
                                                 subtitle = "Telegram Cloud sync",
-                                                iconRes = SettingsR.drawable.mochy10_group,
+                                                iconRes = SettingsR.drawable.mochy10_cast_connected,
                                                 testTag = "hub_tile_watch_party",
                                                 onClick = { onSettingClick(Setting.WATCH_PARTY) },
                                                 modifier = Modifier.weight(1f),
@@ -1122,7 +1122,7 @@ fun MochyHubContent(
                                             HubShortcutTile(
                                                 title = "Audio & EQ",
                                                 subtitle = "Volume boost & tracks",
-                                                iconRes = SettingsR.drawable.mochy10_graphic_eq,
+                                                iconRes = SettingsR.drawable.mochy10_equalizer,
                                                 testTag = "hub_tile_audio",
                                                 onClick = { onSettingClick(Setting.AUDIO) },
                                                 modifier = Modifier.weight(1f),

@@ -1204,15 +1204,6 @@ private fun MediaInformationTab(player: PlaybackController?) {
                     value = videoBitrate
                 )
             }
-            val cacheAhead = snapshot?.cacheDurationSeconds ?: 0f
-            if (cacheAhead > 0f) {
-                SheetDivider()
-                InfoPropertyRow(
-                    icon = Icons.Rounded.Storage,
-                    label = "Cache Ahead",
-                    value = String.format(Locale.US, "%.1fs", cacheAhead)
-                )
-            }
         }
 
         // Audio Specifications Card

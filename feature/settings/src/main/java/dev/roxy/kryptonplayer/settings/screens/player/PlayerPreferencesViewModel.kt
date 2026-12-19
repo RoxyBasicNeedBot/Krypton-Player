@@ -51,6 +51,7 @@ class PlayerPreferencesViewModel @Inject constructor(
             is PlayerPreferencesUiEvent.UpdateControlAutoHideTimeout -> updateControlAutoHideTimeout(event.value)
             PlayerPreferencesUiEvent.ToggleUseMaterialYouControls -> toggleUseMaterialYouControls()
             PlayerPreferencesUiEvent.ToggleSeekbarThumbnails -> toggleSeekbarThumbnails()
+            PlayerPreferencesUiEvent.ToggleShowBufferSpeed -> toggleShowBufferSpeed()
         }
     }
 
@@ -157,6 +158,14 @@ class PlayerPreferencesViewModel @Inject constructor(
             }
         }
     }
+
+    private fun toggleShowBufferSpeed() {
+        viewModelScope.launch {
+            preferencesRepository.updatePlayerPreferences {
+                it.copy(showBufferSpeed = !it.showBufferSpeed)
+            }
+        }
+    }
 }
 
 @Stable
@@ -185,4 +194,5 @@ sealed interface PlayerPreferencesUiEvent {
     data class UpdateControlAutoHideTimeout(val value: Int) : PlayerPreferencesUiEvent
     data object ToggleUseMaterialYouControls : PlayerPreferencesUiEvent
     data object ToggleSeekbarThumbnails : PlayerPreferencesUiEvent
+    data object ToggleShowBufferSpeed : PlayerPreferencesUiEvent
 }

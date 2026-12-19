@@ -61,6 +61,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -106,6 +107,7 @@ import dev.roxy.kryptonplayer.core.ui.components.MochyScrollBlurHeader
 import dev.roxy.kryptonplayer.core.ui.components.mochyScrollFadeEdge
 import dev.roxy.kryptonplayer.core.ui.components.rememberMochyCollapseProgress
 import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
+import dev.roxy.kryptonplayer.core.ui.liquidglass.PlatformBackdrop
 import dev.roxy.kryptonplayer.core.ui.liquidglass.layerBackdrop
 import dev.roxy.kryptonplayer.core.ui.liquidglass.rememberBackdrop
 import dev.roxy.kryptonplayer.feature.settings.R as SettingsR
@@ -173,7 +175,6 @@ fun AllSettingsContent(
     val backdrop = rememberBackdrop(MochiSettingsColors.Canvas)
 
     val collapse = rememberMochyCollapseProgress(listState)
-    val collapseProgress by collapse
     var titleHeightPx by remember { mutableIntStateOf(0) }
 
     var isGridView by remember { mutableStateOf(readSettingsGridViewPref(context)) }
@@ -438,29 +439,12 @@ fun AllSettingsContent(
             }
         }
 
-        // Sibling Layer 2: Progressive frosted blur scrim behind the collapsing header (never self-samples)
-        MochyScrollBlurHeader(
-            scrollFraction = collapseProgress,
+        // Sibling Layer 2: Isolated blur header scope so scroll frames never recompose the directory list
+        AllSettingsBlurOverlay(
+            collapse = collapse,
             backdrop = backdrop,
-            tintColor = MochiSettingsColors.Canvas,
-            maxBlurRadius = 22.dp,
-            animateFraction = false,
             modifier = Modifier.align(Alignment.TopCenter),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 640.dp)
-                    .align(Alignment.Center)
-                    .height(
-                        lerpDp(
-                            SettingsExpandedHeaderHeight,
-                            SettingsHeaderTopPadding + SettingsActionButtonSize + 14.dp,
-                            collapseProgress,
-                        ),
-                    ),
-            )
-        }
+        )
 
         // Sibling Layer 3: Fixed header buttons + morphing title + view toggle + warping Search pill
         BoxWithConstraints(
@@ -585,7 +569,7 @@ fun AllSettingsContent(
                         .widthIn(max = titleMaxWidth)
                         .onSizeChanged { titleHeightPx = it.height }
                         .graphicsLayer {
-                            val p = collapseProgress
+                            val p = collapse.value
                             transformOrigin = TransformOrigin(0f, 0f)
                             val scale = 1f - (1f - SettingsCollapsedTitleScale) * p
                             scaleX = scale
@@ -615,7 +599,7 @@ fun AllSettingsContent(
                     )
                     Box(
                         modifier = Modifier.graphicsLayer {
-                            val gearAlpha = (1f - collapseProgress / 0.55f).coerceIn(0f, 1f)
+                            val gearAlpha = (1f - collapse.value / 0.55f).coerceIn(0f, 1f)
                             alpha = gearAlpha
                             scaleX = gearAlpha
                             scaleY = gearAlpha
@@ -878,7 +862,7 @@ private fun SettingsSearchField(
         if (query.isNotEmpty()) {
             Spacer(modifier = Modifier.width(8.dp))
             Icon(
-                imageVector = NextIcons.Close,
+                painter = painterResource(id = SettingsR.drawable.mochy10_close),
                 contentDescription = "Clear search",
                 tint = MochiSettingsColors.TextSecondary,
                 modifier = Modifier
@@ -887,5 +871,37 @@ private fun SettingsSearchField(
                     .clickable { onQueryChange("") },
             )
         }
+    }
+}
+
+/** Isolated scroll-collapse blur overlay so scrolling never recomposes the directory list. */
+@Composable
+private fun AllSettingsBlurOverlay(
+    collapse: State<Float>,
+    backdrop: PlatformBackdrop,
+    modifier: Modifier = Modifier,
+) {
+    val progress = collapse.value
+    MochyScrollBlurHeader(
+        scrollFraction = progress,
+        backdrop = backdrop,
+        tintColor = MochiSettingsColors.Canvas,
+        maxBlurRadius = 22.dp,
+        animateFraction = false,
+        modifier = modifier,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 640.dp)
+                .align(Alignment.Center)
+                .height(
+                    lerpDp(
+                        SettingsExpandedHeaderHeight,
+                        SettingsHeaderTopPadding + SettingsActionButtonSize + 14.dp,
+                        progress,
+                    ),
+                ),
+        )
     }
 }

@@ -38,9 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,8 +70,6 @@ import dev.roxy.kryptonplayer.core.ui.components.LocalMochyHaptics
 import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsColors
 import dev.roxy.kryptonplayer.core.ui.components.RoundedHighlight
 import dev.roxy.kryptonplayer.feature.settings.R as SettingsR
-import dev.roxy.kryptonplayer.settings.composables.AnimatedSettingsIcon
-import dev.roxy.kryptonplayer.settings.composables.MochyStaggeredReveal
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -85,7 +81,7 @@ private val SettingsGridCardColor = Color(0xFF171718)
 private val SettingsGridCardPressedColor = Color(0xFF212124)
 private val SettingsGridCardBorderColor = Color.White.copy(alpha = 0.055f)
 private val SettingsSectionLabelColor = Color(0xFFAEAEB2)
-private val SettingsCardHeight = 118.dp
+private val SettingsCardHeight = 108.dp
 private val SettingsGridGap = 10.dp
 private val SettingsUpdateBadgeColor = Color(0xFF4ADE80)
 
@@ -120,211 +116,199 @@ internal fun KryptonSettingsGridContent(
         modifier = modifier.fillMaxWidth(),
     ) {
         if (showRecs) {
-            MochyStaggeredReveal(index = 0) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Quick Setup",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = SettingsSectionLabelColor,
+                    )
+                    Text(
+                        text = "Hide",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = MochiSettingsColors.TextSecondary,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 2.dp, bottom = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = "Quick Setup",
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                            ),
-                            color = SettingsSectionLabelColor,
-                        )
-                        Text(
-                            text = "Hide",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Medium,
-                            ),
-                            color = MochiSettingsColors.TextSecondary,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable(onClick = onDismissAllRecommendations)
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                                .testTag("settings_hide_recommendations"),
+                            .clip(CircleShape)
+                            .clickable(onClick = onDismissAllRecommendations)
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                            .testTag("settings_hide_recommendations"),
+                    )
+                }
+                GridRecommendationsCard(
+                    recommendations = recommendations,
+                    onDismissTip = onDismissRecommendation,
+                )
+            }
+        }
+
+        // Playback & Video
+        Column(modifier = Modifier.fillMaxWidth()) {
+            SettingsGridSectionTitle(
+                text = "Playback & Video",
+                topPadding = if (showRecs) 22.dp else 2.dp,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(SettingsGridGap)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(SettingsGridGap),
+                ) {
+                    if (player != null) {
+                        KryptonSettingsGridCard(
+                            item = player,
+                            modifier = Modifier.weight(1f),
                         )
                     }
-                    GridRecommendationsCard(
-                        recommendations = recommendations,
-                        onDismissTip = onDismissRecommendation,
+                    if (decoder != null) {
+                        KryptonSettingsGridCard(
+                            item = decoder,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                if (audio != null) {
+                    KryptonSettingsGridCard(
+                        item = audio,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(SettingsGridGap),
+                ) {
+                    if (subtitle != null) {
+                        KryptonSettingsGridCard(
+                            item = subtitle,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (lyrics != null) {
+                        KryptonSettingsGridCard(
+                            item = lyrics,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                if (gestures != null) {
+                    KryptonSettingsGridCard(
+                        item = gestures,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
         }
 
-        // Playback & Video
-        MochyStaggeredReveal(index = if (showRecs) 1 else 0) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                SettingsGridSectionTitle(
-                    text = "Playback & Video",
-                    topPadding = if (showRecs) 22.dp else 2.dp,
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(SettingsGridGap)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(SettingsGridGap),
-                    ) {
-                        if (player != null) {
-                            KryptonSettingsGridCard(
-                                item = player,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        if (decoder != null) {
-                            KryptonSettingsGridCard(
-                                item = decoder,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                    if (audio != null) {
-                        KryptonSettingsGridCard(
-                            item = audio,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(SettingsGridGap),
-                    ) {
-                        if (subtitle != null) {
-                            KryptonSettingsGridCard(
-                                item = subtitle,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        if (lyrics != null) {
-                            KryptonSettingsGridCard(
-                                item = lyrics,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                    if (gestures != null) {
-                        KryptonSettingsGridCard(
-                            item = gestures,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-            }
-        }
-
         // Look & Feel
-        MochyStaggeredReveal(index = if (showRecs) 2 else 1) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                SettingsGridSectionTitle(text = "Look & Library")
-                Column(verticalArrangement = Arrangement.spacedBy(SettingsGridGap)) {
-                    if (appearance != null) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            SettingsGridSectionTitle(text = "Look & Library")
+            Column(verticalArrangement = Arrangement.spacedBy(SettingsGridGap)) {
+                if (appearance != null) {
+                    KryptonSettingsGridCard(
+                        item = appearance,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(SettingsGridGap),
+                ) {
+                    if (mediaLibrary != null) {
                         KryptonSettingsGridCard(
-                            item = appearance,
-                            modifier = Modifier.fillMaxWidth(),
+                            item = mediaLibrary,
+                            modifier = Modifier.weight(1f),
                         )
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(SettingsGridGap),
-                    ) {
-                        if (mediaLibrary != null) {
-                            KryptonSettingsGridCard(
-                                item = mediaLibrary,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        if (general != null) {
-                            KryptonSettingsGridCard(
-                                item = general,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
+                    if (general != null) {
+                        KryptonSettingsGridCard(
+                            item = general,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
             }
         }
 
         // Social & Cloud
-        MochyStaggeredReveal(index = if (showRecs) 3 else 2) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                SettingsGridSectionTitle(text = "Social & Cloud")
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(SettingsGridGap),
-                ) {
-                    if (discord != null) {
-                        KryptonSettingsGridCard(
-                            item = discord,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    if (watchParty != null) {
-                        KryptonSettingsGridCard(
-                            item = watchParty,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+        Column(modifier = Modifier.fillMaxWidth()) {
+            SettingsGridSectionTitle(text = "Social & Cloud")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(SettingsGridGap),
+            ) {
+                if (discord != null) {
+                    KryptonSettingsGridCard(
+                        item = discord,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (watchParty != null) {
+                    KryptonSettingsGridCard(
+                        item = watchParty,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }
 
         // Data & System
-        MochyStaggeredReveal(index = if (showRecs) 4 else 3) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                SettingsGridSectionTitle(text = "Data & Usage")
-                Column(verticalArrangement = Arrangement.spacedBy(SettingsGridGap)) {
-                    if (storage != null) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            SettingsGridSectionTitle(text = "Data & Usage")
+            Column(verticalArrangement = Arrangement.spacedBy(SettingsGridGap)) {
+                if (storage != null) {
+                    KryptonSettingsGridCard(
+                        item = storage,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(SettingsGridGap),
+                ) {
+                    if (stats != null) {
                         KryptonSettingsGridCard(
-                            item = storage,
-                            modifier = Modifier.fillMaxWidth(),
+                            item = stats,
+                            modifier = Modifier.weight(1f),
                         )
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(SettingsGridGap),
-                    ) {
-                        if (stats != null) {
-                            KryptonSettingsGridCard(
-                                item = stats,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        if (backup != null) {
-                            KryptonSettingsGridCard(
-                                item = backup,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
+                    if (backup != null) {
+                        KryptonSettingsGridCard(
+                            item = backup,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
             }
         }
 
         // Updates & About
-        MochyStaggeredReveal(index = if (showRecs) 5 else 4) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                SettingsGridSectionTitle(text = "Updates & About")
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(SettingsGridGap),
-                ) {
-                    if (updates != null) {
-                        KryptonSettingsGridCard(
-                            item = updates,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    if (about != null) {
-                        KryptonSettingsGridCard(
-                            item = about,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+        Column(modifier = Modifier.fillMaxWidth()) {
+            SettingsGridSectionTitle(text = "Updates & About")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(SettingsGridGap),
+            ) {
+                if (updates != null) {
+                    KryptonSettingsGridCard(
+                        item = updates,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (about != null) {
+                    KryptonSettingsGridCard(
+                        item = about,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }
@@ -468,13 +452,12 @@ internal fun KryptonSettingsGridCard(
     val haptics = LocalMochyHaptics.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    var animTrigger by remember { mutableIntStateOf(0) }
 
     val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.962f else 1f,
+        targetValue = if (isPressed) 0.968f else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium,
+            dampingRatio = 0.72f,
+            stiffness = 560f,
         ),
         label = "settings_grid_card_scale",
     )
@@ -490,21 +473,22 @@ internal fun KryptonSettingsGridCard(
             }
             .clip(SettingsGridCardShape)
             .background(cardBg)
-            .border(
-                width = 0.7.dp,
-                color = if (item.hasBadgeDot) {
-                    SettingsUpdateBadgeColor.copy(alpha = 0.34f)
+            .then(
+                if (item.hasBadgeDot) {
+                    Modifier.border(
+                        width = 0.9.dp,
+                        color = SettingsUpdateBadgeColor.copy(alpha = 0.36f),
+                        shape = SettingsGridCardShape,
+                    )
                 } else {
-                    SettingsGridCardBorderColor
+                    Modifier
                 },
-                shape = SettingsGridCardShape,
             )
             .clickable(
                 interactionSource = interactionSource,
                 indication = remember { RoundedHighlight(cornerRadius = SettingsGridCardCornerRadius) },
                 onClick = {
                     haptics.play(HapticCue.TAP)
-                    animTrigger++
                     item.onClick()
                 },
             )
@@ -512,40 +496,6 @@ internal fun KryptonSettingsGridCard(
     ) {
         // Mochi v10.4.0 cached decorative vector artwork peeking from the right side
         GridCardArtworkLayer(artwork = item.artwork)
-
-        // Subtle icon well at top-left
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(start = 14.dp, top = 14.dp)
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color.White.copy(alpha = 0.08f))
-                .border(0.6.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            AnimatedContent(
-                targetState = item.isLoading,
-                transitionSpec = { fadeIn(tween(150)).togetherWith(fadeOut(tween(150))) },
-                label = "grid_card_icon_loading",
-            ) { loading ->
-                if (loading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = Color.White,
-                    )
-                } else {
-                    AnimatedSettingsIcon(
-                        painter = painterResource(id = item.iconRes),
-                        animationType = item.animation,
-                        tint = item.iconTint,
-                        triggerKey = animTrigger,
-                        iconSize = 18.dp,
-                    )
-                }
-            }
-        }
 
         if (item.hasBadgeDot) {
             Box(
@@ -558,33 +508,42 @@ internal fun KryptonSettingsGridCard(
             )
         }
 
-        // Bottom-left title + short subtitle
+        // Exact Mochi Music v10.4.0 bottom-left stack: static pure white 19.dp icon + title
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 15.dp),
         ) {
+            AnimatedContent(
+                targetState = item.isLoading,
+                transitionSpec = { fadeIn(tween(150)).togetherWith(fadeOut(tween(150))) },
+                label = "grid_card_icon_loading",
+            ) { loading ->
+                if (loading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = Color.White,
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(id = item.iconRes),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(7.dp))
             Text(
                 text = item.shortTitle,
                 style = MaterialTheme.typography.titleSmall.copy(
                     fontSize = 14.5.sp,
                     lineHeight = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                 ),
-                color = Color.White.copy(alpha = 0.95f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = item.shortSubtitle,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 11.5.sp,
-                    lineHeight = 14.sp,
-                    fontWeight = FontWeight.Normal,
-                ),
-                color = Color.White.copy(alpha = 0.56f),
+                color = Color.White.copy(alpha = 0.94f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

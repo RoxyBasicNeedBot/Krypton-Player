@@ -86,6 +86,7 @@ data class PlaybackStateSnapshot(
     val durationMs: Long = 0L,
     val bufferedPositionMs: Long = 0L,
     val cacheDurationSeconds: Float = 0f,
+    val cacheSpeedBytesPerSec: Long = 0L,
     val playlist: List<PlaybackMediaItem> = emptyList(),
     val currentIndex: Int = -1,
     val playbackSpeed: Float = 1.0f,

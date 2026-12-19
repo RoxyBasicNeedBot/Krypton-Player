@@ -39,6 +39,7 @@ data class PlayerPreferences(
     val hidePlayerButtonsBackground: Boolean = false,
     val useMaterialYouControls: Boolean = false,
     val showSeekbarThumbnails: Boolean = true,
+    val showBufferSpeed: Boolean = false,
 
     // Audio Preferences
     val preferredAudioLanguage: String = "",

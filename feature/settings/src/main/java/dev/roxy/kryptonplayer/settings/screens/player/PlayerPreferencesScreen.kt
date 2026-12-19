@@ -221,6 +221,13 @@ private fun PlayerPreferencesContent(
                             icon = NextIcons.Video,
                             isChecked = prefs.showSeekbarThumbnails,
                             onClick = { onEvent(PlayerPreferencesUiEvent.ToggleSeekbarThumbnails) },
+                        )
+                        PreferenceSwitch(
+                            title = "Buffer & Speed Indicator",
+                            description = "Show live download speed (Mbps) and cache beside Pause",
+                            icon = NextIcons.Speed,
+                            isChecked = prefs.showBufferSpeed,
+                            onClick = { onEvent(PlayerPreferencesUiEvent.ToggleShowBufferSpeed) },
                             isLastItem = true,
                         )
                     }

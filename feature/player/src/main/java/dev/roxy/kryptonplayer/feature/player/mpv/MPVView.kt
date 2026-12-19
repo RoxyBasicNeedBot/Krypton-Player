@@ -286,6 +286,7 @@ class MPVView(
                 observeProperty("duration", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
                 observeProperty("demuxer-cache-time", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
                 observeProperty("demuxer-cache-duration", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
+                observeProperty("cache-speed", MPVLib.MpvFormat.MPV_FORMAT_INT64)
                 observeProperty("pause", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
                 observeProperty("core-idle", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
                 observeProperty("paused-for-cache", MPVLib.MpvFormat.MPV_FORMAT_FLAG)

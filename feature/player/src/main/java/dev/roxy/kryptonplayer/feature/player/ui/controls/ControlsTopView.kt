@@ -60,7 +60,6 @@ fun ControlsTopView(
     onLyricsClick: () -> Unit = {},
     decoderText: String = "HW",
     onDecoderClick: () -> Unit = {},
-    cacheDurationSeconds: Float = 0f,
     showLikeButton: Boolean = true,
     isLiked: Boolean = false,
     onToggleLike: () -> Unit = {}
@@ -105,21 +104,6 @@ fun ControlsTopView(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            if (cacheDurationSeconds > 0f) {
-                Text(
-                    text = String.format(java.util.Locale.US, "Cache %.1fs", cacheDurationSeconds),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 10.sp,
-                        fontFeatureSettings = "tnum",
-                        shadow = Shadow(
-                            color = Color.Black.copy(alpha = 0.85f),
-                            blurRadius = 6f,
-                        ),
-                    ),
-                    color = Color.White.copy(alpha = 0.78f),
-                    maxLines = 1,
-                )
-            }
         }
 
         // Live Watch Party Badge (if active)

@@ -5,7 +5,6 @@ package dev.roxy.kryptonplayer.settings.composables
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -142,112 +141,74 @@ private fun AnimatedSettingsIconContainer(
         offsetX.snapTo(0f)
         offsetY.snapTo(0f)
 
+        // Match Mochy Music v10.4.0: Settings icons rest completely still on load/scroll
+        // and never spin/flip 360°; only play a crisp tactile pulse after an explicit tap.
+        val tapCount = triggerKey as? Int ?: 0
+        if (tapCount <= 0) return@LaunchedEffect
+
         when (animationType) {
-            SettingsIconAnimation.SPIN -> {
-                rotationZ.animateTo(
-                    targetValue = 360f,
-                    animationSpec = spring(
-                        dampingRatio = 0.72f,
-                        stiffness = 220f,
-                    ),
-                )
-            }
-            SettingsIconAnimation.BOUNCE -> {
-                scale.animateTo(0.84f, tween(durationMillis = 80, easing = FastOutSlowInEasing))
-                scale.animateTo(1.14f, tween(durationMillis = 150, easing = FastOutSlowInEasing))
+            SettingsIconAnimation.SPIN,
+            SettingsIconAnimation.FLIP,
+            SettingsIconAnimation.SHAKE,
+            SettingsIconAnimation.BOUNCE,
+            -> {
+                scale.animateTo(0.86f, tween(durationMillis = 65, easing = FastOutSlowInEasing))
                 scale.animateTo(
                     targetValue = 1f,
                     animationSpec = spring(
-                        dampingRatio = 0.52f,
-                        stiffness = 440f,
+                        dampingRatio = 0.56f,
+                        stiffness = 520f,
                     ),
                 )
             }
             SettingsIconAnimation.SWIPE -> {
-                val shiftPx = with(density) { 3.5.dp.toPx() }
-                offsetX.animateTo(shiftPx, tween(durationMillis = 120, easing = FastOutSlowInEasing))
-                offsetX.animateTo(-shiftPx, tween(durationMillis = 150, easing = FastOutSlowInEasing))
+                val shiftPx = with(density) { 2.5.dp.toPx() }
+                offsetX.animateTo(shiftPx, tween(durationMillis = 90, easing = FastOutSlowInEasing))
                 offsetX.animateTo(
                     targetValue = 0f,
                     animationSpec = spring(
-                        dampingRatio = 0.68f,
-                        stiffness = 380f,
+                        dampingRatio = 0.72f,
+                        stiffness = 460f,
                     ),
                 )
             }
             SettingsIconAnimation.PULSE -> {
                 coroutineScope {
                     launch {
-                        alpha.animateTo(0.58f, tween(durationMillis = 155, easing = FastOutSlowInEasing))
-                        alpha.animateTo(1f, tween(durationMillis = 220, easing = FastOutSlowInEasing))
-                    }
-                    launch {
-                        scale.animateTo(1.12f, tween(durationMillis = 155, easing = FastOutSlowInEasing))
-                        scale.animateTo(
-                            targetValue = 1f,
-                            animationSpec = spring(
-                                dampingRatio = 0.62f,
-                                stiffness = 420f,
-                            ),
-                        )
-                    }
-                }
-            }
-            SettingsIconAnimation.SHAKE -> {
-                rotationZ.animateTo(-6f, tween(durationMillis = 50))
-                rotationZ.animateTo(6f, tween(durationMillis = 65))
-                rotationZ.animateTo(-3.5f, tween(durationMillis = 60))
-                rotationZ.animateTo(3.5f, tween(durationMillis = 60))
-                rotationZ.animateTo(
-                    targetValue = 0f,
-                    animationSpec = spring(
-                        dampingRatio = 0.65f,
-                        stiffness = Spring.StiffnessHigh,
-                    ),
-                )
-            }
-            SettingsIconAnimation.SLIDE_UP -> {
-                val startPx = with(density) { 5.dp.toPx() }
-                offsetY.snapTo(startPx)
-                alpha.snapTo(0.25f)
-                coroutineScope {
-                    launch {
-                        alpha.animateTo(1f, tween(durationMillis = 240, easing = FastOutSlowInEasing))
-                    }
-                    launch {
-                        offsetY.animateTo(
-                            targetValue = 0f,
-                            animationSpec = spring(
-                                dampingRatio = 0.66f,
-                                stiffness = 420f,
-                            ),
-                        )
-                    }
-                }
-            }
-            SettingsIconAnimation.GROW -> {
-                scale.snapTo(0.68f)
-                alpha.snapTo(0.45f)
-                coroutineScope {
-                    launch {
+                        alpha.animateTo(0.72f, tween(durationMillis = 100, easing = FastOutSlowInEasing))
                         alpha.animateTo(1f, tween(durationMillis = 180, easing = FastOutSlowInEasing))
                     }
                     launch {
-                        scale.animateTo(1.12f, tween(durationMillis = 200, easing = FastOutSlowInEasing))
+                        scale.animateTo(1.08f, tween(durationMillis = 100, easing = FastOutSlowInEasing))
                         scale.animateTo(
                             targetValue = 1f,
                             animationSpec = spring(
-                                dampingRatio = 0.55f,
-                                stiffness = 460f,
+                                dampingRatio = 0.68f,
+                                stiffness = 480f,
                             ),
                         )
                     }
                 }
             }
-            SettingsIconAnimation.FLIP -> {
-                rotationX.animateTo(
-                    targetValue = 360f,
-                    animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
+            SettingsIconAnimation.SLIDE_UP -> {
+                val shiftPx = with(density) { 2.5.dp.toPx() }
+                offsetY.animateTo(-shiftPx, tween(durationMillis = 90, easing = FastOutSlowInEasing))
+                offsetY.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(
+                        dampingRatio = 0.70f,
+                        stiffness = 480f,
+                    ),
+                )
+            }
+            SettingsIconAnimation.GROW -> {
+                scale.animateTo(1.09f, tween(durationMillis = 100, easing = FastOutSlowInEasing))
+                scale.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(
+                        dampingRatio = 0.62f,
+                        stiffness = 500f,
+                    ),
                 )
             }
         }

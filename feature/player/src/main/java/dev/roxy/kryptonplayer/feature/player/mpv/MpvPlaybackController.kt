@@ -262,6 +262,7 @@ class MpvPlaybackController @Inject constructor(
                 durationMs = 0L,
                 bufferedPositionMs = 0L,
                 cacheDurationSeconds = 0f,
+                cacheSpeedBytesPerSec = 0L,
                 videoAspectOverride = if (clearPlaylist) "auto" else current.videoAspectOverride,
                 videoTracks = emptyList(),
                 audioTracks = emptyList(),
@@ -1023,6 +1024,7 @@ class MpvPlaybackController @Inject constructor(
             }
             "video-bitrate" -> _state.update { it.copy(videoBitrate = value.toInt()) }
             "audio-bitrate" -> _state.update { it.copy(audioBitrate = value.toInt()) }
+            "cache-speed" -> _state.update { it.copy(cacheSpeedBytesPerSec = value.coerceAtLeast(0L)) }
         }
     }
 
@@ -1168,6 +1170,9 @@ class MpvPlaybackController @Inject constructor(
             }
             "video-params/aspect" -> _state.update { it.copy(videoAspectRatio = value.toFloat()) }
             "container-fps" -> _state.update { it.copy(containerFps = value.toFloat()) }
+            "cache-speed" -> _state.update {
+                it.copy(cacheSpeedBytesPerSec = value.takeIf { v -> v.isFinite() && v >= 0.0 }?.toLong() ?: 0L)
+            }
         }
     }
 
@@ -1194,6 +1199,7 @@ class MpvPlaybackController @Inject constructor(
                         isEnded = false,
                         bufferedPositionMs = 0L,
                         cacheDurationSeconds = 0f,
+                        cacheSpeedBytesPerSec = 0L,
                         error = null,
                     )
                 }

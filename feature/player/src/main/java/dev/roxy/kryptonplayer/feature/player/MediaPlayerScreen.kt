@@ -15,6 +15,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -65,6 +67,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -601,7 +604,6 @@ fun MediaPlayerScreen(
                                         overlayView = OverlayView.QUICK_TOOLS
                                     },
                                     decoderText = "HW",
-                                    cacheDurationSeconds = playbackSnapshot.cacheDurationSeconds,
                                     onDecoderClick = {
                                         Toast.makeText(context, "Hardware Decoder (HW)", Toast.LENGTH_SHORT).show()
                                     },
@@ -635,6 +637,16 @@ fun MediaPlayerScreen(
                                 controlsVisibilityState.controlsVisible -> ControlsMiddleView(
                                     player = player,
                                     seekDurationSeconds = playerPreferences.seekIncrement,
+                                    showBufferSpeed = playerPreferences.showBufferSpeed,
+                                    isBuffering = playbackSnapshot.isBuffering,
+                                    cacheSpeedBytesPerSec = playbackSnapshot.cacheSpeedBytesPerSec,
+                                    cacheDurationSeconds = playbackSnapshot.cacheDurationSeconds,
+                                )
+                                playerPreferences.showBufferSpeed && playbackSnapshot.isBuffering -> BufferSpeedPill(
+                                    isBuffering = true,
+                                    cacheSpeedBytesPerSec = playbackSnapshot.cacheSpeedBytesPerSec,
+                                    cacheDurationSeconds = playbackSnapshot.cacheDurationSeconds,
+                                    modifier = Modifier.offset(y = (-52).dp),
                                 )
                                 else -> Unit
                             }
@@ -1371,19 +1383,87 @@ fun ControlsMiddleView(
     modifier: Modifier = Modifier,
     player: PlaybackController,
     seekDurationSeconds: Int = 10,
+    showBufferSpeed: Boolean = false,
+    isBuffering: Boolean = false,
+    cacheSpeedBytesPerSec: Long = 0L,
+    cacheDurationSeconds: Float = 0f,
     onSeekAnimated: ((Long) -> Unit)? = null,
 ) {
-    Row(
+    Box(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(18.dp, alignment = Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
+        contentAlignment = Alignment.Center,
     ) {
-        PreviousButton(player = player, modifier = Modifier.size(46.dp))
-        SeekBackButton(player = player, modifier = Modifier.size(50.dp), seekDurationSeconds = seekDurationSeconds, onSeekAnimated = onSeekAnimated)
-        PlayPauseButton(player = player)
-        SeekForwardButton(player = player, modifier = Modifier.size(50.dp), seekDurationSeconds = seekDurationSeconds, onSeekAnimated = onSeekAnimated)
-        NextButton(player = player, modifier = Modifier.size(46.dp))
+        if (showBufferSpeed) {
+            BufferSpeedPill(
+                isBuffering = isBuffering,
+                cacheSpeedBytesPerSec = cacheSpeedBytesPerSec,
+                cacheDurationSeconds = cacheDurationSeconds,
+                modifier = Modifier.offset(y = (-52).dp),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(18.dp, alignment = Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PreviousButton(player = player, modifier = Modifier.size(46.dp))
+            SeekBackButton(player = player, modifier = Modifier.size(50.dp), seekDurationSeconds = seekDurationSeconds, onSeekAnimated = onSeekAnimated)
+            PlayPauseButton(player = player)
+            SeekForwardButton(player = player, modifier = Modifier.size(50.dp), seekDurationSeconds = seekDurationSeconds, onSeekAnimated = onSeekAnimated)
+            NextButton(player = player, modifier = Modifier.size(46.dp))
+        }
     }
+}
+
+@Composable
+private fun BufferSpeedPill(
+    isBuffering: Boolean,
+    cacheSpeedBytesPerSec: Long,
+    cacheDurationSeconds: Float,
+    modifier: Modifier = Modifier,
+) {
+    val label = remember(isBuffering, cacheSpeedBytesPerSec, cacheDurationSeconds) {
+        val speedPart = when {
+            cacheSpeedBytesPerSec > 0L -> {
+                val mbps = (cacheSpeedBytesPerSec * 8.0) / 1_000_000.0
+                if (mbps >= 1.0) {
+                    String.format(java.util.Locale.US, "%.1f Mbps", mbps)
+                } else {
+                    String.format(java.util.Locale.US, "%.0f Kbps", (cacheSpeedBytesPerSec * 8.0) / 1_000.0)
+                }
+            }
+            isBuffering -> "0 Kbps"
+            else -> null
+        }
+        val cachePart = if (cacheDurationSeconds > 0f) {
+            String.format(java.util.Locale.US, "%.1fs", cacheDurationSeconds)
+        } else {
+            null
+        }
+        when {
+            speedPart != null && cachePart != null -> "$speedPart · $cachePart"
+            speedPart != null -> speedPart
+            cachePart != null -> "Cache $cachePart"
+            isBuffering -> "Buffering…"
+            else -> ""
+        }
+    }
+    if (label.isEmpty()) return
+
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelSmall.copy(
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            fontFeatureSettings = "tnum",
+        ),
+        color = Color.White.copy(alpha = 0.92f),
+        maxLines = 1,
+        modifier = modifier
+            .background(Color.Black.copy(alpha = 0.62f), shape = RoundedCornerShape(50))
+            .border(0.75.dp, Color.White.copy(alpha = 0.16f), shape = RoundedCornerShape(50))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    )
 }
 
 @Composable

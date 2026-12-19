@@ -40,9 +40,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,13 +62,11 @@ import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsColors
 import dev.roxy.kryptonplayer.core.ui.components.RoundedHighlight
 import dev.roxy.kryptonplayer.core.ui.components.mochyItemPress
 import dev.roxy.kryptonplayer.feature.settings.R as SettingsR
-import dev.roxy.kryptonplayer.settings.composables.AnimatedSettingsIcon
-import dev.roxy.kryptonplayer.settings.composables.MochyStaggeredReveal
 
 private val PaneSectionCornerRadius = 22.dp
 private val PaneBubbleColor = Color(0xFF171718)
 private val PaneRowPressedColor = Color(0xFF23242A)
-private val PaneBadgeColor = Color(0xFF272830)
+private val PaneBadgeColor = Color(0xFF333338)
 private val PaneUpdateBadgeDot = Color(0xFF4ADE80)
 
 /**
@@ -92,22 +88,18 @@ internal fun KryptonSettingsListContent(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         if (showRecs) {
-            MochyStaggeredReveal(index = 0) {
-                RecommendedPaneCard(
-                    recommendations = recommendations,
-                    onDismissTip = onDismissRecommendation,
-                    onDismissAll = onDismissAllRecommendations,
-                )
-            }
+            RecommendedPaneCard(
+                recommendations = recommendations,
+                onDismissTip = onDismissRecommendation,
+                onDismissAll = onDismissAllRecommendations,
+            )
         }
 
-        groups.forEachIndexed { idx, group ->
-            MochyStaggeredReveal(index = idx + if (showRecs) 1 else 0) {
-                SettingsPaneSection(
-                    title = group.title,
-                    items = group.items,
-                )
-            }
+        groups.forEach { group ->
+            SettingsPaneSection(
+                title = group.title,
+                items = group.items,
+            )
         }
     }
 }
@@ -294,7 +286,6 @@ internal fun SettingsPaneLinkRow(
     val haptics = LocalMochyHaptics.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    var animTrigger by remember { mutableIntStateOf(0) }
     val rowBg by animateColorAsState(
         targetValue = if (isPressed) PaneRowPressedColor.copy(alpha = 0.72f) else MochiSettingsColors.Card,
         animationSpec = tween(140),
@@ -304,7 +295,7 @@ internal fun SettingsPaneLinkRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 60.dp)
+            .heightIn(min = 64.dp)
             .background(rowBg)
             .mochyItemPress(interactionSource, pressedScale = 0.985f)
             .clickable(
@@ -312,21 +303,20 @@ internal fun SettingsPaneLinkRow(
                 indication = remember { RoundedHighlight(cornerRadius = 14.dp) },
                 onClick = {
                     haptics.play(HapticCue.TAP)
-                    animTrigger++
                     item.onClick()
                 },
             )
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .testTag(item.testTag),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // Exact Mochi Music v10.4.0 circular icon container (40.dp, #333338, static crisp white 20.dp icon)
         Box(
             modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(if (item.iconBadgeColor != Color(0xFF21232B)) item.iconBadgeColor else PaneBadgeColor)
-                .border(0.65.dp, MochiSettingsColors.BorderSubtle, RoundedCornerShape(11.dp)),
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(PaneBadgeColor),
             contentAlignment = Alignment.Center,
         ) {
             AnimatedContent(
@@ -341,12 +331,11 @@ internal fun SettingsPaneLinkRow(
                         color = MochiSettingsColors.AccentWhite,
                     )
                 } else {
-                    AnimatedSettingsIcon(
+                    Icon(
                         painter = painterResource(id = item.iconRes),
-                        animationType = item.animation,
-                        tint = MochiSettingsColors.TextPrimary,
-                        triggerKey = animTrigger,
-                        iconSize = 19.dp,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
