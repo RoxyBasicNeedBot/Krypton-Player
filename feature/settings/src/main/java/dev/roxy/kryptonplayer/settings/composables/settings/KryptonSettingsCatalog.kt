@@ -9,9 +9,8 @@ import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import dev.roxy.kryptonplayer.core.data.update.UpdateState
-import dev.roxy.kryptonplayer.core.ui.R
 import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsHighlight
-import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
+import dev.roxy.kryptonplayer.feature.settings.R as SettingsR
 import dev.roxy.kryptonplayer.settings.Setting
 import dev.roxy.kryptonplayer.settings.composables.SettingsIconAnimation
 
@@ -196,7 +195,7 @@ internal fun buildKryptonSettingsLookup(
             subtitle = "Pure black, blur glass, palettes, dock & slider",
             shortSubtitle = "Themes, blur & chrome",
             keywords = "theme dark amoled pure black dynamic color blur frosted dock slider font mesh mochy mochi chrome glass",
-            iconRes = R.drawable.mochy_ic_discover_tune,
+            iconRes = SettingsR.drawable.mochy10_palette,
             iconBadgeColor = Color(0xFF23252C),
             animation = SettingsIconAnimation.PULSE,
             artwork = KryptonGridArtwork.APPEARANCE_PALETTE,
@@ -210,7 +209,7 @@ internal fun buildKryptonSettingsLookup(
             subtitle = labels.mediaLibraryDesc,
             shortSubtitle = "Folders & thumbnails",
             keywords = "folders hidden directories thumbnails first frame hybrid last played scan library sort",
-            iconRes = R.drawable.folder_thumb,
+            iconRes = SettingsR.drawable.mochy10_folder,
             iconBadgeColor = Color(0xFF1F2B21),
             animation = SettingsIconAnimation.GROW,
             artwork = KryptonGridArtwork.MEDIA_LIBRARY_CHEVRON,
@@ -224,7 +223,7 @@ internal fun buildKryptonSettingsLookup(
             subtitle = "Manage downloads, cache & local storage",
             shortSubtitle = "Cache, quotas & cleanup",
             keywords = "storage telegram cache limit auto delete wifi mobile network disk space clear downloads",
-            iconRes = R.drawable.storage,
+            iconRes = SettingsR.drawable.mochy10_storage,
             iconBadgeColor = Color(0xFF212833),
             animation = SettingsIconAnimation.SWIPE,
             artwork = KryptonGridArtwork.STORAGE_SLABS,
@@ -238,7 +237,7 @@ internal fun buildKryptonSettingsLookup(
             subtitle = labels.playerDesc,
             shortSubtitle = "Playback, aspect & HDR",
             keywords = "pip picture in picture autoplay speed background orientation resume seekbar thumbnails aspect ratio crop fit fill gamma contrast brightness saturation intro skip outro anime4k mpv shader video color",
-            iconRes = R.drawable.mochy_ic_autoplay,
+            iconRes = SettingsR.drawable.mochy10_auto_play,
             iconBadgeColor = Color(0xFF262230),
             animation = SettingsIconAnimation.BOUNCE,
             artwork = KryptonGridArtwork.PLAYER_TRIANGLE,
@@ -252,7 +251,7 @@ internal fun buildKryptonSettingsLookup(
             subtitle = labels.gesturesDesc,
             shortSubtitle = "Swipes, taps & zoom",
             keywords = "swipe seek volume brightness double tap pinch zoom pan long press sensitivity gesture hold 2x",
-            iconRes = R.drawable.mochy_swipe,
+            iconRes = SettingsR.drawable.mochy10_swipe,
             iconBadgeColor = Color(0xFF25262C),
             animation = SettingsIconAnimation.SWIPE,
             artwork = KryptonGridArtwork.GESTURES_FRAMES,
@@ -266,7 +265,7 @@ internal fun buildKryptonSettingsLookup(
             subtitle = labels.audioDesc,
             shortSubtitle = "Boost, EQ & focus",
             keywords = "volume boost equalizer audio focus headset bluetooth track language dolby spatial loudness",
-            iconRes = R.drawable.mochy_ic_graphic_eq,
+            iconRes = SettingsR.drawable.mochy10_equalizer,
             iconBadgeColor = Color(0xFF202A1F),
             animation = SettingsIconAnimation.BOUNCE,
             artwork = KryptonGridArtwork.AUDIO_EQ,
@@ -280,7 +279,7 @@ internal fun buildKryptonSettingsLookup(
             subtitle = labels.decoderDesc,
             shortSubtitle = "HW+, mpv & Anime4K",
             keywords = "hardware software hw hw+ sw libmpv mpv ffmpeg priority codecs hdr anime4k upscaling shader gpu",
-            iconRes = R.drawable.mochy_ic_memory,
+            iconRes = SettingsR.drawable.mochy10_memory,
             iconBadgeColor = Color(0xFF24262E),
             animation = SettingsIconAnimation.SLIDE_UP,
             artwork = KryptonGridArtwork.DECODER_CUBE,
@@ -294,7 +293,7 @@ internal fun buildKryptonSettingsLookup(
             subtitle = labels.subtitleDesc,
             shortSubtitle = "Font, ASS & translate",
             keywords = "subtitle subtitles ass ssa srt font size bold encoding charset caption ai translate cache styling",
-            iconRes = R.drawable.mochy_ic_translate,
+            iconRes = SettingsR.drawable.mochy10_translate,
             iconBadgeColor = Color(0xFF1D2C2F),
             animation = SettingsIconAnimation.PULSE,
             artwork = KryptonGridArtwork.SUBTITLE_LINES,
@@ -308,7 +307,7 @@ internal fun buildKryptonSettingsLookup(
             subtitle = "Karaoke live glow, blur, providers & font size",
             shortSubtitle = "Karaoke & providers",
             keywords = "lyrics karaoke lrclib betterlyrics kugou paxsenix netease romanize line spacing auto scroll blur glow",
-            iconRes = R.drawable.mochy_lyrics_card,
+            iconRes = SettingsR.drawable.mochy10_lyrics,
             iconBadgeColor = Color(0xFF1E2630),
             animation = SettingsIconAnimation.PULSE,
             artwork = KryptonGridArtwork.LYRICS_CARD,
@@ -322,7 +321,7 @@ internal fun buildKryptonSettingsLookup(
             subtitle = "Telegram Cloud & synchronized playback",
             shortSubtitle = "Telegram rooms & sync",
             keywords = "watch party telegram cloud tdlib room stream together sync friends",
-            iconRes = R.drawable.sync,
+            iconRes = SettingsR.drawable.mochy10_cast_connected,
             iconBadgeColor = Color(0xFF2E261C),
             animation = SettingsIconAnimation.SPIN,
             artwork = KryptonGridArtwork.WATCH_PARTY_SHIELD,
@@ -336,7 +335,7 @@ internal fun buildKryptonSettingsLookup(
             subtitle = "Live Watching status, profile & custom RPC layout",
             shortSubtitle = "Live status & OAuth",
             keywords = "discord rpc rich presence status watching playing profile oauth activity custom buttons",
-            iconRes = NextIcons.Discord,
+            iconRes = SettingsR.drawable.mochy10_discord,
             iconBadgeColor = Color(0xFF242B20),
             animation = SettingsIconAnimation.PULSE,
             artwork = KryptonGridArtwork.DISCORD_NODES,
@@ -350,7 +349,7 @@ internal fun buildKryptonSettingsLookup(
             subtitle = labels.generalDesc,
             shortSubtitle = "Reset & maintenance",
             keywords = "general reset preferences clear thumbnail cache onboarding user profile mochy maintenance",
-            iconRes = R.drawable.mochy_ic_support,
+            iconRes = SettingsR.drawable.mochy10_settings,
             iconBadgeColor = Color(0xFF232631),
             animation = SettingsIconAnimation.SPIN,
             artwork = KryptonGridArtwork.GENERAL_GEAR,
@@ -364,7 +363,7 @@ internal fun buildKryptonSettingsLookup(
             subtitle = "Watch history & folder breakdown",
             shortSubtitle = "History & watch time",
             keywords = "stats statistics wrapped watch time history total played analytics",
-            iconRes = R.drawable.mochy_ic_watch_time,
+            iconRes = SettingsR.drawable.mochy10_stats,
             iconBadgeColor = Color(0xFF1E2931),
             animation = SettingsIconAnimation.GROW,
             artwork = KryptonGridArtwork.STATS_WAVEFORM,
@@ -378,7 +377,7 @@ internal fun buildKryptonSettingsLookup(
             subtitle = "Export, import & migrate preferences",
             shortSubtitle = "Export & import ZIP",
             keywords = "backup restore zip export import history database migrate settings",
-            iconRes = R.drawable.mochy_ic_replay,
+            iconRes = SettingsR.drawable.mochy10_backup,
             iconBadgeColor = Color(0xFF262133),
             animation = SettingsIconAnimation.SLIDE_UP,
             artwork = KryptonGridArtwork.BACKUP_STACK,
@@ -392,7 +391,7 @@ internal fun buildKryptonSettingsLookup(
             subtitle = updateSubtitle,
             shortSubtitle = shortUpdateSubtitle,
             keywords = "update updates check version release changelog download install apk",
-            iconRes = R.drawable.mochy_app_update,
+            iconRes = SettingsR.drawable.mochy10_update,
             iconBadgeColor = if (hasUpdateBadge) Color(0xFF1D332E) else Color(0xFF1E2726),
             animation = SettingsIconAnimation.SLIDE_UP,
             artwork = KryptonGridArtwork.UPDATES_ARROW,
@@ -408,7 +407,7 @@ internal fun buildKryptonSettingsLookup(
             subtitle = "Lead developer, contributors, support & licenses",
             shortSubtitle = "Credits & licenses",
             keywords = "about roxy github telegram credits libraries open source license licenses gpl mochy mochi music",
-            iconRes = R.drawable.mochy_ic_license,
+            iconRes = SettingsR.drawable.mochy10_license,
             iconBadgeColor = Color(0xFF2B251D),
             animation = SettingsIconAnimation.FLIP,
             artwork = KryptonGridArtwork.ABOUT_DIAMOND,
@@ -486,7 +485,7 @@ internal fun buildKryptonRecommendations(
             title = "Connect Discord Rich Presence",
             pageLabel = "discord",
             detail = "Share live watching status & episode progress",
-            iconRes = NextIcons.Discord,
+            iconRes = SettingsR.drawable.mochy10_discord,
             accentTint = Color(0xFF9EB58F),
             setting = Setting.DISCORD,
             highlightKey = "discord_rpc_toggle",
@@ -496,7 +495,7 @@ internal fun buildKryptonRecommendations(
             title = "Tune Hardware Decoder & HDR",
             pageLabel = "decoder",
             detail = "Balance HW+, libmpv & Anime4K rendering",
-            iconRes = R.drawable.mochy_ic_memory,
+            iconRes = SettingsR.drawable.mochy10_memory,
             accentTint = Color(0xFF9DA7C7),
             setting = Setting.DECODER,
             highlightKey = "decoder_priority",
@@ -506,7 +505,7 @@ internal fun buildKryptonRecommendations(
             title = "Customize Subtitle Styling",
             pageLabel = "subtitle",
             detail = "Font size, ASS/SSA fidelity & AI translation",
-            iconRes = R.drawable.mochy_ic_translate,
+            iconRes = SettingsR.drawable.mochy10_translate,
             accentTint = Color(0xFF88BBC2),
             setting = Setting.SUBTITLE,
             highlightKey = "subtitle_appearance",
@@ -516,7 +515,7 @@ internal fun buildKryptonRecommendations(
             title = "Start a Watch Party",
             pageLabel = "watch party",
             detail = "Sync playback over Telegram Cloud rooms",
-            iconRes = R.drawable.sync,
+            iconRes = SettingsR.drawable.mochy10_cast_connected,
             accentTint = Color(0xFFC5A880),
             setting = Setting.WATCH_PARTY,
         ),
@@ -525,7 +524,7 @@ internal fun buildKryptonRecommendations(
             title = "Backup & Restore Your Setup",
             pageLabel = "backup & restore",
             detail = "Export preferences, history & database safely",
-            iconRes = R.drawable.mochy_ic_replay,
+            iconRes = SettingsR.drawable.mochy10_backup,
             accentTint = Color(0xFFB39FD4),
             setting = Setting.BACKUP_RESTORE,
         ),
@@ -568,7 +567,7 @@ internal fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<Krypt
             keywords = "blur glass disable frost quality progressive strength radius mochy mochi chrome",
             setting = Setting.APPEARANCE,
             highlightKey = "appearance_blur",
-            iconRes = R.drawable.mochy_ic_discover_tune,
+            iconRes = SettingsR.drawable.mochy10_discover_tune,
             animation = SettingsIconAnimation.PULSE,
         ),
         sub(
@@ -578,7 +577,7 @@ internal fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<Krypt
             keywords = "navigation dock bottom bar curved floating glass mochy",
             setting = Setting.APPEARANCE,
             highlightKey = "appearance_nav_style",
-            iconRes = R.drawable.mochy_sliders,
+            iconRes = SettingsR.drawable.mochy10_tune,
         ),
         sub(
             title = "Player Slider Style",
@@ -587,7 +586,7 @@ internal fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<Krypt
             keywords = "slider seekbar wavy thick simple standard",
             setting = Setting.APPEARANCE,
             highlightKey = "appearance_slider_style",
-            iconRes = R.drawable.mochy_ic_linear_scale,
+            iconRes = SettingsR.drawable.mochy10_tune,
         ),
         sub(
             title = "Pure AMOLED Black & Palette",
@@ -596,7 +595,7 @@ internal fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<Krypt
             keywords = "pure black oled amoled theme palette dynamic colors system font mesh",
             setting = Setting.APPEARANCE,
             highlightKey = "appearance_theme_colors",
-            iconRes = R.drawable.mochy_ic_discover_tune,
+            iconRes = SettingsR.drawable.mochy10_palette,
             animation = SettingsIconAnimation.PULSE,
         ),
         // Player
@@ -607,7 +606,7 @@ internal fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<Krypt
             keywords = "autoplay next background audio play resume pip picture in picture",
             setting = Setting.PLAYER,
             highlightKey = "player_playback",
-            iconRes = R.drawable.mochy_ic_autoplay,
+            iconRes = SettingsR.drawable.mochy10_auto_play,
             animation = SettingsIconAnimation.BOUNCE,
         ),
         sub(
@@ -617,7 +616,7 @@ internal fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<Krypt
             keywords = "playback speed timeout auto hide seekbar thumbnails orientation",
             setting = Setting.PLAYER,
             highlightKey = "player_interface",
-            iconRes = R.drawable.mochy_ic_discover_tune,
+            iconRes = SettingsR.drawable.mochy10_speed,
         ),
         sub(
             title = "Aspect Ratio & Screen Fit",
@@ -626,7 +625,7 @@ internal fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<Krypt
             keywords = "aspect ratio fit crop fill stretch zoom 16:9 4:3 ultrawide video size",
             setting = Setting.PLAYER,
             highlightKey = "player_interface",
-            iconRes = R.drawable.mochy_ic_discover_tune,
+            iconRes = SettingsR.drawable.mochy10_discover_tune,
         ),
         sub(
             title = "Video Color: Brightness, Contrast & Gamma",
@@ -635,7 +634,7 @@ internal fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<Krypt
             keywords = "gamma contrast brightness saturation hue color grading eq video mpv",
             setting = Setting.PLAYER,
             highlightKey = "player_interface",
-            iconRes = R.drawable.mochy_sliders,
+            iconRes = SettingsR.drawable.mochy10_tune,
         ),
         sub(
             title = "Intro & Outro Skip",
@@ -644,7 +643,7 @@ internal fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<Krypt
             keywords = "intro skip outro ending opening recap anime chapters skip",
             setting = Setting.PLAYER,
             highlightKey = "player_playback",
-            iconRes = R.drawable.mochy_ic_autoplay,
+            iconRes = SettingsR.drawable.mochy10_auto_play,
             animation = SettingsIconAnimation.BOUNCE,
         ),
         // Gestures
@@ -655,7 +654,7 @@ internal fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<Krypt
             keywords = "seek swipe drag horizontal sensitivity",
             setting = Setting.GESTURES,
             highlightKey = "gesture_seek",
-            iconRes = R.drawable.mochy_swipe,
+            iconRes = SettingsR.drawable.mochy10_swipe,
         ),
         sub(
             title = "Brightness & Volume Swipes",
@@ -664,7 +663,7 @@ internal fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<Krypt
             keywords = "brightness volume vertical edge swipe",
             setting = Setting.GESTURES,
             highlightKey = "gesture_vertical",
-            iconRes = R.drawable.mochy_swipe,
+            iconRes = SettingsR.drawable.mochy10_swipe,
         ),
         sub(
             title = "Double Tap, Zoom & Long Press Speed",
@@ -673,7 +672,7 @@ internal fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<Krypt
             keywords = "double tap pinch zoom pan long press speed increment",
             setting = Setting.GESTURES,
             highlightKey = "gesture_taps",
-            iconRes = R.drawable.mochy_ic_touch_hold,
+            iconRes = SettingsR.drawable.mochy10_touch_hold,
             animation = SettingsIconAnimation.BOUNCE,
         ),
         // Lyrics
@@ -684,7 +683,7 @@ internal fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<Krypt
             keywords = "lyrics mode karaoke synced plain enhanced glow mochy",
             setting = Setting.LYRICS,
             highlightKey = "lyrics_style",
-            iconRes = R.drawable.mochy_lyrics_card,
+            iconRes = SettingsR.drawable.mochy10_lyrics,
             animation = SettingsIconAnimation.PULSE,
         ),
         sub(
@@ -694,7 +693,7 @@ internal fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<Krypt
             keywords = "lyrics font size spacing blur auto scroll click seek romanize",
             setting = Setting.LYRICS,
             highlightKey = "lyrics_typography",
-            iconRes = R.drawable.mochy_lyrics_card,
+            iconRes = SettingsR.drawable.mochy10_lyrics,
         ),
         sub(
             title = "Lyrics Providers",
@@ -703,7 +702,7 @@ internal fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<Krypt
             keywords = "provider lrclib betterlyrics kugou paxsenix netease",
             setting = Setting.LYRICS,
             highlightKey = "lyrics_providers",
-            iconRes = R.drawable.mochy_lyrics_card,
+            iconRes = SettingsR.drawable.mochy10_lyrics,
         ),
         // Audio, Decoder, Subtitle
         sub(
@@ -713,7 +712,7 @@ internal fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<Krypt
             keywords = "volume boost gain equalizer focus system volume headset",
             setting = Setting.AUDIO,
             highlightKey = "audio_controls",
-            iconRes = R.drawable.mochy_ic_graphic_eq,
+            iconRes = SettingsR.drawable.mochy10_equalizer,
             animation = SettingsIconAnimation.BOUNCE,
         ),
         sub(
@@ -723,7 +722,7 @@ internal fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<Krypt
             keywords = "decoder hardware software hw hw+ sw priority libmpv mpv ffmpeg codec",
             setting = Setting.DECODER,
             highlightKey = "decoder_priority",
-            iconRes = R.drawable.mochy_ic_memory,
+            iconRes = SettingsR.drawable.mochy10_memory,
         ),
         sub(
             title = "Anime4K & mpv Video Shaders",
@@ -732,7 +731,7 @@ internal fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<Krypt
             keywords = "anime4k mpv libmpv shader glsl upscale gpu hw hdr tone mapping",
             setting = Setting.DECODER,
             highlightKey = "decoder_priority",
-            iconRes = R.drawable.mochy_ic_memory,
+            iconRes = SettingsR.drawable.mochy10_memory,
             animation = SettingsIconAnimation.GROW,
         ),
         sub(
@@ -742,7 +741,7 @@ internal fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<Krypt
             keywords = "subtitle font size bold encoding charset ass ssa srt translation caption",
             setting = Setting.SUBTITLE,
             highlightKey = "subtitle_appearance",
-            iconRes = R.drawable.mochy_ic_translate,
+            iconRes = SettingsR.drawable.mochy10_translate,
             animation = SettingsIconAnimation.PULSE,
         ),
         // Media Library & Storage
@@ -753,7 +752,7 @@ internal fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<Krypt
             keywords = "folders directories hidden thumbnail strategy hybrid first frame",
             setting = Setting.MEDIA_LIBRARY,
             highlightKey = "library_folders",
-            iconRes = R.drawable.folder_thumb,
+            iconRes = SettingsR.drawable.mochy10_folder,
             animation = SettingsIconAnimation.GROW,
         ),
         sub(
@@ -763,7 +762,7 @@ internal fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<Krypt
             keywords = "telegram cache auto delete limit wifi mobile data storage quota",
             setting = Setting.STORAGE,
             highlightKey = "storage_cache",
-            iconRes = R.drawable.storage,
+            iconRes = SettingsR.drawable.mochy10_storage,
         ),
         // Social, System, Stats, Backup, About
         sub(
@@ -773,7 +772,7 @@ internal fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<Krypt
             keywords = "telegram cloud tdlib watch party room sync stream together",
             setting = Setting.WATCH_PARTY,
             highlightKey = "watch_party_rooms",
-            iconRes = R.drawable.sync,
+            iconRes = SettingsR.drawable.mochy10_cast_connected,
             animation = SettingsIconAnimation.SPIN,
         ),
         sub(
@@ -783,7 +782,7 @@ internal fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<Krypt
             keywords = "discord rpc rich presence status oauth token watching playing",
             setting = Setting.DISCORD,
             highlightKey = "discord_rpc_toggle",
-            iconRes = NextIcons.Discord,
+            iconRes = SettingsR.drawable.mochy10_discord,
             animation = SettingsIconAnimation.PULSE,
         ),
         sub(
@@ -793,7 +792,7 @@ internal fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<Krypt
             keywords = "reset clear thumbnail cache default preferences",
             setting = Setting.GENERAL,
             highlightKey = "general_maintenance",
-            iconRes = R.drawable.mochy_ic_replay,
+            iconRes = SettingsR.drawable.mochy10_replay,
             animation = SettingsIconAnimation.SPIN,
         ),
         sub(
@@ -803,7 +802,7 @@ internal fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<Krypt
             keywords = "stats statistics watch time history wrapped analytics",
             setting = Setting.STATS,
             highlightKey = "stats_overview",
-            iconRes = R.drawable.mochy_ic_watch_time,
+            iconRes = SettingsR.drawable.mochy10_stats,
             animation = SettingsIconAnimation.GROW,
         ),
         sub(
@@ -813,7 +812,7 @@ internal fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<Krypt
             keywords = "backup restore zip export import migrate database",
             setting = Setting.BACKUP_RESTORE,
             highlightKey = "backup_archive",
-            iconRes = R.drawable.mochy_ic_replay,
+            iconRes = SettingsR.drawable.mochy10_backup,
             animation = SettingsIconAnimation.SLIDE_UP,
         ),
         sub(
@@ -823,7 +822,7 @@ internal fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<Krypt
             keywords = "license licenses gpl open source credits mochy mochi music github roxy contributors",
             setting = Setting.ABOUT,
             highlightKey = "about_licenses",
-            iconRes = R.drawable.mochy_ic_license,
+            iconRes = SettingsR.drawable.mochy10_license,
             animation = SettingsIconAnimation.FLIP,
         ),
     )

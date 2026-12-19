@@ -32,8 +32,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -49,8 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -60,10 +56,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airbnb.lottie.compose.LottieConstants
 import dev.roxy.kryptonplayer.core.ui.R
+import dev.roxy.kryptonplayer.core.ui.components.HapticCue
+import dev.roxy.kryptonplayer.core.ui.components.LocalMochyHaptics
 import dev.roxy.kryptonplayer.core.ui.components.LottieStickerImage
 import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsCard
 import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsColors
+import dev.roxy.kryptonplayer.core.ui.components.RoundedHighlight
 import dev.roxy.kryptonplayer.core.ui.components.mochyItemPress
+import dev.roxy.kryptonplayer.feature.settings.R as SettingsR
 import dev.roxy.kryptonplayer.settings.composables.AnimatedSettingsIcon
 import dev.roxy.kryptonplayer.settings.composables.MochyStaggeredReveal
 
@@ -122,7 +122,7 @@ internal fun RecommendedPaneCard(
     onDismissAll: () -> Unit,
 ) {
     if (recommendations.isEmpty()) return
-    val haptic = LocalHapticFeedback.current
+    val haptics = LocalMochyHaptics.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -176,8 +176,11 @@ internal fun RecommendedPaneCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
-                    .clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = remember { RoundedHighlight(cornerRadius = 16.dp) },
+                    ) {
+                        haptics.play(HapticCue.TAP)
                         recommendation.onClick()
                     }
                     .padding(horizontal = 10.dp, vertical = 10.dp)
@@ -229,7 +232,7 @@ internal fun RecommendedPaneCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
+                        painter = painterResource(id = SettingsR.drawable.mochy10_close),
                         contentDescription = "Dismiss tip",
                         tint = Color.White.copy(alpha = 0.42f),
                         modifier = Modifier.size(15.dp),
@@ -288,7 +291,7 @@ internal fun SettingsPaneLinkRow(
     item: KryptonSettingsItem,
     modifier: Modifier = Modifier,
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptics = LocalMochyHaptics.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     var animTrigger by remember { mutableIntStateOf(0) }
@@ -306,9 +309,9 @@ internal fun SettingsPaneLinkRow(
             .mochyItemPress(interactionSource, pressedScale = 0.985f)
             .clickable(
                 interactionSource = interactionSource,
-                indication = null,
+                indication = remember { RoundedHighlight(cornerRadius = 14.dp) },
                 onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptics.play(HapticCue.TAP)
                     animTrigger++
                     item.onClick()
                 },

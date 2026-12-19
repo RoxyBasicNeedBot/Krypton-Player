@@ -11,6 +11,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -30,7 +32,10 @@ import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,8 +51,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -63,7 +69,11 @@ import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.vibrancy
 import dev.roxy.kryptonplayer.core.ui.R
 import dev.roxy.kryptonplayer.core.ui.liquidglass.PlatformBackdrop
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Mochy-matched Floating Navigation Bar Geometry */
 internal val MochyNavBarHeight = 64.dp
@@ -75,6 +85,9 @@ private val NavRowPadding = NavHighlightInset - NavHighlightGap / 2
 /** Asymmetric Spring Highlight Physics (stretches toward destination before settling) */
 private val NavHighlightLead = spring<Float>(dampingRatio = 0.82f, stiffness = 700f)
 private val NavHighlightTrail = spring<Float>(dampingRatio = 0.82f, stiffness = 320f)
+private val PillRise = spring<Float>(dampingRatio = 0.72f, stiffness = 900f)
+private val PillSettle = spring<Float>(dampingRatio = 0.75f, stiffness = 500f)
+private const val TapSettleMs = 260L
 
 /** Cold obsidian chrome surface tokens (#101114 matte frosted obsidian, faint cool outline, quiet pill) */
 private val ChromeBaseColor = Color(0xFF101114)
@@ -89,8 +102,8 @@ private val ChromeShadow = Shadow(
     color = Color.Black.copy(alpha = 0.24f),
     spread = 1.dp,
 )
-private const val UnlitIconAlpha = 0.62f
-private const val BrandUnlitIconAlpha = 0.65f
+private const val UnlitIconAlpha = 0.70f
+private const val BrandUnlitIconAlpha = 0.70f
 private val BrandTabScaleSpring = spring<Float>(
     dampingRatio = 0.82f,
     stiffness = 460f,
@@ -128,7 +141,7 @@ fun MochyNavigationDock(
     onSearchDoubleTap: (() -> Unit)? = null,
     backdrop: PlatformBackdrop? = null,
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptics = LocalMochyHaptics.current
     val viewConfiguration = LocalViewConfiguration.current
     val lastTap = remember { longArrayOf(0L) }
 
@@ -156,12 +169,13 @@ fun MochyNavigationDock(
                 title = "Settings",
                 unlitIconRes = R.drawable.ic_launcher_monochrome,
                 litIconRes = R.drawable.ic_launcher_monochrome,
-                iconSize = 28.dp,
+                iconSize = 27.dp,
             ),
         )
     }
 
     val safeSelectedIndex = selectedTabIndex.coerceIn(0, tabs.lastIndex)
+    val pill = rememberNavPill(safeSelectedIndex, tabs.size)
 
     val dockSurfaceModifier = if (backdrop != null) {
         Modifier
@@ -226,10 +240,20 @@ fun MochyNavigationDock(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = NavRowPadding)
-                    .mochyNavHighlight(
-                        selectedIndex = safeSelectedIndex,
+                    .navHighlight(
+                        pill = pill,
                         tabCount = tabs.size,
                         fillColor = ChromeHighlightColor,
+                    )
+                    .navPillDrag(
+                        pill = pill,
+                        tabCount = tabs.size,
+                        selectedIndex = safeSelectedIndex,
+                        onPick = { index ->
+                            if (index in tabs.indices) {
+                                onTabSelected(index)
+                            }
+                        },
                     ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -244,10 +268,11 @@ fun MochyNavigationDock(
                                 now - lastTap[0] < viewConfiguration.doubleTapTimeoutMillis
                             ) {
                                 lastTap[0] = 0L
+                                haptics.play(HapticCue.CONFIRM)
                                 onSearchDoubleTap()
                             } else {
                                 lastTap[0] = now
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.play(HapticCue.TAP)
                                 onTabSelected(index)
                             }
                         },
@@ -282,7 +307,7 @@ private fun RowScope.MochyTabSlot(
             }
             .clickable(
                 interactionSource = interactionSource,
-                indication = null,
+                indication = RemoteFocus,
                 role = Role.Tab,
                 onClick = onClick,
             )
@@ -374,59 +399,135 @@ private fun TabIcons(
 }
 
 /**
- * Sliding Nav Highlight Pill: borderless translucent capsule that stretches asymmetrically
- * toward the destination tab instead of moving as a rigid block.
+ * Nav pill animation state ported from Mochy Music v10.4.0 (`NavPill.kt`, GPL-3.0):
+ * Asymmetric lead/trail springs + press lift + sideways drag-to-switch with tick haptics.
  */
-@Composable
-private fun Modifier.mochyNavHighlight(
-    selectedIndex: Int,
-    tabCount: Int,
-    fillColor: Color,
-): Modifier {
-    val initialIndex = if (selectedIndex >= 0) {
-        MochyNavTransitionState.lastSettledIndex.coerceIn(0, (tabCount - 1).coerceAtLeast(0))
-    } else {
-        0
-    }
-    val start = remember { Animatable(initialIndex.toFloat()) }
-    val end = remember { Animatable(initialIndex.toFloat()) }
-    val shown = remember { Animatable(if (selectedIndex >= 0) 1f else 0f) }
+@Stable
+private class NavPillState(initialIndex: Int) {
+    val start = Animatable(initialIndex.toFloat())
+    val end = Animatable(initialIndex.toFloat())
+    val shown = Animatable(1f)
+    val lift = Animatable(0f)
 
-    LaunchedEffect(selectedIndex) {
-        if (selectedIndex < 0) {
-            shown.animateTo(0f, tween(200))
-            return@LaunchedEffect
-        }
-        val target = selectedIndex.toFloat()
-        MochyNavTransitionState.lastSettledIndex = selectedIndex
-        if (shown.value == 0f) {
-            start.snapTo(target)
-            end.snapTo(target)
-        }
-        launch { shown.animateTo(1f, tween(200)) }
+    suspend fun moveTo(target: Float) = coroutineScope {
         val movingRight = target > (start.value + end.value) / 2f
         launch { start.animateTo(target, if (movingRight) NavHighlightTrail else NavHighlightLead) }
         end.animateTo(target, if (movingRight) NavHighlightLead else NavHighlightTrail)
     }
+}
 
-    return drawBehind {
-        val alpha = shown.value
-        if (alpha <= 0f || tabCount <= 0) return@drawBehind
-        val slot = size.width / tabCount
-        val halfGap = NavHighlightGap.toPx() / 2f
-        val inset = NavHighlightInset.toPx()
-        val left = (start.value * slot + halfGap).coerceAtLeast(0f)
-        val right = ((end.value + 1f) * slot - halfGap).coerceAtMost(size.width)
-        val pillWidth = (right - left).coerceAtLeast(0f)
-        val pillHeight = (size.height - inset * 2f).coerceAtLeast(0f)
-        val radius = CornerRadius(pillHeight / 2f)
+@Composable
+private fun rememberNavPill(selectedIndex: Int, tabCount: Int): NavPillState {
+    val initialIndex = if (selectedIndex >= 0 && tabCount > 0) {
+        MochyNavTransitionState.lastSettledIndex.coerceIn(0, tabCount - 1)
+    } else {
+        0
+    }
+    val pill = remember { NavPillState(initialIndex) }
+    LaunchedEffect(selectedIndex) {
+        if (selectedIndex < 0) {
+            pill.shown.animateTo(0f, tween(200))
+            return@LaunchedEffect
+        }
+        val target = selectedIndex.toFloat()
+        MochyNavTransitionState.lastSettledIndex = selectedIndex
+        if (pill.shown.value == 0f) {
+            pill.start.snapTo(target)
+            pill.end.snapTo(target)
+        }
+        launch { pill.shown.animateTo(1f, tween(200)) }
+        pill.moveTo(target)
+    }
+    return pill
+}
 
-        drawRoundRect(
-            color = fillColor,
-            topLeft = Offset(left, inset),
-            size = Size(pillWidth, pillHeight),
-            cornerRadius = radius,
-            alpha = alpha,
-        )
+private fun Modifier.navHighlight(
+    pill: NavPillState,
+    tabCount: Int,
+    fillColor: Color,
+): Modifier = drawBehind {
+    val alpha = pill.shown.value
+    if (alpha <= 0f || tabCount <= 0) return@drawBehind
+    val slot = size.width / tabCount
+    val halfGap = NavHighlightGap.toPx() / 2f
+    val inset = NavHighlightInset.toPx()
+    val lift = pill.lift.value
+    val grow = lift * 3.dp.toPx()
+    val left = (pill.start.value * slot + halfGap - grow).coerceAtLeast(0f)
+    val right = ((pill.end.value + 1f) * slot - halfGap + grow).coerceAtMost(size.width)
+    val pillWidth = (right - left).coerceAtLeast(0f)
+    val top = (inset - grow).coerceAtLeast(0f)
+    val pillHeight = (size.height - top * 2f).coerceAtLeast(0f)
+    val radius = CornerRadius(pillHeight / 2f)
+
+    drawRoundRect(
+        color = fillColor.copy(alpha = (fillColor.alpha * (1f + 0.7f * lift)).coerceIn(0f, 1f)),
+        topLeft = Offset(left, top),
+        size = Size(pillWidth, pillHeight),
+        cornerRadius = radius,
+        alpha = alpha,
+    )
+}
+
+@Composable
+private fun Modifier.navPillDrag(
+    pill: NavPillState,
+    tabCount: Int,
+    selectedIndex: Int,
+    onPick: (Int) -> Unit,
+): Modifier {
+    val lit by rememberUpdatedState(selectedIndex)
+    val pick by rememberUpdatedState(onPick)
+    val haptics = LocalMochyHaptics.current
+    return pointerInput(pill, tabCount, haptics) {
+        if (tabCount <= 0) return@pointerInput
+        coroutineScope {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val slot = size.width.toFloat() / tabCount
+                if (slot <= 0f) return@awaitEachGesture
+                fun tabAt(x: Float): Float = (x / slot - 0.5f).coerceIn(0f, tabCount - 1f)
+                launch { pill.lift.animateTo(1f, PillRise) }
+                launch { pill.moveTo(tabAt(down.position.x)) }
+                var dragging = false
+                var travel = 0f
+                var x = down.position.x
+                var hoveredTab = tabAt(x).roundToInt()
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed) break
+                    travel += change.positionChange().x
+                    x = change.position.x
+                    if (!dragging && abs(travel) > viewConfiguration.touchSlop) {
+                        dragging = true
+                        haptics.play(HapticCue.TICK)
+                    }
+                    if (dragging) {
+                        change.consume()
+                        val pos = tabAt(x)
+                        val over = pos.roundToInt()
+                        if (over != hoveredTab) {
+                            hoveredTab = over
+                            haptics.play(HapticCue.TICK)
+                        }
+                        launch { pill.moveTo(pos) }
+                    }
+                }
+                launch { pill.lift.animateTo(0f, PillSettle) }
+                val target = tabAt(x).roundToInt()
+                launch { pill.moveTo(target.toFloat()) }
+                if (dragging) {
+                    haptics.play(HapticCue.TAP)
+                    pick(target)
+                } else {
+                    launch {
+                        delay(TapSettleMs)
+                        val active = lit
+                        if (active >= 0 && active != target) pill.moveTo(active.toFloat())
+                    }
+                }
+            }
+        }
     }
 }

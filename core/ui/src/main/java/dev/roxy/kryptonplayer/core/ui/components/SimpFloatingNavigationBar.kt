@@ -120,6 +120,7 @@ fun SimpFloatingNavigationBar(
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val animationScope = rememberCoroutineScope()
+    val haptics = LocalMochyHaptics.current
 
     val layer = rememberGraphicsLayer()
     val luminance = rememberGlassLuminance(layer, enabled = backdrop != null)
@@ -159,6 +160,7 @@ fun SimpFloatingNavigationBar(
                             else -> MainNavTab.SETTINGS
                         }
                         currentIndex = target
+                        haptics.play(HapticCue.TICK)
                         onTabSelected(nextTab)
                     }
                     animateToValue(target.toFloat())
@@ -388,6 +390,7 @@ fun SimpFloatingNavigationBar(
                         SimpNavPillItem(
                             selected = isHome,
                             onClick = {
+                                haptics.play(HapticCue.TAP)
                                 currentIndex = 0
                                 onTabSelected(MainNavTab.HOME)
                             },
@@ -413,6 +416,7 @@ fun SimpFloatingNavigationBar(
                         SimpNavPillItem(
                             selected = isExplore,
                             onClick = {
+                                haptics.play(HapticCue.TAP)
                                 currentIndex = 1
                                 onTabSelected(MainNavTab.EXPLORE)
                             },
@@ -445,6 +449,7 @@ fun SimpFloatingNavigationBar(
                         SimpNavPillItem(
                             selected = isSettings,
                             onClick = {
+                                haptics.play(HapticCue.TAP)
                                 settingsRotationTarget += 180f
                                 currentIndex = 2
                                 onTabSelected(MainNavTab.SETTINGS)
@@ -477,7 +482,10 @@ fun SimpFloatingNavigationBar(
                         ) {
                             SimpNavPillItem(
                                 selected = false,
-                                onClick = onMoreClick,
+                                onClick = {
+                                    haptics.play(HapticCue.TAP)
+                                    onMoreClick()
+                                },
                                 icon = {
                                     Icon(
                                         painter = painterResource(id = R.drawable.ic_launcher_monochrome),
@@ -566,7 +574,10 @@ fun SimpFloatingNavigationBar(
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        onClick = onSearchClick,
+                        onClick = {
+                            haptics.play(HapticCue.TAP)
+                            onSearchClick()
+                        },
                     ),
                 contentAlignment = Alignment.Center,
             ) {

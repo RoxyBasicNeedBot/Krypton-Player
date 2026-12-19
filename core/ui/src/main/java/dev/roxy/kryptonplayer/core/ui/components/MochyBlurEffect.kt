@@ -322,8 +322,15 @@ fun Modifier.pressBounce(
 fun Modifier.mochyItemPress(
     interactionSource: MutableInteractionSource,
     pressedScale: Float = 0.978f,
+    enableHaptic: Boolean = true,
 ): Modifier = composed {
+    val haptics = LocalMochyHaptics.current
     val isPressed by interactionSource.collectIsPressedAsState()
+    LaunchedEffect(isPressed, enableHaptic) {
+        if (isPressed && enableHaptic) {
+            haptics.play(HapticCue.TAP)
+        }
+    }
     val scale by animateFloatAsState(
         targetValue = if (isPressed) pressedScale else 1f,
         animationSpec = MochyMotion.SpringSnappy,

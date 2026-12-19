@@ -78,6 +78,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.roxy.kryptonplayer.core.ui.R
+import dev.roxy.kryptonplayer.core.ui.components.HapticCue
+import dev.roxy.kryptonplayer.core.ui.components.LocalMochyHaptics
 import dev.roxy.kryptonplayer.core.ui.components.MochyMotion
 import dev.roxy.kryptonplayer.core.ui.components.press3D
 import kotlinx.coroutines.delay
@@ -189,8 +191,15 @@ internal fun mochyLerpF(a: Float, b: Float, t: Float): Float = a + (b - a) * t
 internal fun Modifier.mochyTactilePress(
     interactionSource: InteractionSource,
     pressedScale: Float = 0.972f,
+    enableHaptic: Boolean = true,
 ): Modifier = composed {
+    val haptics = LocalMochyHaptics.current
     val pressed by interactionSource.collectIsPressedAsState()
+    LaunchedEffect(pressed, enableHaptic) {
+        if (pressed && enableHaptic) {
+            haptics.play(HapticCue.TAP)
+        }
+    }
     val scaleState = animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
         animationSpec = spring(

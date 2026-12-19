@@ -32,10 +32,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -60,8 +56,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -73,7 +67,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.roxy.kryptonplayer.core.ui.components.HapticCue
+import dev.roxy.kryptonplayer.core.ui.components.LocalMochyHaptics
 import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsColors
+import dev.roxy.kryptonplayer.core.ui.components.RoundedHighlight
+import dev.roxy.kryptonplayer.feature.settings.R as SettingsR
 import dev.roxy.kryptonplayer.settings.composables.AnimatedSettingsIcon
 import dev.roxy.kryptonplayer.settings.composables.MochyStaggeredReveal
 import kotlin.math.PI
@@ -355,7 +353,7 @@ private fun GridRecommendationsCard(
     recommendations: List<KryptonRecommendedTip>,
     onDismissTip: (String) -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptics = LocalMochyHaptics.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -392,9 +390,9 @@ private fun GridRecommendationsCard(
                     }
                     .clickable(
                         interactionSource = interactionSource,
-                        indication = null,
+                        indication = remember { RoundedHighlight(cornerRadius = 14.dp) },
                         onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.play(HapticCue.TAP)
                             recommendation.onClick()
                         },
                     )
@@ -451,7 +449,7 @@ private fun GridRecommendationsCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
+                        painter = painterResource(id = SettingsR.drawable.mochy10_close),
                         contentDescription = "Dismiss tip",
                         tint = Color.White.copy(alpha = 0.42f),
                         modifier = Modifier.size(15.dp),
@@ -467,7 +465,7 @@ internal fun KryptonSettingsGridCard(
     item: KryptonSettingsItem,
     modifier: Modifier = Modifier,
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptics = LocalMochyHaptics.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     var animTrigger by remember { mutableIntStateOf(0) }
@@ -503,9 +501,9 @@ internal fun KryptonSettingsGridCard(
             )
             .clickable(
                 interactionSource = interactionSource,
-                indication = null,
+                indication = remember { RoundedHighlight(cornerRadius = SettingsGridCardCornerRadius) },
                 onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptics.play(HapticCue.TAP)
                     animTrigger++
                     item.onClick()
                 },
@@ -605,7 +603,7 @@ internal fun KryptonSettingsViewSwitcher(
     onRestoreTips: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptics = LocalMochyHaptics.current
     val pillWidth = 116.dp
     val pillHeight = 42.dp
     val innerPad = 4.dp
@@ -693,17 +691,17 @@ internal fun KryptonSettingsViewSwitcher(
                         }
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
+                            indication = remember { RoundedHighlight(cornerRadius = 17.dp) },
                             role = Role.Tab,
                         ) {
-                            if (!isGridView) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (!isGridView) haptics.play(HapticCue.TICK)
                             onSelectGrid(true)
                         }
                         .testTag("settings_view_grid_tab"),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.GridView,
+                        painter = painterResource(id = SettingsR.drawable.mochy10_grid_view),
                         contentDescription = null,
                         tint = Color.White.copy(alpha = if (isGridView) 0.96f else 0.55f),
                         modifier = Modifier.size(18.dp),
@@ -720,17 +718,17 @@ internal fun KryptonSettingsViewSwitcher(
                         }
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
+                            indication = remember { RoundedHighlight(cornerRadius = 17.dp) },
                             role = Role.Tab,
                         ) {
-                            if (isGridView) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (isGridView) haptics.play(HapticCue.TICK)
                             onSelectGrid(false)
                         }
                         .testTag("settings_view_list_tab"),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.FormatListBulleted,
+                        painter = painterResource(id = SettingsR.drawable.mochy10_list),
                         contentDescription = null,
                         tint = Color.White.copy(alpha = if (!isGridView) 0.96f else 0.55f),
                         modifier = Modifier.size(18.dp),

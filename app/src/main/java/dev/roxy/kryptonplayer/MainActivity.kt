@@ -16,7 +16,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -44,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -78,8 +78,9 @@ import dev.roxy.kryptonplayer.core.media.sync.MediaSynchronizer
 import dev.roxy.kryptonplayer.core.ui.components.AppPermissionBottomSheet
 import dev.roxy.kryptonplayer.core.ui.components.AppPermissionType
 import dev.roxy.kryptonplayer.core.ui.components.AppUpdateSheet
-import dev.roxy.kryptonplayer.core.ui.components.MochyMotion
+import dev.roxy.kryptonplayer.core.ui.components.LocalMochyHaptics
 import dev.roxy.kryptonplayer.core.ui.components.WhatsNewUpdateOverlay
+import dev.roxy.kryptonplayer.core.ui.components.rememberMochyHaptics
 import dev.roxy.kryptonplayer.core.ui.theme.KryptonPlayerTheme
 import dev.roxy.kryptonplayer.core.ui.theme.LocalPlaybackController
 import dev.roxy.kryptonplayer.crash.CrashBreadcrumbs
@@ -95,6 +96,7 @@ import dev.roxy.kryptonplayer.navigation.mediaNavGraph
 import dev.roxy.kryptonplayer.navigation.settingsNavGraph
 import dev.roxy.kryptonplayer.onboarding.KryptonOnboardingFlow
 import dev.roxy.kryptonplayer.onboarding.KryptonOnboardingSheetShell
+import dev.roxy.kryptonplayer.settings.MochyNavTransitions
 import dev.roxy.kryptonplayer.settings.navigation.navigateToSettings
 import dev.roxy.kryptonplayer.settings.navigation.settingsNavigationRoute
 import kotlinx.coroutines.Dispatchers
@@ -312,7 +314,12 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
-                CompositionLocalProvider(LocalPlaybackController provides playbackController) {
+                val mochyHaptics = rememberMochyHaptics()
+                CompositionLocalProvider(
+                    LocalPlaybackController provides playbackController,
+                    LocalMochyHaptics provides mochyHaptics,
+                    LocalHapticFeedback provides mochyHaptics,
+                ) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.surface,
@@ -546,86 +553,13 @@ class MainActivity : ComponentActivity() {
                             NavHost(
                                 navController = mainNavController,
                                 startDestination = MediaRootRoute,
-                                enterTransition = {
-                                    slideIntoContainer(
-                                        towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                                        animationSpec = tween(
-                                            durationMillis = 280,
-                                            easing = MochyMotion.EaseOut,
-                                        ),
-                                        initialOffset = { fullOffset -> (fullOffset * 0.22f).toInt() },
-                                    ) + fadeIn(
-                                        animationSpec = tween(
-                                            durationMillis = 220,
-                                            easing = MochyMotion.EaseOut,
-                                        ),
-                                    ) + scaleIn(
-                                        initialScale = 0.985f,
-                                        animationSpec = tween(
-                                            durationMillis = 280,
-                                            easing = MochyMotion.EaseOut,
-                                        ),
-                                    )
-                                },
-                                exitTransition = {
-                                    slideOutOfContainer(
-                                        towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                                        animationSpec = tween(
-                                            durationMillis = 260,
-                                            easing = MochyMotion.EaseOut,
-                                        ),
-                                        targetOffset = { fullOffset -> (fullOffset * 0.14f).toInt() },
-                                    ) + fadeOut(
-                                        animationSpec = tween(
-                                            durationMillis = 200,
-                                            easing = MochyMotion.EaseInOut,
-                                        ),
-                                        targetAlpha = 0.82f,
-                                    ) + scaleOut(
-                                        targetScale = 0.975f,
-                                        animationSpec = tween(
-                                            durationMillis = 260,
-                                            easing = MochyMotion.EaseOut,
-                                        ),
-                                    )
-                                },
-                                popEnterTransition = {
-                                    slideIntoContainer(
-                                        towards = AnimatedContentTransitionScope.SlideDirection.End,
-                                        animationSpec = tween(
-                                            durationMillis = 260,
-                                            easing = MochyMotion.EaseOut,
-                                        ),
-                                        initialOffset = { fullOffset -> (fullOffset * 0.16f).toInt() },
-                                    ) + fadeIn(
-                                        animationSpec = tween(
-                                            durationMillis = 220,
-                                            easing = MochyMotion.EaseOut,
-                                        ),
-                                        initialAlpha = 0.85f,
-                                    ) + scaleIn(
-                                        initialScale = 0.98f,
-                                        animationSpec = tween(
-                                            durationMillis = 260,
-                                            easing = MochyMotion.EaseOut,
-                                        ),
-                                    )
-                                },
-                                popExitTransition = {
-                                    slideOutOfContainer(
-                                        towards = AnimatedContentTransitionScope.SlideDirection.End,
-                                        animationSpec = tween(
-                                            durationMillis = 260,
-                                            easing = MochyMotion.EaseOut,
-                                        ),
-                                        targetOffset = { fullOffset -> (fullOffset * 0.24f).toInt() },
-                                    ) + fadeOut(
-                                        animationSpec = tween(
-                                            durationMillis = 190,
-                                            easing = MochyMotion.EaseInOut,
-                                        ),
-                                    )
-                                },
+                                // Exact Mochy Music v10.4.0 transitions shared across the whole NavHost
+                                // (required in Navigation 2.9 so child screens inside SettingsNavGraph
+                                // actually play open/back parallax & recede springs).
+                                enterTransition = { MochyNavTransitions.forwardEnter() },
+                                exitTransition = { MochyNavTransitions.forwardExit() },
+                                popEnterTransition = { MochyNavTransitions.popEnter() },
+                                popExitTransition = { MochyNavTransitions.popExit() },
                             ) {
                                 mediaNavGraph(
                                     context = this@MainActivity,

@@ -53,8 +53,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
-import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -82,12 +80,10 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -102,6 +98,8 @@ import androidx.compose.ui.unit.sp
 import com.airbnb.lottie.compose.LottieConstants
 import dev.roxy.kryptonplayer.core.data.update.UpdateState
 import dev.roxy.kryptonplayer.core.ui.R
+import dev.roxy.kryptonplayer.core.ui.components.HapticCue
+import dev.roxy.kryptonplayer.core.ui.components.LocalMochyHaptics
 import dev.roxy.kryptonplayer.core.ui.components.LottieStickerImage
 import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsColors
 import dev.roxy.kryptonplayer.core.ui.components.MochyScrollBlurHeader
@@ -110,6 +108,7 @@ import dev.roxy.kryptonplayer.core.ui.components.rememberMochyCollapseProgress
 import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
 import dev.roxy.kryptonplayer.core.ui.liquidglass.layerBackdrop
 import dev.roxy.kryptonplayer.core.ui.liquidglass.rememberBackdrop
+import dev.roxy.kryptonplayer.feature.settings.R as SettingsR
 import dev.roxy.kryptonplayer.settings.Setting
 import dev.roxy.kryptonplayer.settings.composables.settings.KryptonLocalizedLabels
 import dev.roxy.kryptonplayer.settings.composables.settings.KryptonSettingsGridContent
@@ -168,7 +167,7 @@ fun AllSettingsContent(
     moreMenuContent: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
+    val haptics = LocalMochyHaptics.current
     val focusManager = LocalFocusManager.current
     val listState = rememberLazyListState()
     val backdrop = rememberBackdrop(MochiSettingsColors.Canvas)
@@ -495,7 +494,10 @@ fun AllSettingsContent(
                         .align(Alignment.TopStart),
                 ) {
                     IconButton(
-                        onClick = onBackToHub,
+                        onClick = {
+                            haptics.play(HapticCue.TAP)
+                            onBackToHub()
+                        },
                         modifier = Modifier.testTag("all_settings_back_button"),
                     ) {
                         Icon(
@@ -523,7 +525,7 @@ fun AllSettingsContent(
                     ) {
                         IconButton(
                             onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.play(HapticCue.TAP)
                                 setGridView(!isGridView)
                             },
                             modifier = Modifier.testTag("all_settings_view_toggle_button"),
@@ -537,11 +539,13 @@ fun AllSettingsContent(
                                 label = "header_view_mode_icon",
                             ) { gridMode ->
                                 Icon(
-                                    imageVector = if (gridMode) {
-                                        Icons.AutoMirrored.Rounded.FormatListBulleted
-                                    } else {
-                                        Icons.Rounded.GridView
-                                    },
+                                    painter = painterResource(
+                                        id = if (gridMode) {
+                                            SettingsR.drawable.mochy10_list
+                                        } else {
+                                            SettingsR.drawable.mochy10_grid_view
+                                        },
+                                    ),
                                     contentDescription = if (gridMode) "Switch to list view" else "Switch to grid view",
                                     tint = MochiSettingsColors.TextPrimary,
                                     modifier = Modifier.size(18.dp),

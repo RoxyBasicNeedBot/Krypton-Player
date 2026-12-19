@@ -169,6 +169,7 @@ import dev.roxy.kryptonplayer.core.ui.components.MochyPromptButton
 import dev.roxy.kryptonplayer.core.ui.components.MochyPromptButtonState
 import dev.roxy.kryptonplayer.core.ui.components.MochyScrollBlurHeader
 import dev.roxy.kryptonplayer.core.ui.components.NextDialog
+import dev.roxy.kryptonplayer.core.ui.components.RoundedHighlight
 import dev.roxy.kryptonplayer.core.ui.components.mochyItemPress
 import dev.roxy.kryptonplayer.core.ui.components.toPromptButtonState
 import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
@@ -747,8 +748,9 @@ fun MochyHubContent(
                                 }
                                 .clickable(
                                     interactionSource = cardPress,
-                                    indication = null,
+                                    indication = remember { RoundedHighlight(cornerRadius = HubCardCornerDp) },
                                 ) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.KeyboardTap)
                                     if (headerStage == HubHeaderStage.Expanded) {
                                         collapseHeader()
                                     } else if (headerStage == HubHeaderStage.Collapsed) {
@@ -1745,7 +1747,11 @@ private fun HubAppSettingsBannerCard(onClick: () -> Unit) {
             .mochyTactilePress(interaction)
             .clip(HubPageCardShape)
             .background(MochyV10Tokens.PageCard)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .clickable(
+                interactionSource = interaction,
+                indication = remember { RoundedHighlight(cornerRadius = HubCardCornerDp) },
+                onClick = onClick,
+            )
             .padding(start = 16.dp, end = 18.dp)
             .testTag("hub_app_settings_card"),
     ) {
@@ -1854,7 +1860,11 @@ private fun HubActionTile(
             .mochyTactilePress(interaction)
             .clip(HubPageCardShape)
             .background(if (isPressed) MochyV10Tokens.PageCardPressed else MochyV10Tokens.PageCard)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .clickable(
+                interactionSource = interaction,
+                indication = remember { RoundedHighlight(cornerRadius = HubCardCornerDp) },
+                onClick = onClick,
+            )
             .padding(horizontal = 18.dp, vertical = 16.dp),
     ) {
         if (iconPainter != null) {
@@ -1926,7 +1936,11 @@ private fun HubWatchingStatsCard(
             .mochyTactilePress(interaction)
             .clip(HubPageCardShape)
             .background(if (isPressed) MochyV10Tokens.PageCardPressed else MochyV10Tokens.PageCard)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .clickable(
+                interactionSource = interaction,
+                indication = remember { RoundedHighlight(cornerRadius = HubCardCornerDp) },
+                onClick = onClick,
+            )
             .padding(horizontal = 20.dp, vertical = 18.dp)
             .testTag("hub_tile_stats"),
     ) {
@@ -2075,7 +2089,11 @@ private fun HubVersionUpdatesCard(
             .mochyTactilePress(interaction)
             .clip(HubPageCardShape)
             .background(MochyV10Tokens.PageCard)
-            .clickable(interactionSource = interaction, indication = null, onClick = onUpdateClick)
+            .clickable(
+                interactionSource = interaction,
+                indication = remember { RoundedHighlight(cornerRadius = HubCardCornerDp) },
+                onClick = onUpdateClick,
+            )
             .clipToBounds()
             .testTag("hub_updates_card"),
     ) {
@@ -2288,7 +2306,11 @@ private fun HubDeveloperFanCard(
             .mochyTactilePress(interaction)
             .clip(HubPageCardShape)
             .background(if (pressed) MochyV10Tokens.PageCardPressed else MochyV10Tokens.PageCard)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .clickable(
+                interactionSource = interaction,
+                indication = remember { RoundedHighlight(cornerRadius = HubCardCornerDp) },
+                onClick = onClick,
+            )
             .padding(horizontal = 18.dp, vertical = 16.dp)
             .testTag("hub_lead_dev_card"),
     ) {
@@ -2386,7 +2408,11 @@ private fun HubSupportStarTile(
                     drawPath(star, color = MochyV10Tokens.StarWarmTint)
                 }
             }
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .clickable(
+                interactionSource = interaction,
+                indication = remember { RoundedHighlight(cornerRadius = HubCardCornerDp) },
+                onClick = onClick,
+            )
             .padding(horizontal = 18.dp, vertical = 16.dp),
     ) {
         Icon(
@@ -2441,7 +2467,11 @@ private fun HubDumpLogTriangleTile(
                     drawPath(tri, color = MochyV10Tokens.TriangleCoolTint)
                 }
             }
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .clickable(
+                interactionSource = interaction,
+                indication = remember { RoundedHighlight(cornerRadius = HubCardCornerDp) },
+                onClick = onClick,
+            )
             .padding(horizontal = 18.dp, vertical = 16.dp),
     ) {
         Icon(
@@ -2482,7 +2512,11 @@ private fun HubDiscordBannerCard(onClick: () -> Unit) {
             .mochyTactilePress(interaction)
             .clip(HubPageCardShape)
             .background(MochyV10Tokens.PageCard)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .clickable(
+                interactionSource = interaction,
+                indication = remember { RoundedHighlight(cornerRadius = HubCardCornerDp) },
+                onClick = onClick,
+            )
             .padding(horizontal = 20.dp)
             .testTag("hub_tile_discord"),
     ) {
@@ -2553,7 +2587,11 @@ private fun HubShortcutTile(
             .mochyTactilePress(interaction)
             .clip(HubPageCardShape)
             .background(if (isPressed) MochyV10Tokens.PageCardPressed else MochyV10Tokens.PageCard)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .clickable(
+                interactionSource = interaction,
+                indication = remember { RoundedHighlight(cornerRadius = HubCardCornerDp) },
+                onClick = onClick,
+            )
             .padding(16.dp)
             .testTag(testTag),
     ) {
@@ -2890,7 +2928,11 @@ private fun HubSheetLinkRow(
             .heightIn(min = 56.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(Color(0xFF18191F))
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .clickable(
+                interactionSource = interaction,
+                indication = remember { RoundedHighlight(cornerRadius = 18.dp) },
+                onClick = onClick,
+            )
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Box(
