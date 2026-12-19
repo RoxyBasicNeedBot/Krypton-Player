@@ -317,7 +317,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `█████████████████░░░` **84%** (21 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 19, 2026 • 14:50 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 19, 2026 • 15:11 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -328,11 +328,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`8d1ee5f`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8d1ee5f7ccf970d205ed6eb4e0c8bee653e76564) | fix(player): replace PlaybackError with PlaybackFailure in MpvPlaybac... | `@RoxyBasicNeedBot` | Dec 19, 2026 |
+| [`a6b2ac3`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a6b2ac35e75e7ce83cfd4099819f5fa051884321) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 19, 2026 |
 | [`d1b8758`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/d1b8758d5f6411a95e77458d211d49d7e4f566b0) | feat(player,discord,stream,settings): aspect/EQ/cache HUD, MiniPlayer... | `@RoxyBasicNeedBot` | Dec 19, 2026 |
 | [`7f78d1c`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/7f78d1c950d452f9fb2639dbae31909f455e0984) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 19, 2026 |
 | [`89281e5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/89281e546104810c50422a83aaed086b97393f2d) | fix(discord,skip): align v9 gateway RPC, upload Telegram/video thumbs... | `@RoxyBasicNeedBot` | Dec 19, 2026 |
-| [`4457644`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/44576449c63df2141d4b6fdb2a8b80098f13fa2d) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 19, 2026 |
-| [`34105fd`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/34105fd1d85c00f1fe35b5876d28e7b50796a7e5) | feat(stream,skip,discord): full-screen monochrome stream UI + downloa... | `@RoxyBasicNeedBot` | Dec 19, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
@@ -346,7 +346,7 @@ License    : GNU Affero General Public License v3.0
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>115 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>117 commits</sub></td>
   </tr>
 </table>
 </div>
