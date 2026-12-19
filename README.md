@@ -12,63 +12,54 @@ License    : GNU Affero General Public License v3.0
 
 <div align="center">
 
-  <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest">
-    <img src="assets/krypton-hero-banner.png" alt="Krypton Player — Still in Beta" width="100%" />
-  </a>
-
-  <br />
-
-  <img src="assets/animations/wave-divider.gif" width="960" alt="Animated Neon Obsidian Wave" />
-
-  <br />
-
   <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player">
-    <img src="assets/logo.png" width="96" height="96" alt="Krypton Player App Logo" />
-  </a>
-  &nbsp;&nbsp;&nbsp;
-  <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest">
-    <img src="assets/icons/play-logo-badge.svg" width="96" height="96" alt="Krypton Play Emblem" />
+    <img src="assets/logo.png" width="88" height="88" alt="Krypton Player logo" />
   </a>
 
-  <h1>Krypton Player</h1>
+  <br /><br />
+
+  <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest">
+    <img src="assets/animations/krypton-hero.svg" alt="Krypton Player, a pure black AMOLED cinema player, still in beta" width="100%" />
+  </a>
+
+  <br />
+
+  <img src="assets/animations/krypton-equalizer.svg" width="640" alt="Animated audio spectrum" />
 
   <p>
-    <b>Obsidian M3 4K HDR Cinema Player &bull; Android, Windows &amp; Linux</b><br />
-    <sub>Open-Source &bull; Zero Ads &bull; <b>Still in Beta &lt;3</b> &bull; libmpv Engine &bull; Discord Rich Presence &bull; Multi-Host Shield &bull; Telegram Cloud</sub>
+    <sub>Open-Source &bull; Zero Ads &bull; Still in Beta &lt;3 &bull; libmpv Engine &bull; Discord Rich Presence &bull; Multi-Host Shield &bull; Telegram Cloud</sub>
   </p>
-
-  <img src="assets/animations/eq-spectrum.gif" width="640" alt="Live Audio Video Spectrum" />
 
   <p align="center">
     <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest">
-      <img src="https://img.shields.io/github/v/release/RoxyBasicNeedBot/Krypton-Player?style=for-the-badge&logo=github&label=Release&color=FFFFFF&labelColor=101114" alt="Latest Release" />
+      <img src="https://img.shields.io/github/v/release/RoxyBasicNeedBot/Krypton-Player?style=for-the-badge&logo=github&label=Release&color=1A1B20&labelColor=101114&logoColor=38BDF8" alt="Latest Release" />
     </a>
     <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases">
-      <img src="https://img.shields.io/github/downloads/RoxyBasicNeedBot/Krypton-Player/total?style=for-the-badge&logo=android&logoColor=3DDC84&label=Downloads&color=1A1B20&labelColor=101114" alt="Total Downloads" />
+      <img src="https://img.shields.io/github/downloads/RoxyBasicNeedBot/Krypton-Player/total?style=for-the-badge&logo=android&label=Downloads&color=1A1B20&labelColor=101114&logoColor=38BDF8" alt="Total Downloads" />
     </a>
     <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/stargazers">
-      <img src="https://img.shields.io/github/stars/RoxyBasicNeedBot/Krypton-Player?style=for-the-badge&logo=starship&logoColor=FACC15&label=Stars&color=1A1B20&labelColor=101114" alt="GitHub Stars" />
+      <img src="https://img.shields.io/github/stars/RoxyBasicNeedBot/Krypton-Player?style=for-the-badge&logo=starship&label=Stars&color=1A1B20&labelColor=101114&logoColor=38BDF8" alt="GitHub Stars" />
     </a>
     <a href="https://t.me/KryptonPlayer">
       <img src="https://img.shields.io/badge/Telegram-@KryptonPlayer-1A1B20?style=for-the-badge&logo=telegram&logoColor=38BDF8&labelColor=101114" alt="Telegram Community" />
     </a>
     <a href="#discord-rpc">
-      <img src="https://img.shields.io/badge/Discord-Rich%20Presence-5865F2?style=for-the-badge&logo=discord&logoColor=FFFFFF&labelColor=101114" alt="Discord Rich Presence" />
+      <img src="https://img.shields.io/badge/Discord-Rich%20Presence-1A1B20?style=for-the-badge&logo=discord&logoColor=38BDF8&labelColor=101114" alt="Discord Rich Presence" />
     </a>
   </p>
 
   <p align="center">
     <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/actions/workflows/android_build.yaml">
-      <img src="https://img.shields.io/github/actions/workflow/status/RoxyBasicNeedBot/Krypton-Player/android_build.yaml?style=flat-square&logo=githubactions&logoColor=FFFFFF&label=Build&labelColor=101114" alt="CI Build Status" />
+      <img src="https://img.shields.io/github/actions/workflow/status/RoxyBasicNeedBot/Krypton-Player/android_build.yaml?style=flat-square&logo=githubactions&logoColor=38BDF8&label=Build&color=1A1B20&labelColor=101114" alt="CI Build Status" />
     </a>
     <a href="#download">
-      <img src="https://img.shields.io/badge/Android-8.0%2B-1A1B20?style=flat-square&logo=android&logoColor=3DDC84&labelColor=101114" alt="Android 8.0+" />
+      <img src="https://img.shields.io/badge/Android-8.0%2B-1A1B20?style=flat-square&logo=android&logoColor=38BDF8&labelColor=101114" alt="Android 8.0+" />
     </a>
     <a href="#download">
-      <img src="https://img.shields.io/badge/Windows-x64%20%7C%20MSIX-1A1B20?style=flat-square&logo=windows&logoColor=60A5FA&labelColor=101114" alt="Windows x64" />
+      <img src="https://img.shields.io/badge/Windows-x64%20%7C%20MSIX-1A1B20?style=flat-square&logo=windows&logoColor=38BDF8&labelColor=101114" alt="Windows x64" />
     </a>
     <a href="#download">
-      <img src="https://img.shields.io/badge/Linux-Flatpak%20%7C%20Snap-1A1B20?style=flat-square&logo=linux&logoColor=38BDF8&labelColor=101114" alt="Linux Flatpak & Snap" />
+      <img src="https://img.shields.io/badge/Linux-Flatpak%20%7C%20Snap-1A1B20?style=flat-square&logo=linux&logoColor=38BDF8&labelColor=101114" alt="Linux Flatpak and Snap" />
     </a>
     <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/blob/main/LICENSE">
       <img src="https://img.shields.io/github/license/RoxyBasicNeedBot/Krypton-Player?style=flat-square&label=License&color=1A1B20&labelColor=101114" alt="AGPL-3.0" />
@@ -90,40 +81,36 @@ License    : GNU Affero General Public License v3.0
 > **Still in Beta `<3`:** Expect active polish across Android, Windows & Linux. Report bugs via in-app **Dump Log** or [GitHub Issues](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues), or chat in [@KryptonPlayer](https://t.me/KryptonPlayer).
 
 <div align="center">
-  <img src="assets/animations/krypton-pulse-bar.gif" width="840" alt="Animated Pulse Separator" />
+  <img src="assets/animations/krypton-divider.svg" width="900" alt="" />
 </div>
 
 <a id="download"></a>
 
-## <img src="assets/animations/badge-download-rocket.gif" width="44" height="44" valign="middle" alt="Animated Downloads Icon" /> Direct Downloads
+## Direct Downloads
 
 <div align="center">
 
-<p><sub><b>Click any platform capsule below to start downloading directly from GitHub Releases:</b></sub></p>
+<p><sub><b>Click any platform to start downloading directly from GitHub Releases:</b></sub></p>
 
 <table>
   <tr>
     <td align="center" width="25%">
       <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/app-arm64-v8a-release.apk">
-        <img src="assets/animations/m3-dl-android.webp" width="236" alt="Download Android ARM64 APK" /><br />
-        <img src="assets/icons/android.svg" width="42" height="32" alt="Android" />
+        <img src="assets/animations/m3-dl-android.svg" width="236" alt="Download Android ARM64 APK" />
       </a>
     </td>
     <td align="center" width="25%">
       <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/KryptonPlayer-Setup-x64.exe">
-        <img src="assets/animations/m3-dl-windows.webp" width="236" alt="Download Windows x64 Setup Installer (.exe)" /><br />
-        <img src="assets/icons/microsoft.svg" width="34" height="34" alt="Windows" />
+        <img src="assets/animations/m3-dl-windows.svg" width="236" alt="Download Windows x64 Setup Installer (.exe)" />
       </a>
     </td>
     <td align="center" width="25%">
       <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/KryptonPlayer-linux-x86_64.flatpak">
-        <img src="assets/animations/m3-dl-flatpak.webp" width="236" alt="Download Linux Flatpak Bundle (.flatpak)" /><br />
-        <img src="assets/icons/linux.svg" width="34" height="36" alt="Linux Flatpak" />
+        <img src="assets/animations/m3-dl-flatpak.svg" width="236" alt="Download Linux Flatpak Bundle (.flatpak)" />
       </a>
     </td>
     <td align="center" width="25%">
-      <!-- BOT:SNAP_LINK:START --><a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.88/krypton-player_0.16.88_amd64.snap"><img src="assets/animations/m3-dl-snap.webp" width="236" alt="Download Linux Snap (.snap)" /></a><!-- BOT:SNAP_LINK:END --><br />
-      <img src="assets/icons/linux.svg" width="34" height="36" alt="Ubuntu Snap" />
+      <!-- BOT:SNAP_LINK:START --><a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.88/krypton-player_0.16.88_amd64.snap"><img src="assets/animations/m3-dl-snap.svg" width="236" alt="Download Linux Snap (.snap)" /></a><!-- BOT:SNAP_LINK:END -->
     </td>
   </tr>
 </table>
@@ -139,7 +126,7 @@ License    : GNU Affero General Public License v3.0
 </div>
 
 <details>
-  <summary><b>📦 Release Matrix, Package Sizes &amp; Checksums (Auto-Synced)</b></summary>
+  <summary><b>Release Matrix, Package Sizes &amp; Checksums (Auto-Synced)</b></summary>
   <br />
 
 <!-- BOT:LATEST_RELEASE:START -->
@@ -151,85 +138,38 @@ License    : GNU Affero General Public License v3.0
 </details>
 
 <div align="center">
-  <img src="assets/animations/wave-divider.gif" width="960" alt="Animated Wave Divider" />
+  <img src="assets/animations/krypton-divider.svg" width="900" alt="" />
 </div>
 
 <a id="platforms"></a>
 
-## <img src="assets/icons/kotlin.svg" width="36" height="36" valign="middle" alt="Kotlin Core" /> Multi-Platform Engine &amp; Tech Stack
+## Multi-Platform Engine &amp; Tech Stack
 
 <div align="center">
 
-<a href="#features">
-  <img src="assets/krypton-ecosystem-banner.png" alt="Krypton Player Cross-Platform & Cloud Ecosystem" width="100%" />
-</a>
+<img src="assets/animations/krypton-tech-stack.svg" width="900" alt="Android, Windows, Linux, Kotlin, Rust, Python, Discord and GitHub" />
 
 <br /><br />
 
 <table>
   <tr>
-    <td align="center" width="12.5%">
-      <img src="assets/icons/android.svg" width="52" height="38" alt="Android" /><br />
-      <sub><b>Android</b><br />API 24+ &amp; TV</sub>
-    </td>
-    <td align="center" width="12.5%">
-      <img src="assets/icons/microsoft.svg" width="46" height="46" alt="Windows" /><br />
-      <sub><b>Windows</b><br />x64 Setup &amp; MSIX</sub>
-    </td>
-    <td align="center" width="12.5%">
-      <img src="assets/icons/linux.svg" width="46" height="48" alt="Linux" /><br />
-      <sub><b>Linux</b><br />Flatpak &amp; Snap</sub>
-    </td>
-    <td align="center" width="12.5%">
-      <img src="assets/icons/kotlin.svg" width="46" height="46" alt="Kotlin" /><br />
-      <sub><b>Kotlin</b><br />Compose &amp; Hilt</sub>
-    </td>
-    <td align="center" width="12.5%">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="assets/icons/rust-light.svg" />
-        <img src="assets/icons/rust.svg" width="48" height="48" alt="Rust" />
-      </picture><br />
-      <sub><b>Rust</b><br />Native Setup &amp; Core</sub>
-    </td>
-    <td align="center" width="12.5%">
-      <img src="assets/icons/python.svg" width="48" height="48" alt="Python" /><br />
-      <sub><b>Python</b><br />Audit &amp; Automation</sub>
-    </td>
-    <td align="center" width="12.5%">
-      <img src="assets/icons/discord.svg" width="52" height="44" alt="Discord" /><br />
-      <sub><b>Discord</b><br />Live Gateway RPC</sub>
-    </td>
-    <td align="center" width="12.5%">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="assets/icons/github-light.svg" />
-        <img src="assets/icons/github.svg" width="46" height="46" alt="GitHub" />
-      </picture><br />
-      <sub><b>GitHub</b><br />CI &amp; Releases</sub>
-    </td>
-  </tr>
-</table>
-
-<br />
-
-<table>
-  <tr>
     <td align="center" width="25%">
-      <img src="assets/animations/badge-4k-hdr.gif" width="108" height="108" alt="4K HDR Engine" /><br />
+      <a href="#features"><img src="assets/animations/krypton-feature-4k.svg" width="220" alt="4K HDR engine" /></a><br />
       <b>4K HDR + Anime4K</b><br />
       <sub>Hardware 10-bit HEVC, AV1 &amp; GLSL Shaders</sub>
     </td>
     <td align="center" width="25%">
-      <img src="assets/animations/badge-discord-rpc.gif" width="108" height="108" alt="Discord RPC" /><br />
+      <a href="#discord-rpc"><img src="assets/animations/krypton-feature-discord.svg" width="220" alt="Discord Rich Presence" /></a><br />
       <b>Discord Rich Presence</b><br />
       <sub>Live Watching / Playing Status &amp; Custom Card</sub>
     </td>
     <td align="center" width="25%">
-      <img src="assets/animations/badge-cloud-shield.gif" width="108" height="108" alt="Stream Shield" /><br />
+      <a href="#features"><img src="assets/animations/krypton-feature-shield.svg" width="220" alt="Hardened Stream Shield" /></a><br />
       <b>Hardened Stream Shield</b><br />
       <sub>TLS Verification, SSRF Lock &amp; 64-Byte Magic Check</sub>
     </td>
     <td align="center" width="25%">
-      <img src="assets/animations/badge-download-rocket.gif" width="108" height="108" alt="Direct Releases" /><br />
+      <a href="#features"><img src="assets/animations/krypton-feature-telegram.svg" width="220" alt="Telegram Cloud Cinema" /></a><br />
       <b>Telegram Cloud Cinema</b><br />
       <sub>Zero-Storage TDLib MTProto &amp; Reels Player</sub>
     </td>
@@ -238,13 +178,9 @@ License    : GNU Affero General Public License v3.0
 
 </div>
 
-<div align="center">
-  <img src="assets/animations/krypton-pulse-bar.gif" width="840" alt="Animated Pulse Separator" />
-</div>
-
 <a id="discord-rpc"></a>
 
-## <img src="assets/icons/discord.svg" width="40" height="34" valign="middle" alt="Discord" /> Discord Rich Presence Integration
+## Discord Rich Presence Integration
 
 <table width="100%">
   <tr>
@@ -257,14 +193,14 @@ License    : GNU Affero General Public License v3.0
       </ul>
     </td>
     <td width="40%" align="center" valign="middle">
-      <img src="assets/animations/badge-discord-rpc.gif" width="128" height="128" alt="Live Discord Presence Pulse" /><br />
+      <img src="assets/animations/krypton-feature-discord.svg" width="240" alt="Live Discord Presence Pulse" /><br />
       <sub><b>Gateway v10 WebSocket</b><br />Burst-safe &bull; Reconnect Backoff &bull; Custom Buttons</sub>
     </td>
   </tr>
 </table>
 
 <div align="center">
-  <img src="assets/animations/wave-divider.gif" width="960" alt="Animated Wave Divider" />
+  <img src="assets/animations/krypton-divider.svg" width="900" alt="" />
 </div>
 
 <a id="screenshots"></a>
@@ -322,7 +258,7 @@ License    : GNU Affero General Public License v3.0
 </details>
 
 <div align="center">
-  <img src="assets/animations/krypton-pulse-bar.gif" width="840" alt="Animated Pulse Separator" />
+  <img src="assets/animations/krypton-divider.svg" width="900" alt="" />
 </div>
 
 <a id="features"></a>
@@ -332,7 +268,7 @@ License    : GNU Affero General Public License v3.0
 <table width="100%">
   <tr>
     <td width="50%" valign="top">
-      <h3>🎬 Playback &amp; Visual Engine</h3>
+      <h3>Playback &amp; Visual Engine</h3>
       <ul>
         <li><b>libmpv + FFmpeg + Anime4K</b> — Hardware 10-bit HEVC, AV1, VP9, HDR10+, Dolby Vision &amp; custom GLSL shaders.</li>
         <li><b>Pure Black AMOLED UI</b> — M3 Expressive obsidian surfaces with live GPU-blurred floating navigation docks.</li>
@@ -341,7 +277,7 @@ License    : GNU Affero General Public License v3.0
       </ul>
     </td>
     <td width="50%" valign="top">
-      <h3>🛡️ Multi-Host Stream Shield &amp; Cloud</h3>
+      <h3>Multi-Host Stream Shield &amp; Cloud</h3>
       <ul>
         <li><b>12+ Direct Stream Extractors</b> — Play LuluStream, Streamtape, DoodStream, StreamWish, VidHide, FileMoon, MixDrop, VOE, Pixeldrain, GoFile, MediaFire &amp; Mp4Upload safely in libmpv without ads or telemetry.</li>
         <li><b>Zero-Trust Media Verification</b> — Strict SSRF IP blocking, <code>cacert.pem</code> TLS pinning/verification (<code>tls-verify=yes</code>), <code>load-scripts=no</code>, 64-byte magic video check &amp; HLS/DASH manifest segment sanitization.</li>
@@ -358,12 +294,12 @@ License    : GNU Affero General Public License v3.0
 
 | Platform | Tech Stack &amp; UI | Playback &amp; Packaging |
 | :--- | :--- | :--- |
-| <img src="assets/icons/android.svg" width="28" height="22" valign="middle" alt="Android" /> **Android (8.0+ / TV)** | Kotlin, Jetpack Compose, Material 3, Frosted Obsidian Dock | `libmpv` + Media3/FFmpeg, TDLib (`arm64-v8a`, `armeabi-v7a`, `universal` `.apk`) |
-| <img src="assets/icons/microsoft.svg" width="24" height="24" valign="middle" alt="Windows" /> **Windows x64** | React / Compose Desktop &amp; Rust Native Installer | `libmpv-2.dll`, Anime4K + `hdr-toys` shaders (`.exe`, `.msix`, `.zip`) |
-| <img src="assets/icons/linux.svg" width="24" height="26" valign="middle" alt="Linux" /> **Linux (amd64)** | GTK4 + Libadwaita Native Shell | Hardware-accelerated `libmpv` (`.flatpak` bundle &amp; Ubuntu `.snap`) |
+| **Android (8.0+ / TV)** | Kotlin, Jetpack Compose, Material 3, Frosted Obsidian Dock | `libmpv` + Media3/FFmpeg, TDLib (`arm64-v8a`, `armeabi-v7a`, `universal` `.apk`) |
+| **Windows x64** | React / Compose Desktop &amp; Rust Native Installer | `libmpv-2.dll`, Anime4K + `hdr-toys` shaders (`.exe`, `.msix`, `.zip`) |
+| **Linux (amd64)** | GTK4 + Libadwaita Native Shell | Hardware-accelerated `libmpv` (`.flatpak` bundle &amp; Ubuntu `.snap`) |
 
 <div align="center">
-  <img src="assets/animations/wave-divider.gif" width="960" alt="Animated Wave Divider" />
+  <img src="assets/animations/krypton-divider.svg" width="900" alt="" />
 </div>
 
 <a id="stats"></a>
@@ -387,7 +323,7 @@ License    : GNU Affero General Public License v3.0
 <!-- BOT:STATS:END -->
 
 <details>
-  <summary><b>⚡ Recent Commits</b></summary>
+  <summary><b>Recent Commits</b></summary>
   <br />
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
