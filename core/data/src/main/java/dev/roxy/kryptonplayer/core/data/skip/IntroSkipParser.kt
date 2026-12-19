@@ -49,8 +49,50 @@ object IntroSkipParser {
         RegexOption.IGNORE_CASE,
     )
 
-    private const val MIN_SEGMENT_DURATION_MS = 3_000L
-    private const val MAX_SEGMENT_FRACTION = 0.90
+    private const val MIN_SEGMENT_DURATION_MS = 5_000L
+    private const val MAX_SEGMENT_FRACTION = 0.55
+    private const val MIN_CONFIDENCE = 0.60
+    private val GENERIC_JUNK_TITLES = setOf(
+        "video", "movie", "film", "stream", "download", "untitled", "clip",
+        "playback", "telegram", "media", "episode", "unknown", "new video",
+        "sample", "test", "screen recording", "recording",
+    )
+
+    /**
+     * Returns true when [cleanTitle] is too generic/numeric to reliably match any skip database.
+     */
+    fun isReliableTitleQuery(cleanTitle: String): Boolean {
+        val norm = normalizeCompare(cleanTitle)
+        if (norm.length < 3) return false
+        if (cleanTitle.trim().lowercase() in GENERIC_JUNK_TITLES) return false
+        if (Regex("""^(vid|mov|img|pxl|dsc|wa|tg|file|ep|video|movie|stream)[0-9_ -]*$""", RegexOption.IGNORE_CASE)
+                .matches(cleanTitle.trim())
+        ) {
+            return false
+        }
+        return true
+    }
+
+    /**
+     * Strict similarity score (0.0..1.0) preventing wrong-show skip markers from unrelated matches.
+     */
+    fun titleSimilarityScore(query: String, candidate: String): Double {
+        val qNorm = normalizeCompare(query)
+        val cNorm = normalizeCompare(candidate)
+        if (qNorm.isEmpty() || cNorm.isEmpty()) return 0.0
+        if (qNorm == cNorm) return 1.0
+        if (cNorm.contains(qNorm) || qNorm.contains(cNorm)) {
+            val minLen = minOf(qNorm.length, cNorm.length).toDouble()
+            val maxLen = maxOf(qNorm.length, cNorm.length).toDouble()
+            if (minLen / maxLen >= 0.55) return 0.85 * (minLen / maxLen) + 0.15
+        }
+        val qTokens = query.lowercase().split(Regex("[^a-z0-9]+")).filter { it.length >= 2 }.toSet()
+        val cTokens = candidate.lowercase().split(Regex("[^a-z0-9]+")).filter { it.length >= 2 }.toSet()
+        if (qTokens.isEmpty() || cTokens.isEmpty()) return 0.0
+        val overlap = qTokens.intersect(cTokens).size.toDouble()
+        val union = qTokens.union(cTokens).size.toDouble()
+        return overlap / union
+    }
 
     fun parseMediaTitle(rawTitle: String, fallbackFileName: String? = null): ParsedEpisodeInfo {
         val combined = rawTitle.ifBlank { fallbackFileName.orEmpty() }.trim()
@@ -132,13 +174,13 @@ object IntroSkipParser {
     }
 
     fun parseJikanMalId(json: String, targetTitle: String): Int? {
+        if (!isReliableTitleQuery(targetTitle)) return null
         val root = parseObject(json) ?: return null
         val data = root.get("data")?.takeIf { it.isJsonArray }?.asJsonArray ?: return null
         if (data.size() == 0) return null
 
-        val normTarget = normalizeCompare(targetTitle)
         var bestId: Int? = null
-        var bestScore = Int.MIN_VALUE
+        var bestScore = 0.0
 
         for (elem in data) {
             val obj = elem.takeIf { it.isJsonObject }?.asJsonObject ?: continue
@@ -148,21 +190,14 @@ object IntroSkipParser {
                 obj.optString("title_english"),
                 obj.optString("title_japanese"),
             )
-            var score = 0
-            for (cand in candidates) {
-                val normCand = normalizeCompare(cand)
-                when {
-                    normCand == normTarget -> score = maxOf(score, 100)
-                    normTarget.isNotEmpty() && normCand.contains(normTarget) -> score = maxOf(score, 70)
-                    normCand.isNotEmpty() && normTarget.contains(normCand) -> score = maxOf(score, 60)
-                }
-            }
-            if (score > bestScore) {
-                bestScore = score
+            val maxSim = candidates.maxOfOrNull { titleSimilarityScore(targetTitle, it) } ?: 0.0
+            if (maxSim > bestScore) {
+                bestScore = maxSim
                 bestId = malId
             }
         }
-        return bestId
+        // Require a strong title match (>= 0.65) so wrong anime OP/ED timestamps are never shown
+        return if (bestScore >= 0.65) bestId else null
     }
 
     fun parseAniSkipJson(json: String, durationMs: Long): List<SkipSegment> {
@@ -284,11 +319,26 @@ object IntroSkipParser {
     fun normalizeAndDedupe(segments: List<SkipSegment>, durationMs: Long): List<SkipSegment> {
         if (segments.isEmpty()) return emptyList()
         val valid = segments.mapNotNull { seg ->
+            // Reject explicitly low-confidence crowdsourced timestamps
+            if (seg.confidence != null && seg.confidence < MIN_CONFIDENCE) return@mapNotNull null
+
             val clampedStart = if (durationMs > 0L) seg.startMs.coerceIn(0L, durationMs) else seg.startMs.coerceAtLeast(0L)
             val clampedEnd = if (durationMs > 0L) seg.endMs.coerceIn(0L, durationMs) else seg.endMs.coerceAtLeast(0L)
             val len = clampedEnd - clampedStart
             if (len < MIN_SEGMENT_DURATION_MS) return@mapNotNull null
-            if (durationMs > 0L && len.toDouble() > durationMs.toDouble() * MAX_SEGMENT_FRACTION) return@mapNotNull null
+
+            if (durationMs > 0L) {
+                if (len.toDouble() > durationMs.toDouble() * MAX_SEGMENT_FRACTION) return@mapNotNull null
+                val startFraction = clampedStart.toDouble() / durationMs.toDouble()
+                // Placement sanity checks prevent bogus "Skip Credits" mid-movie or "Skip Intro" at the end
+                when (seg.type) {
+                    SkipSegmentType.INTRO -> if (startFraction > 0.45) return@mapNotNull null
+                    SkipSegmentType.RECAP -> if (startFraction > 0.40) return@mapNotNull null
+                    SkipSegmentType.OUTRO,
+                    SkipSegmentType.CREDITS,
+                    SkipSegmentType.PREVIEW -> if (startFraction < 0.50) return@mapNotNull null
+                }
+            }
             seg.copy(startMs = clampedStart, endMs = clampedEnd)
         }
 
@@ -299,11 +349,19 @@ object IntroSkipParser {
             if (existing == null) {
                 byType[seg.type] = seg
             } else {
-                val existingConf = existing.confidence ?: 0.5
-                val newConf = seg.confidence ?: 0.5
+                val existingConf = existing.confidence ?: 0.70
+                val newConf = seg.confidence ?: 0.70
                 if (newConf > existingConf) byType[seg.type] = seg
             }
         }
+
+        // If OUTRO and CREDITS heavily overlap, keep only OUTRO to avoid duplicate pills/ticks
+        val outro = byType[SkipSegmentType.OUTRO]
+        val credits = byType[SkipSegmentType.CREDITS]
+        if (outro != null && credits != null && kotlin.math.abs(outro.startMs - credits.startMs) < 15_000L) {
+            byType.remove(SkipSegmentType.CREDITS)
+        }
+
         return byType.values.sortedBy { it.startMs }
     }
 

@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package dev.roxy.kryptonplayer.core.ui.components
 
 import android.content.ClipData
@@ -9,28 +7,28 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -39,27 +37,27 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.TravelExplore
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -68,8 +66,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -79,7 +77,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackIntentExtras
+import dev.roxy.kryptonplayer.core.data.network.extractor.NetworkDownloadDestination
+import dev.roxy.kryptonplayer.core.data.network.extractor.NetworkDownloadItem
+import dev.roxy.kryptonplayer.core.data.network.extractor.NetworkDownloadStatus
+import dev.roxy.kryptonplayer.core.data.network.extractor.NetworkStreamDownloader
 import dev.roxy.kryptonplayer.core.data.network.extractor.NetworkStreamHostResolver
 import dev.roxy.kryptonplayer.core.data.network.extractor.ResolvedStreamResult
 import dev.roxy.kryptonplayer.core.data.network.extractor.ResolvedStreamSource
@@ -89,49 +93,29 @@ import dev.roxy.kryptonplayer.core.data.network.extractor.StreamSecurityGuard
 import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
 import dev.roxy.kryptonplayer.core.ui.liquidglass.PlatformBackdrop
 import kotlinx.coroutines.launch
-import org.json.JSONArray
+import java.util.Locale
 
 private val STREAM_SCHEMES = listOf("https://", "rtsp://", "rtmp://", "http://", "udp://", "tdlib://")
 
-// Telegram Cloud visual palette matching TelegramCloudSettingsSheet & FloatingDownloadBar
-private val TG_SHEET_BG = Color(0xFF111319)
-private val TG_CARD_BG = Color(0xFF131722)
-private val TG_ELEVATED_BG = Color(0xFF191F2E)
-private val TG_BLUE = Color(0xFF2AABEE)
-private val TG_BORDER = Color.White.copy(alpha = 0.08f)
-private val TG_DIVIDER = Color.White.copy(alpha = 0.09f)
-private val TG_SUBTLE = Color.White.copy(alpha = 0.62f)
-private val TG_SAFE_GREEN = Color(0xFF34D399)
-private val TG_ERROR_RED = Color(0xFFFF6B6B)
-
-private data class SupportedHosterPreset(
-    val kind: StreamHostKind,
-    val label: String,
-    val samplePrefix: String,
-)
-
-private val SUPPORTED_HOSTERS = listOf(
-    SupportedHosterPreset(StreamHostKind.VIDARA, "Vidara", "https://vidara.to/e/"),
-    SupportedHosterPreset(StreamHostKind.FILEMOON, "FileMoon", "https://filemoon.sx/e/"),
-    SupportedHosterPreset(StreamHostKind.LULUSTREAM, "LuluStream", "https://lulustream.com/e/"),
-    SupportedHosterPreset(StreamHostKind.STREAMTAPE, "Streamtape", "https://streamtape.com/v/"),
-    SupportedHosterPreset(StreamHostKind.DOODSTREAM, "DoodStream", "https://dood.wf/e/"),
-    SupportedHosterPreset(StreamHostKind.STREAMWISH, "StreamWish", "https://streamwish.to/e/"),
-    SupportedHosterPreset(StreamHostKind.VIDHIDE, "VidHide", "https://vidhidepro.com/v/"),
-    SupportedHosterPreset(StreamHostKind.MIXDROP, "MixDrop", "https://mixdrop.ag/e/"),
-    SupportedHosterPreset(StreamHostKind.VOE, "VOE", "https://voe.sx/"),
-    SupportedHosterPreset(StreamHostKind.PIXELDRAIN, "Pixeldrain", "https://pixeldrain.com/u/"),
-    SupportedHosterPreset(StreamHostKind.GOFILE, "GoFile", "https://gofile.io/d/"),
-    SupportedHosterPreset(StreamHostKind.MEDIAFIRE, "MediaFire", "https://www.mediafire.com/file/"),
-    SupportedHosterPreset(StreamHostKind.VIDOZA, "Vidoza", "https://vidoza.net/"),
-    SupportedHosterPreset(StreamHostKind.MP4UPLOAD, "Mp4Upload", "https://www.mp4upload.com/embed-"),
-)
+// Pure monochrome black & white palette matching Telegram Cloud dark aesthetic
+private val MONO_BG = Color(0xFF000000)
+private val MONO_SURFACE = Color(0xFF111113)
+private val MONO_ELEVATED = Color(0xFF1C1C1F)
+private val MONO_BORDER = Color.White.copy(alpha = 0.09f)
+private val MONO_DIVIDER = Color.White.copy(alpha = 0.07f)
+private val MONO_PRIMARY = Color.White
+private val MONO_SECONDARY = Color.White.copy(alpha = 0.58f)
+private val MONO_MUTED = Color.White.copy(alpha = 0.38f)
 
 private data class NetworkStreamDescriptor(
     val badge: String,
-    val description: String,
     val isPlayable: Boolean,
     val hostKind: StreamHostKind,
+)
+
+private data class PendingDownloadTarget(
+    val source: ResolvedStreamSource?,
+    val title: String?,
 )
 
 /**
@@ -208,7 +192,7 @@ fun launchNetworkStreamIntent(
 }
 
 /**
- * Liquid Glass Network Stream button matching the top bar aesthetic.
+ * Glass Network Stream button matching the top bar aesthetic.
  */
 @Composable
 fun MochyNetworkStreamButton(
@@ -235,12 +219,10 @@ fun MochyNetworkStreamButton(
 }
 
 /**
- * Telegram Cloud styled bottom sheet for Network & Video-Host streaming:
- * - Obsidian `#111319` sheet + `#131722` grouped inset cards + Telegram Cloud Blue `#2AABEE` accents
- * - Clipboard URL auto-detection with one-tap Paste / Resolve & Play
- * - Proven CloudStream / Decryptor / voe-dl pure HTTP multi-host extractors (zero WebView sniffer)
- * - Quality & subtitle picker with `LottieTelegramCheck` / `LottieTelegramBolt` / `LottieTelegramWarning`
- * - Segmented bottom section: `Recent` history & `Hosters` quick-fill directory
+ * Full-screen OLED monochrome black & white Network Stream UI (not a bottom sheet).
+ * - Clean single URL input supporting direct streams + Vidara, FileMoon, LuluStream, Streamtape,
+ *   DoodStream, StreamWish, VidHide, MixDrop, VOE, Pixeldrain, GoFile, MediaFire, Mp4Upload.
+ * - Direct playback + offline Download with two storage targets: **In-App** and **Local Storage**.
  */
 @Composable
 fun MochyNetworkStreamSheet(
@@ -252,19 +234,20 @@ fun MochyNetworkStreamSheet(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val resolver = remember { NetworkStreamHostResolver.shared }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val downloads by NetworkStreamDownloader.downloads.collectAsState()
 
     var url by rememberSaveable(initialUrl) { mutableStateOf(initialUrl) }
     var clipboardUrl by remember { mutableStateOf<String?>(null) }
-    var recentUrls by remember { mutableStateOf(NetworkStreamHistoryStore.load(context)) }
-    var selectedTab by rememberSaveable { mutableIntStateOf(if (recentUrls.isNotEmpty()) 0 else 1) }
-
     var isResolving by remember { mutableStateOf(false) }
     var resolvedResult by remember { mutableStateOf<ResolvedStreamResult?>(null) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
+    var pendingDownload by remember { mutableStateOf<PendingDownloadTarget?>(null) }
+    var entered by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
+        entered = true
         clipboardUrl = readClipboardStreamUrl(context)
+        NetworkStreamDownloader.ensureSavedInAppLoaded(context)
     }
 
     val descriptor = remember(url) { detectNetworkStreamInfo(url) }
@@ -282,7 +265,6 @@ fun MochyNetworkStreamSheet(
         resolvedTitle: String?,
         subtitles: List<String>,
     ) {
-        recentUrls = NetworkStreamHistoryStore.record(context, rawPageUrl)
         onDismiss()
         if (source == null) {
             onPlayStream(rawPageUrl)
@@ -304,7 +286,11 @@ fun MochyNetworkStreamSheet(
         }
     }
 
-    fun startResolve(rawInput: String, autoPlayOnSuccess: Boolean) {
+    fun startResolve(
+        rawInput: String,
+        autoPlayOnSuccess: Boolean,
+        downloadDestinationOnSuccess: NetworkDownloadDestination? = null,
+    ) {
         val cleaned = normalizeStreamInput(rawInput)
         if (!detectNetworkStreamInfo(cleaned).isPlayable) {
             Toast.makeText(context, "Enter a valid stream URL", Toast.LENGTH_SHORT).show()
@@ -315,21 +301,17 @@ fun MochyNetworkStreamSheet(
             val threat = StreamSecurityGuard.inspectRequestUrl(cleaned, blockPrivateNetwork = false)
             if (threat.isBlocked) {
                 clearResolutionState()
-                resolvedResult = ResolvedStreamResult(
-                    originalUrl = cleaned,
-                    hostKind = StreamHostDetector.detectHostKind(cleaned),
-                    hostDisplayName = "Security Shield",
-                    needsBrowserSniff = false,
-                    diagnosticMessage = threat.reason ?: "Blocked unsafe URL",
-                )
                 statusMessage = threat.reason ?: "Blocked unsafe URL"
                 return
             }
         }
         val detectedKind = StreamHostDetector.detectHostKind(cleaned)
         val isHttpScheme = lowerCleaned.startsWith("http://") || lowerCleaned.startsWith("https://")
+        if (downloadDestinationOnSuccess != null && !isHttpScheme) {
+            Toast.makeText(context, "Only HTTP/HTTPS streams can be downloaded", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (!detectedKind.supportsExtraction && !isHttpScheme && autoPlayOnSuccess) {
-            recentUrls = NetworkStreamHistoryStore.record(context, cleaned)
             onDismiss()
             onPlayStream(cleaned)
             return
@@ -338,9 +320,9 @@ fun MochyNetworkStreamSheet(
         clearResolutionState()
         isResolving = true
         statusMessage = if (detectedKind == StreamHostKind.DIRECT) {
-            "Verifying video stream & TLS safety..."
+            "Checking stream..."
         } else {
-            "Extracting direct stream from ${detectedKind.displayName}..."
+            "Extracting from ${detectedKind.displayName}..."
         }
 
         scope.launch {
@@ -351,878 +333,584 @@ fun MochyNetworkStreamSheet(
 
             if (result.sources.isNotEmpty()) {
                 statusMessage = null
-                val isMultiFileCloudFolder = result.sources.size > 1 &&
-                    (result.hostKind == StreamHostKind.GOFILE || result.hostKind == StreamHostKind.PIXELDRAIN)
-                if (autoPlayOnSuccess && !isMultiFileCloudFolder) {
-                    dispatchPlayback(cleaned, result.sources.first(), result.title, subUrls)
+                if (downloadDestinationOnSuccess != null) {
+                    val primary = result.sources.first()
+                    NetworkStreamDownloader.startDownload(
+                        context = context,
+                        source = primary,
+                        title = result.title,
+                        destination = downloadDestinationOnSuccess,
+                    )
+                    Toast.makeText(
+                        context,
+                        "Downloading to ${downloadDestinationOnSuccess.label}",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                } else {
+                    val isMultiFileCloudFolder = result.sources.size > 1 &&
+                        (result.hostKind == StreamHostKind.GOFILE || result.hostKind == StreamHostKind.PIXELDRAIN)
+                    if (autoPlayOnSuccess && !isMultiFileCloudFolder) {
+                        dispatchPlayback(cleaned, result.sources.first(), result.title, subUrls)
+                    }
                 }
             } else {
-                statusMessage = result.diagnosticMessage ?: "No playable direct stream found"
+                statusMessage = result.diagnosticMessage ?: "No playable stream found"
             }
         }
     }
 
-    ModalBottomSheet(
+    Dialog(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = TG_SHEET_BG,
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 10.dp, bottom = 6.dp)
-                    .width(36.dp)
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.28f)),
-            )
-        },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+            dismissOnClickOutside = false,
+        ),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = 18.dp)
-                .padding(top = 4.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MONO_BG,
         ) {
-            // Telegram Cloud Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            AnimatedVisibility(
+                visible = entered,
+                enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 16 },
+                exit = fadeOut(tween(140)),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    TG_BLUE.copy(alpha = 0.26f),
-                                    TG_CARD_BG,
-                                ),
-                            ),
-                        )
-                        .border(1.dp, TG_BLUE.copy(alpha = 0.32f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(id = NextIcons.NetworkStreamCustom),
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-
                 Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .imePadding(),
                 ) {
-                    Text(
-                        text = "Network Stream",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = descriptor.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TG_SUBTLE,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                if (url.isNotBlank()) {
-                    Surface(
-                        shape = CircleShape,
-                        color = TG_BLUE.copy(alpha = 0.16f),
-                        border = BorderStroke(0.8.dp, TG_BLUE.copy(alpha = 0.42f)),
+                    // Minimal Full-Screen Monochrome Top Bar
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Back",
+                                tint = MONO_PRIMARY,
+                            )
+                        }
                         Text(
-                            text = descriptor.badge,
-                            fontSize = 10.5.sp,
+                            text = "Network Stream",
+                            fontSize = 19.sp,
                             fontWeight = FontWeight.Bold,
-                            color = TG_BLUE,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        )
-                    }
-                }
-            }
-
-            HorizontalDivider(color = TG_DIVIDER)
-
-            // Clipboard Suggestion (Telegram Cloud inset card)
-            AnimatedVisibility(visible = showClipboardSuggestion) {
-                val detected = clipboardUrl.orEmpty()
-                val detectedBadge = remember(detected) { detectNetworkStreamInfo(detected).badge }
-                TelegramInsetCard(
-                    borderColor = TG_BLUE.copy(alpha = 0.32f),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                url = detected
-                                clipboardUrl = null
-                                clearResolutionState()
-                            }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(TG_BLUE.copy(alpha = 0.18f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Link,
-                                contentDescription = null,
-                                tint = TG_BLUE,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Link in clipboard · $detectedBadge",
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White,
-                            )
-                            Text(
-                                text = detected,
-                                fontSize = 11.sp,
-                                color = TG_SUBTLE,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Surface(
-                            onClick = {
-                                url = detected
-                                clipboardUrl = null
-                                clearResolutionState()
-                            },
-                            shape = CircleShape,
-                            color = Color.White.copy(alpha = 0.10f),
-                        ) {
-                            Text(
-                                text = "Paste",
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            )
-                        }
-                        Surface(
-                            onClick = {
-                                url = detected
-                                clipboardUrl = null
-                                startResolve(detected, autoPlayOnSuccess = true)
-                            },
-                            shape = CircleShape,
-                            color = TG_BLUE,
-                            modifier = Modifier.bouncyPress(),
-                        ) {
-                            Icon(
-                                imageVector = NextIcons.Play,
-                                contentDescription = "Resolve & play clipboard stream",
-                                tint = Color.White,
-                                modifier = Modifier
-                                    .padding(7.dp)
-                                    .size(15.dp),
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Section 1: Stream Link & Direct Controls
-            TelegramSectionLabel("Stream Link")
-            TelegramInsetCard {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    // Quick protocol chips row
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        STREAM_SCHEMES.forEach { scheme ->
-                            val active = url.trim().lowercase().startsWith(scheme)
-                            val bg by animateColorAsState(
-                                targetValue = if (active) TG_BLUE else Color.White.copy(alpha = 0.06f),
-                                animationSpec = tween(180),
-                                label = "tgSchemeBg",
-                            )
-                            Surface(
-                                onClick = {
-                                    url = applySchemeToUrl(url, scheme)
-                                    clearResolutionState()
-                                },
-                                shape = CircleShape,
-                                color = bg,
-                                border = BorderStroke(
-                                    0.7.dp,
-                                    if (active) TG_BLUE else TG_BORDER,
-                                ),
-                                modifier = Modifier.bouncyPress(),
-                            ) {
-                                Text(
-                                    text = scheme.removeSuffix("://"),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (active) Color.White else Color.White.copy(alpha = 0.78f),
-                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
-                                )
-                            }
-                        }
-                    }
-
-                    // Clean URL Input Field
-                    OutlinedTextField(
-                        value = url,
-                        onValueChange = {
-                            url = it
-                            clearResolutionState()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        maxLines = 3,
-                        placeholder = {
-                            Text(
-                                text = "Paste .m3u8, Vidara, FileMoon, LuluStream, Streamtape, or GoFile URL",
-                                color = TG_SUBTLE.copy(alpha = 0.8f),
-                                fontSize = 12.5.sp,
-                            )
-                        },
-                        trailingIcon = {
-                            if (url.isNotEmpty()) {
-                                IconButton(onClick = {
-                                    url = ""
-                                    clearResolutionState()
-                                }) {
-                                    Icon(
-                                        imageVector = NextIcons.Close,
-                                        contentDescription = "Clear URL",
-                                        tint = TG_SUBTLE,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            } else {
-                                Text(
-                                    text = "Paste",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = TG_BLUE,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            val pasted = readClipboardText(context)
-                                            if (pasted.isNullOrBlank()) {
-                                                Toast.makeText(context, "Clipboard is empty", Toast.LENGTH_SHORT).show()
-                                            } else {
-                                                url = pasted
-                                                clearResolutionState()
-                                            }
-                                        }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                                )
-                            }
-                        },
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Uri,
-                            imeAction = ImeAction.Go,
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onGo = {
-                                if (descriptor.isPlayable && !isResolving) {
-                                    startResolve(url, autoPlayOnSuccess = true)
-                                }
-                            },
-                        ),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = TG_SHEET_BG,
-                            unfocusedContainerColor = TG_SHEET_BG,
-                            focusedBorderColor = TG_BLUE.copy(alpha = 0.85f),
-                            unfocusedBorderColor = TG_BORDER,
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
-                            cursorColor = TG_BLUE,
-                        ),
-                    )
-
-                    // Action Row: Primary Telegram Blue CTA + Circular Glass Secondary Actions
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val playEnabled = descriptor.isPlayable && !isResolving
-                        val needsExtraction = descriptor.hostKind.supportsExtraction
-                        Box(
+                            color = MONO_PRIMARY,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(46.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    if (playEnabled) TG_BLUE else if (isResolving) TG_ELEVATED_BG else Color.White.copy(alpha = 0.08f),
-                                )
-                                .bouncyPress()
-                                .clickable(enabled = playEnabled) {
-                                    startResolve(url, autoPlayOnSuccess = true)
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center,
-                            ) {
-                                if (isResolving) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        strokeWidth = 2.2.dp,
-                                        color = TG_BLUE,
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = NextIcons.Play,
-                                        contentDescription = null,
-                                        tint = if (playEnabled) Color.White else TG_SUBTLE,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(7.dp))
-                                Text(
-                                    text = when {
-                                        isResolving -> "Resolving..."
-                                        needsExtraction -> "Extract & Play"
-                                        else -> "Play Stream"
-                                    },
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = when {
-                                        isResolving -> Color.White
-                                        playEnabled -> Color.White
-                                        else -> TG_SUBTLE
-                                    },
-                                )
-                            }
-                        }
-
-                        if (descriptor.isPlayable && needsExtraction && !isResolving) {
-                            TelegramActionCircle(
-                                onClick = { startResolve(url, autoPlayOnSuccess = false) },
-                                borderColor = TG_BLUE.copy(alpha = 0.42f),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.TravelExplore,
-                                    contentDescription = "Inspect sources & quality",
-                                    tint = TG_BLUE,
-                                    modifier = Modifier.size(19.dp),
-                                )
-                            }
-                        }
-
-                        if (descriptor.isPlayable) {
-                            TelegramActionCircle(
-                                onClick = {
-                                    copyTextToClipboard(context, normalizeStreamInput(url))
-                                    Toast.makeText(context, "Stream URL copied", Toast.LENGTH_SHORT).show()
-                                },
-                            ) {
-                                Icon(
-                                    imageVector = NextIcons.Copy,
-                                    contentDescription = "Copy URL",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-
-                            TelegramActionCircle(
-                                onClick = { shareStreamUrl(context, normalizeStreamInput(url)) },
-                            ) {
-                                Icon(
-                                    imageVector = NextIcons.Share,
-                                    contentDescription = "Share URL",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    }
-
-                    HorizontalDivider(color = TG_DIVIDER)
-
-                    // Compact Security Shield footer row inside the inset card
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(RoundedCornerShape(7.dp))
-                                .background(TG_SAFE_GREEN.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Shield,
-                                contentDescription = null,
-                                tint = TG_SAFE_GREEN,
-                                modifier = Modifier.size(14.dp),
-                            )
-                        }
-                        Text(
-                            text = "Stream Shield · Zero telemetry · TLS & 64-byte video verify · Direct API",
-                            fontSize = 11.sp,
-                            color = TG_SAFE_GREEN.copy(alpha = 0.90f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
+                                .padding(start = 4.dp),
                         )
-                    }
-                }
-            }
-
-            // Live Resolving / Error Status Banner
-            AnimatedVisibility(visible = !statusMessage.isNullOrBlank()) {
-                val msg = statusMessage.orEmpty()
-                val isSecurityBlock = msg.startsWith("Blocked", ignoreCase = true)
-                TelegramInsetCard(
-                    borderColor = when {
-                        isResolving -> TG_BLUE.copy(alpha = 0.35f)
-                        isSecurityBlock -> TG_ERROR_RED.copy(alpha = 0.45f)
-                        else -> Color(0xFFFF9800).copy(alpha = 0.35f)
-                    },
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        when {
-                            isResolving -> LottieTelegramBolt(size = 24.dp, isPlaying = true, tint = TG_BLUE)
-                            isSecurityBlock -> Icon(
-                                imageVector = Icons.Rounded.Shield,
-                                contentDescription = null,
-                                tint = TG_ERROR_RED,
-                                modifier = Modifier.size(22.dp),
-                            )
-                            else -> LottieTelegramWarning(size = 24.dp, isPlaying = true)
-                        }
-                        Text(
-                            text = msg,
-                            fontSize = 12.sp,
-                            color = if (isSecurityBlock) Color(0xFFFCA5A5) else Color.White.copy(alpha = 0.88f),
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (descriptor.isPlayable && !isResolving && !isSecurityBlock) {
+                        if (url.isNotBlank()) {
                             Surface(
-                                onClick = { startResolve(url, autoPlayOnSuccess = false) },
                                 shape = CircleShape,
-                                color = TG_BLUE.copy(alpha = 0.20f),
+                                color = MONO_SURFACE,
+                                border = BorderStroke(0.8.dp, MONO_BORDER),
+                                modifier = Modifier.padding(end = 8.dp),
                             ) {
                                 Text(
-                                    text = "Retry",
-                                    fontSize = 11.5.sp,
+                                    text = descriptor.badge,
+                                    fontSize = 10.5.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = TG_BLUE,
-                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                                    color = MONO_PRIMARY,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                 )
                             }
                         }
                     }
-                }
-            }
 
-            // Resolved Sources Inset Card
-            val resolved = resolvedResult
-            if (resolved != null && resolved.sources.isNotEmpty()) {
-                TelegramSectionLabel("Ready to Play")
-                TelegramInsetCard(borderColor = TG_BLUE.copy(alpha = 0.35f)) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    HorizontalDivider(color = MONO_DIVIDER)
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp, vertical = 22.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                    ) {
+                        // Clean centered monochrome header mark
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            LottieTelegramCheck(size = 22.dp, isPlaying = true)
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = resolved.title ?: "${resolved.hostDisplayName} Ready",
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                val subInfo = if (resolved.subtitles.isNotEmpty()) {
-                                    " · ${resolved.subtitles.size} subtitle${if (resolved.subtitles.size > 1) "s" else ""}"
-                                } else {
-                                    ""
-                                }
-                                Text(
-                                    text = "${resolved.sources.size} source${if (resolved.sources.size > 1) "s" else ""}$subInfo",
-                                    fontSize = 11.sp,
-                                    color = TG_BLUE,
+                            Box(
+                                modifier = Modifier
+                                    .size(58.dp)
+                                    .clip(CircleShape)
+                                    .background(MONO_SURFACE)
+                                    .border(0.8.dp, MONO_BORDER, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = NextIcons.NetworkStreamCustom),
+                                    contentDescription = null,
+                                    tint = MONO_PRIMARY,
+                                    modifier = Modifier.size(26.dp),
                                 )
                             }
+                            Text(
+                                text = "Paste a stream link to watch or download",
+                                fontSize = 13.5.sp,
+                                color = MONO_SECONDARY,
+                            )
                         }
 
-                        resolved.sources.forEachIndexed { idx, src ->
-                            HorizontalDivider(
-                                color = TG_DIVIDER,
-                                modifier = Modifier.padding(horizontal = 14.dp),
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        dispatchPlayback(
-                                            rawPageUrl = normalizeStreamInput(url),
-                                            source = src,
-                                            resolvedTitle = resolved.title,
-                                            subtitles = resolved.subtitles.map { it.url },
-                                        )
-                                    }
-                                    .padding(horizontal = 14.dp, vertical = 11.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        // Compact Monochrome Clipboard Suggestion
+                        AnimatedVisibility(visible = showClipboardSuggestion) {
+                            val detected = clipboardUrl.orEmpty()
+                            Surface(
+                                onClick = {
+                                    url = detected
+                                    clipboardUrl = null
+                                    clearResolutionState()
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                color = MONO_SURFACE,
+                                border = BorderStroke(0.8.dp, MONO_BORDER),
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = TG_BLUE.copy(alpha = 0.16f),
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    Text(
-                                        text = src.qualityLabel,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = TG_BLUE,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    Icon(
+                                        imageVector = Icons.Rounded.Link,
+                                        contentDescription = null,
+                                        tint = MONO_PRIMARY,
+                                        modifier = Modifier.size(18.dp),
                                     )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                    ) {
-                                        Text(
-                                            text = src.label,
-                                            fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Color.White,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false),
-                                        )
-                                        if (src.isMediaVerified) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Shield,
-                                                contentDescription = "Verified video bytes",
-                                                tint = TG_SAFE_GREEN,
-                                                modifier = Modifier.size(13.dp),
-                                            )
-                                        }
-                                    }
                                     Text(
-                                        text = src.url,
-                                        fontSize = 10.5.sp,
-                                        color = TG_SUBTLE,
+                                        text = detected,
+                                        fontSize = 12.sp,
+                                        color = MONO_SECONDARY,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        text = "Paste",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MONO_PRIMARY,
                                     )
                                 }
-                                IconButton(
-                                    onClick = {
-                                        copyTextToClipboard(context, src.url)
-                                        Toast.makeText(context, "Direct CDN URL copied", Toast.LENGTH_SHORT).show()
-                                    },
-                                    modifier = Modifier.size(30.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = NextIcons.Copy,
-                                        contentDescription = "Copy direct link",
-                                        tint = TG_SUBTLE,
-                                        modifier = Modifier.size(15.dp),
-                                    )
-                                }
-                                Surface(
-                                    shape = CircleShape,
-                                    color = TG_BLUE,
-                                ) {
-                                    Icon(
-                                        imageVector = NextIcons.Play,
-                                        contentDescription = "Play source ${idx + 1}",
-                                        tint = Color.White,
+                            }
+                        }
+
+                        // Single Clean URL Input Field
+                        OutlinedTextField(
+                            value = url,
+                            onValueChange = {
+                                url = it
+                                clearResolutionState()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            maxLines = 3,
+                            placeholder = {
+                                Text(
+                                    text = "Paste .m3u8, MP4, FileMoon, LuluStream, Vidara, or GoFile URL",
+                                    color = MONO_MUTED,
+                                    fontSize = 13.sp,
+                                )
+                            },
+                            trailingIcon = {
+                                if (url.isNotEmpty()) {
+                                    IconButton(onClick = {
+                                        url = ""
+                                        clearResolutionState()
+                                    }) {
+                                        Icon(
+                                            imageVector = NextIcons.Close,
+                                            contentDescription = "Clear URL",
+                                            tint = MONO_SECONDARY,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        text = "Paste",
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MONO_PRIMARY,
                                         modifier = Modifier
-                                            .padding(6.dp)
-                                            .size(14.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Segmented Tab Bar (TelegramDownloadsSheet style): Recent | Hosters
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(TG_CARD_BG)
-                    .border(1.dp, TG_BORDER, RoundedCornerShape(14.dp))
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                TelegramTabPill(
-                    title = "Recent",
-                    count = recentUrls.size,
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    modifier = Modifier.weight(1f),
-                )
-                TelegramTabPill(
-                    title = "Hosters",
-                    count = SUPPORTED_HOSTERS.size,
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            AnimatedContent(
-                targetState = selectedTab,
-                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
-                label = "tgNetworkTabContent",
-            ) { tab ->
-                if (tab == 0) {
-                    if (recentUrls.isEmpty()) {
-                        TelegramInsetCard {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 18.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Icon(
-                                    imageVector = NextIcons.History,
-                                    contentDescription = null,
-                                    tint = TG_SUBTLE,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                                Text(
-                                    text = "No recent network streams yet. Paste any URL above to start.",
-                                    fontSize = 12.sp,
-                                    color = TG_SUBTLE,
-                                )
-                            }
-                        }
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                TelegramSectionLabel("History")
-                                Text(
-                                    text = "Clear all",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = TG_BLUE,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            NetworkStreamHistoryStore.clear(context)
-                                            recentUrls = emptyList()
-                                        }
-                                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                                )
-                            }
-
-                            TelegramInsetCard {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    recentUrls.forEachIndexed { index, historyItem ->
-                                        if (index > 0) {
-                                            HorizontalDivider(
-                                                color = TG_DIVIDER,
-                                                modifier = Modifier.padding(horizontal = 14.dp),
-                                            )
-                                        }
-                                        val info = remember(historyItem) { detectNetworkStreamInfo(historyItem) }
-                                        val label = remember(historyItem) { extractStreamLabel(historyItem) }
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable {
-                                                    url = historyItem
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                val pasted = readClipboardText(context)
+                                                if (pasted.isNullOrBlank()) {
+                                                    Toast.makeText(context, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+                                                } else {
+                                                    url = pasted
                                                     clearResolutionState()
                                                 }
-                                                .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    )
+                                }
+                            },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Uri,
+                                imeAction = ImeAction.Go,
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onGo = {
+                                    if (descriptor.isPlayable && !isResolving) {
+                                        startResolve(url, autoPlayOnSuccess = true)
+                                    }
+                                },
+                            ),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MONO_SURFACE,
+                                unfocusedContainerColor = MONO_SURFACE,
+                                focusedBorderColor = Color.White.copy(alpha = 0.65f),
+                                unfocusedBorderColor = MONO_BORDER,
+                                focusedTextColor = MONO_PRIMARY,
+                                unfocusedTextColor = MONO_PRIMARY,
+                                cursorColor = MONO_PRIMARY,
+                            ),
+                        )
+
+                        // Primary Monochrome Actions: Play + Download
+                        val actionEnabled = descriptor.isPlayable && !isResolving
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Surface(
+                                onClick = {
+                                    if (actionEnabled) startResolve(url, autoPlayOnSuccess = true)
+                                },
+                                enabled = actionEnabled,
+                                shape = RoundedCornerShape(14.dp),
+                                color = when {
+                                    actionEnabled -> MONO_PRIMARY
+                                    isResolving -> MONO_ELEVATED
+                                    else -> MONO_SURFACE
+                                },
+                                border = if (!actionEnabled && !isResolving) BorderStroke(0.8.dp, MONO_BORDER) else null,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .bouncyPress(),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                ) {
+                                    if (isResolving) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MONO_PRIMARY,
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = NextIcons.Play,
+                                            contentDescription = null,
+                                            tint = if (actionEnabled) Color.Black else MONO_MUTED,
+                                            modifier = Modifier.size(19.dp),
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(7.dp))
+                                    Text(
+                                        text = when {
+                                            isResolving -> "Loading..."
+                                            descriptor.hostKind.supportsExtraction -> "Play"
+                                            else -> "Play"
+                                        },
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = when {
+                                            isResolving -> MONO_PRIMARY
+                                            actionEnabled -> Color.Black
+                                            else -> MONO_MUTED
+                                        },
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                onClick = {
+                                    if (!actionEnabled) return@Surface
+                                    val firstSource = resolvedResult?.sources?.firstOrNull()
+                                    pendingDownload = PendingDownloadTarget(
+                                        source = firstSource,
+                                        title = resolvedResult?.title,
+                                    )
+                                },
+                                enabled = actionEnabled,
+                                shape = RoundedCornerShape(14.dp),
+                                color = MONO_SURFACE,
+                                border = BorderStroke(
+                                    0.8.dp,
+                                    if (actionEnabled) Color.White.copy(alpha = 0.24f) else MONO_BORDER,
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .bouncyPress(),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Download,
+                                        contentDescription = null,
+                                        tint = if (actionEnabled) MONO_PRIMARY else MONO_MUTED,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(7.dp))
+                                    Text(
+                                        text = "Download",
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (actionEnabled) MONO_PRIMARY else MONO_MUTED,
+                                    )
+                                }
+                            }
+                        }
+
+                        // Compact Copy / Share Row (only when URL is playable)
+                        AnimatedVisibility(visible = descriptor.isPlayable) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            ) {
+                                MonochromeTextAction(
+                                    icon = NextIcons.Copy,
+                                    label = "Copy",
+                                    onClick = {
+                                        copyTextToClipboard(context, normalizeStreamInput(url))
+                                        Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+                                    },
+                                )
+                                MonochromeTextAction(
+                                    icon = NextIcons.Share,
+                                    label = "Share",
+                                    onClick = { shareStreamUrl(context, normalizeStreamInput(url)) },
+                                )
+                            }
+                        }
+
+                        // Minimal Monochrome Status / Error Card
+                        AnimatedVisibility(visible = !statusMessage.isNullOrBlank()) {
+                            val msg = statusMessage.orEmpty()
+                            val isBlocked = msg.startsWith("Blocked", ignoreCase = true)
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MONO_SURFACE,
+                                border = BorderStroke(0.8.dp, MONO_BORDER),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    if (isResolving) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MONO_PRIMARY,
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ErrorOutline,
+                                            contentDescription = null,
+                                            tint = MONO_SECONDARY,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                    Text(
+                                        text = msg,
+                                        fontSize = 12.5.sp,
+                                        color = MONO_SECONDARY,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (descriptor.isPlayable && !isResolving && !isBlocked) {
+                                        Surface(
+                                            onClick = { startResolve(url, autoPlayOnSuccess = false) },
+                                            shape = CircleShape,
+                                            color = MONO_ELEVATED,
+                                            border = BorderStroke(0.8.dp, MONO_BORDER),
                                         ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(9.dp))
-                                                    .background(TG_BLUE.copy(alpha = 0.14f))
-                                                    .padding(horizontal = 8.dp, vertical = 5.dp),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Text(
-                                                    text = info.badge,
-                                                    fontSize = 9.5.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = TG_BLUE,
-                                                )
-                                            }
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = label,
-                                                    fontSize = 13.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = Color.White,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                Text(
-                                                    text = historyItem,
-                                                    fontSize = 11.sp,
-                                                    color = TG_SUBTLE,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                            IconButton(
-                                                onClick = {
-                                                    url = historyItem
-                                                    startResolve(historyItem, autoPlayOnSuccess = true)
-                                                },
-                                                modifier = Modifier.size(34.dp),
-                                            ) {
-                                                Icon(
-                                                    imageVector = NextIcons.Play,
-                                                    contentDescription = "Play recent stream",
-                                                    tint = TG_BLUE,
-                                                    modifier = Modifier.size(19.dp),
-                                                )
-                                            }
-                                            IconButton(
-                                                onClick = {
-                                                    recentUrls = NetworkStreamHistoryStore.remove(context, historyItem)
-                                                },
-                                                modifier = Modifier.size(30.dp),
-                                            ) {
-                                                Icon(
-                                                    imageVector = NextIcons.Close,
-                                                    contentDescription = "Remove from history",
-                                                    tint = TG_SUBTLE,
-                                                    modifier = Modifier.size(15.dp),
-                                                )
-                                            }
+                                            Text(
+                                                text = "Retry",
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MONO_PRIMARY,
+                                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                                            )
                                         }
                                     }
                                 }
                             }
                         }
-                    }
-                } else {
-                    TelegramInsetCard {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.padding(horizontal = 2.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = TG_BLUE,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Text(
-                                    text = "Direct HTTP extractors · Tap any host to prefill",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = TG_SUBTLE,
-                                )
-                            }
 
-                            SUPPORTED_HOSTERS.chunked(2).forEach { pair ->
-                                Row(
+                        // Resolved Sources Card (monochrome, only shown when sources are resolved)
+                        val resolved = resolvedResult
+                        if (resolved != null && resolved.sources.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = (resolved.title ?: resolved.hostDisplayName).uppercase(Locale.US),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 0.8.sp,
+                                    color = MONO_MUTED,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 4.dp),
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MONO_SURFACE,
+                                    border = BorderStroke(0.8.dp, MONO_BORDER),
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    pair.forEach { preset ->
-                                        val matched = descriptor.hostKind == preset.kind
-                                        Surface(
-                                            onClick = {
-                                                url = preset.samplePrefix
-                                                clearResolutionState()
-                                            },
-                                            shape = RoundedCornerShape(11.dp),
-                                            color = if (matched) TG_BLUE.copy(alpha = 0.20f) else TG_SHEET_BG,
-                                            border = BorderStroke(
-                                                0.8.dp,
-                                                if (matched) TG_BLUE else TG_BORDER,
-                                            ),
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .bouncyPress(),
-                                        ) {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        resolved.sources.forEachIndexed { idx, src ->
+                                            if (idx > 0) {
+                                                HorizontalDivider(
+                                                    color = MONO_DIVIDER,
+                                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                                )
+                                            }
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                                                    .clickable {
+                                                        dispatchPlayback(
+                                                            rawPageUrl = normalizeStreamInput(url),
+                                                            source = src,
+                                                            resolvedTitle = resolved.title,
+                                                            subtitles = resolved.subtitles.map { it.url },
+                                                        )
+                                                    }
+                                                    .padding(horizontal = 14.dp, vertical = 12.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                             ) {
-                                                Text(
-                                                    text = preset.label,
-                                                    fontSize = 12.sp,
-                                                    fontWeight = if (matched) FontWeight.Bold else FontWeight.Medium,
-                                                    color = if (matched) Color.White else Color.White.copy(alpha = 0.86f),
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                Icon(
-                                                    imageVector = Icons.Rounded.ChevronRight,
-                                                    contentDescription = null,
-                                                    tint = if (matched) TG_BLUE else TG_SUBTLE.copy(alpha = 0.6f),
-                                                    modifier = Modifier.size(15.dp),
-                                                )
+                                                Surface(
+                                                    shape = RoundedCornerShape(7.dp),
+                                                    color = MONO_ELEVATED,
+                                                ) {
+                                                    Text(
+                                                        text = src.qualityLabel,
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = MONO_PRIMARY,
+                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                                                    )
+                                                }
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = src.label,
+                                                        fontSize = 13.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = MONO_PRIMARY,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                    Text(
+                                                        text = src.url,
+                                                        fontSize = 11.sp,
+                                                        color = MONO_MUTED,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                                IconButton(
+                                                    onClick = {
+                                                        pendingDownload = PendingDownloadTarget(
+                                                            source = src,
+                                                            title = resolved.title,
+                                                        )
+                                                    },
+                                                    modifier = Modifier.size(34.dp),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Download,
+                                                        contentDescription = "Download source",
+                                                        tint = MONO_SECONDARY,
+                                                        modifier = Modifier.size(18.dp),
+                                                    )
+                                                }
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = MONO_PRIMARY,
+                                                ) {
+                                                    Icon(
+                                                        imageVector = NextIcons.Play,
+                                                        contentDescription = "Play source",
+                                                        tint = Color.Black,
+                                                        modifier = Modifier
+                                                            .padding(6.dp)
+                                                            .size(14.dp),
+                                                    )
+                                                }
                                             }
                                         }
                                     }
-                                    if (pair.size == 1) {
-                                        Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+
+                        // Active & Saved Downloads (hidden completely when empty)
+                        if (downloads.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = "DOWNLOADS",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 0.8.sp,
+                                    color = MONO_MUTED,
+                                    modifier = Modifier.padding(horizontal = 4.dp),
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MONO_SURFACE,
+                                    border = BorderStroke(0.8.dp, MONO_BORDER),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        downloads.forEachIndexed { idx, item ->
+                                            if (idx > 0) {
+                                                HorizontalDivider(
+                                                    color = MONO_DIVIDER,
+                                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                                )
+                                            }
+                                            MonochromeDownloadRow(
+                                                item = item,
+                                                onPlay = {
+                                                    val targetUri = item.localUriString ?: return@MonochromeDownloadRow
+                                                    onDismiss()
+                                                    launchNetworkStreamIntent(
+                                                        context,
+                                                        NetworkStreamPlayPayload(
+                                                            url = targetUri,
+                                                            title = item.title,
+                                                        ),
+                                                    )
+                                                },
+                                                onCancel = { NetworkStreamDownloader.cancel(item.id) },
+                                                onDelete = { NetworkStreamDownloader.remove(context, item) },
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1232,185 +920,319 @@ fun MochyNetworkStreamSheet(
             }
         }
     }
-}
 
-@Composable
-private fun TelegramSectionLabel(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.Bold,
-        color = TG_BLUE,
-        fontSize = 12.5.sp,
-        modifier = Modifier.padding(horizontal = 4.dp),
-    )
-}
+    // Monochrome 2-Option Download Destination Dialog (In-App vs Local Storage)
+    val target = pendingDownload
+    if (target != null) {
+        Dialog(onDismissRequest = { pendingDownload = null }) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MONO_SURFACE,
+                border = BorderStroke(0.8.dp, MONO_BORDER),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = "Save Video",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MONO_PRIMARY,
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                    Text(
+                        text = "Choose where to download this stream",
+                        fontSize = 12.5.sp,
+                        color = MONO_SECONDARY,
+                        modifier = Modifier
+                            .padding(horizontal = 20.dp)
+                            .padding(bottom = 8.dp),
+                    )
 
-@Composable
-private fun TelegramInsetCard(
-    borderColor: Color = TG_BORDER,
-    content: @Composable () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(TG_CARD_BG)
-            .border(1.dp, borderColor, RoundedCornerShape(16.dp)),
-    ) {
-        content()
+                    HorizontalDivider(color = MONO_DIVIDER)
+
+                    DownloadChoiceRow(
+                        icon = Icons.Rounded.PhoneAndroid,
+                        title = "In-App",
+                        subtitle = "Save privately inside Krypton Player",
+                        onClick = {
+                            val chosen = target
+                            pendingDownload = null
+                            if (chosen.source != null) {
+                                NetworkStreamDownloader.startDownload(
+                                    context = context,
+                                    source = chosen.source,
+                                    title = chosen.title,
+                                    destination = NetworkDownloadDestination.IN_APP_CACHE,
+                                )
+                                Toast.makeText(context, "Downloading to In-App storage", Toast.LENGTH_SHORT).show()
+                            } else {
+                                startResolve(
+                                    rawInput = url,
+                                    autoPlayOnSuccess = false,
+                                    downloadDestinationOnSuccess = NetworkDownloadDestination.IN_APP_CACHE,
+                                )
+                            }
+                        },
+                    )
+
+                    HorizontalDivider(
+                        color = MONO_DIVIDER,
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+
+                    DownloadChoiceRow(
+                        icon = Icons.Rounded.FolderOpen,
+                        title = "Local Storage",
+                        subtitle = "Save to Downloads / KryptonPlayer",
+                        onClick = {
+                            val chosen = target
+                            pendingDownload = null
+                            if (chosen.source != null) {
+                                NetworkStreamDownloader.startDownload(
+                                    context = context,
+                                    source = chosen.source,
+                                    title = chosen.title,
+                                    destination = NetworkDownloadDestination.LOCAL_STORAGE,
+                                )
+                                Toast.makeText(context, "Downloading to Local Storage", Toast.LENGTH_SHORT).show()
+                            } else {
+                                startResolve(
+                                    rawInput = url,
+                                    autoPlayOnSuccess = false,
+                                    downloadDestinationOnSuccess = NetworkDownloadDestination.LOCAL_STORAGE,
+                                )
+                            }
+                        },
+                    )
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun TelegramActionCircle(
+private fun MonochromeTextAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
     onClick: () -> Unit,
-    borderColor: Color = TG_BORDER,
-    content: @Composable () -> Unit,
 ) {
     Surface(
         onClick = onClick,
         shape = CircleShape,
-        color = TG_SHEET_BG,
-        border = BorderStroke(0.8.dp, borderColor),
-        modifier = Modifier
-            .size(46.dp)
-            .bouncyPress(),
+        color = MONO_SURFACE,
+        border = BorderStroke(0.8.dp, MONO_BORDER),
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            content()
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = MONO_SECONDARY,
+                modifier = Modifier.size(15.dp),
+            )
+            Text(
+                text = label,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = MONO_PRIMARY,
+            )
         }
     }
 }
 
 @Composable
-private fun TelegramTabPill(
+private fun DownloadChoiceRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
-    count: Int,
-    selected: Boolean,
+    subtitle: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    val bg by animateColorAsState(
-        targetValue = if (selected) TG_BLUE else Color.Transparent,
-        animationSpec = tween(200),
-        label = "tgTabPillBg",
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (selected) Color.White else TG_SUBTLE,
-        animationSpec = tween(200),
-        label = "tgTabPillContent",
-    )
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
-        color = bg,
-        modifier = modifier,
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Row(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(MONO_ELEVATED),
+            contentAlignment = Alignment.Center,
         ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MONO_PRIMARY,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                fontSize = 12.5.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = contentColor,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MONO_PRIMARY,
             )
-            if (count > 0) {
-                Spacer(modifier = Modifier.width(6.dp))
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(
-                            if (selected) Color.White.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.10f),
-                        )
-                        .padding(horizontal = 6.dp, vertical = 1.dp),
-                ) {
-                    Text(
-                        text = count.toString(),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = contentColor,
+            Text(
+                text = subtitle,
+                fontSize = 12.sp,
+                color = MONO_SECONDARY,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MonochromeDownloadRow(
+    item: NetworkDownloadItem,
+    onPlay: () -> Unit,
+    onCancel: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val isDownloading = item.status == NetworkDownloadStatus.DOWNLOADING
+    val isCompleted = item.status == NetworkDownloadStatus.COMPLETED
+    val progress = if (item.totalBytes > 0L) {
+        (item.downloadedBytes.toFloat() / item.totalBytes.toFloat()).coerceIn(0f, 1f)
+    } else {
+        -1f
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = isCompleted, onClick = onPlay)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.title,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MONO_PRIMARY,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val statusText = when (item.status) {
+                    NetworkDownloadStatus.DOWNLOADING -> {
+                        val sizePart = if (item.totalBytes > 0L) {
+                            "${formatMonoBytes(item.downloadedBytes)} / ${formatMonoBytes(item.totalBytes)}"
+                        } else {
+                            formatMonoBytes(item.downloadedBytes)
+                        }
+                        val speedPart = if (item.speedBytesPerSec > 0L) " · ${formatMonoBytes(item.speedBytesPerSec)}/s" else ""
+                        "${item.destination.label} · $sizePart$speedPart"
+                    }
+                    NetworkDownloadStatus.COMPLETED -> "${item.destination.label} · ${formatMonoBytes(item.downloadedBytes)}"
+                    NetworkDownloadStatus.FAILED -> "${item.destination.label} · ${item.errorMessage ?: "Failed"}"
+                    NetworkDownloadStatus.CANCELLED -> "${item.destination.label} · Cancelled"
+                }
+                Text(
+                    text = statusText,
+                    fontSize = 11.sp,
+                    color = MONO_SECONDARY,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            if (isDownloading) {
+                IconButton(onClick = onCancel, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        imageVector = NextIcons.Close,
+                        contentDescription = "Cancel download",
+                        tint = MONO_SECONDARY,
+                        modifier = Modifier.size(16.dp),
                     )
                 }
+            } else {
+                if (isCompleted) {
+                    Surface(
+                        onClick = onPlay,
+                        shape = CircleShape,
+                        color = MONO_PRIMARY,
+                    ) {
+                        Icon(
+                            imageVector = NextIcons.Play,
+                            contentDescription = "Play downloaded video",
+                            tint = Color.Black,
+                            modifier = Modifier
+                                .padding(6.dp)
+                                .size(13.dp),
+                        )
+                    }
+                }
+                IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Delete download",
+                        tint = MONO_MUTED,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+            }
+        }
+
+        if (isDownloading) {
+            if (progress >= 0f) {
+                LinearProgressIndicator(
+                    progress = { progress },
+                    color = MONO_PRIMARY,
+                    trackColor = Color.White.copy(alpha = 0.14f),
+                    strokeCap = StrokeCap.Round,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp),
+                )
+            } else {
+                LinearProgressIndicator(
+                    color = MONO_PRIMARY,
+                    trackColor = Color.White.copy(alpha = 0.14f),
+                    strokeCap = StrokeCap.Round,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp),
+                )
             }
         }
     }
 }
 
-private object NetworkStreamHistoryStore {
-    private const val PREFS_NAME = "krypton_network_streams"
-    private const val KEY_HISTORY = "recent_urls"
-    private const val MAX_ITEMS = 10
-
-    fun load(context: Context): List<String> {
-        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_HISTORY, null) ?: return emptyList()
-        return runCatching {
-            val array = JSONArray(raw)
-            buildList {
-                for (i in 0 until array.length()) {
-                    val item = array.optString(i).trim()
-                    if (item.isNotEmpty()) add(item)
-                }
-            }
-        }.getOrDefault(emptyList())
-    }
-
-    fun record(context: Context, url: String): List<String> {
-        val cleaned = url.trim()
-        if (cleaned.isEmpty()) return load(context)
-        val updated = (listOf(cleaned) + load(context).filterNot { it == cleaned }).take(MAX_ITEMS)
-        save(context, updated)
-        return updated
-    }
-
-    fun remove(context: Context, url: String): List<String> {
-        val updated = load(context).filterNot { it == url }
-        save(context, updated)
-        return updated
-    }
-
-    fun clear(context: Context) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .remove(KEY_HISTORY)
-            .apply()
-    }
-
-    private fun save(context: Context, items: List<String>) {
-        val array = JSONArray()
-        items.forEach { array.put(it) }
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_HISTORY, array.toString())
-            .apply()
+private fun formatMonoBytes(bytes: Long): String {
+    if (bytes <= 0L) return "0 MB"
+    val kb = bytes / 1024.0
+    val mb = kb / 1024.0
+    val gb = mb / 1024.0
+    return when {
+        gb >= 1.0 -> String.format(Locale.US, "%.2f GB", gb)
+        mb >= 1.0 -> String.format(Locale.US, "%.1f MB", mb)
+        else -> String.format(Locale.US, "%.0f KB", kb.coerceAtLeast(1.0))
     }
 }
 
 private fun normalizeStreamInput(raw: String): String = StreamHostDetector.normalizeUrl(raw)
-
-private fun applySchemeToUrl(current: String, newScheme: String): String {
-    val trimmed = current.trim()
-    if (trimmed.isEmpty()) return newScheme
-    val idx = trimmed.indexOf("://")
-    return if (idx >= 0) {
-        newScheme + trimmed.substring(idx + 3)
-    } else {
-        newScheme + trimmed
-    }
-}
 
 private fun detectNetworkStreamInfo(raw: String): NetworkStreamDescriptor {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) {
         return NetworkStreamDescriptor(
             badge = "STREAM",
-            description = "Direct · HLS · Vidara · FileMoon · LuluStream · GoFile",
             isPlayable = false,
             hostKind = StreamHostKind.DIRECT,
         )
@@ -1418,54 +1240,27 @@ private fun detectNetworkStreamInfo(raw: String): NetworkStreamDescriptor {
     val lower = trimmed.lowercase()
     val hasSchemeOrHost = "://" in lower || (trimmed.contains('.') && !trimmed.contains(' '))
     val hostKind = StreamHostDetector.detectHostKind(trimmed)
-    val (badge, desc) = when (hostKind) {
-        StreamHostKind.LULUSTREAM -> hostKind.badge to "LuluStream / LuluVdo Video Host"
-        StreamHostKind.STREAMTAPE -> hostKind.badge to "Streamtape Direct MP4 Extractor"
-        StreamHostKind.DOODSTREAM -> hostKind.badge to "DoodStream / Mirror Extractor"
-        StreamHostKind.STREAMWISH -> hostKind.badge to "StreamWish Embed Extractor"
-        StreamHostKind.VIDHIDE -> hostKind.badge to "VidHide Embed Extractor"
-        StreamHostKind.FILEMOON -> hostKind.badge to "FileMoon Embed Extractor"
-        StreamHostKind.VIDARA -> hostKind.badge to "Vidara Stream API Extractor"
-        StreamHostKind.MIXDROP -> hostKind.badge to "MixDrop Direct MP4 Extractor"
-        StreamHostKind.VOE -> hostKind.badge to "VOE Stream Extractor"
-        StreamHostKind.PIXELDRAIN -> hostKind.badge to "Pixeldrain Cloud Video"
-        StreamHostKind.GOFILE -> hostKind.badge to "GoFile Cloud Stream Extractor"
-        StreamHostKind.MEDIAFIRE -> hostKind.badge to "MediaFire Direct Stream"
-        StreamHostKind.VIDOZA -> hostKind.badge to "Vidoza Video Extractor"
-        StreamHostKind.MP4UPLOAD -> hostKind.badge to "Mp4Upload Video Extractor"
-        StreamHostKind.GENERIC_WEB -> hostKind.badge to "Web Page / Embed Auto-Extractor"
+    val badge = when (hostKind) {
         StreamHostKind.DIRECT -> when {
-            lower.startsWith("tdlib://") -> "TG" to "Telegram MTProto Stream"
-            lower.contains(".m3u8") -> "HLS" to "HLS Live / Adaptive Stream (.m3u8)"
-            lower.contains(".mpd") -> "DASH" to "MPEG-DASH Manifest (.mpd)"
-            lower.startsWith("rtsp://") -> "RTSP" to "RTSP Live Network Feed"
-            lower.startsWith("rtmp://") -> "RTMP" to "RTMP Live Broadcast"
-            lower.startsWith("udp://") || lower.startsWith("rtp://") -> "UDP" to "UDP / RTP Multicast Stream"
-            lower.contains(".mkv") -> "MKV" to "Matroska Video Stream (.mkv)"
-            lower.contains(".mp4") -> "MP4" to "MP4 Direct Stream (.mp4)"
-            else -> "STREAM" to "Direct Network Video Stream"
+            lower.startsWith("tdlib://") -> "TG"
+            lower.contains(".m3u8") -> "HLS"
+            lower.contains(".mpd") -> "DASH"
+            lower.startsWith("rtsp://") -> "RTSP"
+            lower.startsWith("rtmp://") -> "RTMP"
+            lower.startsWith("udp://") || lower.startsWith("rtp://") -> "UDP"
+            lower.contains(".mkv") -> "MKV"
+            lower.contains(".mp4") -> "MP4"
+            else -> "STREAM"
         }
+        else -> hostKind.badge
     }
     val parsed = runCatching { Uri.parse(normalizeStreamInput(trimmed)) }.getOrNull()
     val playable = hasSchemeOrHost && parsed != null && (!parsed.host.isNullOrBlank() || parsed.port > 0)
     return NetworkStreamDescriptor(
         badge = badge,
-        description = desc,
         isPlayable = playable,
         hostKind = hostKind,
     )
-}
-
-private fun extractStreamLabel(url: String): String {
-    val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return url
-    val lastSeg = uri.lastPathSegment?.takeIf { it.isNotBlank() && it != "/" }
-    val host = uri.host?.takeIf { it.isNotBlank() }
-    return when {
-        lastSeg != null && host != null -> "$lastSeg · $host"
-        lastSeg != null -> lastSeg
-        host != null -> host
-        else -> url
-    }
 }
 
 private fun readClipboardText(context: Context): String? {

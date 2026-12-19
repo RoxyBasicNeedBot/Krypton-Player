@@ -246,12 +246,12 @@ fun MediaPlayerScreen(
     val dismissedSkipKeys = remember(mediaPresentationState.currentUri) { mutableSetOf<String>() }
     var dismissedVersion by remember(mediaPresentationState.currentUri) { mutableStateOf(0) }
 
-    val activeSkipSegment by remember(skipSegments, mediaPresentationState.position, dismissedVersion) {
+    val activeSkipSegment by remember(skipSegments, dismissedVersion) {
         derivedStateOf {
             val pos = mediaPresentationState.position
             skipSegments.firstOrNull { seg ->
-                pos in seg.startMs until (seg.endMs - 1000L).coerceAtLeast(seg.startMs + 1000L) &&
-                    seg.uniqueKey !in dismissedSkipKeys
+                val endGate = (seg.endMs - 2_000L).coerceAtLeast(seg.startMs + 2_000L)
+                pos in seg.startMs until endGate && seg.uniqueKey !in dismissedSkipKeys
             }
         }
     }
@@ -271,7 +271,15 @@ fun MediaPlayerScreen(
             dev.roxy.kryptonplayer.core.model.SkipSegmentType.PREVIEW -> false
         }
         if (shouldAutoSkip && handledAutoSkipKeys.add(seg.uniqueKey)) {
-            player.seekTo(seg.endMs)
+            val dur = mediaPresentationState.duration
+            val safeTarget = if (dur > 0L && seg.endMs >= dur - 1_500L) {
+                (dur - 1_000L).coerceAtLeast(seg.startMs)
+            } else {
+                seg.endMs
+            }
+            dismissedSkipKeys.add(seg.uniqueKey)
+            dismissedVersion++
+            player.seekTo(safeTarget)
             Toast.makeText(context, "Skipped ${seg.type.displayName}", Toast.LENGTH_SHORT).show()
         }
     }
@@ -698,12 +706,12 @@ fun MediaPlayerScreen(
 
                 DoubleTapIndicator(tapGestureState = tapGestureState)
 
-                // Floating One-Tap Skip Intro / Recap / Outro / Credits / Preview Pill (mpvRx / Mpv∞ style)
-                val skipBottomPadding = if (controlsVisibilityState.controlsVisible && !controlsVisibilityState.controlsLocked) 142.dp else 32.dp
+                // Floating One-Tap Skip Pill (clean monochrome black/white pill — no pink or provider clutter)
+                val skipBottomPadding = if (controlsVisibilityState.controlsVisible && !controlsVisibilityState.controlsLocked) 144.dp else 30.dp
                 AnimatedVisibility(
                     visible = playerPreferences.enableIntroSkip && activeSkipSegment != null && !controlsVisibilityState.controlsLocked,
-                    enter = fadeIn(tween(200)) + slideInHorizontally(initialOffsetX = { it / 2 }, animationSpec = tween(260, easing = FastOutSlowInEasing)),
-                    exit = fadeOut(tween(180)) + slideOutHorizontally(targetOffsetX = { it / 2 }, animationSpec = tween(200)),
+                    enter = fadeIn(tween(180)) + slideInHorizontally(initialOffsetX = { it / 3 }, animationSpec = tween(220, easing = FastOutSlowInEasing)),
+                    exit = fadeOut(tween(160)) + slideOutHorizontally(targetOffsetX = { it / 3 }, animationSpec = tween(180)),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .safeDrawingPadding()
@@ -712,55 +720,60 @@ fun MediaPlayerScreen(
                     val seg = activeSkipSegment
                     if (seg != null) {
                         val remainingSec = ((seg.endMs - mediaPresentationState.position).coerceAtLeast(0L) / 1000L)
-                        val accentColor = Color(seg.type.colorArgb)
                         Surface(
                             onClick = {
+                                val dur = mediaPresentationState.duration
+                                val safeTarget = if (dur > 0L && seg.endMs >= dur - 1_500L) {
+                                    (dur - 1_000L).coerceAtLeast(seg.startMs)
+                                } else {
+                                    seg.endMs
+                                }
                                 handledAutoSkipKeys.add(seg.uniqueKey)
                                 dismissedSkipKeys.add(seg.uniqueKey)
                                 dismissedVersion++
-                                player.seekTo(seg.endMs)
+                                player.seekTo(safeTarget)
                             },
-                            shape = RoundedCornerShape(14.dp),
-                            color = Color(0xE0111319),
-                            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.72f)),
-                            shadowElevation = 8.dp,
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color(0xEC0D0D10),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                            shadowElevation = 6.dp,
                         ) {
                             Row(
-                                modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                modifier = Modifier.padding(start = 13.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.SkipNext,
-                                    contentDescription = seg.type.buttonLabel,
-                                    tint = accentColor,
-                                    modifier = Modifier.size(20.dp),
+                                Text(
+                                    text = seg.type.buttonLabel,
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
                                 )
-                                Column {
+                                if (remainingSec > 0L) {
                                     Text(
-                                        text = seg.type.buttonLabel,
-                                        color = Color.White,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    Text(
-                                        text = "${seg.provider.displayName} · ${remainingSec}s left",
-                                        color = Color.White.copy(alpha = 0.65f),
+                                        text = "${remainingSec}s",
+                                        color = Color.White.copy(alpha = 0.55f),
                                         style = MaterialTheme.typography.labelSmall,
                                     )
                                 }
+                                Icon(
+                                    imageVector = Icons.Rounded.SkipNext,
+                                    contentDescription = seg.type.buttonLabel,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp),
+                                )
                                 IconButton(
                                     onClick = {
                                         dismissedSkipKeys.add(seg.uniqueKey)
                                         dismissedVersion++
                                     },
-                                    modifier = Modifier.size(28.dp),
+                                    modifier = Modifier.size(24.dp),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Close,
                                         contentDescription = "Dismiss skip prompt",
-                                        tint = Color.White.copy(alpha = 0.65f),
-                                        modifier = Modifier.size(15.dp),
+                                        tint = Color.White.copy(alpha = 0.55f),
+                                        modifier = Modifier.size(14.dp),
                                     )
                                 }
                             }

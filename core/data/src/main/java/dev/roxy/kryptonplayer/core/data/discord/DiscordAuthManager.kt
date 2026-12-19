@@ -68,6 +68,11 @@ class DiscordAuthManager @Inject constructor(
         }
     }
 
+    fun currentRedirectUri(clientIdOverride: String? = null): String {
+        val id = clientIdOverride?.trim()?.ifBlank { null } ?: effectiveClientId()
+        return redirectUriFor(id)
+    }
+
     fun updateCustomClientId(clientId: String) {
         val cleaned = clientId.trim().filter { it.isDigit() }
         prefs.edit().putString(KEY_CLIENT_ID_OVERRIDE, cleaned).apply()
@@ -139,14 +144,25 @@ class DiscordAuthManager @Inject constructor(
 
         val code = redirect.getQueryParameter("code")
         if (code.isNullOrBlank()) {
-            val errorParam = redirect.getQueryParameter("error")
-            _loginState.value = DiscordLoginState.Failed(
-                if (errorParam == "access_denied") {
+            val errorParam = redirect.getQueryParameter("error")?.trim().orEmpty()
+            val errorDesc = redirect.getQueryParameter("error_description")?.trim().orEmpty()
+            val message = when {
+                errorParam == "access_denied" ->
                     "Discord sign-in was cancelled before granting permission."
-                } else {
-                    "Discord did not authorize the sign-in request."
-                },
-            )
+                errorParam == "invalid_scope" ->
+                    "Enable Discord Social SDK → Getting Started in Developer Portal to allow Rich Presence ($errorParam${if (errorDesc.isNotBlank()) ": $errorDesc" else ""})."
+                errorParam == "unauthorized_client" ->
+                    "Turn ON Public Client under OAuth2 → General in Discord Developer Portal ($errorParam)."
+                errorParam == "invalid_request" && errorDesc.contains("redirect", ignoreCase = true) ->
+                    "Redirect URI mismatch. Add exactly: $redirectUri ($errorDesc)"
+                errorParam.isNotBlank() && errorDesc.isNotBlank() ->
+                    "Discord rejected sign-in ($errorParam): $errorDesc"
+                errorParam.isNotBlank() ->
+                    "Discord rejected sign-in ($errorParam)."
+                else ->
+                    "Discord returned no auth code. Verify Public Client is ON, Redirect URI is $redirectUri, and Discord Social SDK is enabled."
+            }
+            _loginState.value = DiscordLoginState.Failed(message)
             return
         }
 
@@ -162,7 +178,9 @@ class DiscordAuthManager @Inject constructor(
                     "code_verifier" to verifier,
                 ),
             )
-            check(tokenReply.ok) { "Token exchange failed (HTTP ${tokenReply.code})" }
+            check(tokenReply.ok) {
+                "Token exchange failed (HTTP ${tokenReply.code}): ${tokenReply.body.take(180)}"
+            }
             val accessToken = persistOAuthTokens(tokenReply.body)
             val fetchedProfile = fetchAndCacheProfile("Bearer $accessToken")
             _profile.value = fetchedProfile

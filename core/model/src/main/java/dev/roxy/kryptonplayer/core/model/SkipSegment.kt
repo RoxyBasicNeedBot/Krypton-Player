@@ -5,11 +5,12 @@ enum class SkipSegmentType(
     val buttonLabel: String,
     val colorArgb: Long,
 ) {
-    INTRO("Intro", "Skip Intro", 0xFF2AABEE),
-    RECAP("Recap", "Skip Recap", 0xFFF59E0B),
-    OUTRO("Outro", "Skip Outro", 0xFFA855F7),
-    CREDITS("Credits", "Skip Credits", 0xFFEC4899),
-    PREVIEW("Preview", "Skip Preview", 0xFF10B981),
+    // Sleek monochrome white/silver tones matching Krypton's obsidian UI (no neon pink/rainbow bars)
+    INTRO("Intro", "Skip Intro", 0xD9FFFFFF),
+    RECAP("Recap", "Skip Recap", 0xB3E5E5EA),
+    OUTRO("Outro", "Skip Outro", 0xCCE5E5EA),
+    CREDITS("Credits", "Skip Credits", 0xB3D1D1D6),
+    PREVIEW("Preview", "Skip Preview", 0x99F2F2F7),
 }
 
 enum class IntroSkipProvider(

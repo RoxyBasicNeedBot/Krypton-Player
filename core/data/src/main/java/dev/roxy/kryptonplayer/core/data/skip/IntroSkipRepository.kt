@@ -47,7 +47,7 @@ class IntroSkipRepository @Inject constructor(
         preferredProvider: IntroSkipProvider,
     ): IntroSkipLookupResult = withContext(Dispatchers.IO) {
         val parsed = IntroSkipParser.parseMediaTitle(title, fileName)
-        if (parsed.cleanTitle.isBlank()) {
+        if (parsed.explicitImdbId.isNullOrBlank() && !IntroSkipParser.isReliableTitleQuery(parsed.cleanTitle)) {
             return@withContext IntroSkipLookupResult(emptyList())
         }
 
@@ -239,16 +239,22 @@ class IntroSkipRepository @Inject constructor(
 
         val searchResults = tmdbRepository.searchMulti(parsed.cleanTitle).getOrNull().orEmpty()
         val preferTv = parsed.episode != null
-        val best = searchResults.firstOrNull { result ->
-            if (preferTv) {
-                result is dev.roxy.kryptonplayer.core.data.network.models.TmdbSearchResult.TvShow
-            } else {
-                result is dev.roxy.kryptonplayer.core.data.network.models.TmdbSearchResult.Movie
+        val scoredMatches = searchResults.mapNotNull { result ->
+            val (candidateTitle, candidateYear, isTv) = when (result) {
+                is dev.roxy.kryptonplayer.core.data.network.models.TmdbSearchResult.TvShow ->
+                    Triple(result.name, result.first_air_date?.take(4)?.toIntOrNull(), true)
+                is dev.roxy.kryptonplayer.core.data.network.models.TmdbSearchResult.Movie ->
+                    Triple(result.title, result.release_date?.take(4)?.toIntOrNull(), false)
+                else -> return@mapNotNull null
             }
-        } ?: searchResults.firstOrNull {
-            it is dev.roxy.kryptonplayer.core.data.network.models.TmdbSearchResult.TvShow ||
-                it is dev.roxy.kryptonplayer.core.data.network.models.TmdbSearchResult.Movie
-        }
+            var score = IntroSkipParser.titleSimilarityScore(parsed.cleanTitle, candidateTitle)
+            if (score < 0.65) return@mapNotNull null
+            if (preferTv == isTv) score += 0.12
+            if (parsed.year != null && candidateYear == parsed.year) score += 0.18
+            result to score
+        }.sortedByDescending { it.second }
+
+        val best = scoredMatches.firstOrNull()?.first
 
         when (best) {
             is dev.roxy.kryptonplayer.core.data.network.models.TmdbSearchResult.TvShow -> {
@@ -268,7 +274,14 @@ class IntroSkipRepository @Inject constructor(
             if (suggestQuery.isNotBlank()) {
                 val suggestResp = runCatching { imdbSuggestApi.suggest(suggestQuery) }.getOrNull()
                 imdbId = suggestResp?.d
-                    ?.firstOrNull { it.id?.startsWith("tt") == true }
+                    ?.filter { it.id?.startsWith("tt") == true && it.typeId != "name" }
+                    ?.mapNotNull { item ->
+                        val sim = IntroSkipParser.titleSimilarityScore(parsed.cleanTitle, item.title.orEmpty())
+                        val yearBonus = if (parsed.year != null && item.year == parsed.year) 0.15 else 0.0
+                        if (sim >= 0.65) item to (sim + yearBonus) else null
+                    }
+                    ?.maxByOrNull { it.second }
+                    ?.first
                     ?.id
             }
         }

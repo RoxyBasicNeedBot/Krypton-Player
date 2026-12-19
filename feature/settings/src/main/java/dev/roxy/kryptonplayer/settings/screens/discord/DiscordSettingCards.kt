@@ -383,6 +383,7 @@ internal fun DiscordHowToLoginCard(
     clientId: String,
     onClientIdChange: (String) -> Unit,
     hasBuiltInClientId: Boolean,
+    redirectUri: String = DiscordAuthManager.CUSTOM_CALLBACK_URI,
     loginState: DiscordLoginState,
     onStartOAuth: (String) -> Unit,
     onConnectToken: (String) -> Unit,
@@ -491,7 +492,7 @@ internal fun DiscordHowToLoginCard(
                     Spacer(Modifier.height(12.dp))
                     GuideStepRow(
                         step = "2",
-                        text = "Go to OAuth2 → Redirects in your app and add this exact callback link:",
+                        text = "In OAuth2 → Redirects add this exact URI, turn ON Public Client, and enable Discord Social SDK → Getting Started:",
                     )
                     Spacer(Modifier.height(8.dp))
                     Row(
@@ -502,13 +503,13 @@ internal fun DiscordHowToLoginCard(
                             .clip(CircleShape)
                             .background(DiscordColors.Field)
                             .clickable {
-                                clipboard.setText(AnnotatedString(DiscordAuthManager.CUSTOM_CALLBACK_URI))
+                                clipboard.setText(AnnotatedString(redirectUri))
                                 Toast.makeText(context, "Redirect URI copied!", Toast.LENGTH_SHORT).show()
                             }
                             .padding(horizontal = 14.dp),
                     ) {
                         Text(
-                            text = DiscordAuthManager.CUSTOM_CALLBACK_URI,
+                            text = redirectUri,
                             color = Color(0xFFB5BFFF),
                             fontSize = 12.sp,
                             fontFamily = FontFamily.Monospace,

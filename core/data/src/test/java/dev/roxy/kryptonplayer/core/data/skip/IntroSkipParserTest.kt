@@ -109,5 +109,28 @@ class IntroSkipParserTest {
         val malId = IntroSkipParser.parseJikanMalId(jikanJson, "Steins;Gate")
         assertNotNull(malId)
         assertEquals(9253, malId)
+
+        // Unrelated title must return null instead of attaching wrong anime timestamps
+        assertEquals(null, IntroSkipParser.parseJikanMalId(jikanJson, "Completely Different Show"))
+    }
+
+    @Test
+    fun `reliability guards drop junk titles, low-confidence segments, mid-movie credits, and duplicate outro credits`() {
+        assertFalse(IntroSkipParser.isReliableTitleQuery("video"))
+        assertFalse(IntroSkipParser.isReliableTitleQuery("VID_20261219_123456"))
+        assertFalse(IntroSkipParser.isReliableTitleQuery("ab"))
+        assertTrue(IntroSkipParser.isReliableTitleQuery("Attack on Titan"))
+
+        val noisyTidbJson = """
+            {
+              "intro": [{"start_ms": 10000, "end_ms": 90000, "confidence": 0.35}],
+              "credits": [{"start_ms": 300000, "end_ms": 400000}, {"start_ms": 1325000, "end_ms": 1410000}],
+              "outro": [{"start_ms": 1320000, "end_ms": 1410000}]
+            }
+        """.trimIndent()
+        val cleaned = IntroSkipParser.parseTheIntroDbJson(noisyTidbJson, durationMs = 1_440_000L)
+        // Low-conf intro dropped, mid-movie credits (300s / 1440s = 20%) dropped, overlapping credits deduped in favor of OUTRO
+        assertEquals(1, cleaned.size)
+        assertEquals(SkipSegmentType.OUTRO, cleaned.first().type)
     }
 }

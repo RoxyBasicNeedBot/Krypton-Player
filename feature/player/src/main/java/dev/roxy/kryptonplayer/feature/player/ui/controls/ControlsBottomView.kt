@@ -548,13 +548,13 @@ private fun PlayerSeekbar(
                     }
                 }
                 }
-                // Overlay subtle colored Intro / Recap / Outro / Credits / Preview markers across ALL slider styles
+                // Overlay subtle monochrome Intro / Recap / Outro / Credits / Preview markers on the track
                 if (skipSegments.isNotEmpty() && duration > 0f) {
                     Canvas(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 10.dp)
-                            .height(4.dp)
+                            .height(3.5.dp)
                             .align(Alignment.Center),
                     ) {
                         val w = size.width
@@ -564,7 +564,7 @@ private fun PlayerSeekbar(
                             val endF = (seg.endMs.toFloat() / duration).coerceIn(startF, 1f)
                             val segWidth = ((endF - startF) * w).coerceAtLeast(3.dp.toPx())
                             drawRoundRect(
-                                color = Color(seg.type.colorArgb).copy(alpha = 0.88f),
+                                color = Color.White.copy(alpha = 0.60f),
                                 topLeft = Offset(startF * w, 0f),
                                 size = Size(segWidth, h),
                                 cornerRadius = CornerRadius(h / 2f, h / 2f),

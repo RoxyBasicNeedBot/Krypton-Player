@@ -35,6 +35,9 @@ class DiscordViewModel @Inject constructor(
     val effectiveClientId: String
         get() = authManager.effectiveClientId()
 
+    fun redirectUriFor(clientIdOverride: String? = null): String =
+        authManager.currentRedirectUri(clientIdOverride)
+
     fun editSettings(transform: PresenceSettings.() -> PresenceSettings) {
         presenceManager.updateSettings(transform)
     }

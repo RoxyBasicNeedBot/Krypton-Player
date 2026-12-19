@@ -226,6 +226,7 @@ fun DiscordPreferencesScreen(
                                 viewModel.saveClientId(id)
                             },
                             hasBuiltInClientId = viewModel.isOAuthConfigured,
+                            redirectUri = viewModel.redirectUriFor(clientIdInput),
                             loginState = loginState,
                             onStartOAuth = { id -> launchBrowserOAuth(id) },
                             onConnectToken = { token ->
