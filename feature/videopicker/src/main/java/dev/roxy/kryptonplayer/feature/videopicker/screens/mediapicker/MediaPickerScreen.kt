@@ -8,6 +8,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -501,6 +503,7 @@ internal fun MediaPickerScreen(
 
     var detailBackStack by remember { mutableStateOf<List<TmdbDetailDestination>>(emptyList()) }
     var selectedTab by rememberSaveable { mutableStateOf(MediaPickerTab.HOME) }
+    var snapNextTabSwitch by remember { mutableStateOf(false) }
     var exploreSubMode by rememberSaveable { mutableStateOf(ExploreSubMode.EXPLORE) }
 
     val profilePrefs = remember { context.getSharedPreferences("krypton_profile_prefs", Context.MODE_PRIVATE) }
@@ -533,6 +536,7 @@ internal fun MediaPickerScreen(
         }
         val target = MediaPickerTabController.targetTab.value
         if (target != null) {
+            snapNextTabSwitch = true
             when (target) {
                 MainTargetTab.HOME -> {
                     selectedTab = MediaPickerTab.HOME
@@ -552,6 +556,7 @@ internal fun MediaPickerScreen(
     LaunchedEffect(Unit) {
         MediaPickerTabController.targetTab.collect { target ->
             if (target != null) {
+                snapNextTabSwitch = true
                 when (target) {
                     MainTargetTab.HOME -> {
                         selectedTab = MediaPickerTab.HOME
@@ -592,6 +597,7 @@ internal fun MediaPickerScreen(
     }
 
     BackHandler(enabled = selectedTab != MediaPickerTab.HOME && !(selectedTab == MediaPickerTab.EXPLORE && exploreSubMode != ExploreSubMode.EXPLORE) && tmdbExploreState.activeSeeAllCategory == null && detailBackStack.isEmpty()) {
+        snapNextTabSwitch = false
         selectedTab = MediaPickerTab.HOME
     }
 
@@ -1358,10 +1364,12 @@ internal fun MediaPickerScreen(
                             navigationBarStyle = uiState.preferences.navigationBarStyle,
                             onTabSelected = {
                                 CrashBreadcrumbs.recordClick("Nav Tab: $it", "MediaNavigationBar")
+                                snapNextTabSwitch = false
                                 selectedTab = it
                             },
                             onSearchClick = {
                                 CrashBreadcrumbs.recordClick("Search Icon", "MediaNavigationBar", "Focusing Search")
+                                snapNextTabSwitch = false
                                 selectedTab = MediaPickerTab.SEARCH
                                 searchTabFocusTrigger += 1
                             },
@@ -1436,12 +1444,24 @@ internal fun MediaPickerScreen(
                 AnimatedContent(
                     targetState = selectedTab,
                     transitionSpec = {
-                        if (targetState.ordinal > initialState.ordinal) {
-                            (slideInHorizontally(animationSpec = spring(dampingRatio = 0.85f, stiffness = 450f)) { width -> width / 4 } + fadeIn(tween(250)))
-                                .togetherWith(slideOutHorizontally(animationSpec = spring(dampingRatio = 0.85f, stiffness = 450f)) { width -> -width / 4 } + fadeOut(tween(250)))
+                        // When jumping from 4th nav (Settings Hub), let NavHost handle the single clean slide
+                        // instead of double-sliding & double-fading inside layerBackdrop.
+                        if (snapNextTabSwitch) {
+                            EnterTransition.None togetherWith ExitTransition.None
+                        } else if (targetState.ordinal > initialState.ordinal) {
+                            (slideInHorizontally(animationSpec = spring(dampingRatio = 0.92f, stiffness = 420f)) { width -> width / 8 } +
+                                fadeIn(animationSpec = spring(dampingRatio = 1f, stiffness = 480f)))
+                                .togetherWith(
+                                    slideOutHorizontally(animationSpec = spring(dampingRatio = 0.92f, stiffness = 420f)) { width -> -width / 8 } +
+                                        fadeOut(animationSpec = spring(dampingRatio = 1f, stiffness = 480f)),
+                                )
                         } else {
-                            (slideInHorizontally(animationSpec = spring(dampingRatio = 0.85f, stiffness = 450f)) { width -> -width / 4 } + fadeIn(tween(250)))
-                                .togetherWith(slideOutHorizontally(animationSpec = spring(dampingRatio = 0.85f, stiffness = 450f)) { width -> width / 4 } + fadeOut(tween(250)))
+                            (slideInHorizontally(animationSpec = spring(dampingRatio = 0.92f, stiffness = 420f)) { width -> -width / 8 } +
+                                fadeIn(animationSpec = spring(dampingRatio = 1f, stiffness = 480f)))
+                                .togetherWith(
+                                    slideOutHorizontally(animationSpec = spring(dampingRatio = 0.92f, stiffness = 420f)) { width -> width / 8 } +
+                                        fadeOut(animationSpec = spring(dampingRatio = 1f, stiffness = 480f)),
+                                )
                         }
                     },
                     label = "MediaTabTransition",
@@ -1683,6 +1703,7 @@ internal fun MediaPickerScreen(
                     EmbeddedSearchTabView(
                         onPlayVideo = onPlayVideo,
                         onFolderClick = { path ->
+                            snapNextTabSwitch = false
                             selectedTab = MediaPickerTab.HOME
                             onFolderClick(path)
                         },

@@ -13,17 +13,29 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.nio.ByteBuffer
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * AnimatedStickerImage: Ultra-lean, memory-efficient animated sticker renderer using
- * Android's hardware-accelerated AnimatedImageDrawable (WebP/GIF) on API 28+
- * with safe automatic cleanup, dynamic resId change support, and zero third-party dependencies.
+ * AnimatedStickerImage: Off-main-thread animated WebP/GIF sticker renderer using
+ * Android's hardware-accelerated AnimatedImageDrawable (API 28+) with raw-byte caching
+ * so opening the Settings Hub never blocks the UI thread during navigation transitions.
  */
 @Composable
 fun AnimatedStickerImage(
@@ -33,6 +45,25 @@ fun AnimatedStickerImage(
     scaleType: ImageView.ScaleType = ImageView.ScaleType.FIT_CENTER,
     contentDescription: String? = null
 ) {
+    val context = LocalContext.current
+    var decodedDrawable by remember(resId) { mutableStateOf<Drawable?>(null) }
+    var isResumed by remember { mutableStateOf(true) }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { isResumed = true }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { isResumed = false }
+
+    LaunchedEffect(resId) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val resources = context.applicationContext.resources
+            val drawable = withContext(Dispatchers.IO) {
+                runCatching {
+                    Api28StickerHelper.decodeAnimatedDrawable(resources, resId)
+                }.getOrNull()
+            }
+            decodedDrawable = drawable
+        }
+    }
+
     val sizeModifier = if (size != Dp.Unspecified) Modifier.size(size) else Modifier
     Box(
         modifier = modifier
@@ -45,7 +76,11 @@ fun AnimatedStickerImage(
                 ImageView(ctx).apply {
                     this.scaleType = scaleType
                     contentDescription?.let { this.contentDescription = it }
-                    loadAndStartAnimation(this, resId)
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+                        setImageResource(resId)
+                    } else {
+                        decodedDrawable?.let { bindAndControl(this, resId, it, isResumed) }
+                    }
                 }
             },
             update = { imageView ->
@@ -53,14 +88,14 @@ fun AnimatedStickerImage(
                     imageView.scaleType = scaleType
                 }
                 contentDescription?.let { imageView.contentDescription = it }
-                val currentResId = imageView.tag as? Int
-                if (currentResId != resId || imageView.drawable == null) {
-                    loadAndStartAnimation(imageView, resId)
-                } else {
-                    val drawable = imageView.drawable
-                    if (drawable is Animatable && !drawable.isRunning) {
-                        drawable.start()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    val target = decodedDrawable
+                    if (target != null) {
+                        bindAndControl(imageView, resId, target, isResumed)
                     }
+                } else if ((imageView.tag as? Int) != resId) {
+                    imageView.tag = resId
+                    imageView.setImageResource(resId)
                 }
             },
             onRelease = { imageView ->
@@ -76,31 +111,36 @@ fun AnimatedStickerImage(
     }
 }
 
-private fun loadAndStartAnimation(imageView: ImageView, @DrawableRes resId: Int) {
-    val previousDrawable = imageView.drawable
-    if (previousDrawable is Animatable) {
-        previousDrawable.stop()
+private fun bindAndControl(
+    imageView: ImageView,
+    @DrawableRes resId: Int,
+    target: Drawable,
+    running: Boolean,
+) {
+    if ((imageView.tag as? Int) != resId || imageView.drawable !== target) {
+        val prev = imageView.drawable
+        if (prev is Animatable) prev.stop()
+        imageView.tag = resId
+        imageView.setImageDrawable(target)
     }
-    imageView.tag = resId
-    try {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val drawable = Api28StickerHelper.decodeAnimatedDrawable(imageView.resources, resId)
-            imageView.setImageDrawable(drawable)
-            if (drawable is Animatable) {
-                drawable.start()
-            }
-        } else {
-            imageView.setImageResource(resId)
+    if (target is Animatable) {
+        if (running && !target.isRunning) {
+            target.start()
+        } else if (!running && target.isRunning) {
+            target.stop()
         }
-    } catch (_: Throwable) {
-        imageView.setImageResource(resId)
     }
 }
 
 @RequiresApi(Build.VERSION_CODES.P)
 private object Api28StickerHelper {
+    private val rawBytesCache = ConcurrentHashMap<Int, ByteArray>()
+
     fun decodeAnimatedDrawable(resources: Resources, @DrawableRes resId: Int): Drawable {
-        val source = ImageDecoder.createSource(resources, resId)
+        val bytes = rawBytesCache.getOrPut(resId) {
+            resources.openRawResource(resId).use { it.readBytes() }
+        }
+        val source = ImageDecoder.createSource(ByteBuffer.wrap(bytes))
         val drawable = ImageDecoder.decodeDrawable(source)
         if (drawable is AnimatedImageDrawable) {
             drawable.repeatCount = AnimatedImageDrawable.REPEAT_INFINITE

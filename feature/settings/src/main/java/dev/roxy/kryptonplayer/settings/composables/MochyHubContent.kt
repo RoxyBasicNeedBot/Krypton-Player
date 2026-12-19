@@ -438,9 +438,17 @@ fun MochyHubContent(
     val cardPressed by cardPress.collectIsPressedAsState()
     var headerCovered by remember { mutableStateOf(false) }
 
-    // Single frame clock for scrolling giant wordmark & subtle ID card breathing sway
+    // Single frame clock for scrolling giant wordmark & subtle ID card breathing sway;
+    // pauses automatically when leaving or backgrounding the screen.
+    var isHubResumed by remember { mutableStateOf(true) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+        isHubResumed = true
+    }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_PAUSE) {
+        isHubResumed = false
+    }
     val v10Time = rememberMochyV10Time(
-        running = true,
+        running = isHubResumed,
         held = { headerCovered && headerStage == HubHeaderStage.Collapsed },
     )
     val wordmarkMeasurer = rememberTextMeasurer()
@@ -977,182 +985,160 @@ fun MochyHubContent(
                                 Spacer(modifier = Modifier.height(24.dp))
 
                                 // Section A: Quick actions (Mochi v10.4.0 "What you want to do?")
-                                MochyStaggeredReveal(index = 0) {
-                                    HubSectionHeading(text = "What you want to do?")
-                                }
+                                HubSectionHeading(text = "What you want to do?")
 
                                 // Featured App Settings Banner (Mochi v10.4.0 MascotBannerCard rhythm)
-                                MochyStaggeredReveal(index = 1) {
-                                    HubAppSettingsBannerCard(onClick = onOpenAllSettings)
-                                }
+                                HubAppSettingsBannerCard(onClick = onOpenAllSettings)
 
                                 Spacer(modifier = Modifier.height(12.dp))
 
                                 // 2-column Quick Media Action Tiles (Mochi v10.4.0 ActionTile rhythm)
-                                MochyStaggeredReveal(index = 2) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        HubActionTile(
-                                            iconRes = SettingsR.drawable.mochy10_play,
-                                            label = "Local video",
-                                            subtitle = "Browse device media",
-                                            animation = SettingsIconAnimation.BOUNCE,
-                                            onClick = onOpenLocalVideo,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .testTag("hub_quick_local_video"),
-                                        )
-                                        HubActionTile(
-                                            iconPainter = painterResource(id = NextIcons.NetworkStreamCustom),
-                                            label = "Network stream",
-                                            subtitle = "HLS, DASH & direct URL",
-                                            animation = SettingsIconAnimation.PULSE,
-                                            onClick = onOpenNetworkStream,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .testTag("hub_quick_network_stream"),
-                                        )
-                                    }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    HubActionTile(
+                                        iconRes = SettingsR.drawable.mochy10_play,
+                                        label = "Local video",
+                                        subtitle = "Browse device media",
+                                        animation = SettingsIconAnimation.BOUNCE,
+                                        onClick = onOpenLocalVideo,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("hub_quick_local_video"),
+                                    )
+                                    HubActionTile(
+                                        iconPainter = painterResource(id = NextIcons.NetworkStreamCustom),
+                                        label = "Network stream",
+                                        subtitle = "HLS, DASH & direct URL",
+                                        animation = SettingsIconAnimation.PULSE,
+                                        onClick = onOpenNetworkStream,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("hub_quick_network_stream"),
+                                    )
                                 }
 
                                 Spacer(modifier = Modifier.height(12.dp))
 
                                 // Watching Stats Card (Mochi v10.4.0 RepoFiguresCard rhythm!)
-                                MochyStaggeredReveal(index = 3) {
-                                    HubWatchingStatsCard(
-                                        userStats = userStats,
-                                        onClick = { onSettingClick(Setting.STATS) },
-                                    )
-                                }
+                                HubWatchingStatsCard(
+                                    userStats = userStats,
+                                    onClick = { onSettingClick(Setting.STATS) },
+                                )
 
                                 Spacer(modifier = Modifier.height(26.dp))
 
                                 // Section B: Krypton stuff (Mochi v10.4.0 "mochy stuff")
-                                MochyStaggeredReveal(index = 4) {
-                                    HubSectionHeading(text = "Krypton stuff")
-                                }
+                                HubSectionHeading(text = "Krypton stuff")
 
                                 // Version & Updates Card with giant major watermark + Update pill + MochyPromptButton
-                                MochyStaggeredReveal(index = 5) {
-                                    HubVersionUpdatesCard(
-                                        appVersion = appVersion,
-                                        primaryAbi = primaryAbi,
-                                        updateState = updateState,
-                                        pendingUpdateInfo = pendingUpdateInfo,
-                                        onUpdateClick = onUpdateAction,
-                                        onAboutClick = { onSettingClick(Setting.ABOUT) },
-                                    )
-                                }
+                                HubVersionUpdatesCard(
+                                    appVersion = appVersion,
+                                    primaryAbi = primaryAbi,
+                                    updateState = updateState,
+                                    pendingUpdateInfo = pendingUpdateInfo,
+                                    onUpdateClick = onUpdateAction,
+                                    onAboutClick = { onSettingClick(Setting.ABOUT) },
+                                )
 
                                 Spacer(modifier = Modifier.height(12.dp))
 
                                 // App Info & Contributors card with spreading avatars (Mochi v10.4.0 DeveloperCard)
-                                MochyStaggeredReveal(index = 6) {
-                                    HubDeveloperFanCard(
-                                        developerName = developerName,
-                                        contributors = contributors,
-                                        onClick = { showContributorsSheet = true },
-                                    )
-                                }
+                                HubDeveloperFanCard(
+                                    developerName = developerName,
+                                    contributors = contributors,
+                                    onClick = { showContributorsSheet = true },
+                                )
 
                                 Spacer(modifier = Modifier.height(12.dp))
 
                                 // Mochi v10.4.0 Geometric Accent Tiles: Support/Contribute + Dump Log/Issues
-                                MochyStaggeredReveal(index = 7) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        HubSupportStarTile(
-                                            onClick = { showSupportSheet = true },
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .testTag("hub_support_tile"),
-                                        )
-                                        HubDumpLogTriangleTile(
-                                            onClick = onOpenDumpLog,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .testTag("hub_dump_log_card"),
-                                        )
-                                    }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    HubSupportStarTile(
+                                        onClick = { showSupportSheet = true },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("hub_support_tile"),
+                                    )
+                                    HubDumpLogTriangleTile(
+                                        onClick = onOpenDumpLog,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("hub_dump_log_card"),
+                                    )
                                 }
 
                                 Spacer(modifier = Modifier.height(12.dp))
 
                                 // Discord Rich Presence Banner Card (Mochi v10.4.0 Discord banner rhythm)
-                                MochyStaggeredReveal(index = 8) {
-                                    HubDiscordBannerCard(
-                                        onClick = { onSettingClick(Setting.DISCORD) },
-                                    )
-                                }
+                                HubDiscordBannerCard(
+                                    onClick = { onSettingClick(Setting.DISCORD) },
+                                )
 
                                 Spacer(modifier = Modifier.height(12.dp))
 
                                 // Quick Preferences 2x2 Grid (Appearance, Watch Party, Audio & EQ, Storage)
-                                MochyStaggeredReveal(index = 9) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        ) {
-                                            HubShortcutTile(
-                                                title = "Appearance",
-                                                subtitle = "AMOLED, dock & style",
-                                                iconRes = SettingsR.drawable.mochy10_palette,
-                                                testTag = "hub_tile_appearance",
-                                                onClick = { onSettingClick(Setting.APPEARANCE) },
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            HubShortcutTile(
-                                                title = "Watch Party",
-                                                subtitle = "Telegram Cloud sync",
-                                                iconRes = SettingsR.drawable.mochy10_cast_connected,
-                                                testTag = "hub_tile_watch_party",
-                                                onClick = { onSettingClick(Setting.WATCH_PARTY) },
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                        }
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        ) {
-                                            HubShortcutTile(
-                                                title = "Audio & EQ",
-                                                subtitle = "Volume boost & tracks",
-                                                iconRes = SettingsR.drawable.mochy10_equalizer,
-                                                testTag = "hub_tile_audio",
-                                                onClick = { onSettingClick(Setting.AUDIO) },
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            HubShortcutTile(
-                                                title = "Storage",
-                                                subtitle = "Cache & downloads",
-                                                iconRes = SettingsR.drawable.mochy10_storage,
-                                                testTag = "hub_tile_storage",
-                                                onClick = { onSettingClick(Setting.STORAGE) },
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                        }
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        HubShortcutTile(
+                                            title = "Appearance",
+                                            subtitle = "AMOLED, dock & style",
+                                            iconRes = SettingsR.drawable.mochy10_palette,
+                                            testTag = "hub_tile_appearance",
+                                            onClick = { onSettingClick(Setting.APPEARANCE) },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        HubShortcutTile(
+                                            title = "Watch Party",
+                                            subtitle = "Telegram Cloud sync",
+                                            iconRes = SettingsR.drawable.mochy10_cast_connected,
+                                            testTag = "hub_tile_watch_party",
+                                            onClick = { onSettingClick(Setting.WATCH_PARTY) },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        HubShortcutTile(
+                                            title = "Audio & EQ",
+                                            subtitle = "Volume boost & tracks",
+                                            iconRes = SettingsR.drawable.mochy10_equalizer,
+                                            testTag = "hub_tile_audio",
+                                            onClick = { onSettingClick(Setting.AUDIO) },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        HubShortcutTile(
+                                            title = "Storage",
+                                            subtitle = "Cache & downloads",
+                                            iconRes = SettingsR.drawable.mochy10_storage,
+                                            testTag = "hub_tile_storage",
+                                            onClick = { onSettingClick(Setting.STORAGE) },
+                                            modifier = Modifier.weight(1f),
+                                        )
                                     }
                                 }
 
                                 Spacer(modifier = Modifier.height(12.dp))
 
                                 // Community, Contribution & Credits Card (Mochi v10.4.0 SocialsTile with dual stars)
-                                MochyStaggeredReveal(index = 10) {
-                                    HubCommunityStarCard(
-                                        onOpenGitHub = onOpenGitHub,
-                                        onOpenIssues = {
-                                            openHubUrlSafely(uriHandler, KRYPTON_GITHUB_ISSUES_URL, context)
-                                        },
-                                        onOpenTelegram = onOpenTelegram,
-                                        onOpenAbout = { onSettingClick(Setting.ABOUT) },
-                                        onOpenContributors = { showContributorsSheet = true },
-                                    )
-                                }
+                                HubCommunityStarCard(
+                                    onOpenGitHub = onOpenGitHub,
+                                    onOpenIssues = {
+                                        openHubUrlSafely(uriHandler, KRYPTON_GITHUB_ISSUES_URL, context)
+                                    },
+                                    onOpenTelegram = onOpenTelegram,
+                                    onOpenAbout = { onSettingClick(Setting.ABOUT) },
+                                    onOpenContributors = { showContributorsSheet = true },
+                                )
 
                                 Spacer(modifier = Modifier.height(26.dp))
 

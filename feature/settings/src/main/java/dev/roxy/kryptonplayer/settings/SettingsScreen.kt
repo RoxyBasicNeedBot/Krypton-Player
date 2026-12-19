@@ -27,8 +27,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.WindowInsets
@@ -124,19 +122,19 @@ object MochyNavTransitions {
     const val RecedeTargetAlpha: Float = 0.45f
     const val SlideFractionDivisor: Int = 8
 
+    // Matches Mochy Music v10.4.0 MainActivity.kt NavHost transitions: pure compositor slide + fade
+    // (no full-screen scaleOut/scaleIn over GPU-blurred layerBackdrop surfaces).
     fun forwardEnter(): EnterTransition =
         slideInHorizontally(animationSpec = NavSlide) { it / SlideFractionDivisor } +
             fadeIn(animationSpec = NavFade)
 
     fun forwardExit(): ExitTransition =
         slideOutHorizontally(animationSpec = NavSlide) { -it / SlideFractionDivisor } +
-            scaleOut(animationSpec = RecedeScale, targetScale = RecedeTargetScale) +
-            fadeOut(animationSpec = NavFade, targetAlpha = RecedeTargetAlpha)
+            fadeOut(animationSpec = NavFade)
 
     fun popEnter(): EnterTransition =
         slideInHorizontally(animationSpec = NavSlide) { -it / SlideFractionDivisor } +
-            scaleIn(animationSpec = ReturnScale, initialScale = RecedeTargetScale) +
-            fadeIn(animationSpec = NavFade, initialAlpha = RecedeTargetAlpha)
+            fadeIn(animationSpec = NavFade)
 
     fun popExit(): ExitTransition =
         slideOutHorizontally(animationSpec = NavSlide) { it / SlideFractionDivisor } +
