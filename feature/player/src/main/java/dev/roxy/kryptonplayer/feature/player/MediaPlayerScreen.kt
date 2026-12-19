@@ -5,7 +5,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -24,7 +23,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,7 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LoadingIndicator
@@ -99,17 +97,18 @@ import dev.roxy.kryptonplayer.feature.player.state.rememberVideoZoomAndContentSc
 import dev.roxy.kryptonplayer.feature.player.state.rememberVolumeAndBrightnessGestureState
 import dev.roxy.kryptonplayer.feature.player.state.rememberVolumeState
 import dev.roxy.kryptonplayer.feature.player.extensions.nameRes
+import dev.roxy.kryptonplayer.feature.player.state.seekAmountFormatted
+import dev.roxy.kryptonplayer.feature.player.state.seekToPositionFormated
 import dev.roxy.kryptonplayer.feature.player.ui.DoubleTapIndicator
 import dev.roxy.kryptonplayer.feature.player.ui.OverlayShowView
 import dev.roxy.kryptonplayer.feature.player.ui.OverlayView
 import dev.roxy.kryptonplayer.feature.player.ui.SeekIndicatorOverlay
 import dev.roxy.kryptonplayer.feature.player.ui.SpeedSliderHUD
 import dev.roxy.kryptonplayer.feature.player.ui.VerticalProgressView
-import dev.roxy.kryptonplayer.feature.player.ui.VideoEqualizerBottomSheet
-import dev.roxy.kryptonplayer.feature.player.ui.controls.CacheDurationBadge
 import dev.roxy.kryptonplayer.feature.player.ui.controls.ControlsBottomView
 import dev.roxy.kryptonplayer.feature.player.ui.controls.ControlsTopView
 import kotlin.time.Duration.Companion.seconds
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Send
@@ -159,7 +158,6 @@ fun MediaPlayerScreen(
         enableVolumeBoost = playerPreferences.enableVolumeBoost,
     )
     player ?: return
-    val playbackSnapshot by player.state.collectAsStateWithLifecycle()
     val metadataState = rememberMetadataState(player)
     val mediaPresentationState = rememberMediaPresentationState(player)
     val seekbarThumbnailState = rememberSeekbarThumbnailState()
@@ -220,7 +218,6 @@ fun MediaPlayerScreen(
     var showLiveLyricsSheet by rememberSaveable { mutableStateOf(false) }
     var showClipMakerSheet by rememberSaveable { mutableStateOf(false) }
     var showRingtoneMakerSheet by rememberSaveable { mutableStateOf(false) }
-    var showVideoEqualizerSheet by rememberSaveable { mutableStateOf(false) }
     val audioOutputState = rememberAudioOutputState()
     var showAudioOutputSheet by rememberSaveable { mutableStateOf(false) }
     val hasLyrics by viewModel.hasLyrics.collectAsStateWithLifecycle()
@@ -308,8 +305,8 @@ fun MediaPlayerScreen(
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 try {
                     qrCodeBitmap = dev.roxy.kryptonplayer.core.ui.utils.QrCodeGenerator.generate(inviteLink, 400)
-                } catch (_: Exception) {
-                    qrCodeBitmap = null
+                } catch (e: Exception) {
+                    e.printStackTrace()
                 }
             }
         } else {
@@ -490,11 +487,6 @@ fun MediaPlayerScreen(
                     mediaPresentationState.position == 0L &&
                     !mediaPresentationState.isPlaying
 
-                val safeTopInset = WindowInsets.systemBars
-                    .union(WindowInsets.displayCutout)
-                    .asPaddingValues()
-                    .calculateTopPadding()
-
                 if (isInitialLoading) {
                     Box(
                         modifier = Modifier
@@ -502,64 +494,52 @@ fun MediaPlayerScreen(
                             .background(
                                 Brush.radialGradient(
                                     colors = listOf(
-                                        Color.White.copy(alpha = 0.06f),
-                                        Color.Black,
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f),
+                                        Color.Black
                                     ),
-                                    radius = 2200f,
-                                ),
+                                    radius = 2200f
+                                )
                             ),
-                        contentAlignment = Alignment.Center,
+                        contentAlignment = Alignment.Center
                     ) {
                         CircularProgressIndicator(
-                            color = Color.White,
-                            strokeWidth = 2.5.dp,
-                            modifier = Modifier.size(36.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            strokeWidth = 4.dp,
+                            modifier = Modifier.size(56.dp)
                         )
                     }
                 } else if (mediaPresentationState.isBuffering) {
-                    Column(
-                        modifier = Modifier.align(Alignment.Center),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        CircularProgressIndicator(
-                            color = Color.White,
-                            strokeWidth = 2.5.dp,
-                            modifier = Modifier.size(36.dp),
-                        )
-                        CacheDurationBadge(
-                            cacheDurationSeconds = playbackSnapshot.cacheDurationSeconds,
-                            isBuffering = true,
-                        )
-                    }
+                    // Separate Buffering overlay if video stalls during playback (matching Nosved Player 1:1)
+                    CircularProgressIndicator(
+                        color = MaterialTheme.colorScheme.primary,
+                        strokeWidth = 4.dp,
+                        modifier = Modifier
+                            .size(56.dp)
+                            .align(Alignment.Center)
+                    )
                 }
 
-                // Compact frosted monochrome hold-to-accelerate capsule (e.g. 2× >>)
+                val playbackSnapshot by player.state.collectAsStateWithLifecycle()
                 AnimatedVisibility(
                     modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = safeTopInset + 14.dp),
+                        .safeDrawingPadding()
+                        .padding(top = 14.dp)
+                        .align(Alignment.TopCenter),
                     visible = tapGestureState.isLongPressGestureInAction,
-                    enter = fadeIn(tween(140)) + scaleIn(
-                        initialScale = 0.86f,
-                        animationSpec = spring(dampingRatio = 0.78f, stiffness = 460f),
-                    ),
-                    exit = fadeOut(tween(120)) + scaleOut(
-                        targetScale = 0.90f,
-                        animationSpec = tween(120),
-                    ),
+                    enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.88f, animationSpec = tween(150, easing = FastOutSlowInEasing)),
+                    exit = fadeOut(tween(100)) + scaleOut(targetScale = 0.90f, animationSpec = tween(120)),
                 ) {
                     SpeedSliderHUD(
                         playbackSpeed = tapGestureState.currentDynamicSpeed,
                     )
                 }
 
-                // Horizontal Swipe Seek Indicator (compact monochrome top-center capsule)
+                // Horizontal Swipe Seek Indicator (TopCenter with 50dp padding matching Nosved Player 1:1)
                 AnimatedVisibility(
                     visible = seekGestureState.isSeeking && seekGestureState.seekAmount != null,
                     enter = fadeIn(animationSpec = tween(120)) + slideInVertically(
                         initialOffsetY = { -it / 3 },
-                        animationSpec = tween(180, easing = FastOutSlowInEasing),
+                        animationSpec = tween(180, easing = androidx.compose.animation.core.FastOutSlowInEasing),
                     ),
                     exit = fadeOut(animationSpec = tween(120)) + slideOutVertically(
                         targetOffsetY = { -it / 3 },
@@ -567,7 +547,7 @@ fun MediaPlayerScreen(
                     ),
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .padding(top = safeTopInset + 16.dp),
+                        .padding(top = 50.dp),
                 ) {
                     val currentPos = mediaPresentationState.position.coerceAtLeast(0L)
                     val totalDur = mediaPresentationState.duration.coerceAtLeast(0L)
@@ -621,6 +601,7 @@ fun MediaPlayerScreen(
                                         overlayView = OverlayView.QUICK_TOOLS
                                     },
                                     decoderText = "HW",
+                                    cacheDurationSeconds = playbackSnapshot.cacheDurationSeconds,
                                     onDecoderClick = {
                                         Toast.makeText(context, "Hardware Decoder (HW)", Toast.LENGTH_SHORT).show()
                                     },
@@ -642,9 +623,7 @@ fun MediaPlayerScreen(
                                         localLikeOverride = !isCurrentMediaLiked
                                         val key = currentMediaUriStr.ifEmpty { metadataState.title ?: "Playing Video" }
                                         viewModel.toggleLikeMedia(metadataState.title ?: "Playing Video", key)
-                                    },
-                                    cacheDurationSeconds = playbackSnapshot.cacheDurationSeconds,
-                                    isBuffering = mediaPresentationState.isBuffering,
+                                    }
                                 )
 
                             }
@@ -722,15 +701,6 @@ fun MediaPlayerScreen(
                                         showAudioOutputSheet = true
                                     },
                                     skipSegments = skipSegments,
-                                    videoAspectOverride = playbackSnapshot.videoAspectOverride,
-                                    onVideoEqualizerClick = {
-                                        controlsVisibilityState.hideControls()
-                                        showVideoEqualizerSheet = true
-                                    },
-                                    onVideoAspectRatioClick = {
-                                        controlsVisibilityState.hideControls()
-                                        overlayView = OverlayView.VIDEO_CONTENT_SCALE
-                                    },
                                 )
                             }
                         },
@@ -767,8 +737,8 @@ fun MediaPlayerScreen(
                                 player.seekTo(safeTarget)
                             },
                             shape = RoundedCornerShape(10.dp),
-                            color = Color.Black.copy(alpha = 0.68f),
-                            border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.22f)),
+                            color = Color(0xEC0D0D10),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
                             shadowElevation = 6.dp,
                         ) {
                             Row(
@@ -820,17 +790,17 @@ fun MediaPlayerScreen(
                         .fillMaxSize()
                         .displayCutoutPadding()
                         .padding(systemBarsPadding.copy(top = 0.dp, bottom = 0.dp))
-                        .padding(horizontal = 18.dp, vertical = 20.dp),
+                        .padding(24.dp),
                 ) {
                     AnimatedVisibility(
                         modifier = Modifier
                             .align(Alignment.CenterStart)
-                            .padding(start = 6.dp),
+                            .padding(start = 12.dp),
                         visible = volumeAndBrightnessGestureState.activeGesture == VerticalGesture.BRIGHTNESS,
-                        enter = fadeIn(tween(durationMillis = 180, easing = LinearOutSlowInEasing)) +
-                            slideInHorizontally(tween(durationMillis = 200, easing = LinearOutSlowInEasing), initialOffsetX = { -it / 2 }),
-                        exit = fadeOut(tween(durationMillis = 200, easing = FastOutSlowInEasing)) +
-                            slideOutHorizontally(tween(durationMillis = 220, easing = FastOutSlowInEasing), targetOffsetX = { -it / 2 }),
+                        enter = fadeIn(tween(durationMillis = 250, easing = LinearOutSlowInEasing)) +
+                            slideInHorizontally(tween(durationMillis = 250, easing = LinearOutSlowInEasing), initialOffsetX = { -it }),
+                        exit = fadeOut(tween(durationMillis = 300, easing = FastOutSlowInEasing)) +
+                            slideOutHorizontally(tween(durationMillis = 300, easing = FastOutSlowInEasing), targetOffsetX = { -it }),
                     ) {
                         VerticalProgressView(
                             value = volumeAndBrightnessGestureState.displayBrightnessPercentage,
@@ -841,12 +811,12 @@ fun MediaPlayerScreen(
                     AnimatedVisibility(
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
-                            .padding(end = 6.dp),
+                            .padding(end = 12.dp),
                         visible = volumeAndBrightnessGestureState.activeGesture == VerticalGesture.VOLUME,
-                        enter = fadeIn(tween(durationMillis = 180, easing = LinearOutSlowInEasing)) +
-                            slideInHorizontally(tween(durationMillis = 200, easing = LinearOutSlowInEasing), initialOffsetX = { it / 2 }),
-                        exit = fadeOut(tween(durationMillis = 200, easing = FastOutSlowInEasing)) +
-                            slideOutHorizontally(tween(durationMillis = 220, easing = FastOutSlowInEasing), targetOffsetX = { it / 2 }),
+                        enter = fadeIn(tween(durationMillis = 250, easing = LinearOutSlowInEasing)) +
+                            slideInHorizontally(tween(durationMillis = 250, easing = LinearOutSlowInEasing), initialOffsetX = { it }),
+                        exit = fadeOut(tween(durationMillis = 300, easing = FastOutSlowInEasing)) +
+                            slideOutHorizontally(tween(durationMillis = 300, easing = FastOutSlowInEasing), targetOffsetX = { it }),
                     ) {
                         VerticalProgressView(
                             value = volumeAndBrightnessGestureState.displayVolumePercentage,
@@ -947,13 +917,6 @@ fun MediaPlayerScreen(
                 )
             }
 
-            if (showVideoEqualizerSheet) {
-                VideoEqualizerBottomSheet(
-                    player = player,
-                    onDismiss = { showVideoEqualizerSheet = false },
-                )
-            }
-
             if (showBookmarkSheet) {
                 val currentMediaUri = mediaPresentationState.currentUri?.toString()?.takeIf { it.isNotBlank() }
                     ?: player.state.value.currentItem?.mediaId?.takeIf { it.isNotBlank() }
@@ -1048,9 +1011,8 @@ fun MediaPlayerScreen(
                 )
             }
 
-            val watchPartyRoomId = uiState.watchPartyRoomId
-            if (showWatchPartyInfoDialog && watchPartyRoomId != null) {
-                val roomId = watchPartyRoomId
+            if (showWatchPartyInfoDialog && uiState.watchPartyRoomId != null) {
+                val roomId = uiState.watchPartyRoomId!!
                 val inviteLink = dev.roxy.kryptonplayer.core.data.network.NetworkConfig.syncJoinUrl(roomId)
                 val clipboardManager = LocalClipboardManager.current
                 val context = LocalContext.current
@@ -1089,10 +1051,9 @@ fun MediaPlayerScreen(
                             }
 
                             // QR Code Image
-                            val currentQrCode = qrCodeBitmap
-                            if (currentQrCode != null) {
+                            if (qrCodeBitmap != null) {
                                 Image(
-                                    bitmap = currentQrCode.asImageBitmap(),
+                                    bitmap = qrCodeBitmap!!.asImageBitmap(),
                                     contentDescription = "Watch Party QR Code",
                                     modifier = Modifier
                                         .size(180.dp)
@@ -1414,14 +1375,14 @@ fun ControlsMiddleView(
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(20.dp, alignment = Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(18.dp, alignment = Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PreviousButton(player = player, modifier = Modifier.size(44.dp))
-        SeekBackButton(player = player, modifier = Modifier.size(46.dp), seekDurationSeconds = seekDurationSeconds, onSeekAnimated = onSeekAnimated)
-        PlayPauseButton(player = player, modifier = Modifier.size(58.dp))
-        SeekForwardButton(player = player, modifier = Modifier.size(46.dp), seekDurationSeconds = seekDurationSeconds, onSeekAnimated = onSeekAnimated)
-        NextButton(player = player, modifier = Modifier.size(44.dp))
+        PreviousButton(player = player, modifier = Modifier.size(46.dp))
+        SeekBackButton(player = player, modifier = Modifier.size(50.dp), seekDurationSeconds = seekDurationSeconds, onSeekAnimated = onSeekAnimated)
+        PlayPauseButton(player = player)
+        SeekForwardButton(player = player, modifier = Modifier.size(50.dp), seekDurationSeconds = seekDurationSeconds, onSeekAnimated = onSeekAnimated)
+        NextButton(player = player, modifier = Modifier.size(46.dp))
     }
 }
 

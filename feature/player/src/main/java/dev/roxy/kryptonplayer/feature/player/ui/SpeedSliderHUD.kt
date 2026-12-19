@@ -1,11 +1,17 @@
 package dev.roxy.kryptonplayer.feature.player.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -75,17 +81,26 @@ fun SpeedSliderHUD(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Text(
-            text = speedLabel,
-            style = TextStyle(
-                color = Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.2.sp,
-                fontFeatureSettings = "tnum",
-            ),
-            maxLines = 1,
-        )
+        AnimatedContent(
+            targetState = speedLabel,
+            transitionSpec = {
+                (fadeIn(tween(110)) + slideInVertically(tween(130)) { it / 3 })
+                    .togetherWith(fadeOut(tween(90)) + slideOutVertically(tween(110)) { -it / 3 })
+            },
+            label = "speedStepTransition",
+        ) { label ->
+            Text(
+                text = label,
+                style = TextStyle(
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.2.sp,
+                    fontFeatureSettings = "tnum",
+                ),
+                maxLines = 1,
+            )
+        }
 
         Row(
             verticalAlignment = Alignment.CenterVertically,

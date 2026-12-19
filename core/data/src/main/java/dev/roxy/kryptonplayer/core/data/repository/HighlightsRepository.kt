@@ -29,10 +29,17 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 interface HighlightsRepository {
-    suspend fun getCombinedHighlights(interests: List<String> = emptyList()): Result<List<EntertainmentHighlight>>
-    suspend fun getHighlights(interests: List<String> = emptyList()): Result<List<EntertainmentHighlight>> =
-        getCombinedHighlights(interests)
-    suspend fun getCelebritySpotlights(): Result<List<CelebritySpotlight>>
+    suspend fun getCombinedHighlights(
+        interests: List<String> = emptyList(),
+        forceRefresh: Boolean = false,
+    ): Result<List<EntertainmentHighlight>>
+    suspend fun getHighlights(
+        interests: List<String> = emptyList(),
+        forceRefresh: Boolean = false,
+    ): Result<List<EntertainmentHighlight>> = getCombinedHighlights(interests, forceRefresh)
+    suspend fun getCelebritySpotlights(forceRefresh: Boolean = false): Result<List<CelebritySpotlight>>
+    fun getCachedHighlights(interests: List<String> = emptyList()): List<EntertainmentHighlight> = emptyList()
+    fun getCachedCelebrities(): List<CelebritySpotlight> = emptyList()
     suspend fun getHighlightDetails(highlightId: String): EntertainmentHighlight?
     suspend fun enrichHighlightDetails(highlight: EntertainmentHighlight): EntertainmentHighlight
     suspend fun getCurrentCountry(): CountryInfo
@@ -62,27 +69,45 @@ class HighlightsRepositoryImpl @Inject constructor(
     private val countryDetector: CountryDetector,
 ) : HighlightsRepository {
 
+    @Volatile
     private var cachedHighlights: List<EntertainmentHighlight> = emptyList()
+    @Volatile
+    private var cachedHighlightsAtMs: Long = 0L
+    @Volatile
     private var cachedCelebrities: List<CelebritySpotlight> = emptyList()
+    @Volatile
+    private var cachedCelebritiesAtMs: Long = 0L
+    @Volatile
     private var cachedInterests: List<String> = emptyList()
+    @Volatile
     private var activeCountry: CountryInfo? = null
 
     private val feedClient: OkHttpClient by lazy {
         okHttpClient.newBuilder()
-            .connectTimeout(6, TimeUnit.SECONDS)
-            .readTimeout(7, TimeUnit.SECONDS)
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(5, TimeUnit.SECONDS)
             .followRedirects(true)
             .build()
     }
 
-    override suspend fun getHighlights(interests: List<String>): Result<List<EntertainmentHighlight>> =
-        getCombinedHighlights(interests)
+    override fun getCachedHighlights(interests: List<String>): List<EntertainmentHighlight> {
+        val normalized = interests.map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
+        return if (cachedHighlights.isNotEmpty() && normalized == cachedInterests) cachedHighlights else emptyList()
+    }
+
+    override fun getCachedCelebrities(): List<CelebritySpotlight> = cachedCelebrities
+
+    override suspend fun getHighlights(interests: List<String>, forceRefresh: Boolean): Result<List<EntertainmentHighlight>> =
+        getCombinedHighlights(interests, forceRefresh)
 
     override suspend fun getCurrentCountry(): CountryInfo {
         return activeCountry ?: countryDetector.detectCountry().also { activeCountry = it }
     }
 
-    override suspend fun getCombinedHighlights(interests: List<String>): Result<List<EntertainmentHighlight>> =
+    override suspend fun getCombinedHighlights(
+        interests: List<String>,
+        forceRefresh: Boolean,
+    ): Result<List<EntertainmentHighlight>> =
         withContext(Dispatchers.IO) {
             try {
                 val normalizedInterests = interests
@@ -90,22 +115,31 @@ class HighlightsRepositoryImpl @Inject constructor(
                     .filter { it.isNotBlank() }
                     .distinctBy { it.lowercase() }
 
+                val nowMs = System.currentTimeMillis()
+                if (!forceRefresh &&
+                    cachedHighlights.isNotEmpty() &&
+                    normalizedInterests == cachedInterests &&
+                    nowMs - cachedHighlightsAtMs < CACHE_TTL_MS
+                ) {
+                    return@withContext Result.success(cachedHighlights)
+                }
+
                 val country = getCurrentCountry()
                 val rawPool = mutableListOf<EntertainmentHighlight>()
 
                 coroutineScope {
                     val upcomingDeferred = async {
-                        withTimeoutOrNull(6500L) {
+                        withTimeoutOrNull(4500L) {
                             tmdbRepository.getUpcomingMovies(1).getOrElse { emptyList() }
                         } ?: emptyList()
                     }
                     val trendingDeferred = async {
-                        withTimeoutOrNull(6500L) {
+                        withTimeoutOrNull(4500L) {
                             tmdbRepository.getTrendingMovies(1).getOrElse { emptyList() }
                         } ?: emptyList()
                     }
                     val popularDeferred = async {
-                        withTimeoutOrNull(6500L) {
+                        withTimeoutOrNull(4500L) {
                             tmdbRepository.getPopularMovies(1).getOrElse { emptyList() }
                         } ?: emptyList()
                     }
@@ -188,22 +222,28 @@ class HighlightsRepositoryImpl @Inject constructor(
 
                 val ranked = rankAndInterleaveHighlights(rawPool, normalizedInterests)
                 cachedHighlights = ranked
+                cachedHighlightsAtMs = System.currentTimeMillis()
                 cachedInterests = normalizedInterests
                 Result.success(ranked)
             } catch (_: Exception) {
                 val country = getCurrentCountry()
                 val fallback = getCuratedHighlightsFallback(country)
                 cachedHighlights = fallback
+                cachedHighlightsAtMs = System.currentTimeMillis()
                 Result.success(fallback)
             }
         }
 
-    override suspend fun getCelebritySpotlights(): Result<List<CelebritySpotlight>> = withContext(Dispatchers.IO) {
+    override suspend fun getCelebritySpotlights(forceRefresh: Boolean): Result<List<CelebritySpotlight>> = withContext(Dispatchers.IO) {
         try {
+            val nowMs = System.currentTimeMillis()
+            if (!forceRefresh && cachedCelebrities.isNotEmpty() && nowMs - cachedCelebritiesAtMs < CACHE_TTL_MS) {
+                return@withContext Result.success(cachedCelebrities)
+            }
             val country = getCurrentCountry()
             val celebs = mutableListOf<CelebritySpotlight>()
 
-            val popularPeople = withTimeoutOrNull(6000L) {
+            val popularPeople = withTimeoutOrNull(4500L) {
                 tmdbRepository.getPopularPeople(1).getOrNull()
             }
             if (!popularPeople.isNullOrEmpty()) {
@@ -228,11 +268,13 @@ class HighlightsRepositoryImpl @Inject constructor(
             }
 
             cachedCelebrities = celebs
+            cachedCelebritiesAtMs = System.currentTimeMillis()
             Result.success(celebs)
         } catch (_: Exception) {
             val country = getCurrentCountry()
             val fallback = getRegionalCelebrities(country)
             cachedCelebrities = fallback
+            cachedCelebritiesAtMs = System.currentTimeMillis()
             Result.success(fallback)
         }
     }
@@ -483,15 +525,8 @@ class HighlightsRepositoryImpl @Inject constructor(
         val combined = (interestMatched.take(6) + upcoming.take(6) + trending.take(6))
             .distinctBy { it.id }
 
-        // Preload reviews for the top 4 movie highlights concurrently for fast review snippets
-        val preloadedReviews = combined.take(4).map { movie ->
-            async {
-                val reviews = withTimeoutOrNull(3500L) {
-                    tmdbRepository.getReviews(movie.id, false).getOrNull()
-                }?.mapNotNull { it.toHighlightReview() }?.take(3) ?: emptyList()
-                movie.id to reviews
-            }
-        }.awaitAll().toMap()
+        // Reviews load on-demand in enrichHighlightDetails() so initial Highlights feed stays instant
+        val preloadedReviews: Map<Int, List<HighlightReview>> = emptyMap()
 
         val upcomingIds = upcoming.map { it.id }.toSet()
 
@@ -842,13 +877,14 @@ class HighlightsRepositoryImpl @Inject constructor(
             }
         }
 
-        // Resolve artwork across all missing-banner articles with bounded concurrency (no 6-item cap)
+        // Resolve artwork for top missing-banner articles with tight timeouts & concurrency;
+        // remaining cards immediately use the verified TMDB cinema art pool (zero 10-35s waterfall).
         val needArtIndices = catalogMatched.indices
             .filter { idx -> catalogMatched[idx].bannerUrl.isNullOrBlank() }
-            .take(24)
+            .take(6)
             .toSet()
 
-        val concurrencyGate = Semaphore(5)
+        val concurrencyGate = Semaphore(6)
         val resolvedArt = if (needArtIndices.isEmpty()) {
             emptyMap()
         } else {
@@ -858,7 +894,7 @@ class HighlightsRepositoryImpl @Inject constructor(
                         var updated = catalogMatched[idx]
                         val query = extractSearchCandidate(updated.title)
                         val match = if (query.isNotBlank()) {
-                            withTimeoutOrNull(2800L) {
+                            withTimeoutOrNull(1600L) {
                                 tmdbRepository.searchMulti(query, 1).getOrNull()
                             }?.firstOrNull()
                         } else null
@@ -867,7 +903,7 @@ class HighlightsRepositoryImpl @Inject constructor(
                             is TmdbSearchResult.Movie -> {
                                 val poster = match.poster_path?.let { NetworkConfig.tmdbImageUrl("w780", it) }
                                     ?.let(::sanitizeArtworkUrl)
-                                val detailsBackdrop = withTimeoutOrNull(2400L) {
+                                val detailsBackdrop = withTimeoutOrNull(1400L) {
                                     tmdbRepository.getMovieDetails(match.id).getOrNull()?.backdrop_path
                                         ?.let { NetworkConfig.tmdbImageUrl("w1280", it) }
                                 }?.let(::sanitizeArtworkUrl)
@@ -885,7 +921,7 @@ class HighlightsRepositoryImpl @Inject constructor(
                             is TmdbSearchResult.TvShow -> {
                                 val poster = match.poster_path?.let { NetworkConfig.tmdbImageUrl("w780", it) }
                                     ?.let(::sanitizeArtworkUrl)
-                                val detailsBackdrop = withTimeoutOrNull(2400L) {
+                                val detailsBackdrop = withTimeoutOrNull(1400L) {
                                     tmdbRepository.getTvShowDetails(match.id).getOrNull()?.backdrop_path
                                         ?.let { NetworkConfig.tmdbImageUrl("w1280", it) }
                                 }?.let(::sanitizeArtworkUrl)
@@ -919,7 +955,7 @@ class HighlightsRepositoryImpl @Inject constructor(
                             !directUrl.isNullOrBlank() &&
                             !directUrl.contains("news.google.com", ignoreCase = true)
                         ) {
-                            val ogMeta = withTimeoutOrNull(2500L) { fetchArticleOpenGraphMeta(directUrl) }
+                            val ogMeta = withTimeoutOrNull(1500L) { fetchArticleOpenGraphMeta(directUrl) }
                             val ogImage = sanitizeArtworkUrl(ogMeta?.ogImage)
                             val ogDesc = ogMeta?.description?.takeIf { it.length > 50 }
                             if (ogImage != null || ogDesc != null) {
@@ -1341,6 +1377,7 @@ class HighlightsRepositoryImpl @Inject constructor(
     )
 
     companion object {
+        private const val CACHE_TTL_MS = 10 * 60_000L
         private val STOP_WORDS = setOf(
             "with", "that", "this", "from", "about", "after", "before", "review", "trailer",
             "movie", "movies", "film", "films", "news", "first", "look", "recap", "release",

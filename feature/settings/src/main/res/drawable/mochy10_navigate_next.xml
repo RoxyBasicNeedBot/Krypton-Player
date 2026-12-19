@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ported from Mochy Music v10.4.0 (5812043e), GPL-3.0: https://github.com/realidkroo/Mochy-Music -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24.0dip"
+    android:height="24.0dip"
+    android:autoMirrored="true"
+    android:viewportWidth="960.0"
+    android:viewportHeight="960.0">
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M376,720L320,664L504,480L320,296L376,240L616,480L376,720Z" />
+</vector>

@@ -1,19 +1,23 @@
+// Ported and adapted from Mochi Music v10.4.0 (commit 5812043e, GPL-3.0):
+// ui/screens/settings/MochySettingsScreen.kt, SettingsGridView.kt,
+// SettingsPane.kt, SettingsRows.kt, SettingsRecommendations.kt & SettingsCatalog.kt
+// Copyright (c) Mochy Music contributors. Adapted for Krypton Player under GPL-3.0.
+
 package dev.roxy.kryptonplayer.settings.composables
 
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.os.Build
 import androidx.activity.compose.BackHandler
-import androidx.annotation.DrawableRes
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -22,14 +26,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -54,9 +53,9 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -78,21 +77,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -102,39 +103,58 @@ import com.airbnb.lottie.compose.LottieConstants
 import dev.roxy.kryptonplayer.core.data.update.UpdateState
 import dev.roxy.kryptonplayer.core.ui.R
 import dev.roxy.kryptonplayer.core.ui.components.LottieStickerImage
-import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsCard
 import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsColors
-import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsHighlight
 import dev.roxy.kryptonplayer.core.ui.components.MochyScrollBlurHeader
-import dev.roxy.kryptonplayer.core.ui.components.mochyItemPress
 import dev.roxy.kryptonplayer.core.ui.components.mochyScrollFadeEdge
 import dev.roxy.kryptonplayer.core.ui.components.rememberMochyCollapseProgress
 import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
 import dev.roxy.kryptonplayer.core.ui.liquidglass.layerBackdrop
 import dev.roxy.kryptonplayer.core.ui.liquidglass.rememberBackdrop
 import dev.roxy.kryptonplayer.settings.Setting
+import dev.roxy.kryptonplayer.settings.composables.settings.KryptonLocalizedLabels
+import dev.roxy.kryptonplayer.settings.composables.settings.KryptonSettingsGridContent
+import dev.roxy.kryptonplayer.settings.composables.settings.KryptonSettingsListContent
+import dev.roxy.kryptonplayer.settings.composables.settings.KryptonSettingsViewSwitcher
+import dev.roxy.kryptonplayer.settings.composables.settings.SettingsPaneSection
+import dev.roxy.kryptonplayer.settings.composables.settings.SettingsSearchEmptyCard
+import dev.roxy.kryptonplayer.settings.composables.settings.buildKryptonRecommendations
+import dev.roxy.kryptonplayer.settings.composables.settings.buildKryptonSettingsLookup
+import dev.roxy.kryptonplayer.settings.composables.settings.buildListSettingsGroups
+import dev.roxy.kryptonplayer.settings.composables.settings.buildSubSettingsCatalog
+import dev.roxy.kryptonplayer.settings.composables.settings.dismissRecommendationPref
+import dev.roxy.kryptonplayer.settings.composables.settings.readDismissedRecommendations
+import dev.roxy.kryptonplayer.settings.composables.settings.readHideRecommendationsCard
+import dev.roxy.kryptonplayer.settings.composables.settings.readSettingsGridViewPref
+import dev.roxy.kryptonplayer.settings.composables.settings.resetRecommendationsPrefs
+import dev.roxy.kryptonplayer.settings.composables.settings.writeHideRecommendationsCard
+import dev.roxy.kryptonplayer.settings.composables.settings.writeSettingsGridViewPref
 import kotlin.math.PI
 import kotlin.math.sin
 
-private val SettingsPagePadding = 18.dp
-private val SettingsActionButtonSize = 40.dp
+private val SettingsPagePadding = 16.dp
+private val SettingsActionButtonSize = 38.dp
+private val SettingsHeaderButtonGap = 6.dp
 private val SettingsHeaderTopPadding = 12.dp
 private val SettingsActionCenterY = SettingsHeaderTopPadding + SettingsActionButtonSize / 2
 private val SettingsExpandedTitleTop = SettingsHeaderTopPadding + SettingsActionButtonSize + 12.dp
-private val SettingsCollapsedTitleX = SettingsActionButtonSize + 12.dp
-private val SettingsExpandedHeaderHeight = 116.dp
-private val SettingsSearchBarHeight = 48.dp
+private val SettingsCollapsedTitleX = SettingsActionButtonSize + 10.dp
+private val SettingsExpandedHeaderHeight = 114.dp
+private val SettingsSearchBarHeight = 46.dp
 private val SettingsSearchGap = 14.dp
-private const val SettingsCollapsedTitleScale = 0.64f
+private const val SettingsCollapsedTitleScale = 0.56f
 private const val SettingsTitleMorphMaxBlurPx = 6f
 private val SettingsOverlayEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+private val SettingsUpdateAccent = Color(0xFF4ADE80)
 
 /**
- * Dedicated "App Settings" screen opened from Mochi Hub:
- * - Cold matte obsidian cards without harsh edge highlights
- * - Latch-and-settle collapsing header with Mochi rolling gear accent
- * - Deep indexed search across all 15 categories AND sub-settings (auto-scroll + pulse on arrival)
- * - Icon micro-animations via [AnimatedSettingsIcon] + Lottie empty state
+ * Dedicated "App Settings" directory screen modeled after Mochi Music v10.4.0 (`5812043e`, GPL-3.0):
+ * - Collapsing frosted blur top header ([MochyScrollBlurHeader] + sibling `layerBackdrop`) with
+ *   warping search pill, Grid/List mode toggle, and quick-actions menu
+ * - Persisted Grid ↔ List directory mode (`MODE_PRIVATE` SharedPreferences) with spring view switcher
+ * - Mochi v10.4.0 asymmetric Grid View with cached `drawWithCache` vector artworks and spring press bounce
+ * - Mochi v10.4.0 grouped List View (`SettingsPane`) with hairline dividers & trailing chevrons
+ * - Dismissible Quick Setup / Recommended strip adapted for Krypton Player
+ * - Instant deep search across all 15 [Setting] categories, App Updates, and sub-setting controls
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -147,6 +167,8 @@ fun AllSettingsContent(
     onMoreMenuClick: () -> Unit,
     moreMenuContent: @Composable () -> Unit,
 ) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
     val listState = rememberLazyListState()
     val backdrop = rememberBackdrop(MochiSettingsColors.Canvas)
@@ -155,12 +177,38 @@ fun AllSettingsContent(
     val collapseProgress by collapse
     var titleHeightPx by remember { mutableIntStateOf(0) }
 
+    var isGridView by remember { mutableStateOf(readSettingsGridViewPref(context)) }
+    var dismissedTips by remember { mutableStateOf(readDismissedRecommendations(context)) }
+    var hideTipsCard by remember { mutableStateOf(readHideRecommendationsCard(context)) }
+
+    val setGridView: (Boolean) -> Unit = { grid ->
+        if (isGridView != grid) {
+            isGridView = grid
+            writeSettingsGridViewPref(context, grid)
+        }
+    }
+
+    val dismissTip: (String) -> Unit = { id ->
+        dismissedTips = dismissRecommendationPref(context, id)
+    }
+
+    val hideAllTips: () -> Unit = {
+        hideTipsCard = true
+        writeHideRecommendationsCard(context, true)
+    }
+
+    val restoreTips: () -> Unit = {
+        dismissedTips = emptySet()
+        hideTipsCard = false
+        resetRecommendationsPrefs(context)
+    }
+
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var isSearchFocused by remember { mutableStateOf(false) }
     var searchOverlayVisible by rememberSaveable { mutableStateOf(false) }
     val overlayFocusRequester = remember { FocusRequester() }
 
-    // Only auto-dismiss floating overlay when header expands AND user isn't actively typing/searching.
+    // Only auto-dismiss floating overlay when header expands AND user isn't actively searching.
     LaunchedEffect(collapse) {
         snapshotFlow { collapse.value < 0.45f }.collect { expanded ->
             if (expanded && !isSearchFocused && searchQuery.isBlank()) {
@@ -182,221 +230,59 @@ fun AllSettingsContent(
         focusManager.clearFocus()
     }
 
-    val isChecking = updateState is UpdateState.Checking
-    val updateSubtitle = when (val state = updateState) {
-        is UpdateState.Checking -> "Checking for updates..."
-        is UpdateState.Available -> "Update v${state.info.versionName} available"
-        is UpdateState.Downloading -> {
-            if (state.progress in 0..100) "Downloading ${state.progress}%" else "Downloading update..."
-        }
-        is UpdateState.ReadyToInstall -> "Tap to install downloaded update"
-        else -> "Current version v$appVersion"
-    }
+    val labels = KryptonLocalizedLabels(
+        appearanceName = stringResource(id = R.string.appearance_name),
+        mediaLibraryName = stringResource(id = R.string.media_library),
+        mediaLibraryDesc = stringResource(id = R.string.media_library_description),
+        playerName = stringResource(id = R.string.player_name),
+        playerDesc = stringResource(id = R.string.player_description),
+        gesturesName = stringResource(id = R.string.gestures_name),
+        gesturesDesc = stringResource(id = R.string.gestures_description),
+        audioName = stringResource(id = R.string.audio),
+        audioDesc = stringResource(id = R.string.audio_desc),
+        decoderName = stringResource(id = R.string.decoder),
+        decoderDesc = stringResource(id = R.string.decoder_desc),
+        subtitleName = stringResource(id = R.string.subtitle),
+        subtitleDesc = stringResource(id = R.string.subtitle_desc),
+        generalName = stringResource(id = R.string.general_name),
+        generalDesc = stringResource(id = R.string.general_description),
+        aboutName = stringResource(id = R.string.about_name),
+    )
 
-    val appearanceName = stringResource(id = R.string.appearance_name)
-    val mediaLibraryName = stringResource(id = R.string.media_library)
-    val mediaLibraryDesc = stringResource(id = R.string.media_library_description)
-    val playerName = stringResource(id = R.string.player_name)
-    val playerDesc = stringResource(id = R.string.player_description)
-    val gesturesName = stringResource(id = R.string.gestures_name)
-    val gesturesDesc = stringResource(id = R.string.gestures_description)
-    val audioName = stringResource(id = R.string.audio)
-    val audioDesc = stringResource(id = R.string.audio_desc)
-    val decoderName = stringResource(id = R.string.decoder)
-    val decoderDesc = stringResource(id = R.string.decoder_desc)
-    val subtitleName = stringResource(id = R.string.subtitle)
-    val subtitleDesc = stringResource(id = R.string.subtitle_desc)
-    val generalName = stringResource(id = R.string.general_name)
-    val generalDesc = stringResource(id = R.string.general_description)
-    val aboutName = stringResource(id = R.string.about_name)
-
-    val groups = remember(
-        appearanceName, mediaLibraryName, mediaLibraryDesc, playerName, playerDesc,
-        gesturesName, gesturesDesc, audioName, audioDesc, decoderName, decoderDesc,
-        subtitleName, subtitleDesc, generalName, generalDesc, aboutName,
-        updateSubtitle, isChecking,
-    ) {
-        listOf(
-            AllSettingsGroup(
-                title = "Customisation & Interface",
-                items = listOf(
-                    AllSettingsRowItem(
-                        title = appearanceName,
-                        subtitle = "Pure black, blur glass, palettes, dock & slider",
-                        keywords = "theme dark amoled pure black dynamic color blur frosted dock slider font mesh",
-                        iconRes = R.drawable.mochy_ic_discover_tune,
-                        animation = SettingsIconAnimation.PULSE,
-                        testTag = "setting_appearance",
-                        onClick = { onItemClick(Setting.APPEARANCE) },
-                    ),
-                    AllSettingsRowItem(
-                        title = mediaLibraryName,
-                        subtitle = mediaLibraryDesc,
-                        keywords = "folders hidden directories thumbnails first frame hybrid last played scan",
-                        iconRes = R.drawable.folder_thumb,
-                        animation = SettingsIconAnimation.GROW,
-                        testTag = "setting_media_library",
-                        onClick = { onItemClick(Setting.MEDIA_LIBRARY) },
-                    ),
-                    AllSettingsRowItem(
-                        title = "Storage & Cache",
-                        subtitle = "Manage downloads, cache & local storage",
-                        keywords = "storage telegram cache limit auto delete wifi mobile network",
-                        iconRes = R.drawable.storage,
-                        animation = SettingsIconAnimation.SWIPE,
-                        testTag = "setting_storage",
-                        onClick = { onItemClick(Setting.STORAGE) },
-                    ),
-                ),
-            ),
-            AllSettingsGroup(
-                title = "Playback & App Behaviour",
-                items = listOf(
-                    AllSettingsRowItem(
-                        title = playerName,
-                        subtitle = playerDesc,
-                        keywords = "pip picture in picture autoplay speed background orientation resume seekbar thumbnails",
-                        iconRes = R.drawable.mochy_ic_autoplay,
-                        animation = SettingsIconAnimation.BOUNCE,
-                        testTag = "setting_player",
-                        onClick = { onItemClick(Setting.PLAYER) },
-                    ),
-                    AllSettingsRowItem(
-                        title = gesturesName,
-                        subtitle = gesturesDesc,
-                        keywords = "swipe seek volume brightness double tap pinch zoom pan long press sensitivity",
-                        iconRes = R.drawable.mochy_swipe,
-                        animation = SettingsIconAnimation.SWIPE,
-                        testTag = "setting_gestures",
-                        onClick = { onItemClick(Setting.GESTURES) },
-                    ),
-                    AllSettingsRowItem(
-                        title = audioName,
-                        subtitle = audioDesc,
-                        keywords = "volume boost equalizer audio focus headset bluetooth track language",
-                        iconRes = R.drawable.mochy_ic_graphic_eq,
-                        animation = SettingsIconAnimation.BOUNCE,
-                        testTag = "setting_audio",
-                        onClick = { onItemClick(Setting.AUDIO) },
-                    ),
-                    AllSettingsRowItem(
-                        title = decoderName,
-                        subtitle = decoderDesc,
-                        keywords = "hardware software libmpv ffmpeg priority codecs",
-                        iconRes = R.drawable.mochy_ic_memory,
-                        animation = SettingsIconAnimation.SLIDE_UP,
-                        testTag = "setting_decoder",
-                        onClick = { onItemClick(Setting.DECODER) },
-                    ),
-                    AllSettingsRowItem(
-                        title = subtitleName,
-                        subtitle = subtitleDesc,
-                        keywords = "ass ssa font size bold encoding charset caption ai translate cache",
-                        iconRes = R.drawable.mochy_ic_translate,
-                        animation = SettingsIconAnimation.PULSE,
-                        testTag = "setting_subtitle",
-                        onClick = { onItemClick(Setting.SUBTITLE) },
-                    ),
-                    AllSettingsRowItem(
-                        title = "Lyrics",
-                        subtitle = "Karaoke live glow, blur, providers & font size",
-                        keywords = "karaoke lrclib betterlyrics kugou paxsenix netease romanize line spacing auto scroll",
-                        iconRes = R.drawable.mochy_lyrics_card,
-                        animation = SettingsIconAnimation.PULSE,
-                        testTag = "setting_lyrics",
-                        onClick = { onItemClick(Setting.LYRICS) },
-                    ),
-                    AllSettingsRowItem(
-                        title = "Watch Party",
-                        subtitle = "Telegram Cloud & synchronized playback",
-                        keywords = "telegram cloud tdlib room stream together",
-                        iconRes = R.drawable.sync,
-                        animation = SettingsIconAnimation.SPIN,
-                        testTag = "setting_watch_party",
-                        onClick = { onItemClick(Setting.WATCH_PARTY) },
-                    ),
-                    AllSettingsRowItem(
-                        title = "Discord Rich Presence",
-                        subtitle = "Live Watching status, profile & custom RPC layout",
-                        keywords = "discord rpc rich presence status watching playing profile oauth",
-                        iconRes = NextIcons.Discord,
-                        animation = SettingsIconAnimation.PULSE,
-                        testTag = "setting_discord",
-                        onClick = { onItemClick(Setting.DISCORD) },
-                    ),
-                ),
-            ),
-            AllSettingsGroup(
-                title = "System & Data",
-                items = listOf(
-                    AllSettingsRowItem(
-                        title = generalName,
-                        subtitle = generalDesc,
-                        keywords = "reset preferences clear thumbnail cache onboarding user profile",
-                        iconRes = R.drawable.mochy_ic_support,
-                        animation = SettingsIconAnimation.SPIN,
-                        testTag = "setting_general",
-                        onClick = { onItemClick(Setting.GENERAL) },
-                    ),
-                    AllSettingsRowItem(
-                        title = "Statistics",
-                        subtitle = "Watch history & folder breakdown",
-                        keywords = "stats wrapped watch time history total played",
-                        iconRes = R.drawable.mochy_ic_watch_time,
-                        animation = SettingsIconAnimation.GROW,
-                        testTag = "setting_stats",
-                        onClick = { onItemClick(Setting.STATS) },
-                    ),
-                    AllSettingsRowItem(
-                        title = "Backup & Restore",
-                        subtitle = "Export, import & migrate preferences",
-                        keywords = "zip export import backup restore history database",
-                        iconRes = R.drawable.mochy_ic_replay,
-                        animation = SettingsIconAnimation.SLIDE_UP,
-                        testTag = "setting_backup_restore",
-                        onClick = { onItemClick(Setting.BACKUP_RESTORE) },
-                    ),
-                ),
-            ),
-            AllSettingsGroup(
-                title = "Updates, Credits & About",
-                items = listOf(
-                    AllSettingsRowItem(
-                        title = "Updates",
-                        subtitle = updateSubtitle,
-                        keywords = "check version release changelog download install",
-                        iconRes = R.drawable.mochy_app_update,
-                        animation = SettingsIconAnimation.SLIDE_UP,
-                        isLoading = isChecking,
-                        testTag = "setting_check_updates",
-                        onClick = onUpdateAction,
-                    ),
-                    AllSettingsRowItem(
-                        title = aboutName,
-                        subtitle = "Lead developer, contributors, support & licenses",
-                        keywords = "roxy github telegram credits libraries open source licenses",
-                        iconRes = R.drawable.mochy_ic_license,
-                        animation = SettingsIconAnimation.FLIP,
-                        testTag = "setting_about",
-                        onClick = { onItemClick(Setting.ABOUT) },
-                    ),
-                ),
-            ),
+    val settingsLookup = remember(labels, updateState, appVersion, onItemClick, onUpdateAction) {
+        buildKryptonSettingsLookup(
+            labels = labels,
+            updateState = updateState,
+            appVersion = appVersion,
+            onItemClick = onItemClick,
+            onUpdateAction = onUpdateAction,
         )
     }
 
-    val subItemsCatalog = remember {
+    val listGroups = remember(settingsLookup) {
+        buildListSettingsGroups(settingsLookup)
+    }
+
+    val allRecommendations = remember(onItemClick) {
+        buildKryptonRecommendations(onItemClick)
+    }
+
+    val visibleRecommendations = remember(allRecommendations, dismissedTips) {
+        allRecommendations.filterNot { it.id in dismissedTips }
+    }
+
+    val subItemsCatalog = remember(onItemClick) {
         buildSubSettingsCatalog(onItemClick)
     }
 
-    val matchedCategories = remember(searchQuery, groups) {
+    val matchedCategories = remember(searchQuery, listGroups) {
         val terms = searchQuery.trim().lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
         if (terms.isEmpty()) {
             emptyList()
         } else {
-            groups.flatMap { group ->
+            listGroups.flatMap { group ->
                 group.items.filter { item ->
-                    val haystack = "${item.title} ${item.subtitle} ${item.keywords} ${group.title}".lowercase()
+                    val haystack = "${item.title} ${item.shortTitle} ${item.subtitle} ${item.shortSubtitle} ${item.keywords} ${group.title}".lowercase()
                     terms.all { term -> haystack.contains(term) }
                 }
             }
@@ -409,10 +295,18 @@ fun AllSettingsContent(
             emptyList()
         } else {
             subItemsCatalog.filter { entry ->
-                val haystack = "${entry.title} ${entry.subtitle} ${entry.categoryLabel} ${entry.keywords}".lowercase()
+                val haystack = "${entry.title} ${entry.subtitle} ${entry.categoryLabel.orEmpty()} ${entry.keywords}".lowercase()
                 terms.all { term -> haystack.contains(term) }
             }
         }
+    }
+
+    val hasActiveUpdateBanner = when (updateState) {
+        is UpdateState.Available,
+        is UpdateState.Downloading,
+        is UpdateState.ReadyToInstall,
+        -> true
+        else -> false
     }
 
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -423,6 +317,7 @@ fun AllSettingsContent(
             .fillMaxSize()
             .background(MochiSettingsColors.Canvas),
     ) {
+        // Sibling Layer 1: Backdrop capture container wrapping only scrollable directory content
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -465,7 +360,7 @@ fun AllSettingsContent(
                     } else {
                         if (matchedCategories.isNotEmpty()) {
                             item(key = "all_settings_search_categories") {
-                                AllSettingsCardGroup(
+                                SettingsPaneSection(
                                     title = "Categories",
                                     items = matchedCategories,
                                     modifier = Modifier.animateItem(),
@@ -474,7 +369,7 @@ fun AllSettingsContent(
                         }
                         if (matchedSubItems.isNotEmpty()) {
                             item(key = "all_settings_search_subitems") {
-                                AllSettingsCardGroup(
+                                SettingsPaneSection(
                                     title = "Sub-Settings",
                                     items = matchedSubItems,
                                     modifier = Modifier.animateItem(),
@@ -483,18 +378,58 @@ fun AllSettingsContent(
                         }
                     }
                 } else {
-                    groups.forEachIndexed { idx, group ->
-                        item(key = "group_${group.title}") {
-                            MochyStaggeredReveal(
-                                index = idx,
+                    if (hasActiveUpdateBanner) {
+                        item(key = "all_settings_update_banner") {
+                            SettingsUpdateBanner(
+                                updateState = updateState,
+                                appVersion = appVersion,
+                                onClick = onUpdateAction,
                                 modifier = Modifier.animateItem(),
-                            ) {
-                                AllSettingsCardGroup(
-                                    title = group.title,
-                                    items = group.items,
+                            )
+                        }
+                    }
+
+                    item(key = "all_settings_directory_content") {
+                        AnimatedContent(
+                            targetState = isGridView,
+                            transitionSpec = {
+                                (fadeIn(tween(240, easing = SettingsOverlayEasing)) +
+                                    scaleIn(tween(260, easing = SettingsOverlayEasing), initialScale = 0.97f))
+                                    .togetherWith(
+                                        fadeOut(tween(170)) +
+                                            scaleOut(tween(170), targetScale = 0.98f),
+                                    )
+                            },
+                            label = "settings_grid_list_switch",
+                        ) { gridMode ->
+                            if (gridMode) {
+                                KryptonSettingsGridContent(
+                                    lookup = settingsLookup,
+                                    recommendations = visibleRecommendations,
+                                    hideRecommendationsCard = hideTipsCard,
+                                    onDismissRecommendation = dismissTip,
+                                    onDismissAllRecommendations = hideAllTips,
+                                )
+                            } else {
+                                KryptonSettingsListContent(
+                                    groups = listGroups,
+                                    recommendations = visibleRecommendations,
+                                    hideRecommendationsCard = hideTipsCard,
+                                    onDismissRecommendation = dismissTip,
+                                    onDismissAllRecommendations = hideAllTips,
                                 )
                             }
                         }
+                    }
+
+                    item(key = "all_settings_view_switcher") {
+                        KryptonSettingsViewSwitcher(
+                            isGridView = isGridView,
+                            onSelectGrid = setGridView,
+                            showRestoreTips = hideTipsCard || visibleRecommendations.isEmpty(),
+                            onRestoreTips = restoreTips,
+                            modifier = Modifier.animateItem(),
+                        )
                     }
                 }
 
@@ -504,7 +439,7 @@ fun AllSettingsContent(
             }
         }
 
-        // Progressive blur & seamless fade scrim behind the collapsing header
+        // Sibling Layer 2: Progressive frosted blur scrim behind the collapsing header (never self-samples)
         MochyScrollBlurHeader(
             scrollFraction = collapseProgress,
             backdrop = backdrop,
@@ -518,11 +453,17 @@ fun AllSettingsContent(
                     .fillMaxWidth()
                     .widthIn(max = 640.dp)
                     .align(Alignment.Center)
-                    .height(lerpDp(SettingsExpandedHeaderHeight, SettingsHeaderTopPadding + SettingsActionButtonSize + 14.dp, collapseProgress)),
+                    .height(
+                        lerpDp(
+                            SettingsExpandedHeaderHeight,
+                            SettingsHeaderTopPadding + SettingsActionButtonSize + 14.dp,
+                            collapseProgress,
+                        ),
+                    ),
             )
         }
 
-        // Fixed header buttons + smooth diagonal morphing title + warping Search pill
+        // Sibling Layer 3: Fixed header buttons + morphing title + view toggle + warping Search pill
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
@@ -530,12 +471,20 @@ fun AllSettingsContent(
                 .align(Alignment.TopCenter),
         ) {
             val headerScopeMaxWidth = maxWidth
+            val titleMaxWidth = ((headerScopeMaxWidth -
+                SettingsPagePadding * 2 -
+                SettingsCollapsedTitleX -
+                SettingsActionButtonSize * 3 -
+                SettingsHeaderButtonGap * 2 -
+                12.dp) / SettingsCollapsedTitleScale).coerceAtLeast(140.dp)
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
                     .padding(horizontal = SettingsPagePadding),
             ) {
+                // Back button
                 Surface(
                     shape = CircleShape,
                     color = MochiSettingsColors.CardElevated.copy(alpha = 0.92f),
@@ -558,10 +507,13 @@ fun AllSettingsContent(
                     }
                 }
 
-                Box(
+                // Right action cluster: Grid/List mode toggle + More menu
+                Row(
                     modifier = Modifier
                         .padding(top = SettingsHeaderTopPadding)
                         .align(Alignment.TopEnd),
+                    horizontalArrangement = Arrangement.spacedBy(SettingsHeaderButtonGap),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Surface(
                         shape = CircleShape,
@@ -570,25 +522,63 @@ fun AllSettingsContent(
                         modifier = Modifier.size(SettingsActionButtonSize),
                     ) {
                         IconButton(
-                            onClick = onMoreMenuClick,
-                            modifier = Modifier.testTag("all_settings_more_button"),
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                setGridView(!isGridView)
+                            },
+                            modifier = Modifier.testTag("all_settings_view_toggle_button"),
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.MoreVert,
-                                contentDescription = "Quick actions",
-                                tint = MochiSettingsColors.TextPrimary,
-                                modifier = Modifier.size(19.dp),
-                            )
+                            AnimatedContent(
+                                targetState = isGridView,
+                                transitionSpec = {
+                                    (fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.78f))
+                                        .togetherWith(fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.78f))
+                                },
+                                label = "header_view_mode_icon",
+                            ) { gridMode ->
+                                Icon(
+                                    imageVector = if (gridMode) {
+                                        Icons.AutoMirrored.Rounded.FormatListBulleted
+                                    } else {
+                                        Icons.Rounded.GridView
+                                    },
+                                    contentDescription = if (gridMode) "Switch to list view" else "Switch to grid view",
+                                    tint = MochiSettingsColors.TextPrimary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     }
-                    moreMenuContent()
+
+                    Box {
+                        Surface(
+                            shape = CircleShape,
+                            color = MochiSettingsColors.CardElevated.copy(alpha = 0.92f),
+                            border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
+                            modifier = Modifier.size(SettingsActionButtonSize),
+                        ) {
+                            IconButton(
+                                onClick = onMoreMenuClick,
+                                modifier = Modifier.testTag("all_settings_more_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MoreVert,
+                                    contentDescription = "Quick actions",
+                                    tint = MochiSettingsColors.TextPrimary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                        moreMenuContent()
+                    }
                 }
 
-                // Morphing Headline with subtle Mochi rolling gear badge
+                // Morphing Headline with subtle Mochi rolling gear badge (fades out cleanly on collapse)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier
+                        .widthIn(max = titleMaxWidth)
                         .onSizeChanged { titleHeightPx = it.height }
                         .graphicsLayer {
                             val p = collapseProgress
@@ -619,20 +609,32 @@ fun AllSettingsContent(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    LottieStickerImage(
-                        resId = R.raw.mochy_settings_roll,
-                        size = 24.dp,
-                        iterations = LottieConstants.IterateForever,
-                        speed = 0.55f,
-                        contentDescription = null,
-                    )
+                    Box(
+                        modifier = Modifier.graphicsLayer {
+                            val gearAlpha = (1f - collapseProgress / 0.55f).coerceIn(0f, 1f)
+                            alpha = gearAlpha
+                            scaleX = gearAlpha
+                            scaleY = gearAlpha
+                        },
+                    ) {
+                        LottieStickerImage(
+                            resId = R.raw.mochy_settings_roll,
+                            size = 24.dp,
+                            iterations = LottieConstants.IterateForever,
+                            speed = 0.55f,
+                            contentDescription = null,
+                        )
+                    }
                 }
             }
 
-            // Warping Search Pill -> circular top-bar Search button beside MoreVert when collapsed
+            // Warping Search Pill -> circular top-bar Search button left of View toggle when collapsed
             val iconTappable by remember { derivedStateOf { collapse.value > 0.55f } }
             val expandedBarWidth = (headerScopeMaxWidth - SettingsPagePadding * 2).coerceAtLeast(120.dp)
-            val collapsedBarX = headerScopeMaxWidth - SettingsPagePadding - SettingsActionButtonSize * 2 - 8.dp
+            val collapsedBarX = headerScopeMaxWidth -
+                SettingsPagePadding -
+                SettingsActionButtonSize * 3 -
+                SettingsHeaderButtonGap * 2
             val expandedBarY = statusBarTop + SettingsExpandedHeaderHeight
             val collapsedBarY = statusBarTop + SettingsHeaderTopPadding
 
@@ -742,6 +744,82 @@ private fun createTitleMorphBlurEffect(radiusPx: Float) =
     }.getOrNull()
 
 @Composable
+private fun SettingsUpdateBanner(
+    updateState: UpdateState,
+    appVersion: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val title = when (val state = updateState) {
+        is UpdateState.Available -> "Update v${state.info.versionName} Available"
+        is UpdateState.Downloading -> {
+            if (state.progress in 0..100) "Downloading Update · ${state.progress}%" else "Downloading Update..."
+        }
+        is UpdateState.ReadyToInstall -> "Update Ready to Install"
+        else -> "App Update Available"
+    }
+    val subtitle = when (val state = updateState) {
+        is UpdateState.Available -> "Currently on v$appVersion · Tap to view changelog"
+        is UpdateState.Downloading -> "Tap to monitor download progress"
+        is UpdateState.ReadyToInstall -> "Tap to install downloaded release"
+        else -> "Current version v$appVersion"
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color(0xFF15221B))
+            .border(0.75.dp, SettingsUpdateAccent.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .testTag("all_settings_update_banner"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(SettingsUpdateAccent.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.mochy_app_update),
+                contentDescription = null,
+                tint = SettingsUpdateAccent,
+                modifier = Modifier.size(19.dp),
+            )
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                color = Color.White.copy(alpha = 0.68f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            painter = painterResource(id = R.drawable.mochy_chevron_right),
+            contentDescription = null,
+            tint = SettingsUpdateAccent,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@Composable
 private fun SettingsSearchField(
     query: String,
     onQueryChange: (String) -> Unit,
@@ -804,451 +882,6 @@ private fun SettingsSearchField(
                     .clip(CircleShape)
                     .clickable { onQueryChange("") },
             )
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SettingsSearchEmptyCard(
-    query: String,
-    onClearSearch: () -> Unit,
-    onSuggestionClick: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val suggestions = remember { listOf("Blur", "Karaoke", "Double Tap", "Decoder", "Pure Black", "Cache") }
-    MochiSettingsCard(
-        modifier = modifier,
-        containerColor = MochiSettingsColors.Card,
-        borderColor = MochiSettingsColors.Border,
-        cornerRadius = 22.dp,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            LottieStickerImage(
-                resId = R.raw.anim_duck_search,
-                size = 86.dp,
-                iterations = LottieConstants.IterateForever,
-                speed = 0.9f,
-                contentDescription = null,
-            )
-            Text(
-                text = "Nothing matches \"$query\"",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MochiSettingsColors.TextPrimary,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = "Try searching for blur, lyrics mode, double tap, hardware decoder, or backup.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MochiSettingsColors.TextSecondary,
-                textAlign = TextAlign.Center,
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(top = 4.dp),
-            ) {
-                suggestions.forEach { tag ->
-                    Surface(
-                        shape = CircleShape,
-                        color = MochiSettingsColors.Row,
-                        border = BorderStroke(0.7.dp, MochiSettingsColors.Border),
-                        onClick = { onSuggestionClick(tag) },
-                    ) {
-                        Text(
-                            text = tag,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MochiSettingsColors.TextPrimary,
-                        )
-                    }
-                }
-            }
-            Surface(
-                shape = CircleShape,
-                color = MochiSettingsColors.CardElevated,
-                border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
-                onClick = onClearSearch,
-                modifier = Modifier.padding(top = 4.dp),
-            ) {
-                Text(
-                    text = "Clear search",
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = MochiSettingsColors.AccentWhite,
-                )
-            }
-        }
-    }
-}
-
-private data class AllSettingsGroup(
-    val title: String,
-    val items: List<AllSettingsRowItem>,
-)
-
-private data class AllSettingsRowItem(
-    val title: String,
-    val subtitle: String,
-    val keywords: String = "",
-    val categoryLabel: String? = null,
-    @DrawableRes val iconRes: Int = 0,
-    val iconVector: ImageVector? = null,
-    val animation: SettingsIconAnimation = SettingsIconAnimation.BOUNCE,
-    val isLoading: Boolean = false,
-    val testTag: String,
-    val onClick: () -> Unit,
-)
-
-private fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<AllSettingsRowItem> {
-    fun sub(
-        title: String,
-        subtitle: String,
-        categoryLabel: String,
-        keywords: String,
-        setting: Setting,
-        highlightKey: String,
-        @DrawableRes iconRes: Int,
-        animation: SettingsIconAnimation = SettingsIconAnimation.SWIPE,
-    ) = AllSettingsRowItem(
-        title = title,
-        subtitle = "$categoryLabel · $subtitle",
-        keywords = keywords,
-        categoryLabel = categoryLabel,
-        iconRes = iconRes,
-        animation = animation,
-        testTag = "sub_setting_$highlightKey",
-        onClick = {
-            MochiSettingsHighlight.trigger(highlightKey)
-            onItemClick(setting)
-        },
-    )
-
-    return listOf(
-        // Appearance
-        sub(
-            title = "Blur & Obsidian Chrome",
-            subtitle = "Toggle blur, quality & blur strength (px)",
-            categoryLabel = "Appearance",
-            keywords = "blur glass disable frost quality progressive strength radius",
-            setting = Setting.APPEARANCE,
-            highlightKey = "appearance_blur",
-            iconRes = R.drawable.mochy_ic_discover_tune,
-            animation = SettingsIconAnimation.PULSE,
-        ),
-        sub(
-            title = "Navigation Bar Style",
-            subtitle = "Curved Obsidian Dock or Floating Glass",
-            categoryLabel = "Appearance",
-            keywords = "navigation dock bottom bar curved floating glass",
-            setting = Setting.APPEARANCE,
-            highlightKey = "appearance_nav_style",
-            iconRes = R.drawable.mochy_sliders,
-        ),
-        sub(
-            title = "Player Slider Style",
-            subtitle = "Standard, Wavy, Thick or Simple seekbar",
-            categoryLabel = "Appearance",
-            keywords = "slider seekbar wavy thick simple standard",
-            setting = Setting.APPEARANCE,
-            highlightKey = "appearance_slider_style",
-            iconRes = R.drawable.mochy_ic_linear_scale,
-        ),
-        sub(
-            title = "Pure AMOLED Black & Palette",
-            subtitle = "OLED pitch black, dynamic colors & fonts",
-            categoryLabel = "Appearance",
-            keywords = "pure black oled amoled theme palette dynamic colors system font mesh",
-            setting = Setting.APPEARANCE,
-            highlightKey = "appearance_theme_colors",
-            iconRes = R.drawable.mochy_ic_discover_tune,
-            animation = SettingsIconAnimation.PULSE,
-        ),
-        // Player
-        sub(
-            title = "Autoplay & Background Play",
-            subtitle = "Play next video automatically or keep playing in background",
-            categoryLabel = "Player",
-            keywords = "autoplay next background audio play resume pip picture in picture",
-            setting = Setting.PLAYER,
-            highlightKey = "player_playback",
-            iconRes = R.drawable.mochy_ic_autoplay,
-            animation = SettingsIconAnimation.BOUNCE,
-        ),
-        sub(
-            title = "Default Playback Speed & Seekbar Previews",
-            subtitle = "Adjust speed, timeout & seekbar thumbnails",
-            categoryLabel = "Player",
-            keywords = "playback speed timeout auto hide seekbar thumbnails orientation",
-            setting = Setting.PLAYER,
-            highlightKey = "player_interface",
-            iconRes = R.drawable.mochy_ic_discover_tune,
-        ),
-        // Gestures
-        sub(
-            title = "Swipe Seek & Sensitivity",
-            subtitle = "Horizontal drag seeking & sensitivity multiplier",
-            categoryLabel = "Gestures",
-            keywords = "seek swipe drag horizontal sensitivity",
-            setting = Setting.GESTURES,
-            highlightKey = "gesture_seek",
-            iconRes = R.drawable.mochy_swipe,
-        ),
-        sub(
-            title = "Brightness & Volume Swipes",
-            subtitle = "Vertical edge gestures & drag sensitivity",
-            categoryLabel = "Gestures",
-            keywords = "brightness volume vertical edge swipe",
-            setting = Setting.GESTURES,
-            highlightKey = "gesture_vertical",
-            iconRes = R.drawable.mochy_swipe,
-        ),
-        sub(
-            title = "Double Tap, Zoom & Long Press Speed",
-            subtitle = "Tap skip increment, pinch zoom & 2x hold speed",
-            categoryLabel = "Gestures",
-            keywords = "double tap pinch zoom pan long press speed increment",
-            setting = Setting.GESTURES,
-            highlightKey = "gesture_taps",
-            iconRes = R.drawable.mochy_ic_touch_hold,
-            animation = SettingsIconAnimation.BOUNCE,
-        ),
-        // Lyrics
-        sub(
-            title = "Lyrics Style Carousel",
-            subtitle = "Live Karaoke, Synced Line-by-Line or Plain Text",
-            categoryLabel = "Lyrics",
-            keywords = "lyrics mode karaoke synced plain enhanced glow",
-            setting = Setting.LYRICS,
-            highlightKey = "lyrics_style",
-            iconRes = R.drawable.mochy_lyrics_card,
-            animation = SettingsIconAnimation.PULSE,
-        ),
-        sub(
-            title = "Lyrics Text Size, Spacing & Blur",
-            subtitle = "Typography scale, line gap & inactive blur",
-            categoryLabel = "Lyrics",
-            keywords = "lyrics font size spacing blur auto scroll click seek romanize",
-            setting = Setting.LYRICS,
-            highlightKey = "lyrics_typography",
-            iconRes = R.drawable.mochy_lyrics_card,
-        ),
-        sub(
-            title = "Lyrics Providers",
-            subtitle = "LrcLib, BetterLyrics, Kugou, Paxsenix & NetEase",
-            categoryLabel = "Lyrics",
-            keywords = "provider lrclib betterlyrics kugou paxsenix netease",
-            setting = Setting.LYRICS,
-            highlightKey = "lyrics_providers",
-            iconRes = R.drawable.mochy_lyrics_card,
-        ),
-        // Audio, Decoder, Subtitle
-        sub(
-            title = "Volume Boost & Equalizer",
-            subtitle = "Extra gain amplification, audio focus & headset pause",
-            categoryLabel = "Audio",
-            keywords = "volume boost gain equalizer focus system volume headset",
-            setting = Setting.AUDIO,
-            highlightKey = "audio_controls",
-            iconRes = R.drawable.mochy_ic_graphic_eq,
-            animation = SettingsIconAnimation.BOUNCE,
-        ),
-        sub(
-            title = "Hardware vs Software Decoder",
-            subtitle = "Priority between HW+, MediaCodec & FFmpeg/libmpv",
-            categoryLabel = "Decoder",
-            keywords = "decoder hardware software priority libmpv ffmpeg codec",
-            setting = Setting.DECODER,
-            highlightKey = "decoder_priority",
-            iconRes = R.drawable.mochy_ic_memory,
-        ),
-        sub(
-            title = "Subtitle Style & AI Translation",
-            subtitle = "Font, bold text, encoding & cached translations",
-            categoryLabel = "Subtitle",
-            keywords = "subtitle font size bold encoding charset ass translation",
-            setting = Setting.SUBTITLE,
-            highlightKey = "subtitle_appearance",
-            iconRes = R.drawable.mochy_ic_translate,
-            animation = SettingsIconAnimation.PULSE,
-        ),
-        // Media Library & Storage
-        sub(
-            title = "Folders & Thumbnail Generation",
-            subtitle = "Hidden folders, thumbnail extraction strategy & sorting",
-            categoryLabel = "Media Library",
-            keywords = "folders directories hidden thumbnail strategy hybrid first frame",
-            setting = Setting.MEDIA_LIBRARY,
-            highlightKey = "library_folders",
-            iconRes = R.drawable.folder_thumb,
-            animation = SettingsIconAnimation.GROW,
-        ),
-        sub(
-            title = "Telegram Cache & Auto-Delete",
-            subtitle = "Storage quota slider, Wi-Fi/Cellular download limits",
-            categoryLabel = "Storage",
-            keywords = "telegram cache auto delete limit wifi mobile data storage",
-            setting = Setting.STORAGE,
-            highlightKey = "storage_cache",
-            iconRes = R.drawable.storage,
-        ),
-        sub(
-            title = "Clear Thumbnail Cache & Reset Settings",
-            subtitle = "Housekeeping & factory preference restore",
-            categoryLabel = "General",
-            keywords = "reset clear thumbnail cache default preferences",
-            setting = Setting.GENERAL,
-            highlightKey = "general_maintenance",
-            iconRes = R.drawable.mochy_ic_replay,
-            animation = SettingsIconAnimation.SPIN,
-        ),
-        sub(
-            title = "Discord Rich Presence Toggle & Customization",
-            subtitle = "Live Watching activity, quality placeholders & buttons",
-            categoryLabel = "Discord",
-            keywords = "discord rpc rich presence status oauth token watching playing",
-            setting = Setting.DISCORD,
-            highlightKey = "discord_rpc_toggle",
-            iconRes = NextIcons.Discord,
-            animation = SettingsIconAnimation.PULSE,
-        ),
-    )
-}
-
-@Composable
-private fun AllSettingsCardGroup(
-    title: String,
-    items: List<AllSettingsRowItem>,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier.animateContentSize(animationSpec = tween(220)),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            text = title.uppercase(),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.9.sp,
-            color = MochiSettingsColors.TextSecondary,
-            modifier = Modifier.padding(horizontal = 6.dp),
-        )
-        MochiSettingsCard(
-            containerColor = MochiSettingsColors.Card,
-            borderColor = MochiSettingsColors.Border,
-            cornerRadius = 22.dp,
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                items.forEachIndexed { index, item ->
-                    val interactionSource = remember { MutableInteractionSource() }
-                    val isPressed by interactionSource.collectIsPressedAsState()
-                    var animTrigger by remember { mutableIntStateOf(0) }
-                    val rowBg by animateColorAsState(
-                        targetValue = if (isPressed) MochiSettingsColors.Row.copy(alpha = 0.65f) else MochiSettingsColors.Card,
-                        animationSpec = tween(140),
-                        label = "row_press_bg",
-                    )
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 60.dp)
-                            .background(rowBg)
-                            .mochyItemPress(interactionSource, pressedScale = 0.985f)
-                            .clickable(
-                                interactionSource = interactionSource,
-                                indication = null,
-                                onClick = {
-                                    animTrigger++
-                                    item.onClick()
-                                },
-                            )
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
-                            .testTag(item.testTag),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(11.dp))
-                                .background(MochiSettingsColors.IconBadge)
-                                .border(0.65.dp, MochiSettingsColors.BorderSubtle, RoundedCornerShape(11.dp)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            AnimatedContent(
-                                targetState = item.isLoading,
-                                transitionSpec = { fadeIn(tween(150)).togetherWith(fadeOut(tween(150))) },
-                                label = "settings_row_icon_loading",
-                            ) { loading ->
-                                when {
-                                    loading -> CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        strokeWidth = 2.dp,
-                                        color = MochiSettingsColors.AccentWhite,
-                                    )
-                                    item.iconRes != 0 -> AnimatedSettingsIcon(
-                                        painter = painterResource(id = item.iconRes),
-                                        animationType = item.animation,
-                                        tint = MochiSettingsColors.TextPrimary,
-                                        triggerKey = animTrigger,
-                                        iconSize = 19.dp,
-                                    )
-                                    item.iconVector != null -> AnimatedSettingsIcon(
-                                        icon = item.iconVector,
-                                        animationType = item.animation,
-                                        tint = MochiSettingsColors.TextPrimary,
-                                        triggerKey = animTrigger,
-                                        iconSize = 19.dp,
-                                    )
-                                }
-                            }
-                        }
-
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Text(
-                                text = item.title,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium,
-                                color = MochiSettingsColors.TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = item.subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MochiSettingsColors.TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-
-                        Icon(
-                            painter = painterResource(id = R.drawable.mochy_chevron_right),
-                            contentDescription = null,
-                            tint = MochiSettingsColors.TextMuted,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-
-                    if (index < items.lastIndex) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 68.dp, end = 16.dp),
-                            thickness = 0.6.dp,
-                            color = MochiSettingsColors.Divider,
-                        )
-                    }
-                }
-            }
         }
     }
 }

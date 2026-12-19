@@ -1,31 +1,10 @@
 package dev.roxy.kryptonplayer.feature.player.ui.controls
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -50,6 +29,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -59,6 +51,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -67,6 +63,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,23 +75,18 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -106,20 +98,33 @@ import dev.roxy.kryptonplayer.core.model.VideoContentScale
 import dev.roxy.kryptonplayer.core.ui.R
 import dev.roxy.kryptonplayer.core.ui.extensions.copy
 import dev.roxy.kryptonplayer.feature.player.LocalUseMaterialYouControls
+import dev.roxy.kryptonplayer.feature.player.buttons.LoopButton
 import dev.roxy.kryptonplayer.feature.player.buttons.PlayerButton
+import dev.roxy.kryptonplayer.core.ui.components.LottieHeartLikeButton
+import dev.roxy.kryptonplayer.feature.player.buttons.ShuffleButton
 import dev.roxy.kryptonplayer.feature.player.extensions.drawableRes
 import dev.roxy.kryptonplayer.feature.player.extensions.noRippleClickable
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.border
+import androidx.compose.ui.text.style.TextOverflow
+import dev.roxy.kryptonplayer.feature.player.state.getAudioBrandIconRes
+import kotlinx.coroutines.delay
 import dev.roxy.kryptonplayer.feature.player.state.AudioDeviceType
 import dev.roxy.kryptonplayer.feature.player.state.AudioOutputDevice
 import dev.roxy.kryptonplayer.feature.player.state.MediaPresentationState
 import dev.roxy.kryptonplayer.feature.player.state.SeekbarThumbnailState
 import dev.roxy.kryptonplayer.feature.player.state.durationFormatted
-import dev.roxy.kryptonplayer.feature.player.state.getAudioBrandIconRes
 import dev.roxy.kryptonplayer.feature.player.state.pendingPositionFormatted
 import dev.roxy.kryptonplayer.feature.player.state.positionFormatted
-import dev.roxy.kryptonplayer.feature.player.ui.formatAspectRatioLabel
-import java.util.Locale
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun ControlsBottomView(
@@ -148,9 +153,6 @@ fun ControlsBottomView(
     audioOutputDevice: AudioOutputDevice? = null,
     onAudioOutputClick: () -> Unit = {},
     skipSegments: List<SkipSegment> = emptyList(),
-    videoAspectOverride: String = "auto",
-    onVideoEqualizerClick: (() -> Unit)? = null,
-    onVideoAspectRatioClick: (() -> Unit)? = null,
 ) {
 
     val systemBarsPadding = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
@@ -183,32 +185,23 @@ fun ControlsBottomView(
                         true -> "-${mediaPresentationState.pendingPositionFormatted}"
                         false -> mediaPresentationState.positionFormatted
                     },
-                    style = MaterialTheme.typography.bodySmall.merge(
-                        TextStyle(
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
-                            fontSize = 12.5.sp,
-                            fontFeatureSettings = "tnum",
-                        ),
-                    ),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White
+                    )
                 )
                 Text(
                     text = " / ",
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        color = Color.White.copy(alpha = 0.55f),
-                        fontSize = 12.sp,
-                    ),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        color = Color.White.copy(alpha = 0.7f)
+                    )
                 )
                 Text(
                     text = mediaPresentationState.durationFormatted,
-                    style = MaterialTheme.typography.bodySmall.merge(
-                        TextStyle(
-                            fontWeight = FontWeight.Medium,
-                            color = Color.White.copy(alpha = 0.78f),
-                            fontSize = 12.5.sp,
-                            fontFeatureSettings = "tnum",
-                        ),
-                    ),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White.copy(alpha = 0.85f)
+                    )
                 )
             }
 
@@ -223,7 +216,6 @@ fun ControlsBottomView(
         PlayerSeekbar(
             position = mediaPresentationState.position.toFloat(),
             duration = mediaPresentationState.duration.toFloat(),
-            bufferedPosition = mediaPresentationState.bufferedPosition.toFloat(),
             onSeek = { onSeek(it.toLong()) },
             onSeekFinished = { onSeekEnd() },
             sliderStyle = sliderStyle,
@@ -278,10 +270,18 @@ fun ControlsBottomView(
                     modifier = Modifier.align(Alignment.End),
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = Color.Black.copy(alpha = 0.68f),
-                        border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.18f)),
-                        shadowElevation = 8.dp,
+                        shape = RoundedCornerShape(22.dp),
+                        color = Color(0xD9111319),
+                        border = BorderStroke(
+                            width = 0.9.dp,
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.26f),
+                                    Color.White.copy(alpha = 0.08f),
+                                ),
+                            ),
+                        ),
+                        shadowElevation = 10.dp,
                     ) {
                         Row(
                             modifier = Modifier
@@ -290,30 +290,6 @@ fun ControlsBottomView(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            if (onVideoAspectRatioClick != null) {
-                                SecondaryPlayerToolChip(
-                                    iconRes = R.drawable.ic_aspect_ratio,
-                                    label = if (!videoAspectOverride.equals("auto", ignoreCase = true)) {
-                                        formatAspectRatioLabel(videoAspectOverride)
-                                    } else {
-                                        "Aspect"
-                                    },
-                                    onClick = {
-                                        showSecondaryTools = false
-                                        onVideoAspectRatioClick()
-                                    },
-                                )
-                            }
-                            if (onVideoEqualizerClick != null) {
-                                SecondaryPlayerToolChip(
-                                    iconRes = R.drawable.contrast,
-                                    label = "Picture EQ",
-                                    onClick = {
-                                        showSecondaryTools = false
-                                        onVideoEqualizerClick()
-                                    },
-                                )
-                            }
                             if (isPipSupported) {
                                 SecondaryPlayerToolChip(
                                     iconRes = R.drawable.ic_pip,
@@ -359,44 +335,38 @@ fun ControlsBottomView(
                     ) {
                         PlayerButton(
                             size = buttonSize,
-                            glassStyle = false,
                             onClick = onLockControlsClick,
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_lock_open),
                                 contentDescription = "Lock Controls",
-                                tint = Color.White.copy(alpha = 0.92f),
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                         PlayerButton(
                             size = buttonSize,
-                            glassStyle = false,
                             onClick = onVideoContentScaleClick,
                             onLongClick = onVideoContentScaleLongClick,
                         ) {
                             Icon(
                                 painter = painterResource(videoContentScale.drawableRes()),
                                 contentDescription = "Aspect Ratio",
-                                tint = Color.White.copy(alpha = 0.92f),
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                         PlayerButton(
                             size = buttonSize,
-                            glassStyle = false,
                             onClick = onPlaylistClick,
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ViewList,
                                 contentDescription = "Up Next Queue",
-                                tint = Color.White.copy(alpha = 0.92f),
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
 
                     // Right Essential Group: More Tools Arrow + Rotate Screen (guaranteed non-overlapping)
                     Row(
@@ -405,9 +375,8 @@ fun ControlsBottomView(
                     ) {
                         PlayerButton(
                             size = buttonSize,
-                            glassStyle = false,
                             containerColor = if (showSecondaryTools) {
-                                Color.White.copy(alpha = 0.16f)
+                                Color.White.copy(alpha = 0.24f)
                             } else {
                                 Color.Transparent
                             },
@@ -416,7 +385,6 @@ fun ControlsBottomView(
                             Icon(
                                 imageVector = Icons.Rounded.KeyboardArrowUp,
                                 contentDescription = if (showSecondaryTools) "Hide extra tools" else "More tools",
-                                tint = Color.White.copy(alpha = 0.92f),
                                 modifier = Modifier
                                     .size(22.dp)
                                     .graphicsLayer { rotationZ = arrowRotation },
@@ -424,14 +392,12 @@ fun ControlsBottomView(
                         }
                         PlayerButton(
                             size = buttonSize,
-                            glassStyle = false,
                             onClick = onRotateClick,
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_screen_rotation),
                                 contentDescription = "Rotate Screen",
-                                tint = Color.White.copy(alpha = 0.92f),
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                     }
@@ -450,27 +416,27 @@ private fun SecondaryPlayerToolChip(
 ) {
     Surface(
         onClick = onClick,
-        shape = CircleShape,
-        color = Color.White.copy(alpha = 0.10f),
-        border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.16f)),
+        shape = RoundedCornerShape(50),
+        color = Color.White.copy(alpha = 0.11f),
+        border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.18f)),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = label,
-                tint = Color.White.copy(alpha = 0.94f),
-                modifier = Modifier.size(16.dp),
+                tint = Color.White.copy(alpha = 0.95f),
+                modifier = Modifier.size(18.dp),
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = FontWeight.Medium,
-                    color = Color.White.copy(alpha = 0.94f),
-                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White.copy(alpha = 0.95f),
+                    fontSize = 12.sp,
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -485,7 +451,6 @@ private fun PlayerSeekbar(
     modifier: Modifier = Modifier,
     position: Float,
     duration: Float,
-    bufferedPosition: Float = 0f,
     onSeek: (Float) -> Unit,
     onSeekFinished: () -> Unit,
     sliderStyle: String,
@@ -497,9 +462,8 @@ private fun PlayerSeekbar(
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubPosition by remember { mutableFloatStateOf(0f) }
     var sliderSize by remember { mutableStateOf(IntSize.Zero) }
+    val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val safeDuration = duration.coerceAtLeast(0f)
-    val safeBuffered = bufferedPosition.coerceIn(0f, if (safeDuration > 0f) safeDuration else Float.MAX_VALUE)
 
     // Request thumbnail when scrubbing
     LaunchedEffect(isScrubbing, scrubPosition) {
@@ -538,9 +502,8 @@ private fun PlayerSeekbar(
                     "WAVY" -> {
                         WavySlider(
                             modifier = Modifier.fillMaxWidth(),
-                            value = position.coerceIn(0f, safeDuration),
-                            valueRange = 0f..safeDuration,
-                            bufferedValue = safeBuffered,
+                            value = position,
+                            valueRange = 0f..duration,
                             onValueChange = wrappedOnValueChange,
                             onValueChangeFinished = wrappedOnFinished,
                             isPlaying = isPlaying,
@@ -549,19 +512,17 @@ private fun PlayerSeekbar(
                     "THICK" -> {
                         ThickSlider(
                             modifier = Modifier.fillMaxWidth(),
-                            value = position.coerceIn(0f, safeDuration),
-                            valueRange = 0f..safeDuration,
-                            bufferedValue = safeBuffered,
+                            value = position,
+                            valueRange = 0f..duration,
                             onValueChange = wrappedOnValueChange,
                             onValueChangeFinished = wrappedOnFinished,
                         )
                     }
-                    "SIMPLE", "SLIM" -> {
+                    "SIMPLE" -> {
                         SimpleSlider(
                             modifier = Modifier.fillMaxWidth(),
-                            value = position.coerceIn(0f, safeDuration),
-                            valueRange = 0f..safeDuration,
-                            bufferedValue = safeBuffered,
+                            value = position,
+                            valueRange = 0f..duration,
                             onValueChange = wrappedOnValueChange,
                             onValueChangeFinished = wrappedOnFinished,
                         )
@@ -570,18 +531,16 @@ private fun PlayerSeekbar(
                         if (LocalUseMaterialYouControls.current) {
                             MaterialYouSlider(
                                 modifier = Modifier.fillMaxWidth(),
-                                value = position.coerceIn(0f, safeDuration),
-                                valueRange = 0f..safeDuration,
-                                bufferedValue = safeBuffered,
+                                value = position,
+                                valueRange = 0f..duration,
                                 onValueChange = wrappedOnValueChange,
                                 onValueChangeFinished = wrappedOnFinished,
                             )
                         } else {
                             SimpleSlider(
                                 modifier = Modifier.fillMaxWidth(),
-                                value = position.coerceIn(0f, safeDuration),
-                                valueRange = 0f..safeDuration,
-                                bufferedValue = safeBuffered,
+                                value = position,
+                                valueRange = 0f..duration,
                                 onValueChange = wrappedOnValueChange,
                                 onValueChangeFinished = wrappedOnFinished,
                             )
@@ -590,22 +549,22 @@ private fun PlayerSeekbar(
                 }
                 }
                 // Overlay subtle monochrome Intro / Recap / Outro / Credits / Preview markers on the track
-                if (skipSegments.isNotEmpty() && safeDuration > 0f) {
+                if (skipSegments.isNotEmpty() && duration > 0f) {
                     Canvas(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 8.dp)
-                            .height(2.5.dp)
+                            .padding(horizontal = 10.dp)
+                            .height(3.5.dp)
                             .align(Alignment.Center),
                     ) {
                         val w = size.width
                         val h = size.height
                         skipSegments.forEach { seg ->
-                            val startF = (seg.startMs.toFloat() / safeDuration).coerceIn(0f, 1f)
-                            val endF = (seg.endMs.toFloat() / safeDuration).coerceIn(startF, 1f)
+                            val startF = (seg.startMs.toFloat() / duration).coerceIn(0f, 1f)
+                            val endF = (seg.endMs.toFloat() / duration).coerceIn(startF, 1f)
                             val segWidth = ((endF - startF) * w).coerceAtLeast(3.dp.toPx())
                             drawRoundRect(
-                                color = Color.White.copy(alpha = 0.72f),
+                                color = Color.White.copy(alpha = 0.60f),
                                 topLeft = Offset(startF * w, 0f),
                                 size = Size(segWidth, h),
                                 cornerRadius = CornerRadius(h / 2f, h / 2f),
@@ -661,8 +620,8 @@ private fun PlayerSeekbar(
                         val h = totalSec / 3600
                         val m = (totalSec % 3600) / 60
                         val s = totalSec % 60
-                        val timeText = if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s)
-                                       else String.format(Locale.US, "%d:%02d", m, s)
+                        val timeText = if (h > 0) String.format("%d:%02d:%02d", h, m, s)
+                                       else String.format("%d:%02d", m, s)
                         Text(
                             text = timeText,
                             color = Color.White,
@@ -683,22 +642,14 @@ private fun MaterialYouSlider(
     modifier: Modifier = Modifier,
     value: Float,
     valueRange: ClosedFloatingPointRange<Float>,
-    bufferedValue: Float = 0f,
     onValueChange: (Float) -> Unit,
-    onValueChangeFinished: () -> Unit,
+    onValueChangeFinished: () -> Unit
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
     val interactionSource = remember { MutableInteractionSource() }
-    val isDragged by interactionSource.collectIsDraggedAsState()
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val isInteracting = isDragged || isPressed
-    val trackHeight by animateDpAsState(
-        targetValue = if (isInteracting) 5.5.dp else 4.dp,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
-        label = "m3SeekTrackH",
-    )
-    val thumbWidth = 3.dp
-    val trackThumbGapWidth = 8.dp
+    val trackHeight = 8.dp
+    val thumbWidth = 4.dp
+    val trackThumbGapWidth = 12.dp
 
     Slider(
         value = value,
@@ -706,9 +657,9 @@ private fun MaterialYouSlider(
         onValueChange = onValueChange,
         onValueChangeFinished = onValueChangeFinished,
         interactionSource = interactionSource,
-        modifier = modifier.height(26.dp),
+        modifier = modifier.size(24.dp),
         track = { sliderState ->
-            val disabledAlpha = 0.28f
+            val disabledAlpha = 0.4f
 
             Canvas(
                 modifier = Modifier
@@ -719,15 +670,24 @@ private fun MaterialYouSlider(
                 val max = sliderState.valueRange.endInclusive
                 val range = (max - min).takeIf { it > 0f } ?: 1f
                 val playedFraction = ((sliderState.value - min) / range).coerceIn(0f, 1f)
-                val bufferedFraction = ((bufferedValue - min) / range).coerceIn(playedFraction, 1f)
                 val playedPixels = size.width * playedFraction
-                val bufferedPixels = size.width * bufferedFraction
 
                 val endCornerRadius = size.height / 2f
-                val insideCornerRadius = 1.5.dp.toPx()
+                val insideCornerRadius = 2.dp.toPx()
                 val gapHalf = trackThumbGapWidth.toPx() / 2f
                 val leftEnd = (playedPixels - gapHalf).coerceIn(0f, size.width)
                 val rightStart = (playedPixels + gapHalf).coerceIn(0f, size.width)
+
+                // Inactive track left side
+                if (leftEnd > 0f) {
+                    drawRoundedRect(
+                        offset = Offset(0f, 0f),
+                        size = Size(leftEnd, size.height),
+                        color = primaryColor.copy(alpha = disabledAlpha),
+                        startCornerRadius = endCornerRadius,
+                        endCornerRadius = insideCornerRadius,
+                    )
+                }
 
                 // Inactive track right side
                 if (rightStart < size.width) {
@@ -737,17 +697,6 @@ private fun MaterialYouSlider(
                         color = primaryColor.copy(alpha = disabledAlpha),
                         startCornerRadius = insideCornerRadius,
                         endCornerRadius = endCornerRadius,
-                    )
-                }
-
-                // Buffered segment right of thumb
-                if (bufferedPixels > rightStart) {
-                    drawRoundedRect(
-                        offset = Offset(rightStart, 0f),
-                        size = Size(bufferedPixels - rightStart, size.height),
-                        color = Color.White.copy(alpha = 0.36f),
-                        startCornerRadius = insideCornerRadius,
-                        endCornerRadius = if (bufferedPixels >= size.width - 1f) endCornerRadius else insideCornerRadius,
                     )
                 }
 
@@ -767,7 +716,7 @@ private fun MaterialYouSlider(
             Box(
                 modifier = Modifier
                     .width(thumbWidth)
-                    .height(if (isInteracting) 18.dp else 14.dp)
+                    .height(20.dp)
                     .background(primaryColor, CircleShape),
             )
         },
@@ -804,9 +753,8 @@ private fun SimpleSlider(
     modifier: Modifier = Modifier,
     value: Float,
     valueRange: ClosedFloatingPointRange<Float>,
-    bufferedValue: Float = 0f,
     onValueChange: (Float) -> Unit,
-    onValueChangeFinished: () -> Unit,
+    onValueChangeFinished: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isDragged by interactionSource.collectIsDraggedAsState()
@@ -814,14 +762,14 @@ private fun SimpleSlider(
     val isInteracting = isDragged || isPressed
 
     val animatedTrackHeight by animateDpAsState(
-        targetValue = if (isInteracting) 4.5.dp else 2.5.dp,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = 540f),
-        label = "mochySeekTrackH",
+        targetValue = if (isInteracting) 6.dp else 3.5.dp,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 520f),
+        label = "mochySeekTrackH"
     )
     val animatedThumbSize by animateDpAsState(
-        targetValue = if (isInteracting) 14.dp else 9.dp,
-        animationSpec = spring(dampingRatio = 0.80f, stiffness = 580f),
-        label = "mochySeekThumbS",
+        targetValue = if (isInteracting) 16.dp else 11.dp,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 560f),
+        label = "mochySeekThumbS"
     )
 
     Slider(
@@ -830,61 +778,50 @@ private fun SimpleSlider(
         onValueChange = onValueChange,
         onValueChangeFinished = onValueChangeFinished,
         interactionSource = interactionSource,
-        modifier = modifier.height(26.dp),
+        modifier = modifier.height(30.dp),
         thumb = {
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(24.dp)
             ) {
                 Box(
                     modifier = Modifier
                         .size(animatedThumbSize)
-                        .shadow(if (isInteracting) 4.dp else 1.dp, CircleShape)
+                        .shadow(if (isInteracting) 6.dp else 2.dp, CircleShape)
                         .background(Color.White, CircleShape)
                         .then(
                             if (isInteracting) {
-                                Modifier.border(2.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                                Modifier.border(2.dp, Color.White.copy(alpha = 0.35f), CircleShape)
                             } else {
                                 Modifier
-                            },
-                        ),
+                            }
+                        )
                 )
             }
         },
-        track = { sliderState ->
-            val min = sliderState.valueRange.start
-            val max = sliderState.valueRange.endInclusive
-            val range = (max - min).takeIf { it > 0f } ?: 1f
-            val progressFraction = ((sliderState.value - min) / range).coerceIn(0f, 1f)
-            val bufferedFraction = ((bufferedValue - min) / range).coerceIn(progressFraction, 1f)
+        track = {
+            val progressFraction = if (valueRange.endInclusive > 0f) {
+                (value / valueRange.endInclusive).coerceIn(0f, 1f)
+            } else 0f
 
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(animatedTrackHeight)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.18f)),
+                    .background(Color.White.copy(alpha = 0.24f))
             ) {
-                if (bufferedFraction > progressFraction) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(bufferedFraction)
-                            .height(animatedTrackHeight)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.36f)),
-                    )
-                }
                 if (progressFraction > 0f) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(progressFraction)
                             .height(animatedTrackHeight)
                             .clip(CircleShape)
-                            .background(Color.White),
+                            .background(Color.White)
                     )
                 }
             }
-        },
+        }
     )
 }
 
@@ -894,7 +831,6 @@ private fun WavySlider(
     modifier: Modifier = Modifier,
     value: Float,
     valueRange: ClosedFloatingPointRange<Float>,
-    bufferedValue: Float = 0f,
     onValueChange: (Float) -> Unit,
     onValueChangeFinished: () -> Unit,
     isPlaying: Boolean,
@@ -911,18 +847,18 @@ private fun WavySlider(
         targetValue = (2 * Math.PI).toFloat(),
         animationSpec = infiniteRepeatable(
             animation = tween(1000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
+            repeatMode = RepeatMode.Restart
         ),
-        label = "phase",
+        label = "phase"
     )
 
     val activePhase = if (isPlaying && !isInteracting) phase else 0f
-    val waveAmplitude = if (isPlaying && !isInteracting) 3.dp else 0.dp
+    val waveAmplitude = if (isPlaying && !isInteracting) 4.dp else 0.dp
 
     val thumbMorph by animateFloatAsState(
         targetValue = if (isInteracting) 1f else 0f,
-        animationSpec = tween(220),
-        label = "thumbMorph",
+        animationSpec = tween(250),
+        label = "thumbMorph"
     )
 
     Slider(
@@ -931,25 +867,22 @@ private fun WavySlider(
         onValueChange = onValueChange,
         onValueChangeFinished = onValueChangeFinished,
         interactionSource = interactionSource,
-        modifier = modifier.height(28.dp),
+        modifier = modifier.height(36.dp),
         track = { sliderState ->
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(16.dp),
+                    .height(20.dp),
             ) {
                 val min = sliderState.valueRange.start
                 val max = sliderState.valueRange.endInclusive
                 val range = (max - min).takeIf { it > 0f } ?: 1f
                 val playedFraction = ((sliderState.value - min) / range).coerceIn(0f, 1f)
-                val bufferedFraction = ((bufferedValue - min) / range).coerceIn(playedFraction, 1f)
                 val playedPixels = size.width * playedFraction
-                val bufferedPixels = size.width * bufferedFraction
 
                 val waveLength = 24.dp.toPx()
                 val amplitude = waveAmplitude.toPx()
                 val centerY = center.y
-                val strokePx = 2.8.dp.toPx()
 
                 val activePath = Path()
                 activePath.moveTo(0f, centerY)
@@ -960,46 +893,39 @@ private fun WavySlider(
                     activePath.lineTo(x.toFloat(), y)
                 }
 
-                // Inactive track
-                drawLine(
-                    color = primaryColor.copy(alpha = 0.22f),
-                    start = Offset(playedPixels, centerY),
-                    end = Offset(size.width, centerY),
-                    strokeWidth = strokePx,
-                    cap = StrokeCap.Round,
-                )
-
-                // Buffered track segment
-                if (bufferedPixels > playedPixels) {
-                    drawLine(
-                        color = Color.White.copy(alpha = 0.36f),
-                        start = Offset(playedPixels, centerY),
-                        end = Offset(bufferedPixels, centerY),
-                        strokeWidth = strokePx,
-                        cap = StrokeCap.Round,
-                    )
-                }
+                val inactivePath = Path()
+                inactivePath.moveTo(playedPixels, centerY)
+                inactivePath.lineTo(size.width, centerY)
 
                 drawPath(
                     path = activePath,
                     color = primaryColor,
                     style = Stroke(
-                        width = strokePx,
-                        cap = StrokeCap.Round,
-                    ),
+                        width = 4.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                )
+
+                drawPath(
+                    path = inactivePath,
+                    color = primaryColor.copy(alpha = 0.3f),
+                    style = Stroke(
+                        width = 4.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
                 )
             }
         },
         thumb = {
-            val thumbWidth = (10f + (4f - 10f) * thumbMorph).dp
-            val thumbHeight = (10f + (18f - 10f) * thumbMorph).dp
+            val thumbWidth = (14f + (6f - 14f) * thumbMorph).dp
+            val thumbHeight = (14f + (22f - 14f) * thumbMorph).dp
             Box(
                 modifier = Modifier
                     .size(thumbWidth, thumbHeight)
-                    .shadow(3.dp, RoundedCornerShape(percent = 50))
-                    .background(Color.White, RoundedCornerShape(percent = 50)),
+                    .shadow(4.dp, RoundedCornerShape(percent = 50))
+                    .background(Color.White, RoundedCornerShape(percent = 50))
             )
-        },
+        }
     )
 }
 
@@ -1010,15 +936,11 @@ private fun ThickSlider(
     modifier: Modifier = Modifier,
     value: Float,
     valueRange: ClosedFloatingPointRange<Float>,
-    bufferedValue: Float = 0f,
     onValueChange: (Float) -> Unit,
     onValueChangeFinished: () -> Unit,
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
     val interactionSource = remember { MutableInteractionSource() }
-    val isDragged by interactionSource.collectIsDraggedAsState()
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val isInteracting = isDragged || isPressed
 
     Slider(
         value = value,
@@ -1031,38 +953,25 @@ private fun ThickSlider(
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(10.dp),
+                    .height(12.dp),
             ) {
                 val min = sliderState.valueRange.start
                 val max = sliderState.valueRange.endInclusive
                 val range = (max - min).takeIf { it > 0f } ?: 1f
                 val playedFraction = ((sliderState.value - min) / range).coerceIn(0f, 1f)
-                val bufferedFraction = ((bufferedValue - min) / range).coerceIn(playedFraction, 1f)
                 val playedPixels = size.width * playedFraction
-                val bufferedPixels = size.width * bufferedFraction
 
-                val trackHeightPx = if (isInteracting) 6.dp.toPx() else 5.dp.toPx()
+                val trackHeightPx = 8.dp.toPx()
                 val centerY = center.y
 
                 // Inactive track
                 drawLine(
-                    color = primaryColor.copy(alpha = 0.22f),
+                    color = primaryColor.copy(alpha = 0.3f),
                     start = Offset(0f, centerY),
                     end = Offset(size.width, centerY),
                     strokeWidth = trackHeightPx,
-                    cap = StrokeCap.Round,
+                    cap = StrokeCap.Round
                 )
-
-                // Buffered track segment
-                if (bufferedPixels > playedPixels) {
-                    drawLine(
-                        color = Color.White.copy(alpha = 0.36f),
-                        start = Offset(playedPixels, centerY),
-                        end = Offset(bufferedPixels, centerY),
-                        strokeWidth = trackHeightPx,
-                        cap = StrokeCap.Round,
-                    )
-                }
 
                 // Active track
                 if (playedPixels > 0f) {
@@ -1071,7 +980,7 @@ private fun ThickSlider(
                         start = Offset(0f, centerY),
                         end = Offset(playedPixels, centerY),
                         strokeWidth = trackHeightPx,
-                        cap = StrokeCap.Round,
+                        cap = StrokeCap.Round
                     )
                 }
             }
@@ -1079,11 +988,11 @@ private fun ThickSlider(
         thumb = {
             Box(
                 modifier = Modifier
-                    .size(if (isInteracting) 16.dp else 13.dp)
-                    .shadow(3.dp, CircleShape)
-                    .background(Color.White, CircleShape),
+                    .size(18.dp)
+                    .shadow(4.dp, CircleShape)
+                    .background(Color.White, CircleShape)
             )
-        },
+        }
     )
 }
 
@@ -1165,36 +1074,36 @@ fun AudioDeviceOutputButton(
                 isExpanded = true
                 onClick()
             },
-        color = Color.Black.copy(alpha = 0.48f),
-        border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.18f)),
-        shape = RoundedCornerShape(percent = 50),
+        color = Color(0x38000000),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.20f)),
+        shape = RoundedCornerShape(percent = 50)
     ) {
         Row(
             modifier = Modifier
-                .animateContentSize(animationSpec = tween(320, easing = FastOutSlowInEasing))
-                .padding(horizontal = if (isExpanded) 10.dp else 7.dp, vertical = 4.5.dp),
+                .animateContentSize(animationSpec = tween(350, easing = FastOutSlowInEasing))
+                .padding(horizontal = if (isExpanded) 10.dp else 7.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             AudioDeviceBrandIcon(
                 device = device,
-                modifier = Modifier.size(15.dp),
+                modifier = Modifier.size(17.dp)
             )
 
             AnimatedVisibility(
                 visible = isExpanded,
-                enter = fadeIn(tween(220)) + expandHorizontally(tween(320)),
-                exit = fadeOut(tween(180)) + shrinkHorizontally(tween(320)),
+                enter = fadeIn(tween(250)) + expandHorizontally(tween(350)),
+                exit = fadeOut(tween(200)) + shrinkHorizontally(tween(350))
             ) {
                 Text(
                     text = device.name,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.Medium,
-                        color = Color.White.copy(alpha = 0.92f),
-                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        fontSize = 11.5.sp
                     ),
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

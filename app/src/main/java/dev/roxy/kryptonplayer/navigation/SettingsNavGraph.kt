@@ -1,11 +1,19 @@
+/*
+ * Settings nested navigation transitions ported from Mochy Music v10.4.0 (5812043e), GPL-3.0,
+ * via shared [MochyNavTransitions] helpers so every settings open & back pop matches Mochi physics.
+ */
 package dev.roxy.kryptonplayer.navigation
 
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
-import androidx.navigation.navigation
+import androidx.navigation.compose.navigation
 import dev.roxy.kryptonplayer.core.common.MainTargetTab
 import dev.roxy.kryptonplayer.core.common.MediaPickerTabController
-import dev.roxy.kryptonplayer.feature.videopicker.navigation.navigateToSearch
+import dev.roxy.kryptonplayer.settings.MochyNavTransitions
 import dev.roxy.kryptonplayer.settings.Setting
 import dev.roxy.kryptonplayer.feature.videopicker.navigation.navigateToTelegramCloud
 import dev.roxy.kryptonplayer.settings.navigation.aboutPreferencesScreen
@@ -51,12 +59,36 @@ import dev.roxy.kryptonplayer.settings.navigation.navigateToPalettePicker
 
 const val SETTINGS_ROUTE = "settings_nav_route"
 
+private val settingsEnterTransition:
+    AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition? = {
+        MochyNavTransitions.forwardEnter()
+    }
+
+private val settingsExitTransition:
+    AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition? = {
+        MochyNavTransitions.forwardExit()
+    }
+
+private val settingsPopEnterTransition:
+    AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition? = {
+        MochyNavTransitions.popEnter()
+    }
+
+private val settingsPopExitTransition:
+    AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition? = {
+        MochyNavTransitions.popExit()
+    }
+
 fun NavGraphBuilder.settingsNavGraph(
     navController: NavHostController,
 ) {
     navigation(
         startDestination = settingsNavigationRoute,
         route = SETTINGS_ROUTE,
+        enterTransition = settingsEnterTransition,
+        exitTransition = settingsExitTransition,
+        popEnterTransition = settingsPopEnterTransition,
+        popExitTransition = settingsPopExitTransition,
     ) {
         settingsScreen(
             onNavigateUp = navController::navigateUp,

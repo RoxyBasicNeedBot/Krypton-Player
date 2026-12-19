@@ -38,7 +38,6 @@ import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -57,11 +56,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -76,6 +77,7 @@ import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
+import dev.roxy.kryptonplayer.core.ui.R
 import dev.roxy.kryptonplayer.core.ui.liquidglass.DampedDragAnimation
 import dev.roxy.kryptonplayer.core.ui.liquidglass.PlatformBackdrop
 import dev.roxy.kryptonplayer.core.ui.liquidglass.drawInteractiveGlass
@@ -468,7 +470,7 @@ fun SimpFloatingNavigationBar(
                             modifier = Modifier.weight(1f),
                         )
 
-                        // 4. More Popup Tab
+                        // 4. More Popup Tab (Krypton Player monochrome brand mark)
                         Box(
                             modifier = Modifier.weight(1f),
                             contentAlignment = Alignment.Center,
@@ -478,10 +480,15 @@ fun SimpFloatingNavigationBar(
                                 onClick = onMoreClick,
                                 icon = {
                                     Icon(
-                                        imageVector = Icons.Rounded.Widgets,
+                                        painter = painterResource(id = R.drawable.ic_launcher_monochrome),
                                         contentDescription = "More",
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(22.dp),
+                                        modifier = Modifier
+                                            .size(27.dp)
+                                            .graphicsLayer {
+                                                alpha = 0.65f
+                                                compositingStrategy = CompositingStrategy.ModulateAlpha
+                                            },
                                     )
                                 },
                                 label = "More",

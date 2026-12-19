@@ -50,6 +50,8 @@ open class AboutViewModel @Inject constructor(
             _isLoadingChangelog.value = true
             try {
                 appUpdateManager.getChangelogReleases(forceRefresh)
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
             } finally {
                 _isLoadingChangelog.value = false
@@ -62,6 +64,8 @@ open class AboutViewModel @Inject constructor(
             _isLoadingCommits.value = true
             try {
                 appUpdateManager.getRecentCommits(forceRefresh)
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
             } finally {
                 _isLoadingCommits.value = false

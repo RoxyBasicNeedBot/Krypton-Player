@@ -1,3 +1,7 @@
+/*
+ * Floating navigation dock physics & tab crossfade calibrated against Mochy Music v10.4.0 (5812043e), GPL-3.0
+ * (ui/component/AppNavigation.kt & ui/utils/MochyMotion.kt).
+ */
 package dev.roxy.kryptonplayer.core.ui.components
 
 import androidx.annotation.DrawableRes
@@ -86,6 +90,12 @@ private val ChromeShadow = Shadow(
     spread = 1.dp,
 )
 private const val UnlitIconAlpha = 0.62f
+private const val BrandUnlitIconAlpha = 0.65f
+private val BrandTabScaleSpring = spring<Float>(
+    dampingRatio = 0.82f,
+    stiffness = 460f,
+    visibilityThreshold = 0.001f,
+)
 
 /**
  * Remembers the last active dock index across screen transitions (e.g. MediaPickerScreen <-> Settings)
@@ -144,9 +154,9 @@ fun MochyNavigationDock(
             ),
             MochyNavTabItem(
                 title = "Settings",
-                unlitIconRes = R.drawable.ic_nav_settings_outline,
-                litIconRes = R.drawable.ic_nav_settings_filled,
-                iconSize = 24.dp,
+                unlitIconRes = R.drawable.ic_launcher_monochrome,
+                litIconRes = R.drawable.ic_launcher_monochrome,
+                iconSize = 28.dp,
             ),
         )
     }
@@ -279,14 +289,15 @@ private fun RowScope.MochyTabSlot(
             .testTag("mochy_nav_tab_${tab.title.lowercase()}"),
         contentAlignment = Alignment.Center,
     ) {
-        TabIcons(tab = tab) { lit.value }
+        TabIcons(tab = tab, isSelected = isSelected) { lit.value }
     }
 }
 
-/** Smoothly crossfades unlit and lit tab icons with modulated alpha over dark glass. */
+/** Smoothly crossfades unlit and lit tab icons (or pops a single monochrome brand mark) over dark glass. */
 @Composable
 private fun TabIcons(
     tab: MochyNavTabItem,
+    isSelected: Boolean,
     lit: () -> Float,
 ) {
     Box(contentAlignment = Alignment.Center) {
@@ -310,6 +321,28 @@ private fun TabIcons(
                     .size(tab.iconSize)
                     .graphicsLayer {
                         alpha = lit()
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                    },
+            )
+        } else if (tab.unlitIconRes != 0 && tab.unlitIconRes == tab.litIconRes) {
+            // Single monochrome brand mark (4th tab): smooth alpha brighten + Mochi Snappy scale pop.
+            val brandScale = animateFloatAsState(
+                targetValue = if (isSelected) 1.08f else 0.94f,
+                animationSpec = BrandTabScaleSpring,
+                label = "nav_brand_tab_scale",
+            )
+            Icon(
+                painter = painterResource(id = tab.litIconRes),
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier
+                    .size(tab.iconSize)
+                    .graphicsLayer {
+                        val progress = lit()
+                        val s = brandScale.value
+                        alpha = BrandUnlitIconAlpha + (1f - BrandUnlitIconAlpha) * progress
+                        scaleX = s
+                        scaleY = s
                         compositingStrategy = CompositingStrategy.ModulateAlpha
                     },
             )

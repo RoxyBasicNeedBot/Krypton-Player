@@ -249,7 +249,7 @@ fun TmdbExploreView(
                 }
             }
         }
-    } else if (tmdbExploreState.isLoading && tmdbExploreState.popularMovies.isEmpty() && subMode == ExploreSubMode.EXPLORE) {
+    } else if (tmdbExploreState.isLoading && tmdbExploreState.popularMovies.isEmpty() && tmdbExploreState.trending.isEmpty() && subMode == ExploreSubMode.EXPLORE) {
         Column(
             modifier = modifier
                 .fillMaxSize()
@@ -513,7 +513,7 @@ fun TmdbExploreView(
                             onAddCustomInterest = onAddCustomInterest,
                             hideIntroCard = tmdbExploreState.hideHighlightsIntro,
                             onDismissIntro = onDismissHighlightsIntro,
-                            isRefreshing = tmdbExploreState.isRefreshingHighlights || tmdbExploreState.isLoading,
+                            isRefreshing = tmdbExploreState.isRefreshingHighlights,
                             onRefreshHighlights = onRefreshHighlights,
                             onActorClick = onTmdbActorClick,
                             onTmdbTitleClick = onTmdbMediaClick,
@@ -546,7 +546,7 @@ fun TmdbExploreView(
                             regionalMovieItems = tmdbExploreState.bestOfRegionalMovies,
                             regionalSeriesItems = tmdbExploreState.bestOfRegionalSeries,
                             enrichments = tmdbExploreState.bestOfEnrichments,
-                            isRefreshing = tmdbExploreState.isRefreshingBestOf || tmdbExploreState.isLoading,
+                            isRefreshing = tmdbExploreState.isRefreshingBestOf,
                             onSelectCategory = onSelectBestOfCategory,
                             onEnsureCardEnriched = onEnsureBestOfCardEnriched,
                             onRefresh = onRefreshBestOf,

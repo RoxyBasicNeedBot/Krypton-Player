@@ -5,42 +5,29 @@
 
 package dev.roxy.kryptonplayer.feature.player.ui.controls
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.shape.CircleShape
+import android.content.Context
+import android.content.res.Configuration
+import android.os.BatteryManager
+import androidx.compose.animation.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.rounded.Cached
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,6 +38,9 @@ import dev.roxy.kryptonplayer.core.ui.components.LottieLyricsIcon
 import dev.roxy.kryptonplayer.core.ui.components.WatchPartyPulseIndicator
 import dev.roxy.kryptonplayer.core.ui.extensions.copy
 import dev.roxy.kryptonplayer.feature.player.buttons.PlayerButton
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -70,70 +60,66 @@ fun ControlsTopView(
     onLyricsClick: () -> Unit = {},
     decoderText: String = "HW",
     onDecoderClick: () -> Unit = {},
+    cacheDurationSeconds: Float = 0f,
     showLikeButton: Boolean = true,
     isLiked: Boolean = false,
-    onToggleLike: () -> Unit = {},
-    cacheDurationSeconds: Float = 0f,
-    isBuffering: Boolean = false,
+    onToggleLike: () -> Unit = {}
 ) {
     val systemBarsPadding = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
 
     Row(
         modifier = modifier
             .padding(systemBarsPadding.copy(bottom = 0.dp))
-            .padding(horizontal = 10.dp)
-            .padding(bottom = 10.dp, top = 4.dp),
+            .padding(horizontal = 12.dp)
+            .padding(bottom = 12.dp, top = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // Back Button
-        PlayerButton(
-            size = 40.dp,
-            glassStyle = false,
-            onClick = onBackClick,
-        ) {
+        PlayerButton(onClick = onBackClick) {
             Icon(
                 painter = painterResource(R.drawable.ic_arrow_left),
                 contentDescription = "Back",
-                tint = Color.White.copy(alpha = 0.94f),
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(20.dp)
             )
         }
 
-        // Title + subtle monochrome cache badge
+        // Title (Full visibility in portrait & landscape)
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = 4.dp),
-            verticalArrangement = Arrangement.Center,
+                .padding(horizontal = 6.dp),
+            verticalArrangement = Arrangement.Center
         ) {
             Text(
                 text = title.ifBlank { "Playing Video" },
                 style = MaterialTheme.typography.titleMedium.copy(
                     shadow = Shadow(
                         color = Color.Black.copy(alpha = 0.85f),
-                        blurRadius = 8f,
+                        blurRadius = 8f
                     ),
-                    fontSize = 15.5.sp,
-                    lineHeight = 19.sp,
+                    lineHeight = 20.sp
                 ),
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                overflow = TextOverflow.Ellipsis
             )
-        }
-
-        // Compact monochrome cache-ahead capsule
-        AnimatedVisibility(
-            visible = cacheDurationSeconds > 0f || isBuffering,
-            enter = fadeIn(),
-            exit = fadeOut(),
-        ) {
-            CacheDurationBadge(
-                cacheDurationSeconds = cacheDurationSeconds,
-                isBuffering = isBuffering,
-            )
+            if (cacheDurationSeconds > 0f) {
+                Text(
+                    text = String.format(java.util.Locale.US, "Cache %.1fs", cacheDurationSeconds),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        fontFeatureSettings = "tnum",
+                        shadow = Shadow(
+                            color = Color.Black.copy(alpha = 0.85f),
+                            blurRadius = 6f,
+                        ),
+                    ),
+                    color = Color.White.copy(alpha = 0.78f),
+                    maxLines = 1,
+                )
+            }
         }
 
         // Live Watch Party Badge (if active)
@@ -144,7 +130,7 @@ fun ControlsTopView(
                 modifier = Modifier
                     .background(Color(0xFFE53935), shape = RoundedCornerShape(16.dp))
                     .clickable { onWatchPartyInfoClick() }
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
                 WatchPartyPulseIndicator(
                     color = Color(0xFF00E676),
@@ -154,21 +140,17 @@ fun ControlsTopView(
                     text = "LIVE ($watchPartyMemberCount)",
                     style = MaterialTheme.typography.labelSmall,
                     color = Color.White,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Bold
                 )
             }
 
             if (onWatchPartyChatClick != null) {
-                PlayerButton(
-                    size = 40.dp,
-                    glassStyle = false,
-                    onClick = onWatchPartyChatClick,
-                ) {
+                PlayerButton(onClick = onWatchPartyChatClick) {
                     Icon(
                         imageVector = Icons.Filled.Chat,
                         contentDescription = "Chat",
-                        tint = Color.White.copy(alpha = 0.94f),
-                        modifier = Modifier.size(20.dp),
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -177,13 +159,12 @@ fun ControlsTopView(
         // Instant Live Synced Lyrics Button (if song has lyrics)
         if (hasLyrics) {
             PlayerButton(
-                size = 40.dp,
-                glassStyle = false,
-                onClick = onLyricsClick,
+                modifier = Modifier.size(40.dp),
+                onClick = onLyricsClick
             ) {
                 LottieLyricsIcon(
-                    size = 22.dp,
-                    isPlaying = true,
+                    size = 24.dp,
+                    isPlaying = true
                 )
             }
         }
@@ -193,96 +174,107 @@ fun ControlsTopView(
             LottieHeartLikeButton(
                 isLiked = isLiked,
                 onToggleLike = onToggleLike,
-                size = 24.dp,
-                modifier = Modifier.padding(horizontal = 4.dp),
+                size = 26.dp,
+                modifier = Modifier.padding(horizontal = 4.dp)
             )
         }
 
         // Subtitles Button
         PlayerButton(
-            size = 40.dp,
-            glassStyle = false,
+            modifier = Modifier.size(40.dp),
             onClick = onSubtitleClick,
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_subtitle_track),
                 contentDescription = "Subtitles",
-                modifier = Modifier.size(22.dp),
-                tint = Color.White.copy(alpha = 0.94f),
+                modifier = Modifier.size(20.dp),
+                tint = Color.White,
             )
         }
 
         // Audio Track Button
         PlayerButton(
-            size = 40.dp,
-            glassStyle = false,
+            modifier = Modifier.size(40.dp),
             onClick = onAudioClick,
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_audio_track),
                 contentDescription = "Audio Track",
-                modifier = Modifier.size(22.dp),
-                tint = Color.White.copy(alpha = 0.94f),
+                modifier = Modifier.size(20.dp),
+                tint = Color.White,
             )
         }
 
         // Overflow Horizontal Three-Dot Button (More Options)
         PlayerButton(
-            size = 40.dp,
-            glassStyle = false,
+            modifier = Modifier.size(40.dp),
             onClick = onMoreOptionsClick,
         ) {
             Icon(
                 imageVector = Icons.Filled.MoreHoriz,
                 contentDescription = "More Options",
-                tint = Color.White.copy(alpha = 0.94f),
-                modifier = Modifier.size(22.dp),
+                tint = Color.White,
+                modifier = Modifier.size(20.dp)
             )
         }
     }
 }
 
 @Composable
-internal fun CacheDurationBadge(
-    cacheDurationSeconds: Float,
-    isBuffering: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val safeCache = cacheDurationSeconds.coerceAtLeast(0f)
-    val label = String.format(Locale.US, "%.1fs", safeCache)
-    Row(
+private fun BatteryAndClockOverlay(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var batteryPercentage by remember { mutableIntStateOf(100) }
+    var currentTime by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+        val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+        while (true) {
+            batteryPercentage = batteryManager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 100
+            currentTime = timeFormat.format(Date())
+            delay(10000L)
+        }
+    }
+    Box(
         modifier = modifier
-            .height(24.dp)
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.52f))
-            .border(0.5.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White.copy(alpha = 0.08f))
+            .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 8.dp, vertical = 5.dp)
     ) {
-        if (isBuffering) {
-            CircularProgressIndicator(
-                color = Color.White.copy(alpha = 0.88f),
-                strokeWidth = 1.5.dp,
-                modifier = Modifier.size(10.dp),
-            )
-        } else {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
             Icon(
-                imageVector = Icons.Rounded.Cached,
-                contentDescription = "Cached ahead",
-                tint = Color.White.copy(alpha = 0.78f),
-                modifier = Modifier.size(11.dp),
+                imageVector = Icons.Rounded.BatteryChargingFull,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.85f),
+                modifier = Modifier.size(13.dp)
+            )
+            Text(
+                text = "$batteryPercentage%",
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.sp
+            )
+            Spacer(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(10.dp)
+                    .background(Color.White.copy(alpha = 0.25f))
+            )
+            Icon(
+                imageVector = Icons.Rounded.Schedule,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.85f),
+                modifier = Modifier.size(13.dp)
+            )
+            Text(
+                text = currentTime,
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.sp
             )
         }
-        Text(
-            text = label,
-            style = TextStyle(
-                color = Color.White.copy(alpha = 0.88f),
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Medium,
-                fontFeatureSettings = "tnum",
-            ),
-            maxLines = 1,
-        )
     }
 }

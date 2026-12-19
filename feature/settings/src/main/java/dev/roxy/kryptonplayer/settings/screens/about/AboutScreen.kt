@@ -1,3 +1,16 @@
+/*
+ * App Info, About, Contribution & Open-Source Attribution screen for Krypton Player.
+ *
+ * Frosted-glass editorial layout, rotating version ring, overlapping avatar stack,
+ * contribution link rows, and license/credits presentation adapted from
+ * Mochy Music v10.4.0 (commit 5812043e), GPL-3.0:
+ *   https://github.com/realidkroo/Mochy-Music
+ *   - ui/screens/update/AboutSheet.kt
+ *   - ui/screens/update/VersionRing.kt
+ *   - ui/screens/donate/DonateSheet.kt & DonateParts.kt
+ *
+ * Licensed under the GNU General Public License v3.0 (GPL-3.0).
+ */
 package dev.roxy.kryptonplayer.settings.screens.about
 
 import android.content.Context
@@ -51,11 +64,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SyncProblem
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -87,6 +102,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -97,8 +115,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -107,6 +123,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -121,16 +139,16 @@ import dev.roxy.kryptonplayer.core.ui.R
 import dev.roxy.kryptonplayer.core.ui.components.AppUpdateSheet
 import dev.roxy.kryptonplayer.core.ui.components.CleanMarkdownText
 import dev.roxy.kryptonplayer.core.ui.components.LottieStickerImage
-import dev.roxy.kryptonplayer.core.ui.components.WhatsNewScreenState
-import dev.roxy.kryptonplayer.core.ui.components.WhatsNewUpdateOverlay
-import dev.roxy.kryptonplayer.core.ui.components.toScreenState
 import dev.roxy.kryptonplayer.core.ui.components.MochiSectionLabel
 import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsCard
 import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsColors
 import dev.roxy.kryptonplayer.core.ui.components.MochyMotion
 import dev.roxy.kryptonplayer.core.ui.components.MochyScrollBlurHeader
+import dev.roxy.kryptonplayer.core.ui.components.WhatsNewScreenState
+import dev.roxy.kryptonplayer.core.ui.components.WhatsNewUpdateOverlay
 import dev.roxy.kryptonplayer.core.ui.components.mochyItemPress
 import dev.roxy.kryptonplayer.core.ui.components.mochyScrollFadeEdge
+import dev.roxy.kryptonplayer.core.ui.components.toScreenState
 import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
 import dev.roxy.kryptonplayer.core.ui.liquidglass.layerBackdrop
 import dev.roxy.kryptonplayer.core.ui.liquidglass.rememberBackdrop
@@ -141,8 +159,7 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Locale
 
-private const val GITHUB_REPO_URL = "https://github.com/RoxyBasicNeedBot/Krypton-Player"
-private const val TELEGRAM_URL = "https://t.me/KryptonPlayer"
+private const val INLINE_CONTRIBUTORS_LIMIT = 6
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -192,6 +209,9 @@ fun AboutScreen(
     var showWhatsNewPreview by rememberSaveable { mutableStateOf(false) }
     var whatsNewPreviewState by remember { mutableStateOf<WhatsNewScreenState?>(null) }
     var showContributorsSheet by rememberSaveable { mutableStateOf(false) }
+    var showContributeSheet by rememberSaveable { mutableStateOf(false) }
+    var showCreditsSheet by rememberSaveable { mutableStateOf(false) }
+    var contributorsExpanded by rememberSaveable { mutableStateOf(false) }
     var showUpToDateDialog by remember { mutableStateOf(false) }
     var showUpdateErrorDialog by remember { mutableStateOf(false) }
     var updateErrorMessage by remember { mutableStateOf("") }
@@ -206,31 +226,32 @@ fun AboutScreen(
                 pendingUpdateInfo = state.info
             }
             is UpdateState.Downloading -> {
-                if (state.info != null) pendingUpdateInfo = state.info
+                val info = state.info
+                if (info != null) pendingUpdateInfo = info
             }
             is UpdateState.ReadyToInstall -> {
-                if (state.info != null) pendingUpdateInfo = state.info
+                val info = state.info
+                if (info != null) pendingUpdateInfo = info
             }
             is UpdateState.Error -> {
-                if (state.info != null) {
-                    pendingUpdateInfo = state.info
-                }
+                val info = state.info
+                if (info != null) pendingUpdateInfo = info
             }
             else -> Unit
         }
     }
 
     // Update Bottom Sheet
-    if (showUpdateDialog && pendingUpdateInfo != null) {
-        val info = pendingUpdateInfo!!
+    val currentPendingUpdate = pendingUpdateInfo
+    if (showUpdateDialog && currentPendingUpdate != null) {
         val apkUri = (updateState as? UpdateState.ReadyToInstall)?.apkUri
 
         AppUpdateSheet(
-            info = info,
+            info = currentPendingUpdate,
             updateState = updateState,
             currentVersionName = currentVersionName,
-            onDownload = { viewModel.downloadAndInstall(info) },
-            onDownloadAsset = { asset -> viewModel.downloadAndInstall(info, asset) },
+            onDownload = { viewModel.downloadAndInstall(currentPendingUpdate) },
+            onDownloadAsset = { asset -> viewModel.downloadAndInstall(currentPendingUpdate, asset) },
             onInstall = { viewModel.installApk(apkUri) },
             onCancelDownload = { viewModel.cancelDownload() },
             onRemindLater = {
@@ -238,11 +259,11 @@ fun AboutScreen(
                 showUpdateDialog = false
             },
             onSkipVersion = {
-                viewModel.skipVersion(info.tagName.ifBlank { info.versionName })
+                viewModel.skipVersion(currentPendingUpdate.tagName.ifBlank { currentPendingUpdate.versionName })
                 showUpdateDialog = false
             },
-            onOpenReleaseUrl = if (info.releaseUrl.isNotBlank()) {
-                { uriHandler.openUriOrToast(info.releaseUrl, context) }
+            onOpenReleaseUrl = if (currentPendingUpdate.releaseUrl.isNotBlank()) {
+                { uriHandler.openUriOrToast(currentPendingUpdate.releaseUrl, context) }
             } else null,
             onDismiss = { showUpdateDialog = false },
         )
@@ -390,7 +411,6 @@ fun AboutScreen(
         )
     }
 
-    // Changelog Modal Bottom Sheet
     // In-App Post-Update "What's New" Visual Tour Preview
     val activeWhatsNewPreview = whatsNewPreviewState
     if (showWhatsNewPreview && activeWhatsNewPreview != null) {
@@ -410,6 +430,7 @@ fun AboutScreen(
         }
     }
 
+    // Changelog Modal Bottom Sheet
     if (showChangelogSheet) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
@@ -462,6 +483,24 @@ fun AboutScreen(
         }
     }
 
+    // Reusable Mochi Contribution & Credits Modal Sheet
+    if (showContributeSheet) {
+        MochyContributeModalSheet(
+            versionName = currentVersionName,
+            onDismiss = { showContributeSheet = false },
+            onLibrariesClick = onLibrariesClick,
+            onOpenCreditsSheet = { showCreditsSheet = true },
+        )
+    }
+
+    // Full Upstream Credits Modal Sheet
+    if (showCreditsSheet) {
+        MochyCreditsModalSheet(
+            onDismiss = { showCreditsSheet = false },
+            onLibrariesClick = onLibrariesClick,
+        )
+    }
+
     val listState = rememberLazyListState()
     val backdrop = rememberBackdrop(MochiSettingsColors.Canvas)
 
@@ -471,6 +510,16 @@ fun AboutScreen(
                 1f
             } else {
                 (listState.firstVisibleItemScrollOffset / 110f).coerceIn(0f, 1f)
+            }
+        }
+    }
+
+    val ringScrollProgress: () -> Float = remember(listState) {
+        {
+            if (listState.firstVisibleItemIndex > 0) {
+                1f
+            } else {
+                (listState.firstVisibleItemScrollOffset / 240f).coerceIn(0f, 1f)
             }
         }
     }
@@ -520,6 +569,7 @@ fun AboutScreen(
                 .fillMaxSize()
                 .background(MochiSettingsColors.Canvas),
         ) {
+            // Sibling 1: scrollable content captured into backdrop (zero self-sampling)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -545,7 +595,7 @@ fun AboutScreen(
                         Spacer(modifier = Modifier.statusBarsPadding())
                     }
 
-                    // 1. Mochi Brand & Build Identity Card
+                    // 1. Mochi v10.4.0 Hero Identity Card with rotating VersionRing & subtle sheen
                     item(key = "about_identity") {
                         AboutIdentityCard(
                             appName = stringResource(id = R.string.app_name),
@@ -553,59 +603,82 @@ fun AboutScreen(
                             versionCode = currentVersionCode,
                             isDebug = isAppDebuggable,
                             abi = primaryAbi,
-                            onOpenGitHub = { uriHandler.openUriOrToast(GITHUB_REPO_URL, context) },
-                            onOpenTelegram = { uriHandler.openUriOrToast(TELEGRAM_URL, context) },
+                            scrollProgress = ringScrollProgress,
+                            onOpenGitHub = { uriHandler.openUriOrToast(KRYPTON_GITHUB_REPO_URL, context) },
+                            onOpenTelegram = { uriHandler.openUriOrToast(KRYPTON_TELEGRAM_URL, context) },
                             onOpenChangelog = {
                                 viewModel.loadChangelog(forceRefresh = false)
                                 viewModel.loadCommits(forceRefresh = false)
                                 showChangelogSheet = true
                             },
+                            modifier = Modifier.mochyStaggeredEntrance(index = 0),
                         )
                     }
 
-                    // 2. Lead Developer Card
-                    item(key = "about_lead_dev") {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            AboutSectionHeader(title = "Lead Developer")
-                            LeadDeveloperCard(
-                                developerName = stringResource(id = R.string.app_developer),
-                                onOpenTelegram = { uriHandler.openUriOrToast(TELEGRAM_URL, context) },
-                                onOpenGitHub = { uriHandler.openUriOrToast(GITHUB_REPO_URL, context) },
+                    // 2. Contribution & Community section + expandable live Contributors stack
+                    item(key = "about_contribute_community") {
+                        Column(
+                            modifier = Modifier.mochyStaggeredEntrance(index = 1),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                AboutSectionHeader(
+                                    title = "Contribute & Community",
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MochiSettingsColors.Row,
+                                    border = BorderStroke(0.6.dp, MochiSettingsColors.BorderSubtle),
+                                    modifier = Modifier
+                                        .padding(top = 8.dp)
+                                        .clickable { showContributeSheet = true }
+                                        .testTag("about_open_contribute_sheet"),
+                                ) {
+                                    Text(
+                                        text = "Quick Sheet",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MochiSettingsColors.TextSecondary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
+
+                            MochyContributeCard(
+                                versionName = currentVersionName,
+                                onOpenUrl = { url -> uriHandler.openUriOrToast(url, context) },
+                                onShareApp = { shareKryptonApp(context = context, versionName = currentVersionName) },
+                            )
+
+                            AboutContributorsExpandableCard(
+                                contributors = contributors,
+                                isLoading = isLoadingContributors,
+                                expanded = contributorsExpanded,
+                                onToggleExpand = {
+                                    val next = !contributorsExpanded
+                                    contributorsExpanded = next
+                                    if (next) viewModel.loadContributors(forceRefresh = false)
+                                },
+                                onRefresh = { viewModel.loadContributors(forceRefresh = true) },
+                                onOpenAllSheet = {
+                                    viewModel.loadContributors(forceRefresh = false)
+                                    showContributorsSheet = true
+                                },
+                                onOpenProfile = { url -> uriHandler.openUriOrToast(url, context) },
                             )
                         }
                     }
 
-                    // 3. Contributors & Acknowledgements
-                    item(key = "about_contributors") {
-                        AboutCardGroup(
-                            title = "Contributors & Credits",
-                            items = listOf(
-                                AboutRowItem(
-                                    title = "Community Contributors",
-                                    subtitle = "Open-source PRs, localizations & bug fixes on GitHub",
-                                    lottieRes = R.raw.github,
-                                    badge = if (contributors.isNotEmpty()) "${contributors.size}" else null,
-                                    testTag = "about_contributors_github",
-                                    onClick = {
-                                        viewModel.loadContributors(forceRefresh = false)
-                                        showContributorsSheet = true
-                                    },
-                                ),
-                                AboutRowItem(
-                                    title = "Open-Source Ecosystem",
-                                    subtitle = "Built with libmpv, mpvRx, FFmpeg & Material 3",
-                                    iconRes = R.drawable.ic_launcher_monochrome,
-                                    testTag = "about_ecosystem_credits",
-                                    onClick = onLibrariesClick,
-                                ),
-                            ),
-                        )
-                    }
-
-                    // 4. Updates & Changelog
+                    // 3. Updates & Changelog (all update state handling preserved)
                     item(key = "about_updates") {
                         AboutCardGroup(
                             title = "Updates & Changelog",
+                            modifier = Modifier.mochyStaggeredEntrance(index = 2),
                             items = listOf(
                                 AboutRowItem(
                                     title = "What's New in v$currentVersionName",
@@ -689,42 +762,28 @@ fun AboutScreen(
                         )
                     }
 
-                    // 5. Community & Support
-                    item(key = "about_community") {
-                        AboutCardGroup(
-                            title = "Community & Support",
-                            items = listOf(
-                                AboutRowItem(
-                                    title = "Telegram Community",
-                                    subtitle = "Join @KryptonPlayer for support & discussion",
-                                    iconRes = R.drawable.mochy_ic_support,
-                                    testTag = "about_telegram",
-                                    onClick = { uriHandler.openUriOrToast(TELEGRAM_URL, context) },
-                                ),
-                                AboutRowItem(
-                                    title = "Support Krypton Player",
-                                    subtitle = "Star the repository & follow releases on GitHub",
-                                    lottieRes = R.raw.heart,
-                                    testTag = "about_support_github",
-                                    onClick = { uriHandler.openUriOrToast(GITHUB_REPO_URL, context) },
-                                ),
-                            ),
-                        )
+                    // 4. Lead Developer Card
+                    item(key = "about_lead_dev") {
+                        Column(
+                            modifier = Modifier.mochyStaggeredEntrance(index = 3),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            AboutSectionHeader(title = "Lead Developer")
+                            LeadDeveloperCard(
+                                developerName = stringResource(id = R.string.app_developer),
+                                onOpenTelegram = { uriHandler.openUriOrToast(KRYPTON_TELEGRAM_URL, context) },
+                                onOpenGitHub = { uriHandler.openUriOrToast(KRYPTON_GITHUB_REPO_URL, context) },
+                            )
+                        }
                     }
 
-                    // 6. Open-Source Licenses
-                    item(key = "about_licenses") {
-                        AboutCardGroup(
-                            title = stringResource(id = R.string.libraries),
-                            items = listOf(
-                                AboutRowItem(
-                                    title = stringResource(id = R.string.libraries),
-                                    subtitle = "Open-source libraries & licenses used in Krypton Player",
-                                    iconRes = R.drawable.mochy_ic_license,
-                                    testTag = "about_libraries",
-                                    onClick = onLibrariesClick,
-                                ),
-                            ),
+                    // 5. Open-Source Attribution & Credits (Mochy Music GPL-3.0, Next Player, mpv-android, mpvRx, FFmpeg, libass)
+                    item(key = "about_attribution_credits") {
+                        AboutAttributionSection(
+                            onOpenUrl = { url -> uriHandler.openUriOrToast(url, context) },
+                            onOpenAllCredits = { showCreditsSheet = true },
+                            onLibrariesClick = onLibrariesClick,
+                            modifier = Modifier.mochyStaggeredEntrance(index = 4),
                         )
                     }
 
@@ -734,7 +793,7 @@ fun AboutScreen(
                 }
             }
 
-            // Floating Mochi scroll-reactive frosted glass header
+            // Sibling 2: Floating Mochi scroll-reactive frosted glass header
             MochyScrollBlurHeader(
                 scrollFraction = scrollFraction,
                 backdrop = backdrop,
@@ -776,7 +835,26 @@ fun AboutScreen(
                         fontWeight = FontWeight.Bold,
                         color = MochiSettingsColors.TextPrimary,
                         letterSpacing = (-0.4f + 0.15f * easedScroll).sp,
+                        modifier = Modifier.weight(1f),
                     )
+
+                    Surface(
+                        shape = CircleShape,
+                        color = MochiSettingsColors.CardElevated.copy(alpha = 0.92f),
+                        border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
+                    ) {
+                        IconButton(
+                            onClick = { shareKryptonApp(context = context, versionName = currentVersionName) },
+                            modifier = Modifier.testTag("about_header_share_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Share,
+                                contentDescription = "Share Krypton Player",
+                                tint = MochiSettingsColors.TextPrimary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -791,6 +869,7 @@ private fun AboutIdentityCard(
     versionCode: Int,
     isDebug: Boolean,
     abi: String,
+    scrollProgress: () -> Float,
     onOpenGitHub: () -> Unit,
     onOpenTelegram: () -> Unit,
     onOpenChangelog: () -> Unit,
@@ -798,8 +877,8 @@ private fun AboutIdentityCard(
 ) {
     val haptic = LocalHapticFeedback.current
     var replayNonce by remember { mutableIntStateOf(0) }
-    val emblemTransition = rememberInfiniteTransition(label = "kryptonEmblemPulse")
-    val breatheScale by emblemTransition.animateFloat(
+    val heroTransition = rememberInfiniteTransition(label = "kryptonHeroAmbient")
+    val breatheScale by heroTransition.animateFloat(
         initialValue = 0.96f,
         targetValue = 1.04f,
         animationSpec = infiniteRepeatable(
@@ -808,6 +887,24 @@ private fun AboutIdentityCard(
         ),
         label = "emblemBreathe",
     )
+    val sheenOffset by heroTransition.animateFloat(
+        initialValue = -0.6f,
+        targetValue = 1.6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4800, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "heroSheenSweep",
+    )
+    val betaDotAlpha by heroTransition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "betaDotPulse",
+    )
     val spinDegrees by animateFloatAsState(
         targetValue = replayNonce * 360f,
         animationSpec = tween(durationMillis = 520),
@@ -815,88 +912,469 @@ private fun AboutIdentityCard(
     )
 
     MochiSettingsCard(
-        modifier = modifier,
+        modifier = modifier.clip(RoundedCornerShape(26.dp)),
         containerColor = MochiSettingsColors.Card,
         borderColor = MochiSettingsColors.Border,
-        cornerRadius = 24.dp,
+        cornerRadius = 26.dp,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .drawWithContent {
+                    drawContent()
+                    // Subtle frosted-glass diagonal sheen sweep across the hero identity surface
+                    val w = size.width
+                    val h = size.height
+                    val x = w * sheenOffset
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.045f),
+                                Color.Transparent,
+                            ),
+                            start = Offset(x - w * 0.35f, 0f),
+                            end = Offset(x + w * 0.35f, h),
+                        ),
+                    )
+                },
+        ) {
+            // Rotating Mochi v10.4.0 concentric version ring softly behind the emblem
+            KryptonVersionRing(
+                text = "KRYPTON $versionName",
+                scrollProgress = scrollProgress,
+                radius = 126.dp,
+                band = 36.dp,
+                ringColor = Color.White.copy(alpha = 0.045f),
+                textColor = Color.White.copy(alpha = 0.18f),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 0.dp)
+                    .graphicsLayer {
+                        translationY = -44.dp.toPx()
+                    },
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                val emblemInteraction = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .mochyItemPress(emblemInteraction, pressedScale = 0.92f)
+                        .size(84.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(MochiSettingsColors.Stage.copy(alpha = 0.92f))
+                        .border(0.85.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
+                        .clickable(
+                            interactionSource = emblemInteraction,
+                            indication = null,
+                        ) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            replayNonce++
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_launcher_monochrome),
+                        contentDescription = appName,
+                        tint = MochiSettingsColors.TextPrimary,
+                        modifier = Modifier
+                            .size(56.dp)
+                            .graphicsLayer {
+                                scaleX = breatheScale
+                                scaleY = breatheScale
+                                rotationZ = spinDegrees
+                            },
+                    )
+                }
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = appName,
+                            fontSize = 27.sp,
+                            lineHeight = 31.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.7).sp,
+                            color = MochiSettingsColors.TextPrimary,
+                        )
+                        LottieStickerImage(
+                            resId = R.raw.anim_verified_badge,
+                            size = 21.dp,
+                            iterations = LottieConstants.IterateForever,
+                            speed = 0.85f,
+                            contentDescription = "Verified",
+                        )
+                    }
+
+                    // Still in Beta status pill (subtle pulse dot)
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xFF1F222C),
+                        border = BorderStroke(0.65.dp, Color.White.copy(alpha = 0.12f)),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .graphicsLayer { alpha = betaDotAlpha }
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFF6C177)),
+                            )
+                            Text(
+                                text = "Still in Beta",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.15.sp,
+                                color = MochiSettingsColors.TextPrimary,
+                            )
+                        }
+                    }
+                }
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    AboutMetadataBadge(text = "v$versionName")
+                    if (versionCode > 0) AboutMetadataBadge(text = "#$versionCode")
+                    AboutMetadataBadge(text = if (isDebug) "Debug" else "Release")
+                    if (abi.isNotBlank()) AboutMetadataBadge(text = abi)
+                }
+
+                // Editorial description surface modeled after Mochi Music v10.4.0 AboutSheet
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MochiSettingsColors.Row.copy(alpha = 0.78f))
+                        .border(0.6.dp, MochiSettingsColors.BorderSubtle, RoundedCornerShape(16.dp))
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                ) {
+                    Text(
+                        text = "A sleek, open-source video player built for crisp playback, smooth gestures, and styled subtitles — powered by libmpv, FFmpeg & libass.",
+                        fontSize = 12.8.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MochiSettingsColors.TextSecondary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    MochyAboutChip(label = "GitHub", iconRes = R.drawable.ic_github, onClick = onOpenGitHub)
+                    MochyAboutChip(label = "Telegram", iconRes = R.drawable.ic_telegram, onClick = onOpenTelegram)
+                    MochyAboutChip(label = "What's New", iconRes = R.drawable.mochy_ic_replay, onClick = onOpenChangelog)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AboutContributorsExpandableCard(
+    contributors: List<ContributorUiModel>,
+    isLoading: Boolean,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
+    onRefresh: () -> Unit,
+    onOpenAllSheet: () -> Unit,
+    onOpenProfile: (String) -> Unit,
+) {
+    val stackAvatars = remember(contributors) {
+        contributors.take(5).map { it.login to it.avatarUrl }
+    }
+    val visibleContributors = remember(contributors) {
+        contributors.take(INLINE_CONTRIBUTORS_LIMIT)
+    }
+
+    MochiSettingsCard(
+        containerColor = MochiSettingsColors.Card,
+        borderColor = MochiSettingsColors.Border,
+        cornerRadius = 22.dp,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(84.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(MochiSettingsColors.Stage)
-                    .border(0.75.dp, MochiSettingsColors.Border, RoundedCornerShape(22.dp))
-                    .clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        replayNonce++
+            if (isLoading && contributors.isEmpty()) {
+                MochySkeletonRow(height = 56.dp)
+            } else {
+                MochyAvatarStackRow(
+                    avatars = stackAvatars,
+                    title = "Community Contributors",
+                    subtitle = if (expanded) {
+                        "Live commits from GitHub · Tap to collapse"
+                    } else {
+                        "Tap to expand live GitHub contributors"
                     },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_launcher_monochrome),
-                    contentDescription = appName,
-                    tint = MochiSettingsColors.TextPrimary,
-                    modifier = Modifier
-                        .size(56.dp)
-                        .graphicsLayer {
-                            scaleX = breatheScale
-                            scaleY = breatheScale
-                            rotationZ = spinDegrees
-                        },
+                    countBadge = if (contributors.isNotEmpty()) "${contributors.size}" else null,
+                    trailingIcon = if (expanded) {
+                        Icons.Rounded.KeyboardArrowUp
+                    } else {
+                        Icons.Rounded.KeyboardArrowDown
+                    },
+                    onClick = onToggleExpand,
+                    modifier = Modifier.testTag("about_contributors_github"),
                 )
             }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(tween(260, easing = MochyMotion.EaseOut)) + fadeIn(),
+                exit = shrinkVertically(tween(220, easing = MochyMotion.EaseInOut)) + fadeOut(),
             ) {
-                Text(
-                    text = appName,
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.3).sp,
-                    ),
-                    color = MochiSettingsColors.TextPrimary,
-                )
-                LottieStickerImage(
-                    resId = R.raw.anim_verified_badge,
-                    size = 20.dp,
-                    iterations = LottieConstants.IterateForever,
-                    speed = 0.85f,
-                    contentDescription = "Verified",
-                )
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (isLoading && visibleContributors.isEmpty()) {
+                        repeat(3) { MochySkeletonRow(height = 50.dp) }
+                    } else if (visibleContributors.isEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "Unable to reach GitHub right now.",
+                                fontSize = 12.5.sp,
+                                color = MochiSettingsColors.TextSecondary,
+                            )
+                            TextButton(onClick = onRefresh) {
+                                Text("Retry", color = MochiSettingsColors.TextPrimary, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    } else {
+                        visibleContributors.forEachIndexed { index, contributor ->
+                            val rank = index + 1
+                            val commitLabel = if (contributor.contributions == 1) {
+                                "1 commit"
+                            } else {
+                                "${contributor.contributions} commits"
+                            }
+                            val rowInteraction = remember { MutableInteractionSource() }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier
+                                    .mochyItemPress(rowInteraction, pressedScale = 0.98f)
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(MochiSettingsColors.Stage.copy(alpha = 0.72f))
+                                    .border(0.6.dp, MochiSettingsColors.BorderSubtle, RoundedCornerShape(16.dp))
+                                    .clickable(
+                                        interactionSource = rowInteraction,
+                                        indication = null,
+                                        onClick = { onOpenProfile(contributor.profileUrl) },
+                                    )
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                            ) {
+                                MochyPersonAvatar(
+                                    name = contributor.login,
+                                    avatarUrl = contributor.avatarUrl,
+                                    size = 38.dp,
+                                    fallbackRes = if (contributor.isLeadDev) R.drawable.dev_profile else null,
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = "@${contributor.login}",
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MochiSettingsColors.TextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        if (contributor.isLeadDev) {
+                                            AboutMetadataBadge(text = "Lead")
+                                        }
+                                    }
+                                    Text(
+                                        text = "#$rank · $commitLabel",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MochiSettingsColors.TextSecondary,
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.OpenInBrowser,
+                                    contentDescription = "Open GitHub profile",
+                                    tint = MochiSettingsColors.TextMuted,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedButton(
+                                onClick = onOpenAllSheet,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = MochiSettingsColors.TextPrimary,
+                                ),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(
+                                    text = if (contributors.size > INLINE_CONTRIBUTORS_LIMIT) {
+                                        "View All ${contributors.size} Contributors"
+                                    } else {
+                                        "Open Contributors Sheet"
+                                    },
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MochiSettingsColors.Row,
+                                border = BorderStroke(0.75.dp, MochiSettingsColors.BorderSubtle),
+                            ) {
+                                IconButton(
+                                    onClick = onRefresh,
+                                    enabled = !isLoading,
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    if (isLoading) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MochiSettingsColors.AccentWhite,
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Refresh,
+                                            contentDescription = "Refresh contributors",
+                                            tint = MochiSettingsColors.TextSecondary,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
+        }
+    }
+}
 
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                AboutMetadataBadge(text = "v$versionName")
-                if (versionCode > 0) AboutMetadataBadge(text = "#$versionCode")
-                AboutMetadataBadge(text = if (isDebug) "Debug" else "Release")
-                if (abi.isNotBlank()) AboutMetadataBadge(text = abi)
-            }
+@Composable
+private fun AboutAttributionSection(
+    onOpenUrl: (String) -> Unit,
+    onOpenAllCredits: () -> Unit,
+    onLibrariesClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val stackAvatars = remember {
+        KryptonUpstreamCredits.take(5).map { it.name to githubAvatarUrl(it.githubUser) }
+    }
 
-            HorizontalDivider(
-                color = MochiSettingsColors.Divider,
-                thickness = 0.6.dp,
-                modifier = Modifier.padding(vertical = 2.dp),
-            )
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        AboutSectionHeader(title = "Credits & Open-Source Attribution")
 
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        // Upstream projects card honoring Mochi v10.4.0's "We wouldn't exist without..."
+        MochiSettingsCard(
+            containerColor = MochiSettingsColors.Card,
+            borderColor = MochiSettingsColors.Border,
+            cornerRadius = 22.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                MochyAboutChip(label = "GitHub", iconRes = R.drawable.ic_github, onClick = onOpenGitHub)
-                MochyAboutChip(label = "Telegram", iconRes = R.drawable.ic_telegram, onClick = onOpenTelegram)
-                MochyAboutChip(label = "What's New", iconRes = R.drawable.mochy_ic_replay, onClick = onOpenChangelog)
+                KryptonUpstreamCredits.forEach { credit ->
+                    MochyCreditRowCard(
+                        credit = credit,
+                        onClick = { onOpenUrl(credit.url) },
+                    )
+                }
+
+                MochyAvatarStackRow(
+                    avatars = stackAvatars,
+                    title = "View full credits & source links",
+                    subtitle = "Including Mochy Music (GPL-3.0) & video engine stack",
+                    onClick = onOpenAllCredits,
+                    modifier = Modifier.testTag("about_ecosystem_credits"),
+                )
+            }
+        }
+
+        // License highlight card styled after Mochi v10.4.0 LicenseCard
+        MochiSettingsCard(
+            containerColor = MochiSettingsColors.Card,
+            borderColor = MochiSettingsColors.Border,
+            cornerRadius = 22.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                MochyContributeActionRow(
+                    title = "GNU General Public License v3.0",
+                    subtitle = "GPL-3.0 · Krypton Player & Mochy Music UI inspiration",
+                    iconRes = R.drawable.mochy_ic_license,
+                    badgeColor = MochiSettingsColors.IconBadge,
+                    iconTint = MochiSettingsColors.TextPrimary,
+                    testTag = "about_gpl_license",
+                    onClick = { onOpenUrl(KRYPTON_LICENSE_URL) },
+                )
+
+                MochyContributeActionRow(
+                    title = stringResource(id = R.string.libraries),
+                    subtitle = "Browse all open-source libraries & dependency licenses",
+                    iconVector = Icons.Rounded.Description,
+                    badgeColor = MochiSettingsColors.Stage,
+                    iconTint = MochiSettingsColors.TextPrimary,
+                    testTag = "about_libraries",
+                    onClick = onLibrariesClick,
+                )
             }
         }
     }
@@ -925,7 +1403,7 @@ private fun LeadDeveloperCard(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 AsyncImage(
-                    model = "https://github.com/RoxyBasicNeedBot.png?size=160",
+                    model = githubAvatarUrl("RoxyBasicNeedBot"),
                     placeholder = painterResource(id = R.drawable.dev_profile),
                     error = painterResource(id = R.drawable.dev_profile),
                     contentDescription = "Lead Developer Profile",
@@ -1093,8 +1571,12 @@ private data class AboutRowItem(
 private fun AboutCardGroup(
     title: String,
     items: List<AboutRowItem>,
+    modifier: Modifier = Modifier,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         AboutSectionHeader(title = title)
         MochiSettingsCard(
             containerColor = MochiSettingsColors.Card,
