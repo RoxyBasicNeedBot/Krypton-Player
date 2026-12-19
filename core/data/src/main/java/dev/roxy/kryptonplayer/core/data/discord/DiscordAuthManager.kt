@@ -46,15 +46,43 @@ class DiscordAuthManager @Inject constructor(
     private val _profile = MutableStateFlow<DiscordProfile?>(null)
     val profile: StateFlow<DiscordProfile?> = _profile.asStateFlow()
 
+    private val _authMode = MutableStateFlow<DiscordAuthMode?>(null)
+    val authMode: StateFlow<DiscordAuthMode?> = _authMode.asStateFlow()
+
+    private val _grantedScopes = MutableStateFlow<String?>(null)
+    val grantedScopes: StateFlow<String?> = _grantedScopes.asStateFlow()
+
+    val hasSocialPresenceScope: Boolean
+        get() = _grantedScopes.value
+            ?.split(WHITESPACE_REGEX)
+            ?.any { it == SOCIAL_PRESENCE_SCOPE } == true
+
     init {
-        _signedIn.value = !prefs.getString(KEY_ACCESS_TOKEN, null).isNullOrBlank()
+        val hasToken = !prefs.getString(KEY_ACCESS_TOKEN, null).isNullOrBlank()
+        _signedIn.value = hasToken
+        _authMode.value = if (hasToken) {
+            DiscordAuthMode.fromWire(prefs.getString(KEY_AUTH_MODE, null))
+        } else {
+            null
+        }
+        _grantedScopes.value = if (hasToken) {
+            prefs.getString(KEY_GRANTED_SCOPES, null)?.trim()?.takeIf { it.isNotEmpty() }
+        } else {
+            null
+        }
         _profile.value = DiscordProfile.fromJsonString(prefs.getString(KEY_PROFILE_JSON, null))
     }
 
-    /** Returns the active Discord Application Client ID (build-time config or user override). */
+    /** Returns the active Discord Application Client ID (override, build-time config, or token-bound ID). */
     fun effectiveClientId(): String {
         val overrideId = prefs.getString(KEY_CLIENT_ID_OVERRIDE, null)?.trim().orEmpty()
-        return overrideId.ifBlank { BuildConfig.DISCORD_CLIENT_ID.trim() }
+        val builtIn = BuildConfig.DISCORD_CLIENT_ID.trim()
+        val tokenBound = prefs.getString(KEY_TOKEN_CLIENT_ID, null)?.trim().orEmpty()
+        return when {
+            overrideId.isNotBlank() -> overrideId
+            builtIn.isNotBlank() -> builtIn
+            else -> tokenBound
+        }
     }
 
     val isOAuthConfigured: Boolean
@@ -98,7 +126,7 @@ class DiscordAuthManager @Inject constructor(
             .putString(KEY_OAUTH_VERIFIER, verifier)
             .putString(KEY_OAUTH_CLIENT_ID, clientId)
             .putString(KEY_OAUTH_REDIRECT_URI, redirectUri)
-            .apply()
+            .commit()
 
         _loginState.value = DiscordLoginState.InBrowser
         return Uri.parse("https://discord.com/oauth2/authorize").buildUpon()
@@ -134,8 +162,14 @@ class DiscordAuthManager @Inject constructor(
         val (savedAtMs, expectedState) = parsePendingState(rawState)
         val returnedState = redirect.getQueryParameter("state")
         val isFresh = savedAtMs == 0L || (System.currentTimeMillis() - savedAtMs) <= OAUTH_STATE_TTL_MS
+        val stateMatches = expectedState != null &&
+            returnedState != null &&
+            MessageDigest.isEqual(
+                expectedState.toByteArray(Charsets.UTF_8),
+                returnedState.toByteArray(Charsets.UTF_8),
+            )
 
-        if (expectedState == null || verifier.isNullOrBlank() || !isFresh || expectedState != returnedState) {
+        if (!stateMatches || verifier.isNullOrBlank() || !isFresh) {
             _loginState.value = DiscordLoginState.Failed(
                 "Sign-in verification expired or didn't match. Please try connecting again.",
             )
@@ -179,9 +213,9 @@ class DiscordAuthManager @Inject constructor(
                 ),
             )
             check(tokenReply.ok) {
-                "Token exchange failed (HTTP ${tokenReply.code}): ${tokenReply.body.take(180)}"
+                "Token exchange failed (HTTP ${tokenReply.code}): ${PresenceDiagnostics.sanitizeText(tokenReply.body)}"
             }
-            val accessToken = persistOAuthTokens(tokenReply.body)
+            val accessToken = persistOAuthTokens(tokenReply.body, clientIdUsed = clientId)
             val fetchedProfile = fetchAndCacheProfile("Bearer $accessToken")
             _profile.value = fetchedProfile
             _signedIn.value = true
@@ -235,11 +269,15 @@ class DiscordAuthManager @Inject constructor(
             prefs.edit()
                 .putString(KEY_ACCESS_TOKEN, cleaned)
                 .remove(KEY_REFRESH_TOKEN)
+                .remove(KEY_GRANTED_SCOPES)
+                .remove(KEY_TOKEN_CLIENT_ID)
                 .putLong(KEY_TOKEN_EXPIRES_AT, 0L)
                 .putString(KEY_AUTH_MODE, mode.wireName)
                 .putString(KEY_PROFILE_JSON, profile.toJsonString())
                 .apply()
 
+            _authMode.value = mode
+            _grantedScopes.value = null
             _profile.value = profile
             _signedIn.value = true
             _loginState.value = DiscordLoginState.Idle
@@ -292,7 +330,8 @@ class DiscordAuthManager @Inject constructor(
 
         val refreshToken = prefs.getString(KEY_REFRESH_TOKEN, null)?.takeIf { it.isNotBlank() }
             ?: return@withLock null.also { clearSession() }
-        val clientId = effectiveClientId()
+        val clientId = prefs.getString(KEY_TOKEN_CLIENT_ID, null)?.trim()?.ifBlank { null }
+            ?: effectiveClientId()
         if (clientId.isBlank()) return@withLock current
 
         val reply = try {
@@ -311,7 +350,7 @@ class DiscordAuthManager @Inject constructor(
         }
 
         when {
-            reply.ok -> persistOAuthTokens(reply.body)
+            reply.ok -> persistOAuthTokens(reply.body, clientIdUsed = clientId)
             reply.code in 400..401 -> null.also { clearSession() }
             else -> current
         }
@@ -327,7 +366,8 @@ class DiscordAuthManager @Inject constructor(
         val token = prefs.getString(KEY_ACCESS_TOKEN, null)
         val refresh = prefs.getString(KEY_REFRESH_TOKEN, null)
         val mode = DiscordAuthMode.fromWire(prefs.getString(KEY_AUTH_MODE, null))
-        val clientId = effectiveClientId()
+        val clientId = prefs.getString(KEY_TOKEN_CLIENT_ID, null)?.trim()?.ifBlank { null }
+            ?: effectiveClientId()
         clearSession()
 
         if (mode == DiscordAuthMode.OAUTH_BEARER && clientId.isNotBlank()) {
@@ -364,19 +404,27 @@ class DiscordAuthManager @Inject constructor(
         return parsed
     }
 
-    private fun persistOAuthTokens(body: String): String {
+    private fun persistOAuthTokens(body: String, clientIdUsed: String = ""): String {
         val obj = JsonParser.parseString(body).asJsonObject
-        val access = obj.optString("access_token") ?: error("Discord response missing access_token")
+        val access = obj.optString("access_token")?.takeIf { it.isNotBlank() }
+            ?: error("Discord response missing access_token")
         val refresh = obj.optString("refresh_token")
+        val scope = obj.optString("scope")?.trim()?.takeIf { it.isNotEmpty() }
         val expiresInSec = obj.get("expires_in")?.takeIf { !it.isJsonNull }?.asLong ?: 0L
         val expiresAt = if (expiresInSec > 0L) System.currentTimeMillis() + expiresInSec * 1000L else 0L
 
         prefs.edit().apply {
             putString(KEY_ACCESS_TOKEN, access)
             if (!refresh.isNullOrBlank()) putString(KEY_REFRESH_TOKEN, refresh)
+            if (!scope.isNullOrBlank()) putString(KEY_GRANTED_SCOPES, scope)
+            if (clientIdUsed.isNotBlank()) putString(KEY_TOKEN_CLIENT_ID, clientIdUsed)
             putLong(KEY_TOKEN_EXPIRES_AT, expiresAt)
             putString(KEY_AUTH_MODE, DiscordAuthMode.OAUTH_BEARER.wireName)
         }.apply()
+        _authMode.value = DiscordAuthMode.OAUTH_BEARER
+        if (!scope.isNullOrBlank()) {
+            _grantedScopes.value = scope
+        }
         return access
     }
 
@@ -387,8 +435,12 @@ class DiscordAuthManager @Inject constructor(
             .remove(KEY_TOKEN_EXPIRES_AT)
             .remove(KEY_PROFILE_JSON)
             .remove(KEY_AUTH_MODE)
+            .remove(KEY_GRANTED_SCOPES)
+            .remove(KEY_TOKEN_CLIENT_ID)
             .apply()
         _signedIn.value = false
+        _authMode.value = null
+        _grantedScopes.value = null
         _profile.value = null
         _loginState.value = DiscordLoginState.Idle
     }
@@ -426,6 +478,8 @@ class DiscordAuthManager @Inject constructor(
         private const val KEY_REFRESH_TOKEN = "refresh_token"
         private const val KEY_TOKEN_EXPIRES_AT = "token_expires_at"
         private const val KEY_AUTH_MODE = "auth_mode"
+        private const val KEY_GRANTED_SCOPES = "granted_scopes"
+        private const val KEY_TOKEN_CLIENT_ID = "token_client_id"
         private const val KEY_PROFILE_JSON = "profile_json"
         private const val KEY_CLIENT_ID_OVERRIDE = "client_id_override"
         private const val KEY_OAUTH_STATE = "oauth_state"
@@ -433,7 +487,9 @@ class DiscordAuthManager @Inject constructor(
         private const val KEY_OAUTH_CLIENT_ID = "oauth_client_id"
         private const val KEY_OAUTH_REDIRECT_URI = "oauth_redirect_uri"
 
-        private const val OAUTH_SCOPES = "openid identify sdk.social_layer_presence"
+        const val SOCIAL_PRESENCE_SCOPE = "sdk.social_layer_presence"
+        private const val OAUTH_SCOPES = "openid identify $SOCIAL_PRESENCE_SCOPE"
+        private val WHITESPACE_REGEX = Regex("\\s+")
         private const val RENEW_EARLY_MS = 10 * 60_000L
         private const val OAUTH_STATE_TTL_MS = 15 * 60_000L
     }

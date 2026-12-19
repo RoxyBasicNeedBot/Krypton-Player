@@ -130,7 +130,14 @@ class PlayerActivity : ComponentActivity() {
                         onOnlineSubtitleSelected = { file ->
                             playbackController.addExternalSubtitle(Uri.fromFile(file), select = true)
                         },
-                        onBackClick = { finishAndStopPlayerSession() },
+                        onBackClick = {
+                            if (playerPreferences?.autoBackgroundPlay == true && playbackController.state.value.currentItem != null) {
+                                playInBackground = true
+                                finish()
+                            } else {
+                                finishAndStopPlayerSession()
+                            }
+                        },
                         onPlayInBackgroundClick = {
                             playInBackground = true
                             finish()
@@ -182,6 +189,8 @@ class PlayerActivity : ComponentActivity() {
         val shouldPlayInBackground = playInBackground || playerPreferences?.autoBackgroundPlay == true
         if (subtitleFileSuspendLauncher.isAwaitingResult || !shouldPlayInBackground) {
             playbackController.pause()
+        } else if (!snap.isIdle && snap.currentItem != null) {
+            dev.roxy.kryptonplayer.feature.player.service.PlayerService.start(this)
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode) {

@@ -3,7 +3,6 @@ package dev.roxy.kryptonplayer.feature.player.mpv
 import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
-import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.roxy.kryptonplayer.core.common.CrashBreadcrumbs
 import dev.roxy.kryptonplayer.core.common.extensions.convertToUTF8
@@ -85,6 +84,8 @@ class MpvPlaybackController @Inject constructor(
     private var pausedByCore: Boolean = true
     @Volatile
     private var pausedForCache: Boolean = false
+    @Volatile
+    private var hasDemuxerCacheDuration: Boolean = false
     @Volatile
     private var lastPositionPersistElapsedMs: Long = 0L
     private val watchLock = Any()
@@ -204,22 +205,23 @@ class MpvPlaybackController @Inject constructor(
 
     override fun play() {
         val current = _state.value
-        if (current.isEnded && current.currentItem != null) {
+        if ((current.isEnded || current.isIdle) && current.currentItem != null) {
             val index = current.currentIndex
             if (index in current.playlist.indices) {
+                val resumePos = if (current.isEnded) 0L else current.currentPositionMs.coerceAtLeast(0L)
                 flushWatchAndPositionAsync(clearActiveUri = true)
                 _state.update {
                     it.copy(
                         isEnded = false,
                         isIdle = false,
                         isLoading = true,
-                        currentPositionMs = 0L,
+                        currentPositionMs = resumePos,
                         error = null,
                     )
                 }
                 loadJob?.cancel()
                 loadJob = scope.launch {
-                    loadIndex(index, overrideStartPositionMs = 0L, playWhenReady = true)
+                    loadIndex(index, overrideStartPositionMs = resumePos, playWhenReady = true)
                 }
                 return
             }
@@ -245,6 +247,7 @@ class MpvPlaybackController @Inject constructor(
         unregisterActiveProxy()
         currentLoadGeneration = 0L
         pausedByCore = true
+        hasDemuxerCacheDuration = false
         PlaybackSession.stop()
         _state.update { current ->
             current.copy(
@@ -254,10 +257,12 @@ class MpvPlaybackController @Inject constructor(
                 isPlaying = false,
                 isEnded = false,
                 playlist = if (clearPlaylist) emptyList() else current.playlist,
-                currentIndex = if (clearPlaylist) 0 else current.currentIndex,
+                currentIndex = if (clearPlaylist) -1 else current.currentIndex,
                 currentPositionMs = 0L,
                 durationMs = 0L,
                 bufferedPositionMs = 0L,
+                cacheDurationSeconds = 0f,
+                videoAspectOverride = if (clearPlaylist) "auto" else current.videoAspectOverride,
                 videoTracks = emptyList(),
                 audioTracks = emptyList(),
                 subtitleTracks = emptyList(),
@@ -513,6 +518,52 @@ class MpvPlaybackController @Inject constructor(
         }
     }
 
+    override fun setVideoAspectOverride(ratio: String) {
+        val normalized = normalizeAspectOverride(ratio)
+        _state.update { it.copy(videoAspectOverride = normalized) }
+        if (!PlaybackSession.isInitialized) return
+        PlaybackSession.setPropertyDouble("video-aspect-override", resolveAspectOverrideDouble(normalized))
+    }
+
+    override fun setVideoEqualizer(
+        brightness: Int,
+        contrast: Int,
+        gamma: Int,
+        saturation: Int,
+        hue: Int,
+    ) {
+        val clampedBrightness = brightness.coerceIn(-100, 100)
+        val clampedContrast = contrast.coerceIn(-100, 100)
+        val clampedGamma = gamma.coerceIn(-100, 100)
+        val clampedSaturation = saturation.coerceIn(-100, 100)
+        val clampedHue = hue.coerceIn(-100, 100)
+        _state.update {
+            it.copy(
+                videoBrightness = clampedBrightness,
+                videoContrast = clampedContrast,
+                videoGamma = clampedGamma,
+                videoSaturation = clampedSaturation,
+                videoHue = clampedHue,
+            )
+        }
+        if (!PlaybackSession.isInitialized) return
+        PlaybackSession.setPropertyInt("brightness", clampedBrightness)
+        PlaybackSession.setPropertyInt("contrast", clampedContrast)
+        PlaybackSession.setPropertyInt("gamma", clampedGamma)
+        PlaybackSession.setPropertyInt("saturation", clampedSaturation)
+        PlaybackSession.setPropertyInt("hue", clampedHue)
+    }
+
+    override fun resetVideoEqualizer() {
+        setVideoEqualizer(
+            brightness = 0,
+            contrast = 0,
+            gamma = 0,
+            saturation = 0,
+            hue = 0,
+        )
+    }
+
     override fun prewarmUri(uri: Uri) {
         telegramStreamingProxy.warmupUriAsync(uri)
     }
@@ -577,13 +628,32 @@ class MpvPlaybackController @Inject constructor(
         val startSeconds = resolvedStartMs.takeIf { it > 0L }?.div(1000.0)
         pausedByCore = !playWhenReady
         currentLoadGeneration = PlaybackSession.state.value.generation + 1L
-        currentLoadGeneration = PlaybackSession.load(
+        val loadedGen = PlaybackSession.load(
             playableUri = targetUriString,
             initialPositionSeconds = startSeconds,
             startPaused = !playWhenReady,
             title = resolvedItem.title,
             headers = resolvedItem.httpHeaders,
         )
+        if (loadedGen < 0L) {
+            currentLoadGeneration = 0L
+            pausedByCore = true
+            _state.update {
+                it.copy(
+                    isLoading = false,
+                    isBuffering = false,
+                    isPlaying = false,
+                    isIdle = true,
+                    error = PlaybackError(
+                        message = "Failed to initialize playback engine for this media",
+                        errorCodeName = "MPV_LOAD_FAILED",
+                        uri = resolvedItem.uri.toString(),
+                    ),
+                )
+            }
+            return
+        }
+        currentLoadGeneration = loadedGen
         applyLoopFileProperty(_state.value.repeatMode)
         if (playWhenReady) {
             PlayerService.start(context)
@@ -884,6 +954,16 @@ class MpvPlaybackController @Inject constructor(
         if (_state.value.skipSilenceEnabled) {
             setSkipSilenceEnabled(true)
         }
+        val currentSnap = _state.value
+        PlaybackSession.setPropertyDouble(
+            "video-aspect-override",
+            resolveAspectOverrideDouble(currentSnap.videoAspectOverride),
+        )
+        PlaybackSession.setPropertyInt("brightness", currentSnap.videoBrightness)
+        PlaybackSession.setPropertyInt("contrast", currentSnap.videoContrast)
+        PlaybackSession.setPropertyInt("gamma", currentSnap.videoGamma)
+        PlaybackSession.setPropertyInt("saturation", currentSnap.videoSaturation)
+        PlaybackSession.setPropertyInt("hue", currentSnap.videoHue)
 
         if (externalSubAppliedForGeneration != generation) {
             externalSubAppliedForGeneration = generation
@@ -1052,10 +1132,34 @@ class MpvPlaybackController @Inject constructor(
                 val durMs = (value * 1000.0).toLong().coerceAtLeast(0L)
                 _state.update { it.copy(durationMs = durMs) }
             }
+            "demuxer-cache-duration" -> {
+                val cacheSec = value.takeIf { it.isFinite() && it >= 0.0 }?.toFloat() ?: 0f
+                val cacheMs = (cacheSec * 1000.0).toLong().coerceAtLeast(0L)
+                hasDemuxerCacheDuration = true
+                MediaDiagnosticsTracker.updateMpvEngineState(demuxerCacheSecs = cacheSec.toDouble())
+                _state.update {
+                    it.copy(
+                        cacheDurationSeconds = cacheSec,
+                        bufferedPositionMs = it.currentPositionMs + cacheMs,
+                    )
+                }
+            }
             "demuxer-cache-time" -> {
-                val cacheMs = (value * 1000.0).toLong().coerceAtLeast(0L)
-                MediaDiagnosticsTracker.updateMpvEngineState(demuxerCacheSecs = value)
-                _state.update { it.copy(bufferedPositionMs = it.currentPositionMs + cacheMs) }
+                // libmpv demuxer-cache-time is an absolute timestamp (seconds), not a relative duration ahead.
+                val cacheEndMs = value.takeIf { it.isFinite() && it >= 0.0 }?.let { (it * 1000.0).toLong() } ?: 0L
+                _state.update { current ->
+                    val resolvedBuffered = maxOf(cacheEndMs, current.currentPositionMs)
+                    if (hasDemuxerCacheDuration) {
+                        current.copy(bufferedPositionMs = resolvedBuffered)
+                    } else {
+                        val fallbackSec = ((resolvedBuffered - current.currentPositionMs).coerceAtLeast(0L)) / 1000f
+                        MediaDiagnosticsTracker.updateMpvEngineState(demuxerCacheSecs = fallbackSec.toDouble())
+                        current.copy(
+                            bufferedPositionMs = resolvedBuffered,
+                            cacheDurationSeconds = fallbackSec,
+                        )
+                    }
+                }
             }
             "speed" -> {
                 val speed = value.toFloat()
@@ -1082,7 +1186,17 @@ class MpvPlaybackController @Inject constructor(
                 }
                 audioOnlyWatchdogJob?.cancel()
                 pauseWatchTimerOnly()
-                _state.update { it.copy(isLoading = true, isIdle = false, isEnded = false, error = null) }
+                hasDemuxerCacheDuration = false
+                _state.update {
+                    it.copy(
+                        isLoading = true,
+                        isIdle = false,
+                        isEnded = false,
+                        bufferedPositionMs = 0L,
+                        cacheDurationSeconds = 0f,
+                        error = null,
+                    )
+                }
             }
             MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED -> {
                 val gen = PlaybackSession.state.value.generation
@@ -1217,7 +1331,6 @@ class MpvPlaybackController @Inject constructor(
                             positionMs = _state.value.currentPositionMs,
                             durationMs = _state.value.durationMs,
                         )
-                        Log.e(TAG, "libmpv playback error: $msg")
                         _state.update {
                             it.copy(isLoading = false, isBuffering = false, isPlaying = false, error = failure)
                         }
@@ -1244,8 +1357,39 @@ class MpvPlaybackController @Inject constructor(
         LoopMode.ALL -> PlaybackLoopMode.ALL
     }
 
+    private fun normalizeAspectOverride(raw: String): String {
+        val trimmed = raw.trim().lowercase()
+        return when (trimmed) {
+            "", "auto", "-1", "no", "default" -> "auto"
+            else -> trimmed
+        }
+    }
+
+    private fun resolveAspectOverrideDouble(normalized: String): Double = when (normalized) {
+        "auto", "-1", "no", "default" -> -1.0
+        "16:9" -> 16.0 / 9.0
+        "16:10" -> 16.0 / 10.0
+        "4:3" -> 4.0 / 3.0
+        "1:1" -> 1.0
+        "2.35:1" -> 2.35
+        "21:9" -> 21.0 / 9.0
+        "18:9" -> 18.0 / 9.0
+        "19.5:9" -> 19.5 / 9.0
+        "5:4" -> 5.0 / 4.0
+        "9:16" -> 9.0 / 16.0
+        else -> {
+            if (normalized.contains(':')) {
+                val parts = normalized.split(':')
+                val w = parts.getOrNull(0)?.toDoubleOrNull()
+                val h = parts.getOrNull(1)?.toDoubleOrNull()
+                if (w != null && h != null && w > 0.0 && h > 0.0) w / h else -1.0
+            } else {
+                normalized.toDoubleOrNull()?.takeIf { it > 0.0 } ?: -1.0
+            }
+        }
+    }
+
     private companion object {
-        const val TAG = "MpvPlaybackController"
         const val WATCH_FLUSH_THRESHOLD_MS = 5_000L
         const val MAX_WATCH_TICK_DELTA_MS = 15_000L
     }

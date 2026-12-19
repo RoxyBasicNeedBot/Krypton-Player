@@ -24,7 +24,6 @@ import kotlinx.coroutines.isActive
 import android.content.Context
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -36,7 +35,6 @@ import dev.roxy.kryptonplayer.core.data.network.models.SyncMember
 import dev.roxy.kryptonplayer.core.data.repository.WatchPartyRepository
 import dev.roxy.kryptonplayer.core.data.lyrics.LyricsRepository
 import dev.roxy.kryptonplayer.core.data.lyrics.LyricsUiState
-import dev.roxy.kryptonplayer.core.data.lyrics.LyricsData
 
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -422,8 +420,8 @@ class PlayerViewModel @Inject constructor(
                             }
                         }
                     }
-                } catch (e: Exception) {
-                    android.util.Log.w("PlayerViewModel", "TMDb X-Ray search failed", e)
+                } catch (_: Exception) {
+                    // Fall back to IMDb suggestion endpoint when TMDb lookup fails
                 }
 
                 // 3. Fallback: IMDb Suggestion API

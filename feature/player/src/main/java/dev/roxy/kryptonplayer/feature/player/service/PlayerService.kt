@@ -13,14 +13,17 @@ import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.MediaStore
 import android.support.v4.media.MediaBrowserCompat
 import android.support.v4.media.MediaDescriptionCompat
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -30,6 +33,7 @@ import androidx.media.app.NotificationCompat.MediaStyle
 import androidx.media.session.MediaButtonReceiver
 import dagger.hilt.android.AndroidEntryPoint
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackController
+import dev.roxy.kryptonplayer.core.common.playback.PlaybackIntentExtras
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackLoopMode
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackMediaItem
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackStateSnapshot
@@ -62,9 +66,21 @@ class PlayerService : MediaBrowserServiceCompat() {
     private lateinit var mediaSession: MediaSessionCompat
     private lateinit var audioManager: AudioManager
     private var audioFocusRequest: AudioFocusRequest? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
     private var hasAudioFocus = false
     private var transientAudioFocusLoss = false
     private var resumeOnAudioFocusGain = false
+    private var isForegroundActive = false
+    private var isServiceStarted = false
+    private var lastMetadataKey: MetadataKey? = null
+
+    private data class MetadataKey(
+        val mediaId: String?,
+        val title: String?,
+        val artist: String?,
+        val durationMs: Long,
+    )
 
     private data class NotificationKey(
         val mediaId: String?,
@@ -74,6 +90,7 @@ class PlayerService : MediaBrowserServiceCompat() {
         val isLoading: Boolean,
         val isBuffering: Boolean,
         val isIdle: Boolean,
+        val isEnded: Boolean,
         val playlistSize: Int,
         val errorMessage: String?,
     )
@@ -135,6 +152,7 @@ class PlayerService : MediaBrowserServiceCompat() {
         serviceScope.launch {
             var lastNotificationKey: NotificationKey? = null
             playbackController.state.collect { snapshot ->
+                updateLocks(snapshot)
                 updateAudioFocus(snapshot)
                 updateMediaSessionState(snapshot)
                 val key = NotificationKey(
@@ -145,6 +163,7 @@ class PlayerService : MediaBrowserServiceCompat() {
                     isLoading = snapshot.isLoading,
                     isBuffering = snapshot.isBuffering,
                     isIdle = snapshot.isIdle,
+                    isEnded = snapshot.isEnded,
                     playlistSize = snapshot.playlist.size,
                     errorMessage = snapshot.error?.message,
                 )
@@ -157,6 +176,7 @@ class PlayerService : MediaBrowserServiceCompat() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        isServiceStarted = true
         MediaButtonReceiver.handleIntent(mediaSession, intent)
         when (intent?.action) {
             ACTION_PLAY_PAUSE -> playbackController.togglePlayPause()
@@ -169,12 +189,16 @@ class PlayerService : MediaBrowserServiceCompat() {
                 return START_NOT_STICKY
             }
         }
-        startForegroundWithType(buildNotification(playbackController.state.value))
+        val snapshot = playbackController.state.value
+        updateLocks(snapshot)
+        startForegroundWithType(buildNotification(snapshot))
         return START_NOT_STICKY
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        if (!playbackController.state.value.isPlaying) {
+        val snapshot = playbackController.state.value
+        val hasActiveWork = snapshot.isPlaying || snapshot.isLoading || snapshot.isBuffering
+        if (!hasActiveWork) {
             playbackController.stop(clearPlaylist = true)
             stopForegroundAndSelf()
         }
@@ -183,7 +207,10 @@ class PlayerService : MediaBrowserServiceCompat() {
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(noisyReceiver) }
+        releaseLocks()
         abandonAudioFocus()
+        isForegroundActive = false
+        isServiceStarted = false
         mediaSession.isActive = false
         mediaSession.release()
         serviceScope.cancel()
@@ -331,12 +358,27 @@ class PlayerService : MediaBrowserServiceCompat() {
 
     private fun updateMediaSessionState(snapshot: PlaybackStateSnapshot) {
         val currentItem = snapshot.currentItem
-        val metadata = MediaMetadataCompat.Builder()
-            .putString(MediaMetadataCompat.METADATA_KEY_TITLE, currentItem?.title?.ifBlank { "Krypton Player" } ?: "Krypton Player")
-            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, currentItem?.artist ?: "Krypton Player")
-            .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, snapshot.durationMs)
-            .build()
-        mediaSession.setMetadata(metadata)
+        val metaKey = MetadataKey(
+            mediaId = currentItem?.mediaId,
+            title = currentItem?.title,
+            artist = currentItem?.artist,
+            durationMs = snapshot.durationMs,
+        )
+        if (metaKey != lastMetadataKey) {
+            lastMetadataKey = metaKey
+            val metadata = MediaMetadataCompat.Builder()
+                .putString(
+                    MediaMetadataCompat.METADATA_KEY_TITLE,
+                    currentItem?.title?.ifBlank { "Krypton Player" } ?: "Krypton Player",
+                )
+                .putString(
+                    MediaMetadataCompat.METADATA_KEY_ARTIST,
+                    currentItem?.artist ?: "Krypton Player",
+                )
+                .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, snapshot.durationMs)
+                .build()
+            mediaSession.setMetadata(metadata)
+        }
 
         val pbState = when {
             snapshot.isLoading || snapshot.isBuffering -> PlaybackStateCompat.STATE_BUFFERING
@@ -371,8 +413,23 @@ class PlayerService : MediaBrowserServiceCompat() {
 
     private fun updateNotification(snapshot: PlaybackStateSnapshot) {
         if (snapshot.isIdle && snapshot.playlist.isEmpty()) return
-        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.notify(NOTIFICATION_ID, buildNotification(snapshot))
+        val notification = buildNotification(snapshot)
+        val shouldEnsureForeground = isServiceStarted && (
+            !isForegroundActive ||
+                snapshot.isPlaying ||
+                snapshot.isLoading ||
+                snapshot.isBuffering
+            )
+        if (shouldEnsureForeground) {
+            startForegroundWithType(notification)
+            if (isForegroundActive) return
+        }
+        runCatching {
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.notify(NOTIFICATION_ID, notification)
+        }.onFailure { error ->
+            Log.w(TAG, "Failed to update playback notification", error)
+        }
     }
 
     private fun buildNotification(snapshot: PlaybackStateSnapshot): Notification {
@@ -381,7 +438,24 @@ class PlayerService : MediaBrowserServiceCompat() {
             this,
             0,
             Intent(this, PlayerActivity::class.java).apply {
+                action = Intent.ACTION_VIEW
                 item?.uri?.let { data = it }
+                item?.title?.takeIf { it.isNotBlank() }?.let {
+                    putExtra(PlaybackIntentExtras.EXTRA_TITLE, it)
+                }
+                item?.artworkUri?.toString()?.takeIf { it.isNotBlank() }?.let {
+                    putExtra("artwork_uri", it)
+                }
+                if (item != null && item.httpHeaders.isNotEmpty()) {
+                    putExtra(
+                        PlaybackIntentExtras.EXTRA_HEADERS,
+                        PlaybackIntentExtras.toHeaderArray(item.httpHeaders),
+                    )
+                }
+                val itemUriStr = item?.uri?.toString().orEmpty()
+                if (itemUriStr.startsWith("tdlib://") || itemUriStr.contains("offline_media")) {
+                    putExtra("is_telegram_cloud", true)
+                }
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -401,14 +475,27 @@ class PlayerService : MediaBrowserServiceCompat() {
             )
         }
 
+        val statusText = when {
+            snapshot.error != null -> snapshot.error?.message ?: "Playback error"
+            snapshot.isLoading -> "Loading..."
+            snapshot.isBuffering -> "Buffering..."
+            snapshot.isEnded -> "Playback ended"
+            !item?.artist.isNullOrBlank() -> item?.artist.orEmpty()
+            !snapshot.isPlaying -> "Paused"
+            else -> "Playing in background"
+        }
+
+        val isOngoing = snapshot.isPlaying || snapshot.isLoading || snapshot.isBuffering
+
         return NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
             .setSmallIcon(coreUiR.drawable.ic_launcher_monochrome)
             .setContentTitle(item?.title?.ifBlank { "Krypton Player" } ?: "Krypton Player")
-            .setContentText(item?.artist ?: "libmpv Playback")
+            .setContentText(statusText)
             .setContentIntent(contentIntent)
+            .setDeleteIntent(serviceActionIntent(ACTION_STOP, 4))
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOnlyAlertOnce(true)
-            .setOngoing(snapshot.isPlaying)
+            .setOngoing(isOngoing)
             .addAction(coreUiR.drawable.ic_skip_prev, "Previous", serviceActionIntent(ACTION_PREVIOUS, 2))
             .addAction(playPauseAction)
             .addAction(coreUiR.drawable.ic_skip_next, "Next", serviceActionIntent(ACTION_NEXT, 3))
@@ -435,12 +522,80 @@ class PlayerService : MediaBrowserServiceCompat() {
         } else {
             0
         }
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+        try {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+            isForegroundActive = true
+        } catch (error: Throwable) {
+            isForegroundActive = false
+            Log.e(TAG, "Failed to enter foreground playback service", error)
+        }
     }
 
     private fun stopForegroundAndSelf() {
-        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        releaseLocks()
+        isForegroundActive = false
+        isServiceStarted = false
+        runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
         stopSelf()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun updateLocks(snapshot: PlaybackStateSnapshot) {
+        val needsWakeLock = snapshot.isPlaying || snapshot.isLoading || snapshot.isBuffering
+        val scheme = snapshot.currentItem?.uri?.scheme?.lowercase().orEmpty()
+        val needsWifiLock = needsWakeLock && scheme in setOf("http", "https", "rtsp", "rtmp", "rtmps", "tdlib")
+
+        if (needsWakeLock) {
+            val lock = wakeLock ?: (getSystemService(Context.POWER_SERVICE) as? PowerManager)
+                ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$TAG:PlaybackWakeLock")
+                ?.apply { setReferenceCounted(false) }
+                ?.also { wakeLock = it }
+            if (lock != null && !lock.isHeld) {
+                runCatching { lock.acquire(WAKE_LOCK_TIMEOUT_MS) }
+            }
+        } else {
+            releaseWakeLock()
+        }
+
+        if (needsWifiLock) {
+            val lock = wifiLock ?: (applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager)
+                ?.createWifiLock(
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                    } else {
+                        WifiManager.WIFI_MODE_FULL_HIGH_PERF
+                    },
+                    "$TAG:PlaybackWifiLock",
+                )
+                ?.apply { setReferenceCounted(false) }
+                ?.also { wifiLock = it }
+            if (lock != null && !lock.isHeld) {
+                runCatching { lock.acquire() }
+            }
+        } else {
+            releaseWifiLock()
+        }
+    }
+
+    private fun releaseWakeLock() {
+        wakeLock?.let { lock ->
+            if (lock.isHeld) {
+                runCatching { lock.release() }
+            }
+        }
+    }
+
+    private fun releaseWifiLock() {
+        wifiLock?.let { lock ->
+            if (lock.isHeld) {
+                runCatching { lock.release() }
+            }
+        }
+    }
+
+    private fun releaseLocks() {
+        releaseWakeLock()
+        releaseWifiLock()
     }
 
     private fun updateAudioFocus(snapshot: PlaybackStateSnapshot) {
@@ -539,14 +694,19 @@ class PlayerService : MediaBrowserServiceCompat() {
         private const val ACTION_NEXT = "dev.roxy.kryptonplayer.action.NEXT"
         private const val ACTION_PREVIOUS = "dev.roxy.kryptonplayer.action.PREVIOUS"
         private const val ACTION_STOP = "dev.roxy.kryptonplayer.action.STOP"
+        private const val WAKE_LOCK_TIMEOUT_MS = 4 * 60 * 60 * 1000L
 
         fun start(context: Context) {
             val intent = Intent(context, PlayerService::class.java)
-            ContextCompat.startForegroundService(context, intent)
+            try {
+                ContextCompat.startForegroundService(context, intent)
+            } catch (error: Throwable) {
+                Log.w(TAG, "Unable to start foreground PlayerService", error)
+            }
         }
 
         fun stop(context: Context) {
-            context.stopService(Intent(context, PlayerService::class.java))
+            runCatching { context.stopService(Intent(context, PlayerService::class.java)) }
         }
 
         fun createNotificationChannel(context: Context) {

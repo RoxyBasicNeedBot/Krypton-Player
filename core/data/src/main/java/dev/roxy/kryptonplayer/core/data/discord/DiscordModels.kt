@@ -86,6 +86,82 @@ enum class PresenceConnection(val label: String) {
     RETRYING("Reconnecting to Discord…"),
 }
 
+/**
+ * Zero-secret diagnostic snapshot surfaced in the Discord screen so users can verify
+ * Client ID wiring, OAuth scope grants, Gateway READY/close state, assets, and playback detection.
+ */
+data class PresenceDiagnostics(
+    val clientIdConfigured: Boolean = false,
+    val clientIdMasked: String = "Not set",
+    val authMode: DiscordAuthMode? = null,
+    val grantedScopes: String? = null,
+    val hasSocialPresenceScope: Boolean = false,
+    val gatewayState: String = "Disconnected",
+    val lastSentAtMs: Long? = null,
+    val lastSendAccepted: Boolean? = null,
+    val lastAssetStatus: String = "Idle",
+    val thumbnailStatus: String = "n/a",
+    val playbackSeen: String = "None",
+    val lastError: String? = null,
+) {
+    val hasMissingSocialScopeWarning: Boolean
+        get() = authMode == DiscordAuthMode.OAUTH_BEARER &&
+            !grantedScopes.isNullOrBlank() &&
+            !hasSocialPresenceScope
+
+    fun toShareableReport(): String = buildString {
+        appendLine("Krypton Player — Discord RPC Diagnostics")
+        appendLine("Client ID: ${if (clientIdConfigured) "Configured ($clientIdMasked)" else "Not configured"}")
+        appendLine("Auth Mode: ${authMode?.wireName ?: "signed_out"}")
+        val scopeSummary = when {
+            authMode == null -> "none"
+            grantedScopes.isNullOrBlank() -> "unknown (pasted token)"
+            hasSocialPresenceScope -> "ok ($grantedScopes)"
+            else -> "MISSING sdk.social_layer_presence ($grantedScopes)"
+        }
+        appendLine("Scopes: $scopeSummary")
+        appendLine("Gateway: $gatewayState")
+        val sendSummary = when (lastSendAccepted) {
+            true -> "accepted"
+            false -> "rejected"
+            null -> "never"
+        }
+        appendLine("Last Send: $sendSummary")
+        appendLine("Assets: $lastAssetStatus")
+        appendLine("Thumbnail: $thumbnailStatus")
+        appendLine("Playback: $playbackSeen")
+        if (!lastError.isNullOrBlank()) {
+            appendLine("Last Error: ${sanitizeText(lastError)}")
+        }
+    }.trim()
+
+    companion object {
+        private val BearerRegex = Regex("(?i)\\bBearer\\s+\\S+")
+        private val TokenLikeRegex = Regex("[A-Za-z0-9._\\-]{28,}")
+        private val QueryRegex = Regex("\\?\\S+")
+        private val WhitespaceRegex = Regex("\\s+")
+
+        fun maskClientId(clientId: String): String {
+            val cleaned = clientId.trim().filter(Char::isDigit)
+            return when {
+                cleaned.isEmpty() -> "Not set"
+                cleaned.length <= 4 -> "…$cleaned"
+                else -> "…${cleaned.takeLast(4)}"
+            }
+        }
+
+        fun sanitizeText(raw: String, maxLen: Int = 120): String {
+            val scrubbed = raw
+                .replace(BearerRegex, "Bearer [redacted]")
+                .replace(QueryRegex, "")
+                .replace(TokenLikeRegex, "[redacted]")
+                .replace(WhitespaceRegex, " ")
+                .trim()
+            return if (scrubbed.length > maxLen) scrubbed.take(maxLen - 1).trimEnd() + "…" else scrubbed
+        }
+    }
+}
+
 sealed interface DiscordLoginState {
     data object Idle : DiscordLoginState
     data object InBrowser : DiscordLoginState
@@ -294,7 +370,34 @@ data class NowPlayingVideo(
         return if (durationMs > 0L) raw.coerceAtMost(durationMs) else raw
     }
 
+    /**
+     * Returns true when [other] represents the same logical playback state with only routine
+     * timer/cache tick drift (preventing `collectLatest` from cancelling live gateway handshakes).
+     */
+    fun isSamePresenceMoment(other: NowPlayingVideo?): Boolean {
+        if (other == null) return false
+        if (mediaId != other.mediaId ||
+            title != other.title ||
+            subtitle != other.subtitle ||
+            artworkUrl != other.artworkUrl ||
+            videoUri != other.videoUri ||
+            localArtworkSource != other.localArtworkSource ||
+            isPlaying != other.isPlaying ||
+            resolutionBadge != other.resolutionBadge ||
+            codecBadge != other.codecBadge ||
+            hdrBadge != other.hdrBadge ||
+            sourceLabel != other.sourceLabel
+        ) {
+            return false
+        }
+        if (kotlin.math.abs(durationMs - other.durationMs) > 1_000L) return false
+        if (kotlin.math.abs(speed - other.speed) > 0.05f) return false
+        val expectedPos = if (isPlaying) positionAt(other.readAtMs) else positionMs.coerceAtLeast(0L)
+        return kotlin.math.abs(other.positionMs.coerceAtLeast(0L) - expectedPos) <= POSITION_DRIFT_SLACK_MS
+    }
+
     companion object {
+        private const val POSITION_DRIFT_SLACK_MS = 2_500L
         val SamplePreview = NowPlayingVideo(
             mediaId = "sample-krypton-cinema",
             title = "Interstellar (2014) 2160p",

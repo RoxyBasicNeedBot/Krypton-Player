@@ -1,9 +1,5 @@
 package dev.roxy.kryptonplayer.feature.player.ui
 
-import android.content.ClipData
-import android.content.Context
-import android.os.BatteryManager
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,10 +35,11 @@ import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.AutoMode
 import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headset
@@ -61,7 +58,6 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SlowMotionVideo
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Tune
@@ -86,12 +82,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,7 +94,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -132,7 +125,6 @@ import dev.roxy.kryptonplayer.feature.player.state.rememberPlaybackParametersSta
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlinx.coroutines.launch
 
 private const val SPEED_STEP = 0.05f
 
@@ -160,7 +152,9 @@ fun BoxScope.QuickToolsSelectorView(
     isProHudVisible: Boolean,
     onProHudToggle: () -> Unit,
     onUsbCastClick: () -> Unit,
-    onQualityClick: (() -> Unit)? = null
+    onQualityClick: (() -> Unit)? = null,
+    onVideoEqualizerClick: (() -> Unit)? = null,
+    onVideoAspectOverrideClick: (() -> Unit)? = null,
 ) {
     var activeTab by remember { mutableIntStateOf(0) }
 
@@ -169,9 +163,39 @@ fun BoxScope.QuickToolsSelectorView(
     var showSeekDurationDialog by remember { mutableStateOf(false) }
     var showOrientationDialog by remember { mutableStateOf(false) }
     var showScalingDialog by remember { mutableStateOf(false) }
+    var showAspectRatioDialog by remember { mutableStateOf(false) }
+    var showVideoEqualizerSheet by remember { mutableStateOf(false) }
     var showButtonsPositionDialog by remember { mutableStateOf(false) }
     var showSeekBarStyleDialog by remember { mutableStateOf(false) }
     var showResumeDialog by remember { mutableStateOf(false) }
+
+    val playbackState = player?.state?.collectAsState()?.value
+    val currentAspectOverride = playbackState?.videoAspectOverride ?: "auto"
+    val eqModifiedCount = if (playbackState != null) {
+        listOf(
+            playbackState.videoBrightness,
+            playbackState.videoContrast,
+            playbackState.videoGamma,
+            playbackState.videoSaturation,
+            playbackState.videoHue,
+        ).count { it != 0 }
+    } else 0
+    val openVideoEqualizer: () -> Unit = {
+        onDismiss()
+        if (onVideoEqualizerClick != null) {
+            onVideoEqualizerClick()
+        } else if (player != null) {
+            showVideoEqualizerSheet = true
+        }
+    }
+    val openAspectRatioPicker: () -> Unit = {
+        if (onVideoAspectOverrideClick != null) {
+            onDismiss()
+            onVideoAspectOverrideClick()
+        } else {
+            showAspectRatioDialog = true
+        }
+    }
 
     // Local appearance toggles
     var showRemainingTime by remember { mutableStateOf(false) }
@@ -277,8 +301,12 @@ fun BoxScope.QuickToolsSelectorView(
                         LayoutOrientationTab(
                             playerPreferences = playerPreferences,
                             currentVideoScale = currentVideoScale,
+                            currentAspectOverride = currentAspectOverride,
+                            eqModifiedCount = eqModifiedCount,
                             onShowOrientationDialog = { showOrientationDialog = true },
                             onShowScalingDialog = { showScalingDialog = true },
+                            onShowAspectRatioDialog = openAspectRatioPicker,
+                            onShowVideoEqualizer = openVideoEqualizer,
                             onShowButtonsPositionDialog = { showButtonsPositionDialog = true },
                             onLockControls = {
                                 onDismiss()
@@ -321,8 +349,12 @@ fun BoxScope.QuickToolsSelectorView(
                         // Speed & Quick Tools Tab
                         SpeedAndToolsTab(
                             player = player,
+                            currentAspectOverride = currentAspectOverride,
+                            eqModifiedCount = eqModifiedCount,
                             onDismiss = onDismiss,
                             onPlaybackSpeedClick = onPlaybackSpeedClick,
+                            onVideoEqualizerClick = openVideoEqualizer,
+                            onAspectRatioClick = openAspectRatioPicker,
                             onLyricsClick = onLyricsClick,
                             onXRayClick = onXRayClick,
                             onSoundtrackClick = onSoundtrackClick,
@@ -593,6 +625,25 @@ fun BoxScope.QuickToolsSelectorView(
             }
         )
     }
+
+    // Dialog: Aspect Ratio Override
+    if (showAspectRatioDialog && player != null) {
+        AspectRatioSelectionDialog(
+            currentRatio = currentAspectOverride,
+            onSelectRatio = { ratio ->
+                player.setVideoAspectOverride(ratio)
+            },
+            onDismiss = { showAspectRatioDialog = false },
+        )
+    }
+
+    // Bottom Sheet: Picture / Video EQ
+    if (showVideoEqualizerSheet && player != null) {
+        VideoEqualizerBottomSheet(
+            player = player,
+            onDismiss = { showVideoEqualizerSheet = false },
+        )
+    }
 }
 
 // ---------------- TAB 0: PRESS TO TAP CONTROLS ----------------
@@ -699,8 +750,12 @@ private fun TapControlsTab(
 private fun LayoutOrientationTab(
     playerPreferences: PlayerPreferences,
     currentVideoScale: VideoContentScale,
+    currentAspectOverride: String = "auto",
+    eqModifiedCount: Int = 0,
     onShowOrientationDialog: () -> Unit,
     onShowScalingDialog: () -> Unit,
+    onShowAspectRatioDialog: () -> Unit,
+    onShowVideoEqualizer: () -> Unit,
     onShowButtonsPositionDialog: () -> Unit,
     onLockControls: () -> Unit
 ) {
@@ -731,6 +786,24 @@ private fun LayoutOrientationTab(
                     VideoContentScale.HUNDRED_PERCENT -> "100% Original"
                 },
                 onClick = onShowScalingDialog
+            )
+
+            SheetDivider()
+
+            SheetRow(
+                icon = Icons.Rounded.AspectRatio,
+                title = "Aspect Ratio Override",
+                subtitle = formatAspectRatioLabel(currentAspectOverride),
+                onClick = onShowAspectRatioDialog
+            )
+
+            SheetDivider()
+
+            SheetRow(
+                icon = Icons.Rounded.Contrast,
+                title = "Picture / Video EQ",
+                subtitle = if (eqModifiedCount > 0) "$eqModifiedCount adjusted (Contrast, Brightness, Gamma...)" else "Contrast, Brightness, Gamma, Saturation & Hue",
+                onClick = onShowVideoEqualizer
             )
 
             SheetDivider()
@@ -985,7 +1058,7 @@ private fun AutomationBehaviourTab(
 private fun MediaInformationTab(player: PlaybackController?) {
     val clipboardManager = LocalClipboardManager.current
     val hapticFeedback = LocalHapticFeedback.current
-    val snapshot = player?.state?.value
+    val snapshot = player?.state?.collectAsState()?.value
 
     val title = snapshot?.currentItem?.title?.takeIf { it.isNotBlank() }
         ?: snapshot?.currentItem?.uri?.lastPathSegment
@@ -1131,6 +1204,15 @@ private fun MediaInformationTab(player: PlaybackController?) {
                     value = videoBitrate
                 )
             }
+            val cacheAhead = snapshot?.cacheDurationSeconds ?: 0f
+            if (cacheAhead > 0f) {
+                SheetDivider()
+                InfoPropertyRow(
+                    icon = Icons.Rounded.Storage,
+                    label = "Cache Ahead",
+                    value = String.format(Locale.US, "%.1fs", cacheAhead)
+                )
+            }
         }
 
         // Audio Specifications Card
@@ -1209,8 +1291,12 @@ private fun MediaInformationTab(player: PlaybackController?) {
 @Composable
 private fun SpeedAndToolsTab(
     player: PlaybackController?,
+    currentAspectOverride: String = "auto",
+    eqModifiedCount: Int = 0,
     onDismiss: () -> Unit,
     onPlaybackSpeedClick: () -> Unit,
+    onVideoEqualizerClick: () -> Unit = {},
+    onAspectRatioClick: () -> Unit = {},
     onLyricsClick: () -> Unit,
     onXRayClick: () -> Unit,
     onSoundtrackClick: () -> Unit,
@@ -1269,6 +1355,24 @@ private fun SpeedAndToolsTab(
 
         SheetSectionLabel("Creative & Power Tools")
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (player != null) {
+                QuickToolTile(
+                    title = "Picture / Video EQ",
+                    subtitle = if (eqModifiedCount > 0) "$eqModifiedCount channels adjusted • Contrast, Brightness, Gamma..." else "Contrast, brightness, gamma, saturation & hue",
+                    iconRes = R.drawable.contrast,
+                    accentColor = Color.White,
+                    onClick = onVideoEqualizerClick,
+                )
+
+                QuickToolTile(
+                    title = "Aspect Ratio",
+                    subtitle = "Current: ${formatAspectRatioLabel(currentAspectOverride)} • 16:9, 21:9, 2.35:1, 4:3...",
+                    iconRes = R.drawable.ic_aspect_ratio,
+                    accentColor = Color.White,
+                    onClick = onAspectRatioClick,
+                )
+            }
+
             QuickToolTile(
                 title = "Live Synced Lyrics",
                 subtitle = "Real-time karaoke lyrics synchronized to playback",
@@ -2005,6 +2109,85 @@ private fun InfoPropertyRow(
             tint = Color.White.copy(alpha = 0.4f),
             modifier = Modifier.size(14.dp)
         )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AspectRatioSelectionDialog(
+    currentRatio: String,
+    onSelectRatio: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .wrapContentHeight(),
+            shape = RoundedCornerShape(24.dp),
+            color = FamPlayerMonochrome.Surface1,
+            tonalElevation = 0.dp,
+            border = BorderStroke(0.8.dp, FamPlayerMonochrome.BorderSubtle),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Aspect Ratio",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                    if (!currentRatio.equals("auto", ignoreCase = true)) {
+                        TextButton(
+                            onClick = { onSelectRatio("auto") },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            Text("Reset", color = FamPlayerMonochrome.Silver)
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = FamPlayerMonochrome.BorderSubtle)
+
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    VIDEO_ASPECT_RATIO_OPTIONS.forEach { option ->
+                        MonochromeAspectPill(
+                            label = option.label,
+                            selected = currentRatio.equals(option.value, ignoreCase = true),
+                            onClick = { onSelectRatio(option.value) },
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    FamMonochromePillButton(
+                        text = "Done",
+                        primary = false,
+                        compact = true,
+                        onClick = onDismiss,
+                    )
+                }
+            }
+        }
     }
 }
 

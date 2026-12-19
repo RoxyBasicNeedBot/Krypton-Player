@@ -18,11 +18,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -62,6 +66,8 @@ import dev.roxy.kryptonplayer.core.common.MainTargetTab
 import dev.roxy.kryptonplayer.core.common.MediaPickerTabController
 import dev.roxy.kryptonplayer.core.common.hasMediaAccessPermission
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackController
+import dev.roxy.kryptonplayer.core.common.playback.PlaybackIntentExtras
+import dev.roxy.kryptonplayer.core.common.playback.PlaybackStateSnapshot
 import dev.roxy.kryptonplayer.core.common.storagePermissions
 import dev.roxy.kryptonplayer.core.data.repository.MediaRepository
 import dev.roxy.kryptonplayer.core.data.update.AppUpdateInfo
@@ -79,6 +85,8 @@ import dev.roxy.kryptonplayer.core.ui.theme.LocalPlaybackController
 import dev.roxy.kryptonplayer.crash.CrashBreadcrumbs
 import dev.roxy.kryptonplayer.feature.player.PlayerActivity
 import dev.roxy.kryptonplayer.feature.videopicker.composables.MiniPlayer
+import dev.roxy.kryptonplayer.feature.videopicker.composables.MiniPlayerHostState
+import dev.roxy.kryptonplayer.feature.videopicker.composables.shouldShowMiniPlayer
 import dev.roxy.kryptonplayer.feature.videopicker.navigation.MediaPickerRoute
 import dev.roxy.kryptonplayer.feature.videopicker.navigation.navigateToTelegramCloud
 import dev.roxy.kryptonplayer.navigation.MediaRootRoute
@@ -627,36 +635,111 @@ class MainActivity : ComponentActivity() {
                             }
 
                             val playbackState by playbackController.state.collectAsStateWithLifecycle()
-                            val showMiniPlayer = playbackState.currentItem != null && !playbackState.isIdle
-                            if (showMiniPlayer) {
-                                val currentBackStackEntry by mainNavController.currentBackStackEntryAsState()
-                                val currentRoute = currentBackStackEntry?.destination?.route
-                                val isSettingsRoot = currentRoute == settingsNavigationRoute
-                                val isBottomNavVisible = currentRoute == null ||
-                                    isSettingsRoot ||
-                                    (!currentRoute.contains("Preferences", ignoreCase = true) &&
+                            val isMiniPlayerActive = shouldShowMiniPlayer(playbackState)
+                            var lastActivePlaybackState by remember { mutableStateOf<PlaybackStateSnapshot?>(null) }
+                            LaunchedEffect(playbackState) {
+                                if (shouldShowMiniPlayer(playbackState)) {
+                                    lastActivePlaybackState = playbackState
+                                }
+                            }
+                            val displayPlaybackState = if (isMiniPlayerActive) playbackState else lastActivePlaybackState
+
+                            val currentBackStackEntry by mainNavController.currentBackStackEntryAsState()
+                            val currentRoute = currentBackStackEntry?.destination?.route
+                            val isSettingsRoot = currentRoute == settingsNavigationRoute
+                            val isTelegramCloud = currentRoute?.contains("TelegramCloudRoute", ignoreCase = true) == true
+                            val isSearchRoute = currentRoute?.contains("SearchRoute", ignoreCase = true) == true
+                            val isImageGallery = currentRoute?.contains("ImageGalleryRoute", ignoreCase = true) == true
+                            val isMediaPickerRoute = currentRoute == null || currentRoute.contains("MediaPickerRoute", ignoreCase = true)
+                            val isExploreSubNavVisible by MiniPlayerHostState.isExploreSubNavVisible.collectAsStateWithLifecycle()
+                            val isMediaPickerBottomNavHidden by MiniPlayerHostState.isMediaPickerBottomNavHidden.collectAsStateWithLifecycle()
+
+                            val isBottomNavVisible = when {
+                                isTelegramCloud || isSearchRoute || isImageGallery -> false
+                                isMediaPickerRoute -> !isMediaPickerBottomNavHidden
+                                isSettingsRoot -> true
+                                currentRoute != null -> (
+                                    !currentRoute.contains("Preferences", ignoreCase = true) &&
                                         !currentRoute.contains("Stats", ignoreCase = true) &&
                                         !currentRoute.contains("Backup", ignoreCase = true) &&
                                         !currentRoute.contains("Storage", ignoreCase = true) &&
                                         !currentRoute.contains("libraries", ignoreCase = true) &&
                                         !currentRoute.contains("theme_creator", ignoreCase = true) &&
-                                        !currentRoute.contains("palette_picker", ignoreCase = true))
+                                        !currentRoute.contains("palette_picker", ignoreCase = true)
+                                    )
+                                else -> true
+                            }
+                            val targetMiniPlayerBottomPadding = when {
+                                isBottomNavVisible && isMediaPickerRoute && isExploreSubNavVisible -> 142.dp
+                                isBottomNavVisible -> 88.dp
+                                else -> 12.dp
+                            }
+                            val miniPlayerBottomPadding by animateDpAsState(
+                                targetValue = targetMiniPlayerBottomPadding,
+                                animationSpec = spring(
+                                    dampingRatio = 0.84f,
+                                    stiffness = 460f,
+                                ),
+                                label = "miniPlayerBottomPadding",
+                            )
 
+                            AnimatedVisibility(
+                                visible = isMiniPlayerActive && displayPlaybackState != null,
+                                enter = slideInVertically(
+                                    initialOffsetY = { it / 2 },
+                                    animationSpec = spring(
+                                        dampingRatio = 0.80f,
+                                        stiffness = 420f,
+                                    ),
+                                ) + fadeIn(animationSpec = tween(durationMillis = 220)) + scaleIn(
+                                    initialScale = 0.94f,
+                                    animationSpec = spring(
+                                        dampingRatio = 0.80f,
+                                        stiffness = 420f,
+                                    ),
+                                ),
+                                exit = slideOutVertically(
+                                    targetOffsetY = { it / 2 },
+                                    animationSpec = tween(durationMillis = 180),
+                                ) + fadeOut(animationSpec = tween(durationMillis = 160)) + scaleOut(
+                                    targetScale = 0.94f,
+                                    animationSpec = tween(durationMillis = 160),
+                                ),
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .navigationBarsPadding()
+                                    .padding(bottom = miniPlayerBottomPadding),
+                            ) {
+                                val renderState = displayPlaybackState ?: return@AnimatedVisibility
                                 MiniPlayer(
                                     playbackController = playbackController,
-                                    playbackState = playbackState,
+                                    playbackState = renderState,
                                     onMiniPlayerClick = {
+                                        val activeItem = renderState.currentItem ?: return@MiniPlayer
                                         val context = this@MainActivity
                                         val intent = Intent(context, PlayerActivity::class.java).apply {
                                             action = Intent.ACTION_VIEW
-                                            data = playbackState.currentItem?.uri
+                                            data = activeItem.uri
+                                            if (activeItem.title.isNotBlank()) {
+                                                putExtra(PlaybackIntentExtras.EXTRA_TITLE, activeItem.title)
+                                            }
+                                            activeItem.artworkUri?.toString()?.takeIf { it.isNotBlank() }?.let {
+                                                putExtra("artwork_uri", it)
+                                            }
+                                            if (activeItem.httpHeaders.isNotEmpty()) {
+                                                putExtra(
+                                                    PlaybackIntentExtras.EXTRA_HEADERS,
+                                                    PlaybackIntentExtras.toHeaderArray(activeItem.httpHeaders),
+                                                )
+                                            }
+                                            val uriStr = activeItem.uri.toString()
+                                            if (uriStr.startsWith("tdlib://") || uriStr.contains("offline_media")) {
+                                                putExtra("is_telegram_cloud", true)
+                                            }
+                                            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                                         }
                                         context.startActivity(intent)
                                     },
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .navigationBarsPadding()
-                                        .padding(bottom = if (isBottomNavVisible) 88.dp else 12.dp),
                                 )
                             }
                         }

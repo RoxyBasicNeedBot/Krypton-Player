@@ -32,7 +32,6 @@ class DiscordHttpClient @Inject constructor() {
             .connectTimeout(12, TimeUnit.SECONDS)
             .readTimeout(25, TimeUnit.SECONDS)
             .writeTimeout(25, TimeUnit.SECONDS)
-            .pingInterval(30, TimeUnit.SECONDS)
             .build()
     }
 
@@ -48,7 +47,6 @@ class DiscordHttpClient @Inject constructor() {
         Request.Builder()
             .url(API_BASE + path)
             .header("Authorization", authorizationHeader)
-            .header("User-Agent", USER_AGENT)
             .build(),
     )
 
@@ -59,7 +57,6 @@ class DiscordHttpClient @Inject constructor() {
         return send(
             Request.Builder()
                 .url(API_BASE + path)
-                .header("User-Agent", USER_AGENT)
                 .post(body)
                 .build(),
         )
@@ -69,8 +66,7 @@ class DiscordHttpClient @Inject constructor() {
         Request.Builder()
             .url(API_BASE + path)
             .header("Authorization", authorizationHeader)
-            .header("User-Agent", USER_AGENT)
-            .post(json.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .post(json.toRequestBody("application/json".toMediaType()))
             .build(),
     )
 
@@ -78,7 +74,6 @@ class DiscordHttpClient @Inject constructor() {
         client.newWebSocket(
             Request.Builder()
                 .url(GATEWAY_URL)
-                .header("User-Agent", USER_AGENT)
                 .build(),
             listener,
         )
@@ -107,6 +102,5 @@ class DiscordHttpClient @Inject constructor() {
     companion object {
         const val API_BASE = "https://discord.com/api/v10"
         const val GATEWAY_URL = "wss://gateway.discord.gg/?v=9&encoding=json"
-        private const val USER_AGENT = "KryptonPlayer-DiscordRPC/1.0 (Android)"
     }
 }

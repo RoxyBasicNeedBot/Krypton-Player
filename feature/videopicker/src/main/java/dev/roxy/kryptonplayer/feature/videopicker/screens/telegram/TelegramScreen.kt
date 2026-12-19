@@ -123,7 +123,11 @@ import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import dev.roxy.kryptonplayer.core.ui.components.MochyMotion
 import dev.roxy.kryptonplayer.core.ui.components.createMochyElementBlurEffect
+import dev.roxy.kryptonplayer.core.ui.components.rememberMochyCollapseProgress
+import kotlin.math.PI
+import kotlin.math.sin
 
 enum class SearchUiMode {
     NONE,
@@ -1007,11 +1011,23 @@ internal fun TelegramScreen(
     }
     val cloudTopBarMorph by animateFloatAsState(
         targetValue = if (isMyCloudCollapsed) 1f else 0f,
-        animationSpec = spring(
-            dampingRatio = if (isMyCloudCollapsed) 0.72f else 0.9f,
-            stiffness = 360f,
+        animationSpec = tween(
+            durationMillis = MochyMotion.CollapseDurationMs,
+            easing = MochyMotion.CollapseEasing,
         ),
         label = "myCloudTopBarMorph",
+    )
+    val channelCollapseProgress by rememberMochyCollapseProgress(channelLazyListState, enterDp = 24.dp, exitDp = 6.dp)
+    val isLibraryScrolled by remember(scrollBehavior) {
+        derivedStateOf { -scrollBehavior.state.contentOffset > with(density) { 24.dp.toPx() } }
+    }
+    val libraryCollapseProgress by animateFloatAsState(
+        targetValue = if (isLibraryScrolled) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = MochyMotion.CollapseDurationMs,
+            easing = MochyMotion.CollapseEasing,
+        ),
+        label = "libraryCollapseProgress",
     )
 
     PremiumMeshBackground {
@@ -1235,12 +1251,12 @@ internal fun TelegramScreen(
                             }
                         }
                     } else {
-                        // Normal top bar (Mochi floating morphing chrome on My Cloud, seamless blur header elsewhere)
-                        val activeScrollFraction = if (selectedTabIndex == 0) {
-                            cloudTopBarMorph
-                        } else {
-                            ((-scrollBehavior.state.contentOffset) / 48f).coerceIn(0f, 1f)
-                        }
+                        // Normal top bar (original Telegram Cloud layout with Explore-style title blur + slide choreography)
+                        val activeScrollFraction = when (selectedTabIndex) {
+                            0 -> cloudTopBarMorph
+                            1 -> channelCollapseProgress
+                            else -> libraryCollapseProgress
+                        }.coerceIn(0f, 1f)
                         MochyScrollBlurHeader(
                             scrollFraction = activeScrollFraction,
                             backdrop = backdrop,
@@ -1251,7 +1267,7 @@ internal fun TelegramScreen(
                             TopAppBar(
                                 title = {
                                     if (selectedTabIndex == 0) {
-                                        // Mochi Artist-style collapsed title: hidden at rest, fades/slides in beside Back when scrolled
+                                        // Explore-style collapsed title: slides, scales, and blurs smoothly into place when scrolled
                                         Text(
                                             text = profileDisplayName,
                                             style = MaterialTheme.typography.titleMedium.copy(
@@ -1270,15 +1286,39 @@ internal fun TelegramScreen(
                                                 .graphicsLayer {
                                                     val m = cloudTopBarMorph.coerceIn(0f, 1f)
                                                     alpha = m
+                                                    val scale = 0.90f + 0.10f * m
+                                                    scaleX = scale
+                                                    scaleY = scale
+                                                    transformOrigin = TransformOrigin(0f, 0.5f)
                                                     translationY = with(density) { 10.dp.toPx() } * (1f - m)
+                                                    val blurPx = (((1f - m) * 14f) / 3f).toInt() * 3f
+                                                    renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx > 0.5f) {
+                                                        createMochyElementBlurEffect(blurPx)
+                                                    } else {
+                                                        null
+                                                    }
                                                 }
                                         )
                                     } else if (selectedTabIndex == 1) {
+                                        val p = channelCollapseProgress.coerceIn(0f, 1f)
                                         // Channels tab
                                         if (selectedChannel != null) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                modifier = Modifier.graphicsLayer {
+                                                    val scale = 1f - 0.08f * p
+                                                    scaleX = scale
+                                                    scaleY = scale
+                                                    transformOrigin = TransformOrigin(0f, 0.5f)
+                                                    translationY = -4.dp.toPx() * (1f - p)
+                                                    val blurPx = ((sin(p * PI.toFloat()) * 8f) / 3f).toInt() * 3f
+                                                    renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx > 0.5f) {
+                                                        createMochyElementBlurEffect(blurPx)
+                                                    } else {
+                                                        null
+                                                    }
+                                                }
                                             ) {
                                                 Box(
                                                     modifier = Modifier
@@ -1343,25 +1383,93 @@ internal fun TelegramScreen(
                                                 }
                                             }
                                         } else {
-                                            Column {
+                                            Box(contentAlignment = Alignment.CenterStart) {
+                                                val subAlpha = (1f - p * 1.8f).coerceIn(0f, 1f)
                                                 Text(
                                                     text = "Channels",
                                                     style = MaterialTheme.typography.titleLarge,
-                                                    fontWeight = FontWeight.Bold
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.graphicsLayer {
+                                                        translationY = -7.dp.toPx() * (1f - p)
+                                                        val scale = 1f - 0.14f * p
+                                                        scaleX = scale
+                                                        scaleY = scale
+                                                        transformOrigin = TransformOrigin(0f, 0.5f)
+                                                        val blurPx = ((sin(p * PI.toFloat()) * 10f) / 3f).toInt() * 3f
+                                                        renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx > 0.5f) {
+                                                            createMochyElementBlurEffect(blurPx)
+                                                        } else {
+                                                            null
+                                                        }
+                                                    }
                                                 )
+                                                if (subAlpha > 0.001f) {
+                                                    Text(
+                                                        text = "Your Telegram feeds",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.74f),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.graphicsLayer {
+                                                            alpha = subAlpha
+                                                            translationY = 13.dp.toPx() - p * 6.dp.toPx()
+                                                            val blurPx = ((p * 12f) / 3f).toInt() * 3f
+                                                            renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx > 0.5f) {
+                                                                createMochyElementBlurEffect(blurPx)
+                                                            } else {
+                                                                null
+                                                            }
+                                                        }
+                                                    )
+                                                }
                                             }
                                         }
                                     } else {
-                                        // Library tab (SimpMusic Style)
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
+                                        // Library tab (original title with Explore-style blur + slide animation)
+                                        val p = libraryCollapseProgress.coerceIn(0f, 1f)
+                                        val subAlpha = (1f - p * 1.8f).coerceIn(0f, 1f)
+                                        Box(contentAlignment = Alignment.CenterStart) {
                                             Text(
                                                 text = "Telegram Library",
                                                 style = MaterialTheme.typography.titleLarge,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.graphicsLayer {
+                                                    translationY = -7.dp.toPx() * (1f - p)
+                                                    val scale = 1f - 0.14f * p
+                                                    scaleX = scale
+                                                    scaleY = scale
+                                                    transformOrigin = TransformOrigin(0f, 0.5f)
+                                                    val blurPx = ((sin(p * PI.toFloat()) * 10f) / 3f).toInt() * 3f
+                                                    renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx > 0.5f) {
+                                                        createMochyElementBlurEffect(blurPx)
+                                                    } else {
+                                                        null
+                                                    }
+                                                }
                                             )
+                                            if (subAlpha > 0.001f) {
+                                                Text(
+                                                    text = "Saved, liked & downloads",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.74f),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.graphicsLayer {
+                                                        alpha = subAlpha
+                                                        translationY = 13.dp.toPx() - p * 6.dp.toPx()
+                                                        val blurPx = ((p * 12f) / 3f).toInt() * 3f
+                                                        renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx > 0.5f) {
+                                                            createMochyElementBlurEffect(blurPx)
+                                                        } else {
+                                                            null
+                                                        }
+                                                    }
+                                                )
+                                            }
                                         }
                                     }
                                 },

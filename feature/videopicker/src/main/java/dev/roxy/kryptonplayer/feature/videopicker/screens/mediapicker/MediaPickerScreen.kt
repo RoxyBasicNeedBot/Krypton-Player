@@ -200,6 +200,8 @@ import dev.roxy.kryptonplayer.core.ui.theme.LocalPlaybackController
 import androidx.hilt.navigation.compose.hiltViewModel
 import dev.roxy.kryptonplayer.feature.videopicker.composables.CenterCircularProgressBar
 import dev.roxy.kryptonplayer.feature.videopicker.composables.MediaView
+import dev.roxy.kryptonplayer.feature.videopicker.composables.MiniPlayerHostState
+import dev.roxy.kryptonplayer.feature.videopicker.composables.shouldShowMiniPlayer
 import dev.roxy.kryptonplayer.feature.videopicker.composables.TmdbExploreView
 import dev.roxy.kryptonplayer.feature.videopicker.composables.NoVideosFound
 import dev.roxy.kryptonplayer.feature.videopicker.composables.MovieDetailDialog
@@ -325,9 +327,7 @@ internal fun MediaPickerScreen(
     val selectionManager = rememberSelectionManager()
     val playbackController = LocalPlaybackController.current
     val playbackState = playbackController?.state?.collectAsStateWithLifecycle()?.value
-    val isMiniPlayerVisible = playbackState != null &&
-        playbackState.currentItem != null &&
-        !playbackState.isIdle
+    val isMiniPlayerVisible = shouldShowMiniPlayer(playbackState)
 
     var showUpdateSheet by rememberSaveable { mutableStateOf(false) }
     var discoveredUpdateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
@@ -1735,6 +1735,17 @@ internal fun MediaPickerScreen(
 
         val isBottomNavVisible = uiState.folderName == null && currentDestination == null && !selectionManager.isInSelectionMode
         val isExploreSubNavVisible = isBottomNavVisible && selectedTab == MediaPickerTab.EXPLORE && tmdbExploreState.activeSeeAllCategory == null
+        LaunchedEffect(isBottomNavVisible, isExploreSubNavVisible) {
+            MiniPlayerHostState.updateMediaPickerChrome(
+                bottomNavHidden = !isBottomNavVisible,
+                exploreSubNavVisible = isExploreSubNavVisible,
+            )
+        }
+        DisposableEffect(Unit) {
+            onDispose {
+                MiniPlayerHostState.resetMediaPickerChrome()
+            }
+        }
         val updatePillBottomPadding = (if (isBottomNavVisible) 88.dp else 12.dp) +
             (if (isExploreSubNavVisible) 54.dp else 0.dp) +
             (if (isMiniPlayerVisible) 76.dp else 0.dp)

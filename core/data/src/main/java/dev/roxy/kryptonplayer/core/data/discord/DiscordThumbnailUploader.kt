@@ -32,6 +32,7 @@ internal class DiscordThumbnailUploader(
     private val scope: CoroutineScope,
     private val resolveTelegramThumbnail: suspend (chatId: Long?, messageId: Long?, thumbFileId: String?, videoFileId: String?) -> String? = { _, _, _, _ -> null },
     private val onReady: () -> Unit,
+    private val onStatus: (String) -> Unit = {},
 ) {
     private data class HostedAsset(
         val url: String,
@@ -82,7 +83,10 @@ internal class DiscordThumbnailUploader(
     /** Returns a cached public HTTPS URL immediately if ready, or kicks off async upload + [onReady]. */
     fun urlForVideo(video: NowPlayingVideo): String? {
         val publicArt = video.artworkUrl?.takeIf { it.isNotBlank() && NowPlayingVideo.isPublicHttpUrl(it) }
-        if (publicArt != null) return publicArt
+        if (publicArt != null) {
+            onStatus("public url")
+            return publicArt
+        }
 
         val localArt = video.localArtworkSource?.takeIf { it.isNotBlank() }
         val videoUri = video.videoUri?.takeIf { it.isNotBlank() }
@@ -90,7 +94,10 @@ internal class DiscordThumbnailUploader(
         val isExtractableFile = videoUri != null && isExtractableVideoSource(videoUri)
         val key = localArt
             ?: videoUri?.takeIf { isTelegram || isExtractableFile }
-            ?: return null
+            ?: run {
+                onStatus("n/a (fallback logo)")
+                return null
+            }
 
         return requestUpload(
             cacheKey = "video:$key",
@@ -125,9 +132,18 @@ internal class DiscordThumbnailUploader(
     /** Returns a cached public HTTPS URL for a user-picked local custom image (`content://` / `file://`). */
     fun urlForLocalImage(source: String): String? {
         val trimmed = source.trim()
-        if (trimmed.isEmpty()) return null
-        if (NowPlayingVideo.isPublicHttpUrl(trimmed)) return trimmed
-        if (!isLocalMediaSource(trimmed)) return null
+        if (trimmed.isEmpty()) {
+            onStatus("n/a")
+            return null
+        }
+        if (NowPlayingVideo.isPublicHttpUrl(trimmed)) {
+            onStatus("public url")
+            return trimmed
+        }
+        if (!isLocalMediaSource(trimmed)) {
+            onStatus("failed (invalid source)")
+            return null
+        }
         return requestUpload(
             cacheKey = "custom:$trimmed",
             loadBitmap = { loadLocalBitmap(trimmed) },
@@ -139,25 +155,43 @@ internal class DiscordThumbnailUploader(
         loadBitmap: suspend () -> Bitmap?,
     ): String? {
         val now = System.currentTimeMillis()
-        cache[cacheKey]?.let { if (now < it.usableUntilMs) return it.url }
-        failedAt[cacheKey]?.let { if (now - it < RETRY_COOLDOWN_MS) return null }
+        cache[cacheKey]?.let {
+            if (now < it.usableUntilMs) {
+                onStatus("cached")
+                return it.url
+            }
+        }
+        failedAt[cacheKey]?.let {
+            if (now - it < RETRY_COOLDOWN_MS) {
+                onStatus("failed (retrying later)")
+                return null
+            }
+        }
 
         if (inFlight.add(cacheKey)) {
+            onStatus("uploading…")
             scope.launch(Dispatchers.IO) {
                 try {
-                    val raw = loadBitmap() ?: error("No thumbnail bitmap available")
+                    val raw = loadBitmap() ?: run {
+                        failedAt[cacheKey] = System.currentTimeMillis()
+                        onStatus("failed (no frame)")
+                        return@launch
+                    }
                     val cropped = centerCropSquare(raw, TARGET_SIZE_PX)
                     val jpegBytes = encodeJpeg(cropped)
                     if (cropped !== raw) raw.recycle()
-                    val uploaded = uploadToFirstWorkingHost(jpegBytes, "krypton_thumb.jpg")
+                    val (uploaded, hostName) = uploadToFirstWorkingHost(jpegBytes, "krypton_thumb.jpg")
                     cropped.recycle()
                     cache[cacheKey] = uploaded
                     failedAt.remove(cacheKey)
+                    onStatus("uploaded ($hostName)")
                     onReady()
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                } catch (e: Exception) {
                     failedAt[cacheKey] = System.currentTimeMillis()
+                    val shortErr = PresenceDiagnostics.sanitizeText(e.message ?: e.javaClass.simpleName, maxLen = 40)
+                    onStatus("failed ($shortErr)")
                 } finally {
                     inFlight.remove(cacheKey)
                 }
@@ -246,7 +280,7 @@ internal class DiscordThumbnailUploader(
         }
     }
 
-    private fun uploadToFirstWorkingHost(bytes: ByteArray, fileName: String): HostedAsset {
+    private fun uploadToFirstWorkingHost(bytes: ByteArray, fileName: String): Pair<HostedAsset, String> {
         var lastError: Exception? = null
         for (host in hosts) {
             try {
@@ -255,7 +289,7 @@ internal class DiscordThumbnailUploader(
                 return HostedAsset(
                     url = url,
                     usableUntilMs = System.currentTimeMillis() + (host.keepMs * 9L) / 10L,
-                )
+                ) to host.name
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

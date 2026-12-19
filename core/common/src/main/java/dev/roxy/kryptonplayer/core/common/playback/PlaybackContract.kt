@@ -85,6 +85,7 @@ data class PlaybackStateSnapshot(
     val currentPositionMs: Long = 0L,
     val durationMs: Long = 0L,
     val bufferedPositionMs: Long = 0L,
+    val cacheDurationSeconds: Float = 0f,
     val playlist: List<PlaybackMediaItem> = emptyList(),
     val currentIndex: Int = -1,
     val playbackSpeed: Float = 1.0f,
@@ -112,6 +113,12 @@ data class PlaybackStateSnapshot(
     val volumeBoostGainMb: Int = 0,
     val anime4kMode: String = "OFF",
     val hdrMode: String = "OFF",
+    val videoAspectOverride: String = "auto",
+    val videoBrightness: Int = 0,
+    val videoContrast: Int = 0,
+    val videoGamma: Int = 0,
+    val videoSaturation: Int = 0,
+    val videoHue: Int = 0,
     val error: PlaybackFailure? = null,
 ) {
     val currentItem: PlaybackMediaItem?
@@ -196,6 +203,18 @@ interface PlaybackController {
     fun setAnime4KMode(mode: String)
 
     fun setHdrMode(mode: String)
+
+    fun setVideoAspectOverride(ratio: String) {}
+
+    fun setVideoEqualizer(
+        brightness: Int = state.value.videoBrightness,
+        contrast: Int = state.value.videoContrast,
+        gamma: Int = state.value.videoGamma,
+        saturation: Int = state.value.videoSaturation,
+        hue: Int = state.value.videoHue,
+    ) {}
+
+    fun resetVideoEqualizer() {}
 
     fun prewarmUri(uri: Uri) {}
 }

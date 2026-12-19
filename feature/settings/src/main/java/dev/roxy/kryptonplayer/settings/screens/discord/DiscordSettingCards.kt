@@ -2,17 +2,32 @@ package dev.roxy.kryptonplayer.settings.screens.discord
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -43,7 +58,10 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,11 +73,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -78,36 +98,50 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import dev.roxy.kryptonplayer.core.data.discord.DiscordAuthManager
+import dev.roxy.kryptonplayer.core.data.discord.DiscordAuthMode
 import dev.roxy.kryptonplayer.core.data.discord.DiscordLoginState
 import dev.roxy.kryptonplayer.core.data.discord.PresenceButtonConfig
 import dev.roxy.kryptonplayer.core.data.discord.PresenceButtonTarget
+import dev.roxy.kryptonplayer.core.data.discord.PresenceConnection
+import dev.roxy.kryptonplayer.core.data.discord.PresenceDiagnostics
 import dev.roxy.kryptonplayer.core.data.discord.PresenceFormatter
 import dev.roxy.kryptonplayer.core.data.discord.PresenceImage
 import dev.roxy.kryptonplayer.core.ui.components.MochiSwitch
+import dev.roxy.kryptonplayer.core.ui.components.MochyMotion
 import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
-/** Exact matte dark palette matching Mochy Music's Discord Rich Presence screen. */
+/** Monochrome obsidian frosted glass palette matching Telegram Cloud & Mochi surfaces. */
 internal object DiscordColors {
     val Canvas = Color(0xFF000000)
-    val Card = Color(0xFF1F1F1F)
-    val ToggleCard = Color(0xFF232323)
-    val Field = Color(0xFF171717)
-    val FieldSelected = Color(0xFF2B2B2B)
-    val Profile = Color(0xFF0D0D0D)
-    val Activity = Color(0xFF1E1E1E)
-    val Cover = Color(0xFF0C0C0C)
-    val Banner = Color(0xFF3C3C3C)
-    val Primary = Color.White
-    val Secondary = Color.White.copy(alpha = 0.55f)
-    val Hint = Color.White.copy(alpha = 0.32f)
-    val Blurple = Color(0xFF5865F2)
-    val OnlineGreen = Color(0xFF23A55A)
+    val Card = Color(0xD9111216)
+    val CardTopSheen = Color(0xE6181A22)
+    val ToggleCard = Color(0xE016181F)
+    val Field = Color(0xFF0B0C10)
+    val FieldSelected = Color(0xFF252832)
+    val Profile = Color(0xE00C0D12)
+    val Activity = Color(0xE8171920)
+    val Cover = Color(0xFF090A0D)
+    val Banner = Color(0xFF262832)
+    val Border = Color.White.copy(alpha = 0.08f)
+    val BorderStrong = Color.White.copy(alpha = 0.14f)
+    val Divider = Color.White.copy(alpha = 0.06f)
+    val Primary = Color(0xFFF4F5F8)
+    val Secondary = Color(0xFF9499A7)
+    val Hint = Color(0xFF6B707D)
+    val ButtonPrimaryFill = Color(0xFFF4F5F8)
+    val ButtonPrimaryInk = Color(0xFF0B0C10)
+    val BadgeBg = Color(0xFF1F222B)
+    val OnlineGreen = Color(0xFF4ADE80)
+    val WarningAmber = Color(0xFFFBBF24)
+    val ErrorRose = Color(0xFFFB7185)
+    val MutedDot = Color(0xFF6B707D)
 }
 
 private val CardShape = RoundedCornerShape(20.dp)
@@ -116,6 +150,120 @@ private val SliderLabelWidth = 52.dp
 private const val UnfoldMs = 280
 private const val DiscordDevPortalUrl = "https://discord.com/developers/applications"
 
+/**
+ * Smooth animated text transition with fade + slide + scale and a subtle transient focus blur
+ * on Android 12+ (`Build.VERSION_CODES.S`), degrading gracefully on older Android versions.
+ */
+@Composable
+internal fun BlurredAnimatedText(
+    text: String,
+    color: Color,
+    fontSize: TextUnit,
+    modifier: Modifier = Modifier,
+    fontWeight: FontWeight = FontWeight.Normal,
+    lineHeight: TextUnit = TextUnit.Unspecified,
+    fontFamily: FontFamily? = null,
+    maxLines: Int = 1,
+    overflow: TextOverflow = TextOverflow.Ellipsis,
+    textAlign: TextAlign? = null,
+) {
+    AnimatedContent(
+        targetState = text,
+        transitionSpec = {
+            (fadeIn(tween(240, easing = MochyMotion.EaseOut)) +
+                slideInVertically(tween(260, easing = MochyMotion.EaseOut)) { it / 3 } +
+                scaleIn(initialScale = 0.96f, animationSpec = tween(260, easing = MochyMotion.EaseOut))) togetherWith
+                (fadeOut(tween(150)) +
+                    slideOutVertically(tween(180)) { -it / 4 } +
+                    scaleOut(targetScale = 0.96f, animationSpec = tween(180)))
+        },
+        modifier = modifier,
+        label = "discord_blurred_text",
+    ) { slotText ->
+        val blurDp by transition.animateDp(
+            transitionSpec = { tween(durationMillis = 220, easing = MochyMotion.EaseOut) },
+            label = "discord_text_blur_dp",
+        ) { state ->
+            if (state == EnterExitState.Visible) 0.dp else 3.5.dp
+        }
+        val blurMod = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurDp > 0.1.dp) {
+            Modifier.blur(blurDp)
+        } else {
+            Modifier
+        }
+        Text(
+            text = slotText,
+            color = color,
+            fontSize = fontSize,
+            fontWeight = fontWeight,
+            lineHeight = lineHeight,
+            fontFamily = fontFamily,
+            maxLines = maxLines,
+            overflow = overflow,
+            textAlign = textAlign,
+            modifier = blurMod,
+        )
+    }
+}
+
+/** Pulsing monochrome-harmonized status dot matching Telegram Cloud's Ready badge. */
+@Composable
+internal fun StatusIndicatorDot(
+    color: Color,
+    pulse: Boolean,
+    modifier: Modifier = Modifier,
+    size: Int = 8,
+) {
+    val animatedColor by animateColorAsState(
+        targetValue = color,
+        animationSpec = tween(280, easing = MochyMotion.EaseOut),
+        label = "discord_status_dot_color",
+    )
+    val infinite = rememberInfiniteTransition(label = "discord_dot_pulse")
+    val haloScale by infinite.animateFloat(
+        initialValue = 1f,
+        targetValue = 2.15f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1_250, easing = MochyMotion.EaseOut),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "discord_dot_halo_scale",
+    )
+    val haloAlpha by infinite.animateFloat(
+        initialValue = 0.42f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1_250, easing = MochyMotion.EaseOut),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "discord_dot_halo_alpha",
+    )
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier.size((size + 8).dp),
+    ) {
+        if (pulse) {
+            Box(
+                modifier = Modifier
+                    .size(size.dp)
+                    .graphicsLayer {
+                        scaleX = haloScale
+                        scaleY = haloScale
+                        alpha = haloAlpha
+                    }
+                    .clip(CircleShape)
+                    .background(animatedColor),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(size.dp)
+                .clip(CircleShape)
+                .background(animatedColor),
+        )
+    }
+}
+
 @Composable
 internal fun DiscordSectionTitle(
     text: String,
@@ -123,10 +271,11 @@ internal fun DiscordSectionTitle(
 ) {
     Text(
         text = text,
-        color = Color.White.copy(alpha = 0.5f),
-        fontSize = 16.sp,
+        color = DiscordColors.Secondary.copy(alpha = 0.85f),
+        fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
-        modifier = modifier.padding(start = 4.dp, top = 22.dp, bottom = 10.dp),
+        letterSpacing = 0.4.sp,
+        modifier = modifier.padding(start = 6.dp, top = 22.dp, bottom = 10.dp),
     )
 }
 
@@ -134,14 +283,24 @@ internal fun DiscordSectionTitle(
 internal fun DiscordCard(
     modifier: Modifier = Modifier,
     color: Color = DiscordColors.Card,
+    borderColor: Color = DiscordColors.Border,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(CardShape)
-            .background(color)
-            .padding(horizontal = 14.dp, vertical = 13.dp),
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        DiscordColors.CardTopSheen.copy(alpha = color.alpha),
+                        color,
+                        DiscordColors.Field.copy(alpha = (color.alpha * 0.96f).coerceAtMost(0.95f)),
+                    ),
+                ),
+            )
+            .border(0.75.dp, borderColor, CardShape)
+            .padding(horizontal = 15.dp, vertical = 14.dp),
         content = content,
     )
 }
@@ -195,6 +354,297 @@ internal fun DiscordSwitchCard(
     }
 }
 
+/**
+ * Collapsible zero-secret Live Gateway Diagnostics panel + instant Test / Send Status button
+ * and one-tap Shareable Report copy so users can confirm Discord RPC health right in-app.
+ */
+@Composable
+internal fun DiscordDiagnosticsCard(
+    diagnostics: PresenceDiagnostics,
+    connection: PresenceConnection,
+    signedIn: Boolean,
+    enabled: Boolean,
+    onSendTest: () -> Unit,
+    initiallyExpanded: Boolean = false,
+) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    var expanded by remember(initiallyExpanded) { mutableStateOf(initiallyExpanded) }
+    val chevronTurn by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(UnfoldMs, easing = MochyMotion.EaseOut),
+        label = "diag_chevron",
+    )
+
+    val hasIssue = diagnostics.hasMissingSocialScopeWarning ||
+        !diagnostics.lastError.isNullOrBlank() ||
+        diagnostics.gatewayState.startsWith("Closed") ||
+        diagnostics.gatewayState.startsWith("Offline") ||
+        diagnostics.gatewayState.startsWith("Auth missing")
+
+    val (dotColor, shouldPulse) = when {
+        diagnostics.hasMissingSocialScopeWarning || hasIssue -> DiscordColors.ErrorRose to false
+        connection == PresenceConnection.LIVE -> DiscordColors.OnlineGreen to true
+        connection == PresenceConnection.CONNECTING || connection == PresenceConnection.RETRYING ->
+            DiscordColors.WarningAmber to true
+        else -> DiscordColors.MutedDot to false
+    }
+
+    val scopeText = when {
+        diagnostics.authMode == null -> "None (signed out)"
+        diagnostics.grantedScopes.isNullOrBlank() -> "Unknown (pasted token)"
+        diagnostics.hasSocialPresenceScope -> "OK • social_layer_presence"
+        else -> "Missing sdk.social_layer_presence"
+    }
+    val scopeColor = when {
+        diagnostics.hasMissingSocialScopeWarning -> DiscordColors.ErrorRose
+        diagnostics.hasSocialPresenceScope -> DiscordColors.OnlineGreen
+        else -> DiscordColors.Secondary
+    }
+    val authModeLabel = when (diagnostics.authMode) {
+        DiscordAuthMode.OAUTH_BEARER -> "OAuth2 Bearer"
+        DiscordAuthMode.DIRECT_TOKEN -> "Direct Token"
+        null -> "Signed out"
+    }
+    val sendText = when (val accepted = diagnostics.lastSendAccepted) {
+        true -> diagnostics.lastSentAtMs?.let { "Accepted • ${formatRelativeAge(it)}" } ?: "Accepted"
+        false -> diagnostics.lastSentAtMs?.let { "Rejected • ${formatRelativeAge(it)}" } ?: "Rejected"
+        null -> "Never"
+    }
+
+    val borderColor = if (diagnostics.hasMissingSocialScopeWarning) {
+        DiscordColors.ErrorRose.copy(alpha = 0.35f)
+    } else {
+        DiscordColors.Border
+    }
+
+    DiscordCard(borderColor = borderColor) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded },
+        ) {
+            StatusIndicatorDot(color = dotColor, pulse = shouldPulse, size = 7)
+            Spacer(Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                DiscordCardTitle("Live Gateway Diagnostics")
+                BlurredAnimatedText(
+                    text = diagnostics.gatewayState,
+                    color = if (hasIssue) DiscordColors.ErrorRose else DiscordColors.Secondary,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.padding(top = 1.dp),
+                )
+            }
+            Icon(
+                imageVector = Icons.Rounded.ExpandMore,
+                contentDescription = if (expanded) "Collapse diagnostics" else "Expand diagnostics",
+                tint = DiscordColors.Primary.copy(alpha = 0.85f),
+                modifier = Modifier
+                    .size(20.dp)
+                    .graphicsLayer { rotationZ = chevronTurn },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = diagnostics.hasMissingSocialScopeWarning,
+            enter = expandVertically(spring(dampingRatio = 0.88f, stiffness = 460f)) + fadeIn(tween(200)),
+            exit = shrinkVertically(tween(200)) + fadeOut(tween(140)),
+        ) {
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(DiscordColors.ErrorRose.copy(alpha = 0.12f))
+                    .border(0.75.dp, DiscordColors.ErrorRose.copy(alpha = 0.30f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 11.dp, vertical = 9.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.WarningAmber,
+                    contentDescription = null,
+                    tint = DiscordColors.ErrorRose,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = "Discord did not grant sdk.social_layer_presence. Enable Discord Social SDK → Getting Started in Developer Portal, then sign out and sign in again.",
+                    color = DiscordColors.Primary.copy(alpha = 0.92f),
+                    fontSize = 11.5.sp,
+                    lineHeight = 15.sp,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            val canTest = signedIn && enabled
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(38.dp)
+                    .clip(CircleShape)
+                    .background(if (canTest) DiscordColors.ButtonPrimaryFill else DiscordColors.FieldSelected)
+                    .border(
+                        0.75.dp,
+                        if (canTest) Color.Transparent else DiscordColors.Border,
+                        CircleShape,
+                    )
+                    .clickable(onClick = onSendTest),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = null,
+                        tint = if (canTest) DiscordColors.ButtonPrimaryInk else DiscordColors.Secondary,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Text(
+                        text = "Send Status Now",
+                        color = if (canTest) DiscordColors.ButtonPrimaryInk else DiscordColors.Secondary,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .height(38.dp)
+                    .clip(CircleShape)
+                    .background(DiscordColors.Field)
+                    .border(0.75.dp, DiscordColors.Border, CircleShape)
+                    .clickable {
+                        clipboard.setText(AnnotatedString(diagnostics.toShareableReport()))
+                        Toast.makeText(context, "Diagnostics copied (zero secrets)", Toast.LENGTH_SHORT).show()
+                    }
+                    .padding(horizontal = 14.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ContentCopy,
+                        contentDescription = "Copy diagnostics",
+                        tint = DiscordColors.Primary.copy(alpha = 0.85f),
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = "Copy",
+                        color = DiscordColors.Primary,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(spring(dampingRatio = 0.86f, stiffness = 500f)) + fadeIn(tween(180)),
+            exit = shrinkVertically(tween(220)) + fadeOut(tween(130)),
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(DiscordColors.Field)
+                    .border(0.75.dp, DiscordColors.Border, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                DiagnosticRow(
+                    label = "Client ID",
+                    value = if (diagnostics.clientIdConfigured) "Set (${diagnostics.clientIdMasked})" else "Not configured",
+                    valueColor = if (diagnostics.clientIdConfigured) DiscordColors.Primary else DiscordColors.WarningAmber,
+                )
+                DiagnosticRow(label = "Auth Mode", value = authModeLabel)
+                DiagnosticRow(label = "Scopes", value = scopeText, valueColor = scopeColor)
+                HorizontalDivider(thickness = 0.6.dp, color = DiscordColors.Divider)
+                DiagnosticRow(
+                    label = "Gateway",
+                    value = diagnostics.gatewayState,
+                    valueColor = when {
+                        diagnostics.gatewayState == "READY" -> DiscordColors.OnlineGreen
+                        hasIssue -> DiscordColors.ErrorRose
+                        else -> DiscordColors.Primary
+                    },
+                )
+                DiagnosticRow(label = "Last Send", value = sendText)
+                DiagnosticRow(label = "Assets", value = diagnostics.lastAssetStatus)
+                DiagnosticRow(label = "Thumbnail", value = diagnostics.thumbnailStatus)
+                DiagnosticRow(label = "Playback", value = diagnostics.playbackSeen)
+                diagnostics.lastError?.takeIf { it.isNotBlank() }?.let { err ->
+                    HorizontalDivider(thickness = 0.6.dp, color = DiscordColors.Divider)
+                    DiagnosticRow(
+                        label = "Last Error",
+                        value = err,
+                        valueColor = DiscordColors.ErrorRose,
+                        maxLines = 2,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiagnosticRow(
+    label: String,
+    value: String,
+    valueColor: Color = DiscordColors.Primary,
+    maxLines: Int = 1,
+) {
+    Row(
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = label,
+            color = DiscordColors.Secondary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.width(74.dp),
+        )
+        BlurredAnimatedText(
+            text = value,
+            color = valueColor,
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Medium,
+            maxLines = maxLines,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+private fun formatRelativeAge(timestampMs: Long): String {
+    val diffSec = ((System.currentTimeMillis() - timestampMs) / 1000L).coerceAtLeast(0L)
+    return when {
+        diffSec < 5L -> "just now"
+        diffSec < 60L -> "${diffSec}s ago"
+        diffSec < 3600L -> "${diffSec / 60L}m ago"
+        else -> "${diffSec / 3600L}h ago"
+    }
+}
+
 @Composable
 private fun FieldLabel(text: String) {
     Text(
@@ -224,7 +674,7 @@ internal fun DiscordTextField(
             fontSize = 13.sp,
             color = DiscordColors.Primary,
         ),
-        cursorBrush = SolidColor(Color.White),
+        cursorBrush = SolidColor(DiscordColors.Primary),
         modifier = modifier.fillMaxWidth(),
         decorationBox = { inner ->
             Box(
@@ -234,6 +684,7 @@ internal fun DiscordTextField(
                     .height(FieldHeight)
                     .clip(CircleShape)
                     .background(DiscordColors.Field)
+                    .border(0.75.dp, DiscordColors.Border, CircleShape)
                     .padding(horizontal = 16.dp),
             ) {
                 if (value.isEmpty()) {
@@ -285,12 +736,14 @@ internal fun <T> DiscordDropdown(
             runCatching { bringIntoView.bringIntoView() }
         }
     }
+    val shape = RoundedCornerShape(FieldHeight / 2)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .bringIntoViewRequester(bringIntoView)
-            .clip(RoundedCornerShape(FieldHeight / 2))
-            .background(DiscordColors.Field),
+            .clip(shape)
+            .background(DiscordColors.Field)
+            .border(0.75.dp, DiscordColors.Border, shape),
     ) {
         DropdownRow(
             text = label(selected),
@@ -301,7 +754,7 @@ internal fun <T> DiscordDropdown(
             Icon(
                 imageVector = Icons.Rounded.ExpandMore,
                 contentDescription = if (open) "Close" else "Open",
-                tint = Color.White,
+                tint = DiscordColors.Primary,
                 modifier = Modifier
                     .size(22.dp)
                     .graphicsLayer { rotationZ = chevronTurn },
@@ -375,7 +828,7 @@ private fun DropdownRow(
 }
 
 /**
- * Step-by-step Discord sign-in guide rendered inline in Mochy's matte pill style
+ * Step-by-step Discord sign-in guide rendered inline in monochrome obsidian glass style
  * so users immediately understand both OAuth2 browser login and direct token login.
  */
 @Composable
@@ -397,7 +850,7 @@ internal fun DiscordHowToLoginCard(
     val chevronTurn by animateFloatAsState(if (expanded) 180f else 0f, tween(UnfoldMs), label = "howto_chevron")
     val isBusy = loginState == DiscordLoginState.Finishing
 
-    DiscordCard(color = DiscordColors.Card) {
+    DiscordCard {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -410,7 +863,7 @@ internal fun DiscordHowToLoginCard(
                 )
                 Text(
                     text = if (hasBuiltInClientId) {
-                        "Tap the blue button above, or switch to your own App ID / token"
+                        "Tap the button above, or switch to your own App ID / token"
                     } else {
                         "Follow 3 quick steps to connect your Discord account safely"
                     },
@@ -424,7 +877,7 @@ internal fun DiscordHowToLoginCard(
             Icon(
                 imageVector = Icons.Rounded.ExpandMore,
                 contentDescription = if (expanded) "Collapse" else "Expand",
-                tint = Color.White,
+                tint = DiscordColors.Primary,
                 modifier = Modifier
                     .size(22.dp)
                     .graphicsLayer { rotationZ = chevronTurn },
@@ -446,150 +899,164 @@ internal fun DiscordHowToLoginCard(
 
                 Spacer(Modifier.height(14.dp))
 
-                if (method == 0) {
-                    GuideStepRow(
-                        step = "1",
-                        text = "Open Discord Developer Portal, tap New Application, and copy its Application ID.",
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(38.dp)
-                            .clip(CircleShape)
-                            .background(DiscordColors.Field)
-                            .clickable {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse(DiscordDevPortalUrl))
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                AnimatedContent(
+                    targetState = method,
+                    transitionSpec = {
+                        (fadeIn(tween(220, easing = MochyMotion.EaseOut)) +
+                            slideInVertically(tween(240, easing = MochyMotion.EaseOut)) { it / 12 }) togetherWith
+                            fadeOut(tween(140))
+                    },
+                    label = "howto_method_switch",
+                ) { activeMethod ->
+                    Column {
+                        if (activeMethod == 0) {
+                            GuideStepRow(
+                                step = "1",
+                                text = "Open Discord Developer Portal, tap New Application, and copy its Application ID.",
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(38.dp)
+                                    .clip(CircleShape)
+                                    .background(DiscordColors.Field)
+                                    .border(0.75.dp, DiscordColors.Border, CircleShape)
+                                    .clickable {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Intent.ACTION_VIEW, Uri.parse(DiscordDevPortalUrl))
+                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                            )
+                                        }.onFailure {
+                                            Toast.makeText(context, "No browser found to open Discord Portal.", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.OpenInNew,
+                                        contentDescription = null,
+                                        tint = DiscordColors.Primary,
+                                        modifier = Modifier.size(15.dp),
                                     )
-                                }.onFailure {
-                                    Toast.makeText(context, "No browser found to open Discord Portal.", Toast.LENGTH_SHORT).show()
+                                    Text(
+                                        text = "Open Discord Developer Portal",
+                                        color = DiscordColors.Primary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
                                 }
-                            },
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.OpenInNew,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Text(
-                                text = "Open Discord Developer Portal",
-                                color = Color.White,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-                    GuideStepRow(
-                        step = "2",
-                        text = "In OAuth2 → Redirects add this exact URI, turn ON Public Client, and enable Discord Social SDK → Getting Started:",
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(38.dp)
-                            .clip(CircleShape)
-                            .background(DiscordColors.Field)
-                            .clickable {
-                                clipboard.setText(AnnotatedString(redirectUri))
-                                Toast.makeText(context, "Redirect URI copied!", Toast.LENGTH_SHORT).show()
                             }
-                            .padding(horizontal = 14.dp),
-                    ) {
-                        Text(
-                            text = redirectUri,
-                            color = Color(0xFFB5BFFF),
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = "Copy redirect URI",
-                            tint = Color.White.copy(alpha = 0.78f),
-                            modifier = Modifier.size(15.dp),
-                        )
-                    }
 
-                    Spacer(Modifier.height(12.dp))
-                    GuideStepRow(
-                        step = "3",
-                        text = "Paste your Application ID below and tap Continue in Browser:",
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    DiscordTextField(
-                        value = clientId,
-                        onValueChange = { onClientIdChange(it.filter(Char::isDigit)) },
-                        hint = "e.g. 1234567890123456789",
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    val canLaunch = clientId.trim().length >= 10 && !isBusy
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp)
-                            .clip(CircleShape)
-                            .background(if (canLaunch) DiscordColors.Blurple else DiscordColors.FieldSelected)
-                            .clickable(enabled = canLaunch) { onStartOAuth(clientId.trim()) },
-                    ) {
-                        Text(
-                            text = when {
-                                loginState == DiscordLoginState.InBrowser -> "Waiting for Discord… Tap to retry"
-                                isBusy -> "Signing in…"
-                                else -> "Continue in Discord Browser"
-                            },
-                            color = if (canLaunch) Color.White else DiscordColors.Secondary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                } else {
-                    Text(
-                        text = "Already have a Discord OAuth access token or RPC token? Paste it below. Krypton verifies it directly with discord.com and stores it only on your device.",
-                        color = DiscordColors.Secondary,
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    DiscordTextField(
-                        value = tokenInput,
-                        onValueChange = { tokenInput = it },
-                        hint = "Paste Discord token",
-                        isSecret = true,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    val canSubmit = tokenInput.trim().length >= 20 && !isBusy
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp)
-                            .clip(CircleShape)
-                            .background(if (canSubmit) DiscordColors.Blurple else DiscordColors.FieldSelected)
-                            .clickable(enabled = canSubmit) { onConnectToken(tokenInput) },
-                    ) {
-                        Text(
-                            text = if (isBusy) "Verifying with Discord…" else "Verify & Log in",
-                            color = if (canSubmit) Color.White else DiscordColors.Secondary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
+                            Spacer(Modifier.height(12.dp))
+                            GuideStepRow(
+                                step = "2",
+                                text = "In OAuth2 → Redirects add this exact URI, turn ON Public Client, and enable Discord Social SDK → Getting Started:",
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(38.dp)
+                                    .clip(CircleShape)
+                                    .background(DiscordColors.Field)
+                                    .border(0.75.dp, DiscordColors.Border, CircleShape)
+                                    .clickable {
+                                        clipboard.setText(AnnotatedString(redirectUri))
+                                        Toast.makeText(context, "Redirect URI copied!", Toast.LENGTH_SHORT).show()
+                                    }
+                                    .padding(horizontal = 14.dp),
+                            ) {
+                                Text(
+                                    text = redirectUri,
+                                    color = DiscordColors.Primary.copy(alpha = 0.90f),
+                                    fontSize = 12.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.ContentCopy,
+                                    contentDescription = "Copy redirect URI",
+                                    tint = DiscordColors.Primary.copy(alpha = 0.78f),
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
+
+                            Spacer(Modifier.height(12.dp))
+                            GuideStepRow(
+                                step = "3",
+                                text = "Paste your Application ID below and tap Continue in Browser:",
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            DiscordTextField(
+                                value = clientId,
+                                onValueChange = { onClientIdChange(it.filter(Char::isDigit)) },
+                                hint = "e.g. 1234567890123456789",
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            val canLaunch = clientId.trim().length >= 10 && !isBusy
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp)
+                                    .clip(CircleShape)
+                                    .background(if (canLaunch) DiscordColors.ButtonPrimaryFill else DiscordColors.FieldSelected)
+                                    .clickable(enabled = canLaunch) { onStartOAuth(clientId.trim()) },
+                            ) {
+                                BlurredAnimatedText(
+                                    text = when {
+                                        loginState == DiscordLoginState.InBrowser -> "Waiting for Discord… Tap to retry"
+                                        isBusy -> "Signing in…"
+                                        else -> "Continue in Discord Browser"
+                                    },
+                                    color = if (canLaunch) DiscordColors.ButtonPrimaryInk else DiscordColors.Secondary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = "Already have a Discord OAuth access token or RPC token? Paste it below. Krypton verifies it directly with discord.com and stores it only on your device.",
+                                color = DiscordColors.Secondary,
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            DiscordTextField(
+                                value = tokenInput,
+                                onValueChange = { tokenInput = it },
+                                hint = "Paste Discord token",
+                                isSecret = true,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            val canSubmit = tokenInput.trim().length >= 20 && !isBusy
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp)
+                                    .clip(CircleShape)
+                                    .background(if (canSubmit) DiscordColors.ButtonPrimaryFill else DiscordColors.FieldSelected)
+                                    .clickable(enabled = canSubmit) { onConnectToken(tokenInput) },
+                            ) {
+                                BlurredAnimatedText(
+                                    text = if (isBusy) "Verifying with Discord…" else "Verify & Log in",
+                                    color = if (canSubmit) DiscordColors.ButtonPrimaryInk else DiscordColors.Secondary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -612,18 +1079,19 @@ private fun GuideStepRow(
             modifier = Modifier
                 .size(20.dp)
                 .clip(CircleShape)
-                .background(DiscordColors.Blurple.copy(alpha = 0.25f)),
+                .background(Color.White.copy(alpha = 0.12f))
+                .border(0.6.dp, DiscordColors.BorderStrong, CircleShape),
         ) {
             Text(
                 text = step,
-                color = Color(0xFFB5BFFF),
+                color = DiscordColors.Primary,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
             )
         }
         Text(
             text = text,
-            color = Color.White.copy(alpha = 0.85f),
+            color = DiscordColors.Primary.copy(alpha = 0.86f),
             fontSize = 12.5.sp,
             lineHeight = 17.sp,
             modifier = Modifier.weight(1f),
@@ -658,12 +1126,18 @@ internal fun DiscordImageSourceCard(
             },
             onSelect = onSelect,
         )
-        if (selected == PresenceImage.CUSTOM) {
-            CustomPictureRow(
-                picture = customPicture,
-                onPictureUrlChange = onCustomPictureChange,
-                onPick = onPickCustom,
-            )
+        AnimatedVisibility(
+            visible = selected == PresenceImage.CUSTOM,
+            enter = expandVertically(spring(dampingRatio = 0.86f, stiffness = 500f)) + fadeIn(tween(180)),
+            exit = shrinkVertically(tween(220)) + fadeOut(tween(130)),
+        ) {
+            Column {
+                CustomPictureRow(
+                    picture = customPicture,
+                    onPictureUrlChange = onCustomPictureChange,
+                    onPick = onPickCustom,
+                )
+            }
         }
     }
 }
@@ -685,7 +1159,8 @@ private fun CustomPictureRow(
             modifier = Modifier
                 .size(48.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(DiscordColors.Field),
+                .background(DiscordColors.Field)
+                .border(0.75.dp, DiscordColors.Border, RoundedCornerShape(10.dp)),
         )
         Spacer(Modifier.width(12.dp))
         Box(
@@ -695,11 +1170,12 @@ private fun CustomPictureRow(
                 .height(40.dp)
                 .clip(CircleShape)
                 .background(DiscordColors.Field)
+                .border(0.75.dp, DiscordColors.Border, CircleShape)
                 .clickable(onClick = onPick),
         ) {
-            Text(
+            BlurredAnimatedText(
                 text = if (picture.isBlank()) "Choose a picture" else "Change picture",
-                color = Color.White,
+                color = DiscordColors.Primary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -712,7 +1188,7 @@ private fun CustomPictureRow(
         hint = "Or paste an HTTPS image link",
     )
     Text(
-        text = "Discord displays public web image links on your friends' devices. Local gallery picks show in the preview above.",
+        text = "Discord displays public web image links on your friends' devices. Local gallery picks are automatically uploaded via uguu/catbox.",
         color = DiscordColors.Secondary,
         fontSize = 12.sp,
         lineHeight = 16.sp,
@@ -752,14 +1228,14 @@ internal fun DiscordButtonCard(
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.85f),
+                        tint = DiscordColors.Primary.copy(alpha = 0.85f),
                         modifier = Modifier.size(16.dp),
                     )
                 } else {
                     Icon(
                         painter = painterResource(id = NextIcons.TelegramMonochrome),
                         contentDescription = null,
-                        tint = Color(0xFF38BDF8),
+                        tint = DiscordColors.Primary.copy(alpha = 0.85f),
                         modifier = Modifier.size(16.dp),
                     )
                 }
@@ -768,7 +1244,7 @@ internal fun DiscordButtonCard(
     }
 }
 
-/** Pill segmented selector modeled directly after Mochy's activity kind control. */
+/** Pill segmented selector with animated obsidian selection state. */
 @Composable
 internal fun <T> DiscordSegmented(
     options: List<T>,
@@ -783,6 +1259,7 @@ internal fun <T> DiscordSegmented(
             .height(36.dp)
             .clip(CircleShape)
             .background(DiscordColors.Field)
+            .border(0.75.dp, DiscordColors.Border, CircleShape)
             .padding(4.dp),
     ) {
         options.forEachIndexed { index, option ->
@@ -793,26 +1270,36 @@ internal fun <T> DiscordSegmented(
                         .height(12.dp)
                         .background(
                             Color.White.copy(
-                                alpha = if (option == selected || options[index - 1] == selected) 0f else 0.25f,
+                                alpha = if (option == selected || options[index - 1] == selected) 0f else 0.2f,
                             ),
                         ),
                 )
             }
             val isSelected = option == selected
+            val pillBg by animateColorAsState(
+                targetValue = if (isSelected) DiscordColors.FieldSelected else Color.Transparent,
+                animationSpec = tween(220, easing = MochyMotion.EaseOut),
+                label = "discord_seg_bg",
+            )
+            val labelColor by animateColorAsState(
+                targetValue = if (isSelected) DiscordColors.Primary else DiscordColors.Secondary,
+                animationSpec = tween(220, easing = MochyMotion.EaseOut),
+                label = "discord_seg_text",
+            )
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
                     .clip(CircleShape)
-                    .background(if (isSelected) DiscordColors.FieldSelected else Color.Transparent)
+                    .background(pillBg)
                     .clickable { onSelect(option) },
             ) {
                 Text(
                     text = label(option),
-                    color = if (isSelected) DiscordColors.Primary else DiscordColors.Secondary,
+                    color = labelColor,
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -860,13 +1347,13 @@ internal fun DiscordStepSlider(
                     val thickness = 3.dp.toPx()
                     val radius = CornerRadius(thickness / 2)
                     drawRoundRect(
-                        color = Color.White.copy(alpha = 0.18f),
+                        color = Color.White.copy(alpha = 0.16f),
                         topLeft = Offset(0f, y - thickness / 2),
                         size = Size(size.width, thickness),
                         cornerRadius = radius,
                     )
                     drawRoundRect(
-                        color = Color.White,
+                        color = DiscordColors.Primary,
                         topLeft = Offset(0f, y - thickness / 2),
                         size = Size(size.width * fraction.coerceAtLeast(0.02f), thickness),
                         cornerRadius = radius,
@@ -897,7 +1384,7 @@ internal fun DiscordNoticeCard(text: String) {
         Text(
             text = text,
             color = DiscordColors.Primary,
-            fontSize = 15.sp,
+            fontSize = 14.5.sp,
             fontWeight = FontWeight.SemiBold,
         )
     }
@@ -912,7 +1399,7 @@ internal fun DiscordPlaceholderCard() {
         fontWeight = FontWeight.Normal,
         fontSize = 13.sp,
         lineHeight = 18.sp,
-        color = Color.White.copy(alpha = 0.85f),
+        color = DiscordColors.Primary.copy(alpha = 0.85f),
     )
 
     DiscordCard {

@@ -1,6 +1,7 @@
 package dev.roxy.kryptonplayer.core.data.discord
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -120,5 +121,55 @@ class DiscordPresenceTest {
         assertEquals(PresenceFormatter.STATUS_PLAY_URL, payload.smallImageUrl)
         assertNotNull(payload.startMs)
         assertNull(payload.endMs)
+    }
+
+    @Test
+    fun `same presence moment ignores routine playback ticks but catches seeks and pauses`() {
+        val base = sampleVideo.copy(positionMs = 10_000L, readAtMs = 1_000_000L, isPlaying = true, speed = 1.0f)
+        val normalTick = base.copy(positionMs = 10_500L, readAtMs = 1_000_500L)
+        assertTrue(base.isSamePresenceMoment(normalTick))
+
+        val seeked = base.copy(positionMs = 45_000L, readAtMs = 1_000_500L)
+        assertFalse(base.isSamePresenceMoment(seeked))
+
+        val paused = base.copy(positionMs = 10_500L, readAtMs = 1_000_500L, isPlaying = false)
+        assertFalse(base.isSamePresenceMoment(paused))
+
+        val speedChanged = base.copy(positionMs = 10_500L, readAtMs = 1_000_500L, speed = 1.5f)
+        assertFalse(base.isSamePresenceMoment(speedChanged))
+    }
+
+    @Test
+    fun `diagnostics sanitizes secrets and masks client id`() {
+        assertEquals("…1251", PresenceDiagnostics.maskClientId("1234567890123451251"))
+        assertEquals("Not set", PresenceDiagnostics.maskClientId(""))
+
+        val scrubbed = PresenceDiagnostics.sanitizeText(
+            "Failed with Bearer supersecrettoken12345678901234567890 on https://discord.com/api?token=abc",
+        )
+        assertFalse(scrubbed.contains("supersecret"))
+        assertFalse(scrubbed.contains("token=abc"))
+        assertTrue(scrubbed.contains("[redacted]"))
+
+        val warningDiag = PresenceDiagnostics(
+            clientIdConfigured = true,
+            clientIdMasked = "…1251",
+            authMode = DiscordAuthMode.OAUTH_BEARER,
+            grantedScopes = "openid identify",
+            hasSocialPresenceScope = false,
+            gatewayState = "READY",
+        )
+        assertTrue(warningDiag.hasMissingSocialScopeWarning)
+        val report = warningDiag.toShareableReport()
+        assertTrue(report.contains("MISSING sdk.social_layer_presence"))
+        assertTrue(report.contains("…1251"))
+    }
+
+    @Test
+    fun `gateway close reason helper explains standard discord codes`() {
+        assertTrue(DiscordGatewayClient.humanReasonForClose(4004, "").contains("Authentication failed"))
+        assertTrue(DiscordGatewayClient.humanReasonForClose(4013, "").contains("Invalid gateway intents"))
+        assertTrue(DiscordGatewayClient.humanReasonForClose(4014, "").contains("Disallowed gateway intents"))
+        assertEquals("Custom close", DiscordGatewayClient.humanReasonForClose(4000, "Custom close"))
     }
 }

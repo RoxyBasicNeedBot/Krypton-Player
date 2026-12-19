@@ -10,6 +10,7 @@ import dev.roxy.kryptonplayer.core.data.discord.DiscordPresenceManager
 import dev.roxy.kryptonplayer.core.data.discord.DiscordProfile
 import dev.roxy.kryptonplayer.core.data.discord.NowPlayingVideo
 import dev.roxy.kryptonplayer.core.data.discord.PresenceConnection
+import dev.roxy.kryptonplayer.core.data.discord.PresenceDiagnostics
 import dev.roxy.kryptonplayer.core.data.discord.PresenceSettings
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.StateFlow
@@ -28,6 +29,7 @@ class DiscordViewModel @Inject constructor(
     val connection: StateFlow<PresenceConnection> = presenceManager.connection
     val nowPlaying: StateFlow<NowPlayingVideo?> = presenceManager.nowPlaying
     val settings: StateFlow<PresenceSettings> = presenceManager.settings
+    val diagnostics: StateFlow<PresenceDiagnostics> = presenceManager.diagnostics
 
     val isOAuthConfigured: Boolean
         get() = authManager.isOAuthConfigured
@@ -41,6 +43,8 @@ class DiscordViewModel @Inject constructor(
     fun editSettings(transform: PresenceSettings.() -> PresenceSettings) {
         presenceManager.updateSettings(transform)
     }
+
+    fun sendTestPresence(): String = presenceManager.sendTestPresence()
 
     fun buildAuthorizeUri(clientIdOverride: String? = null): Uri? =
         authManager.buildAuthorizeUri(clientIdOverride)

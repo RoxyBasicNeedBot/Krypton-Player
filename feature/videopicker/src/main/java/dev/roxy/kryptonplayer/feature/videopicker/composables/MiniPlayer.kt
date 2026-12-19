@@ -1,14 +1,20 @@
 package dev.roxy.kryptonplayer.feature.videopicker.composables
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,41 +28,45 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -64,15 +74,80 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackController
+import dev.roxy.kryptonplayer.core.common.playback.PlaybackMediaItem
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackStateSnapshot
+import dev.roxy.kryptonplayer.core.ui.components.MochiTokens
+import dev.roxy.kryptonplayer.core.ui.components.MochyFrostedGlass
+import dev.roxy.kryptonplayer.core.ui.components.pressBounce
 import dev.roxy.kryptonplayer.core.ui.liquidglass.PlatformBackdrop
-import dev.roxy.kryptonplayer.core.ui.liquidglass.liquidGlass
-import dev.roxy.kryptonplayer.core.ui.liquidglass.liquidGlassBorderLaser
-import dev.roxy.kryptonplayer.core.ui.theme.LocalIsDarkTheme
 import kotlin.math.absoluteValue
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+private val MiniPlayerCapsuleHeight = 60.dp
+private val MiniPlayerCornerRadius = 30.dp
+private val MiniPlayerShape = RoundedCornerShape(MiniPlayerCornerRadius)
+private val MiniPlayerThumbShape = RoundedCornerShape(12.dp)
+private val MiniPlayerShadow = Shadow(
+    radius = 12.dp,
+    color = Color.Black.copy(alpha = 0.36f),
+    spread = 1.dp,
+)
+private val MiniPlayerGlassTintBackdrop = Color(0xD4101114)
+private val MiniPlayerGlassTintFallback = Color(0xF0101114)
+private val MiniPlayerBorderBrush = Brush.verticalGradient(
+    colors = listOf(
+        Color.White.copy(alpha = 0.22f),
+        Color.White.copy(alpha = 0.08f),
+    ),
+)
+
+/**
+ * Shared chrome clearance flags reported by MediaPickerScreen so the app-level MiniPlayer
+ * floats cleanly above both MochyNavigationDock and ExploreHighlightsSubNavBar without
+ * overlapping or hovering awkwardly when a screen hides its bottom navigation bar.
+ */
+object MiniPlayerHostState {
+    private val _isExploreSubNavVisible = MutableStateFlow(false)
+    val isExploreSubNavVisible: StateFlow<Boolean> = _isExploreSubNavVisible.asStateFlow()
+
+    private val _isMediaPickerBottomNavHidden = MutableStateFlow(false)
+    val isMediaPickerBottomNavHidden: StateFlow<Boolean> = _isMediaPickerBottomNavHidden.asStateFlow()
+
+    fun updateMediaPickerChrome(
+        bottomNavHidden: Boolean,
+        exploreSubNavVisible: Boolean,
+    ) {
+        _isMediaPickerBottomNavHidden.value = bottomNavHidden
+        _isExploreSubNavVisible.value = exploreSubNavVisible
+    }
+
+    fun resetMediaPickerChrome() {
+        _isMediaPickerBottomNavHidden.value = false
+        _isExploreSubNavVisible.value = false
+    }
+}
+
+/**
+ * Determines whether the MiniPlayer should remain visible.
+ * Keeps the capsule mounted during active, paused, loading, buffering, error, ended, and
+ * non-cleared stopped states so transient transitions never make it flicker or vanish.
+ * Hides only when playback has no current item (e.g. explicitly stopped with cleared playlist).
+ */
+fun shouldShowMiniPlayer(state: PlaybackStateSnapshot?): Boolean {
+    if (state == null) return false
+    val hasItem = state.currentItem != null
+    if (!hasItem) return false
+    return !state.isIdle ||
+        state.isLoading ||
+        state.isBuffering ||
+        state.error != null ||
+        state.isEnded ||
+        state.playlist.isNotEmpty()
+}
 
 @Composable
 fun rememberPlaybackState(playbackController: PlaybackController?): PlaybackStateSnapshot {
@@ -89,355 +164,439 @@ fun MiniPlayer(
     onMiniPlayerClick: () -> Unit,
     modifier: Modifier = Modifier,
     backdrop: PlatformBackdrop? = null,
+    onDismiss: (() -> Unit)? = null,
 ) {
-    val currentItem = playbackState.currentItem
-    if (currentItem == null || playbackState.isIdle) return
-
+    val currentItem = playbackState.currentItem ?: return
     val currentPlaybackState by rememberUpdatedState(playbackState)
     val offsetXAnimatable = remember { Animatable(0f) }
     val coroutineScope = rememberCoroutineScope()
     val layoutDirection = LocalLayoutDirection.current
-    val capsuleShape = RoundedCornerShape(percent = 50)
+    val haptic = LocalHapticFeedback.current
+    val capsuleInteraction = remember { MutableInteractionSource() }
+
+    val isBuffering = playbackState.isBuffering || playbackState.isLoading
+    val hasError = playbackState.error != null
+    val hasEnded = playbackState.isEnded && !playbackState.isPlaying
+
+    val title = remember(currentItem.mediaId, currentItem.title, currentItem.uri) {
+        currentItem.title.ifBlank {
+            currentItem.uri.lastPathSegment
+                ?.substringBeforeLast('.')
+                ?.takeIf { it.isNotBlank() }
+                ?: "Unknown Media"
+        }
+    }
+    val sourceLabel = remember(currentItem.uri) { resolveMediaSourceLabel(currentItem) }
+    val statusLabel = when {
+        hasError -> playbackState.error?.message?.takeIf { it.isNotBlank() } ?: "Playback error"
+        playbackState.isLoading -> "Loading..."
+        playbackState.isBuffering -> "Buffering..."
+        hasEnded -> "Ended • Tap to replay"
+        !currentItem.artist.isNullOrBlank() && playbackState.isPlaying -> currentItem.artist.orEmpty()
+        !playbackState.isPlaying -> "Paused • $sourceLabel"
+        else -> "Playing • $sourceLabel"
+    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(72.dp)
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .pointerInput(playbackController) {
-                detectHorizontalDragGestures(
-                    onDragCancel = {
-                        coroutineScope.launch {
-                            offsetXAnimatable.animateTo(
-                                targetValue = 0f,
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioNoBouncy,
-                                    stiffness = Spring.StiffnessLow,
-                                ),
-                            )
-                        }
-                    },
-                    onHorizontalDrag = { _, dragAmount ->
-                        val adjustedDrag = if (layoutDirection == LayoutDirection.Rtl) -dragAmount else dragAmount
-                        val canSkipPrevious = currentPlaybackState.hasPrevious
-                        val canSkipNext = currentPlaybackState.hasNext
-                        val allowLeft = adjustedDrag < 0 && canSkipNext
-                        val allowRight = adjustedDrag > 0 && canSkipPrevious
-                        if (allowLeft || allowRight) {
-                            coroutineScope.launch {
-                                offsetXAnimatable.snapTo(offsetXAnimatable.value + adjustedDrag)
-                            }
-                        }
-                    },
-                    onDragEnd = {
-                        val currentOffset = offsetXAnimatable.value
-                        val threshold = 150f
-                        if (currentOffset > threshold && currentPlaybackState.hasPrevious) {
-                            playbackController.seekToPrevious()
-                        } else if (currentOffset < -threshold && currentPlaybackState.hasNext) {
-                            playbackController.seekToNext()
-                        }
-                        coroutineScope.launch {
-                            offsetXAnimatable.animateTo(
-                                targetValue = 0f,
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioNoBouncy,
-                                    stiffness = Spring.StiffnessLow,
-                                ),
-                            )
-                        }
-                    },
-                )
-            },
+            .padding(horizontal = 14.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        // Swipe indicators
-        if (offsetXAnimatable.value.absoluteValue > 30f) {
-            Icon(
-                imageVector = if (offsetXAnimatable.value > 0) Icons.Rounded.SkipPrevious else Icons.Rounded.SkipNext,
-                contentDescription = null,
-                tint = Color(0xFFFFD54F).copy(
-                    alpha = (offsetXAnimatable.value.absoluteValue / 150f).coerceIn(0f, 1f),
-                ),
-                modifier = Modifier
-                    .align(if (offsetXAnimatable.value > 0) Alignment.CenterStart else Alignment.CenterEnd)
-                    .padding(horizontal = 8.dp)
-                    .size(24.dp),
-            )
-        }
-
-        val isDark = LocalIsDarkTheme.current
-        val titleColor = if (isDark) Color.White else MaterialTheme.colorScheme.onSurface
-        val subtitleColor = if (isDark) Color.White.copy(alpha = 0.60f) else MaterialTheme.colorScheme.onSurfaceVariant
-        val iconTintColor = if (isDark) Color.White else MaterialTheme.colorScheme.onSurface
-        val playBtnBg = if (isDark) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-        val playBtnBorder = if (isDark) Color.White.copy(alpha = 0.18f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-        val playBtnIconTint = if (isDark) Color.White else MaterialTheme.colorScheme.primary
-
-        // MiniPlayer Liquid Glass Capsule Container
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .offset { IntOffset(offsetXAnimatable.value.roundToInt(), 0) }
-                .shadow(
-                    elevation = 12.dp,
-                    shape = capsuleShape,
-                )
-                .then(
-                    if (backdrop != null) {
-                        Modifier.liquidGlass(
-                            backdrop = backdrop,
-                            shape = capsuleShape,
-                            interactive = false,
-                        )
-                    } else {
-                        Modifier.background(
-                            color = if (isDark) {
-                                Color(0xEB131418)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.92f)
-                            },
-                            shape = capsuleShape,
-                        )
-                    },
-                )
-                .liquidGlassBorderLaser(
-                    laserColor = if (isDark) Color(0xFFFFD54F) else MaterialTheme.colorScheme.primary,
-                    coreColor = if (isDark) Color(0xFFFFFBEB) else Color.White,
-                    haloColor = if (isDark) Color(0xFFF59E0B) else MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                )
-                .clickable(onClick = onMiniPlayerClick),
+                .fillMaxWidth()
+                .widthIn(max = 460.dp)
+                .height(MiniPlayerCapsuleHeight)
+                .pointerInput(playbackController) {
+                    detectHorizontalDragGestures(
+                        onDragCancel = {
+                            coroutineScope.launch {
+                                offsetXAnimatable.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMediumLow,
+                                    ),
+                                )
+                            }
+                        },
+                        onHorizontalDrag = { _, dragAmount ->
+                            val adjustedDrag = if (layoutDirection == LayoutDirection.Rtl) -dragAmount else dragAmount
+                            val allowLeft = adjustedDrag < 0 && currentPlaybackState.hasNext
+                            val allowRight = adjustedDrag > 0 && currentPlaybackState.hasPrevious
+                            if (allowLeft || allowRight) {
+                                coroutineScope.launch {
+                                    offsetXAnimatable.snapTo((offsetXAnimatable.value + adjustedDrag).coerceIn(-220f, 220f))
+                                }
+                            }
+                        },
+                        onDragEnd = {
+                            val currentOffset = offsetXAnimatable.value
+                            val threshold = 135f
+                            if (currentOffset > threshold && currentPlaybackState.hasPrevious) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                playbackController.seekToPrevious()
+                            } else if (currentOffset < -threshold && currentPlaybackState.hasNext) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                playbackController.seekToNext()
+                            }
+                            coroutineScope.launch {
+                                offsetXAnimatable.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                        stiffness = Spring.StiffnessMediumLow,
+                                    ),
+                                )
+                            }
+                        },
+                    )
+                },
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            if (offsetXAnimatable.value.absoluteValue > 28f) {
+                Icon(
+                    imageVector = if (offsetXAnimatable.value > 0) Icons.Rounded.SkipPrevious else Icons.Rounded.SkipNext,
+                    contentDescription = null,
+                    tint = Color.White.copy(
+                        alpha = (offsetXAnimatable.value.absoluteValue / 135f).coerceIn(0f, 0.85f),
+                    ),
+                    modifier = Modifier
+                        .align(if (offsetXAnimatable.value > 0) Alignment.CenterStart else Alignment.CenterEnd)
+                        .padding(horizontal = 10.dp)
+                        .size(22.dp),
+                )
+            }
+
+            MochyFrostedGlass(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .offset { IntOffset(offsetXAnimatable.value.roundToInt(), 0) }
+                    .pressBounce(interactionSource = capsuleInteraction, pressedScale = 0.975f)
+                    .dropShadow(MiniPlayerShape, MiniPlayerShadow)
+                    .clip(MiniPlayerShape)
+                    .clickable(
+                        interactionSource = capsuleInteraction,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onMiniPlayerClick()
+                        },
+                    ),
+                blurRadius = 22.dp,
+                tintColor = if (backdrop != null) MiniPlayerGlassTintBackdrop else MiniPlayerGlassTintFallback,
+                borderColor = Color.Transparent,
+                cornerRadius = MiniPlayerCornerRadius,
+                progressive = backdrop == null,
+                backdrop = backdrop,
             ) {
-                // 1. Cover Artwork (Circle ~44dp)
                 Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(44.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .border(width = 0.5.dp, brush = MiniPlayerBorderBrush, shape = MiniPlayerShape),
                 ) {
-                    val isBuffering = playbackState.isBuffering || playbackState.isLoading
-                    if (isBuffering) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(44.dp),
-                            color = if (isDark) Color(0xFFFFD54F) else MaterialTheme.colorScheme.primary,
-                            strokeWidth = 2.dp,
-                            trackColor = if (isDark) {
-                                Color.White.copy(alpha = 0.12f)
-                            } else {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                            },
-                        )
-                    }
-
-                    Box(
-                        contentAlignment = Alignment.Center,
+                    // Subtle monochrome progress hairline along the bottom rim
+                    MiniPlayerProgressBar(
+                        positionMs = playbackState.currentPositionMs,
+                        durationMs = playbackState.durationMs,
+                        isLoadingOrBuffering = isBuffering,
+                        hasError = hasError,
                         modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(if (isDark) Color(0xFF1E2026) else MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .border(
-                                width = 1.dp,
-                                color = if (isDark) {
-                                    Color.White.copy(alpha = 0.20f)
-                                } else {
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.40f)
-                                },
-                                shape = CircleShape,
-                            ),
-                    ) {
-                        val artworkUri = currentItem.artworkUri
-                        val videoUri = currentItem.uri
-                        val videoUriStr = videoUri.toString()
-                        if (artworkUri != null && !artworkUri.toString().contains("artwork_default")) {
-                            AsyncImage(
-                                model = artworkUri,
-                                contentDescription = "Artwork",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        } else if (!videoUriStr.startsWith("http://") &&
-                            !videoUriStr.startsWith("https://") &&
-                            !videoUriStr.startsWith("tdlib://")
-                        ) {
-                            AsyncImage(
-                                model = videoUri,
-                                contentDescription = "Video Thumbnail",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Rounded.Audiotrack,
-                                contentDescription = null,
-                                modifier = Modifier.size(19.dp),
-                                tint = if (isDark) Color(0xFFFFD54F) else MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(10.dp))
-
-                // 2. Title & Artist Column
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    val title = currentItem.title.ifBlank {
-                        currentItem.uri.lastPathSegment
-                            ?.substringBeforeLast('.')
-                            ?.takeIf { it.isNotBlank() }
-                            ?: "Unknown Track"
-                    }
-                    val artist = currentItem.artist
-
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.5.sp,
-                        ),
-                        color = titleColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.basicMarquee(),
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 24.dp),
                     )
 
-                    if (!artist.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(1.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(start = 9.dp, end = 8.dp),
+                    ) {
+                    // 1. Rounded video / artwork thumbnail with monochrome fallback + buffering ring
+                    MiniPlayerThumbnail(
+                        item = currentItem,
+                        isBuffering = isBuffering,
+                    )
+
+                    Spacer(modifier = Modifier.width(11.dp))
+
+                    // 2. Title + live status / source subtitle
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.Center,
+                    ) {
                         Text(
-                            text = artist,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontSize = 11.5.sp,
-                            ),
-                            color = subtitleColor,
+                            text = title,
+                            color = Color(0xFFF5F5F7),
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.basicMarquee(),
                         )
+                        Spacer(modifier = Modifier.height(1.dp))
+                        Text(
+                            text = statusLabel,
+                            color = if (hasError) MochiTokens.DestructiveAccent else MochiTokens.SubtleText,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                }
 
-                Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
 
-                // 3. Like (Heart / Favorite) Button
-                var isLiked by remember(currentItem.mediaId) { mutableStateOf(false) }
-                val heartScale by animateFloatAsState(
-                    targetValue = if (isLiked) 1.15f else 1f,
-                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-                    label = "miniPlayerHeartScale",
-                )
-                IconButton(
-                    onClick = { isLiked = !isLiked },
-                    modifier = Modifier
-                        .size(32.dp)
-                        .scale(heartScale),
-                ) {
-                    Icon(
-                        imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        contentDescription = "Favorite",
-                        tint = if (isLiked) Color(0xFFFF4B6E) else iconTintColor.copy(alpha = 0.75f),
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
+                    // 3. Compact balanced monochrome controls
+                    if (playbackState.hasPrevious) {
+                        MiniPlayerIconAction(
+                            icon = Icons.Rounded.SkipPrevious,
+                            contentDescription = "Previous",
+                            tint = Color.White.copy(alpha = 0.78f),
+                            size = 30.dp,
+                            iconSize = 19.dp,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                playbackController.seekToPrevious()
+                            },
+                        )
+                    }
 
-                // 4. Previous Button (if track has previous)
-                if (playbackState.hasPrevious) {
-                    IconButton(
-                        onClick = { playbackController.seekToPrevious() },
-                        modifier = Modifier.size(30.dp),
+                    val primaryInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .pressBounce(interactionSource = primaryInteraction, pressedScale = 0.86f)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .border(0.5.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+                            .semantics {
+                                contentDescription = when {
+                                    hasEnded -> "Replay"
+                                    playbackState.isPlaying -> "Pause"
+                                    else -> "Play"
+                                }
+                            }
+                            .clickable(
+                                interactionSource = primaryInteraction,
+                                indication = null,
+                                role = Role.Button,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    if (hasEnded) {
+                                        playbackController.play()
+                                    } else {
+                                        playbackController.togglePlayPause()
+                                    }
+                                },
+                            ),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.SkipPrevious,
-                            contentDescription = "Previous",
-                            tint = iconTintColor.copy(alpha = 0.85f),
+                            imageVector = when {
+                                hasEnded -> Icons.Rounded.Replay
+                                playbackState.isPlaying -> Icons.Rounded.Pause
+                                else -> Icons.Rounded.PlayArrow
+                            },
+                            contentDescription = null,
+                            tint = Color.White,
                             modifier = Modifier.size(19.dp),
                         )
                     }
-                }
 
-                // 5. Play / Pause Button (Modern circular highlighted button)
-                IconButton(
-                    onClick = { playbackController.togglePlayPause() },
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(playBtnBg)
-                        .border(1.dp, playBtnBorder, CircleShape),
-                ) {
-                    Icon(
-                        imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = "Play/Pause",
-                        tint = playBtnIconTint,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+                    if (playbackState.hasNext) {
+                        MiniPlayerIconAction(
+                            icon = Icons.Rounded.SkipNext,
+                            contentDescription = "Next",
+                            tint = Color.White.copy(alpha = 0.78f),
+                            size = 30.dp,
+                            iconSize = 19.dp,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                playbackController.seekToNext()
+                            },
+                        )
+                    }
 
-                // 6. Next Button
-                IconButton(
-                    onClick = { playbackController.seekToNext() },
-                    enabled = playbackState.hasNext,
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = "Next",
-                        tint = if (playbackState.hasNext) {
-                            iconTintColor.copy(alpha = 0.85f)
-                        } else {
-                            iconTintColor.copy(alpha = 0.28f)
-                        },
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-
-                // 7. Close (Cross) Button
-                IconButton(
-                    onClick = { playbackController.stop(clearPlaylist = true) },
-                    modifier = Modifier.size(30.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close",
-                        tint = iconTintColor.copy(alpha = 0.60f),
-                        modifier = Modifier.size(18.dp),
-                    )
+                        MiniPlayerIconAction(
+                            icon = Icons.Rounded.Close,
+                            contentDescription = "Close Mini Player",
+                            tint = Color.White.copy(alpha = 0.62f),
+                            size = 30.dp,
+                            iconSize = 17.dp,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (onDismiss != null) {
+                                    onDismiss()
+                                } else {
+                                    playbackController.stop(clearPlaylist = true)
+                                }
+                            },
+                        )
+                    }
                 }
             }
+        }
+    }
+}
 
-            // 8. Sleek Continuous Progress Line at Bottom of Capsule
-            val progressFraction = if (playbackState.durationMs > 0L) {
-                (playbackState.currentPositionMs.toFloat() / playbackState.durationMs.toFloat()).coerceIn(0f, 1f)
-            } else {
-                0f
-            }
+@Composable
+private fun MiniPlayerThumbnail(
+    item: PlaybackMediaItem,
+    isBuffering: Boolean,
+) {
+    val artworkUri = item.artworkUri
+    val videoUri = item.uri
+    val videoUriStr = videoUri.toString()
+    val model: Any? = when {
+        artworkUri != null && !artworkUri.toString().contains("artwork_default") -> artworkUri
+        !videoUriStr.startsWith("http://") &&
+            !videoUriStr.startsWith("https://") &&
+            !videoUriStr.startsWith("tdlib://") -> videoUri
+        else -> null
+    }
 
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(42.dp)
+            .clip(MiniPlayerThumbShape)
+            .background(Color(0xFF1A1B20))
+            .border(0.5.dp, Color.White.copy(alpha = 0.16f), MiniPlayerThumbShape),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.VideoLibrary,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.56f),
+            modifier = Modifier.size(18.dp),
+        )
+        if (model != null) {
+            AsyncImage(
+                model = model,
+                contentDescription = item.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        if (isBuffering) {
             Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.dp)
-                    .align(Alignment.BottomCenter)
-                    .padding(horizontal = 24.dp)
-                    .clip(RoundedCornerShape(1.dp))
-                    .background(Color.White.copy(alpha = 0.10f)),
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.45f)),
             ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    color = Color.White,
+                    trackColor = Color.White.copy(alpha = 0.22f),
+                    strokeWidth = 1.8.dp,
+                    strokeCap = StrokeCap.Round,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniPlayerIconAction(
+    icon: ImageVector,
+    contentDescription: String,
+    tint: Color,
+    size: Dp,
+    iconSize: Dp,
+    onClick: () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(size)
+            .pressBounce(interactionSource = interactionSource, pressedScale = 0.84f)
+            .clip(CircleShape)
+            .semantics { this.contentDescription = contentDescription }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(iconSize),
+        )
+    }
+}
+
+@Composable
+private fun MiniPlayerProgressBar(
+    positionMs: Long,
+    durationMs: Long,
+    isLoadingOrBuffering: Boolean,
+    hasError: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val progressFraction = if (durationMs > 0L) {
+        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(1.5.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.12f)),
+    ) {
+        when {
+            hasError -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MochiTokens.DestructiveAccent.copy(alpha = 0.72f)),
+                )
+            }
+            durationMs > 0L -> {
                 Box(
                     modifier = Modifier
                         .fillMaxHeight()
                         .fillMaxWidth(progressFraction)
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    Color(0xFFF59E0B),
-                                    Color(0xFFFFD54F),
-                                ),
-                            ),
-                        ),
+                        .background(Color.White.copy(alpha = 0.86f)),
+                )
+            }
+            isLoadingOrBuffering -> {
+                val infiniteTransition = rememberInfiniteTransition(label = "miniPlayerIndeterminate")
+                val pulse by infiniteTransition.animateFloat(
+                    initialValue = 0.25f,
+                    targetValue = 0.75f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 850, easing = LinearEasing),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                    label = "miniPlayerIndeterminateAlpha",
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(0.4f)
+                        .align(Alignment.Center)
+                        .background(Color.White.copy(alpha = pulse)),
                 )
             }
         }
+    }
+}
+
+private fun resolveMediaSourceLabel(item: PlaybackMediaItem): String {
+    val uriStr = item.uri.toString()
+    val scheme = item.uri.scheme?.lowercase().orEmpty()
+    return when {
+        scheme == "tdlib" || uriStr.contains("offline_media") -> "Telegram Cloud"
+        scheme == "http" || scheme == "https" || scheme == "rtsp" || scheme == "rtmp" || scheme == "rtmps" -> "Stream"
+        else -> "Local"
     }
 }

@@ -11,8 +11,12 @@ import dev.roxy.kryptonplayer.core.data.update.GitHubCommitInfo
 import dev.roxy.kryptonplayer.core.data.update.UpdateState
 import dev.roxy.kryptonplayer.core.database.dao.MediumDao
 import dev.roxy.kryptonplayer.core.database.dao.MediumStateDao
+import dev.roxy.kryptonplayer.settings.contributors.ContributorUiModel
+import dev.roxy.kryptonplayer.settings.contributors.GitHubContributorsRepository
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -33,6 +37,12 @@ class SettingsViewModel @Inject constructor(
 ) : ViewModel() {
     val updateState: StateFlow<UpdateState> = appUpdateManager.updateState
     val gitHubCommits: StateFlow<List<GitHubCommitInfo>> = appUpdateManager.gitHubCommits
+
+    private val _contributors = MutableStateFlow(GitHubContributorsRepository.getCachedContributors())
+    val contributors: StateFlow<List<ContributorUiModel>> = _contributors.asStateFlow()
+
+    private val _isLoadingContributors = MutableStateFlow(false)
+    val isLoadingContributors: StateFlow<Boolean> = _isLoadingContributors.asStateFlow()
 
     val userStats: StateFlow<HubUserStatsSummary> = combine(
         mediumDao.getAll(),
@@ -95,5 +105,18 @@ class SettingsViewModel @Inject constructor(
 
     fun resetUpdateState() {
         appUpdateManager.resetState()
+    }
+
+    fun loadContributors(forceRefresh: Boolean = false) {
+        if (_isLoadingContributors.value) return
+        if (!forceRefresh && _contributors.value.isNotEmpty()) return
+        viewModelScope.launch {
+            _isLoadingContributors.value = true
+            try {
+                _contributors.value = GitHubContributorsRepository.fetchContributors(forceRefresh = forceRefresh)
+            } finally {
+                _isLoadingContributors.value = false
+            }
+        }
     }
 }

@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
@@ -63,10 +64,13 @@ object NetworkStreamDownloader {
 
     private const val IN_APP_DIR_NAME = "network_stream_cache"
     private const val LOCAL_FOLDER_NAME = "KryptonPlayer"
+    private const val DOWNLOAD_META_PREFS = "krypton_network_downloads"
+    private const val KEY_IN_APP_SOURCES = "in_app_sources"
     private const val MAX_HLS_SEGMENTS = 2_500
     private const val BUFFER_BYTES = 64 * 1024
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val metaLock = Any()
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
@@ -78,22 +82,109 @@ object NetworkStreamDownloader {
     val downloads: StateFlow<List<NetworkDownloadItem>> = _downloads.asStateFlow()
 
     private val activeJobs = ConcurrentHashMap<String, Job>()
+    private val inAppPageUrls = ConcurrentHashMap<String, String>()
     private var inAppLoaded = false
+
+    fun getInAppCacheDir(context: Context): File =
+        File(context.applicationContext.filesDir, IN_APP_DIR_NAME)
+
+    fun hasInAppDownload(
+        context: Context,
+        url: String,
+        titleHint: String? = null,
+    ): Boolean = findInAppFile(context, url, titleHint) != null
+
+    fun findInAppFile(
+        context: Context,
+        url: String,
+        titleHint: String? = null,
+    ): File? {
+        val dir = getInAppCacheDir(context)
+        if (!dir.isDirectory) return null
+        val normalizedTarget = StreamHostDetector.normalizeUrl(url).trim().trimEnd('/')
+        if (normalizedTarget.isEmpty()) return null
+
+        val dirCanonical = runCatching { dir.canonicalPath + File.separator }.getOrNull() ?: return null
+        fun verifyInAppChild(candidate: File): File? {
+            if (!candidate.isFile || candidate.length() <= 0L || candidate.name.endsWith(".part")) return null
+            val canon = runCatching { candidate.canonicalPath }.getOrNull() ?: return null
+            return if (canon.startsWith(dirCanonical)) candidate else null
+        }
+
+        // Direct file:// URI inside network_stream_cache
+        if (url.startsWith("file://", ignoreCase = true)) {
+            val path = runCatching { Uri.parse(url).path }.getOrNull()
+            if (!path.isNullOrBlank()) {
+                verifyInAppChild(File(path))?.let { return it }
+            }
+        }
+
+        // Match live in-memory completed downloads
+        _downloads.value.firstOrNull { item ->
+            if (item.destination != NetworkDownloadDestination.IN_APP_CACHE ||
+                item.status != NetworkDownloadStatus.COMPLETED
+            ) {
+                return@firstOrNull false
+            }
+            val srcNorm = StreamHostDetector.normalizeUrl(item.sourceUrl).trim().trimEnd('/')
+            val pageNorm = inAppPageUrls[item.fileName]
+                ?.let { StreamHostDetector.normalizeUrl(it).trim().trimEnd('/') }
+            srcNorm.equals(normalizedTarget, ignoreCase = true) ||
+                pageNorm?.equals(normalizedTarget, ignoreCase = true) == true
+        }?.let { match ->
+            verifyInAppChild(File(dir, match.fileName))?.let { return it }
+        }
+
+        // Match persisted sidecar metadata
+        val metaMap = readInAppSourceMeta(context)
+        for ((fileName, pair) in metaMap) {
+            val srcNorm = pair.first.takeIf { it.isNotBlank() }
+                ?.let { StreamHostDetector.normalizeUrl(it).trim().trimEnd('/') }
+            val pageNorm = pair.second.takeIf { it.isNotBlank() }
+                ?.let { StreamHostDetector.normalizeUrl(it).trim().trimEnd('/') }
+            if (srcNorm.equals(normalizedTarget, ignoreCase = true) ||
+                pageNorm.equals(normalizedTarget, ignoreCase = true)
+            ) {
+                verifyInAppChild(File(dir, fileName))?.let { return it }
+            }
+        }
+
+        // Legacy fallback: sanitized title prefix + 5-digit timestamp suffix
+        val safeTitle = titleHint?.trim()?.takeIf { it.length >= 4 }?.let(::sanitizeFileName)
+        if (!safeTitle.isNullOrBlank() && safeTitle.length >= 4) {
+            val pattern = Regex("^${Regex.escape(safeTitle)}_\\d{5}\\.(mp4|mkv|webm|ts)$", RegexOption.IGNORE_CASE)
+            dir.listFiles()
+                ?.filter { pattern.matches(it.name) }
+                ?.sortedByDescending { it.lastModified() }
+                ?.firstNotNullOfOrNull(::verifyInAppChild)
+                ?.let { return it }
+        }
+
+        return null
+    }
 
     fun ensureSavedInAppLoaded(context: Context) {
         if (inAppLoaded) return
         inAppLoaded = true
         scope.launch {
-            val dir = File(context.applicationContext.filesDir, IN_APP_DIR_NAME)
+            val appContext = context.applicationContext
+            val dir = getInAppCacheDir(appContext)
+            val metaMap = readInAppSourceMeta(appContext)
+            metaMap.forEach { (fileName, pair) ->
+                if (pair.second.isNotBlank()) inAppPageUrls[fileName] = pair.second
+            }
             val saved = dir.listFiles()
                 ?.filter { it.isFile && it.length() > 0L && !it.name.endsWith(".part") }
                 ?.sortedByDescending { it.lastModified() }
                 ?.map { file ->
+                    val pair = metaMap[file.name]
+                    val savedSource = pair?.second?.takeIf { it.isNotBlank() }
+                        ?: pair?.first.orEmpty()
                     NetworkDownloadItem(
                         id = "saved_${file.name}",
                         title = file.nameWithoutExtension.replace('_', ' ').ifBlank { file.name },
                         fileName = file.name,
-                        sourceUrl = "",
+                        sourceUrl = savedSource,
                         destination = NetworkDownloadDestination.IN_APP_CACHE,
                         status = NetworkDownloadStatus.COMPLETED,
                         downloadedBytes = file.length(),
@@ -116,6 +207,7 @@ object NetworkStreamDownloader {
         source: ResolvedStreamSource,
         title: String?,
         destination: NetworkDownloadDestination,
+        originalPageUrl: String? = null,
     ): String {
         val appContext = context.applicationContext
         val id = UUID.randomUUID().toString()
@@ -130,11 +222,15 @@ object NetworkStreamDownloader {
         val safeBase = sanitizeFileName(displayTitle).ifBlank { "krypton_stream" }
         val fileName = "${safeBase}_${System.currentTimeMillis().toString().takeLast(5)}.$ext"
 
+        val cleanedPageUrl = originalPageUrl?.trim()?.takeIf { it.isNotBlank() }
+        if (destination == NetworkDownloadDestination.IN_APP_CACHE && cleanedPageUrl != null) {
+            inAppPageUrls[fileName] = cleanedPageUrl
+        }
         val initialItem = NetworkDownloadItem(
             id = id,
             title = displayTitle,
             fileName = fileName,
-            sourceUrl = source.url,
+            sourceUrl = cleanedPageUrl ?: source.url,
             destination = destination,
             status = NetworkDownloadStatus.DOWNLOADING,
         )
@@ -159,6 +255,15 @@ object NetworkStreamDownloader {
                     downloadHls(appContext, id, source, fileName, mimeType, destination, allowPrivate)
                 } else {
                     downloadProgressive(appContext, id, source, fileName, mimeType, destination, allowPrivate)
+                }
+
+                if (destination == NetworkDownloadDestination.IN_APP_CACHE) {
+                    saveInAppSourceMeta(
+                        context = appContext,
+                        fileName = fileName,
+                        sourceUrl = source.url,
+                        pageUrl = cleanedPageUrl.orEmpty(),
+                    )
                 }
 
                 updateItem(id) {
@@ -212,13 +317,18 @@ object NetworkStreamDownloader {
         if (item.status == NetworkDownloadStatus.DOWNLOADING) {
             cancel(item.id)
         }
+        inAppPageUrls.remove(item.fileName)
+        val appContext = context.applicationContext
         scope.launch {
+            if (item.destination == NetworkDownloadDestination.IN_APP_CACHE) {
+                removeInAppSourceMeta(appContext, item.fileName)
+            }
             item.localUriString?.let { raw ->
                 runCatching {
                     val uri = Uri.parse(raw)
                     when (uri.scheme) {
                         "file" -> uri.path?.let { File(it).delete() }
-                        "content" -> context.applicationContext.contentResolver.delete(uri, null, null)
+                        "content" -> appContext.contentResolver.delete(uri, null, null)
                     }
                 }
             }
@@ -547,5 +657,62 @@ object NetworkStreamDownloader {
             .replace(Regex("""\s+"""), "_")
             .trim('_', '.', ' ')
             .take(64)
+    }
+
+    private fun readInAppSourceMeta(context: Context): Map<String, Pair<String, String>> = synchronized(metaLock) {
+        val raw = context.applicationContext
+            .getSharedPreferences(DOWNLOAD_META_PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_IN_APP_SOURCES, null) ?: return emptyMap()
+        return runCatching {
+            val root = JSONObject(raw)
+            buildMap {
+                val keys = root.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val obj = root.optJSONObject(key)
+                    if (obj != null) {
+                        put(key, obj.optString("sourceUrl") to obj.optString("pageUrl"))
+                    } else {
+                        put(key, root.optString(key) to "")
+                    }
+                }
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun saveInAppSourceMeta(
+        context: Context,
+        fileName: String,
+        sourceUrl: String,
+        pageUrl: String,
+    ) = synchronized(metaLock) {
+        val prefs = context.applicationContext
+            .getSharedPreferences(DOWNLOAD_META_PREFS, Context.MODE_PRIVATE)
+        val root = runCatching {
+            val existing = prefs.getString(KEY_IN_APP_SOURCES, null)
+            if (existing.isNullOrBlank()) JSONObject() else JSONObject(existing)
+        }.getOrDefault(JSONObject())
+        root.put(
+            fileName,
+            JSONObject().apply {
+                put("sourceUrl", sourceUrl)
+                put("pageUrl", pageUrl)
+            },
+        )
+        prefs.edit().putString(KEY_IN_APP_SOURCES, root.toString()).apply()
+    }
+
+    private fun removeInAppSourceMeta(
+        context: Context,
+        fileName: String,
+    ) = synchronized(metaLock) {
+        val prefs = context.applicationContext
+            .getSharedPreferences(DOWNLOAD_META_PREFS, Context.MODE_PRIVATE)
+        val existing = prefs.getString(KEY_IN_APP_SOURCES, null) ?: return
+        val root = runCatching { JSONObject(existing) }.getOrNull() ?: return
+        if (root.has(fileName)) {
+            root.remove(fileName)
+            prefs.edit().putString(KEY_IN_APP_SOURCES, root.toString()).apply()
+        }
     }
 }
