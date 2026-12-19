@@ -317,7 +317,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `█████████████████░░░` **84%** (21 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 19, 2026 • 17:19 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 19, 2026 • 17:55 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -328,11 +328,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`4e7c927`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/4e7c927d76ed7ff223f0fefbd59b292a9ab64656) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 19, 2026 |
 | [`620025d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/620025d507979a228e1e6e290135d53b15fa2c57) | perf(nav,settings): eliminate 4th-nav tab transition lag | `@RoxyBasicNeedBot` | Dec 19, 2026 |
 | [`0c79eb9`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/0c79eb9afab650f97f487307d6a66968399407fd) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 19, 2026 |
 | [`e89123f`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/e89123f3b221086410a98c41a154dd713ca2421a) | feat(settings,player): remove rotating icons, match Mochi card layout... | `@RoxyBasicNeedBot` | Dec 19, 2026 |
 | [`0d11249`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/0d1124993ad3a98d68a6e813719b2fd8252ff637) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 19, 2026 |
-| [`09e8df9`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/09e8df9e8de13e1b330fa848b01677e7497552d8) | feat(settings): match Mochy Music v10.4 haptics, press glow, transiti... | `@RoxyBasicNeedBot` | Dec 19, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
