@@ -317,7 +317,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `█████████████████░░░` **84%** (21 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 19, 2026 • 16:02 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 19, 2026 • 16:16 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -328,11 +328,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`d63ae86`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/d63ae86eefebef2102285bdc575cd857339fb994) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 19, 2026 |
 | [`de6507c`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/de6507cebdca72e0bd2468bc27a4ef6301c6dfa9) | fix(settings): invoke dismissSmoothly() lambda in MochyCreditsModalSheet | `@RoxyBasicNeedBot` | Dec 19, 2026 |
 | [`922a5ab`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/922a5ab0ae4f53180bd13f7606d7b1b7cfa1dc09) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 19, 2026 |
 | [`8417c77`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8417c771fca4e3be155e9474572db6cad0bbdfe7) | feat(settings,explore,player): port Mochi v10.4 Settings/Stats/About/... | `@RoxyBasicNeedBot` | Dec 19, 2026 |
 | [`8d0d563`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8d0d563a54377f45c82ad293ea30ad085f10e2f5) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 19, 2026 |
-| [`8d1ee5f`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8d1ee5f7ccf970d205ed6eb4e0c8bee653e76564) | fix(player): replace PlaybackError with PlaybackFailure in MpvPlaybac... | `@RoxyBasicNeedBot` | Dec 19, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
@@ -346,7 +346,7 @@ License    : GNU Affero General Public License v3.0
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>117 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>119 commits</sub></td>
   </tr>
 </table>
 </div>
