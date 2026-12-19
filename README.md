@@ -381,7 +381,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `█████████████████░░░` **84%** (21 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 18, 2026 • 21:26 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 19, 2026 • 03:08 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -392,11 +392,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`ce8f3ed`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/ce8f3eddc70414582f320a542f95e0542bed8104) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 18, 2026 |
 | [`d51af3f`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/d51af3f60df7c064d07611c135e4910fd5df5770) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 18, 2026 |
 | [`c9e6651`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c9e66512f1e1f2a595bfeadacc428d0b5b09f912) | fix(settings): restore missing android.net.Uri import in SettingsScreen | `@RoxyBasicNeedBot` | Dec 18, 2026 |
 | [`1dd2488`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/1dd248893465157f6138cb89673ac21b3d941b86) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 18, 2026 |
 | [`a68364a`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a68364ad08c21d1a2388e74d1404c686d27e88d2) | feat(discord,network,readme): add Discord Rich Presence, harden strea... | `@RoxyBasicNeedBot` | Dec 18, 2026 |
-| [`cde54a5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/cde54a56834519b190458003121d11e63eb80ab9) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 18, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
