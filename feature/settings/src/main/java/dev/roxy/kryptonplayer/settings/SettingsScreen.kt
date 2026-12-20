@@ -39,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +58,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.roxy.kryptonplayer.core.common.MediaPickerTabController
 import dev.roxy.kryptonplayer.core.data.update.AppUpdateInfo
 import dev.roxy.kryptonplayer.core.data.update.UpdateState
 import dev.roxy.kryptonplayer.core.ui.R
@@ -205,6 +207,15 @@ fun SettingsScreen(
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.resumePendingInstall()
+    }
+
+    LaunchedEffect(showAllSettings) {
+        MediaPickerTabController.setSettingsHubVisible(!showAllSettings)
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            MediaPickerTabController.setSettingsHubVisible(true)
+        }
     }
 
     LaunchedEffect(updateState) {

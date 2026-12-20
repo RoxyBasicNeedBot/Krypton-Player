@@ -1302,24 +1302,7 @@ fun MochyHubContent(
             }
         }
 
-        // ---- 4. Progressive Bottom Vignette & Floating GPU-Blurred Navigation Dock ----
-        MochyBottomBlurScrim(
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
-        MochyNavigationDock(
-            selectedTabIndex = 3,
-            onTabSelected = { index ->
-                when (index) {
-                    0 -> onNavigateToHome()
-                    1 -> onSearchClick()
-                    2 -> onNavigateToExplore()
-                    3 -> Unit
-                }
-            },
-            onSearchDoubleTap = onSearchClick,
-            backdrop = backdrop,
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
+        // Bottom dock & scrim are hoisted to MainActivity so tab switching stays pinned with zero duplicate blurs.
     }
 }
 

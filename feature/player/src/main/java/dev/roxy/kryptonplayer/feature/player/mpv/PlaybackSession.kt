@@ -80,6 +80,8 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
     private var assetsCopied = false
     private var defaultUserAgent: String? = null
     private var appliedUserAgent: String? = null
+    private var defaultHwdec: String? = null
+    private var appliedHwdec: String? = null
 
     private var seekAudioGuardToken = 0L
     private var seekAudioGuardPreviousMute: Boolean? = null
@@ -186,6 +188,8 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
                 nativeCoreReady = true
                 defaultUserAgent = runCatching { MPVLib.getPropertyString("user-agent") }.getOrNull()
                 appliedUserAgent = defaultUserAgent
+                defaultHwdec = runCatching { MPVLib.getPropertyString("hwdec") }.getOrNull()
+                appliedHwdec = defaultHwdec
                 postInitOptions()
                 MPVLib.getPropertyString("vo")
                     ?.takeIf { it.isNotBlank() && it != "null" }
@@ -311,6 +315,7 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
         startPaused: Boolean = false,
         title: String = "",
         headers: Map<String, String> = emptyMap(),
+        forceSoftwareDecode: Boolean = false,
     ): Long = withCore(default = -1L) {
         val resolvedUri = resolvePlayablePath(playableUri)
         applyStreamingOptionsLocked(resolvedUri)
@@ -358,6 +363,11 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
             }
             .joinToString(",") { "${it.first}: ${it.second}" }
         runCatching { MPVLib.setPropertyString("http-header-fields", extraHeaders) }
+        val targetHwdec = if (forceSoftwareDecode) "no" else defaultHwdec.orEmpty()
+        if (targetHwdec.isNotEmpty() && targetHwdec != appliedHwdec) {
+            runCatching { MPVLib.setPropertyString("hwdec", targetHwdec) }
+            appliedHwdec = targetHwdec
+        }
         runCatching { MPVLib.setPropertyString("force-media-title", title) }
 
         if (!_state.value.surfaceAttached) {

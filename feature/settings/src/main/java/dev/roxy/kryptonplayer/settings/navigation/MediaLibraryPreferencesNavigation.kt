@@ -24,7 +24,7 @@ fun NavGraphBuilder.mediaLibraryPreferencesScreen(
     onFolderSettingClick: () -> Unit,
     onThumbnailSettingClick: () -> Unit,
 ) {
-    composable(route = mediaLibraryPreferencesNavigationRoute) {
+    settingsGridComposable(route = mediaLibraryPreferencesNavigationRoute) {
         MediaLibraryPreferencesScreen(
             onNavigateUp = onNavigateUp,
             onFolderSettingClick = onFolderSettingClick,

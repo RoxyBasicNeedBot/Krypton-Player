@@ -40,9 +40,14 @@ class NetworkStreamHostResolver private constructor(
         noRedirectClient = testClient.newBuilder().followRedirects(false).build(),
     )
 
-    suspend fun resolve(rawUrl: String): ResolvedStreamResult = withContext(Dispatchers.IO) {
+    suspend fun resolve(
+        rawUrl: String,
+        customHeaders: Map<String, String> = emptyMap(),
+        autoResolveHosters: Boolean = true,
+    ): ResolvedStreamResult = withContext(Dispatchers.IO) {
         val normalized = StreamHostDetector.normalizeUrl(rawUrl)
         val kind = StreamHostDetector.detectHostKind(normalized)
+        val safeCustomHeaders = sanitizeCustomHeaders(customHeaders)
         val allowPrivateInput = !StreamSecurityGuard.isPublicOriginUrl(normalized)
         val sessionCookieJar = createEphemeralCookieJar()
         val scopedHttp = httpClient.newBuilder().cookieJar(sessionCookieJar).build()
@@ -58,6 +63,15 @@ class NetworkStreamHostResolver private constructor(
                     hostDisplayName = kind.displayName,
                     needsBrowserSniff = false,
                     diagnosticMessage = gate.reason ?: "Blocked unsafe URL",
+                )
+            }
+            if (!autoResolveHosters && kind != StreamHostKind.GENERIC_WEB) {
+                return@withContext ResolvedStreamResult(
+                    originalUrl = normalized,
+                    hostKind = kind,
+                    hostDisplayName = kind.displayName,
+                    needsBrowserSniff = false,
+                    diagnosticMessage = "Auto-resolve hosters is disabled in Engine settings — enable it or paste a direct stream URL",
                 )
             }
         } else {
@@ -78,6 +92,7 @@ class NetworkStreamHostResolver private constructor(
                 qualityLabel = "Direct",
                 isHls = ".m3u8" in normalized.lowercase(),
                 isDash = ".mpd" in normalized.lowercase(),
+                headers = safeCustomHeaders,
             )
             if (!isRemoteHttp) {
                 return@withContext ResolvedStreamResult(
@@ -112,7 +127,7 @@ class NetworkStreamHostResolver private constructor(
 
         // First probe unknown generic web URLs via Content-Type in case the link is a redirect to .mp4 / .m3u8
         if (kind == StreamHostKind.GENERIC_WEB) {
-            when (val probe = probeDirectContentType(normalized, scopedHttp, allowPrivateInput)) {
+            when (val probe = probeDirectContentType(normalized, scopedHttp, allowPrivateInput, safeCustomHeaders)) {
                 is DirectProbeOutcome.Blocked -> {
                     return@withContext ResolvedStreamResult(
                         originalUrl = normalized,
@@ -153,13 +168,21 @@ class NetworkStreamHostResolver private constructor(
             StreamHostKind.DIRECT -> ResolvedStreamResult(normalized, StreamHostKind.DIRECT, kind.displayName)
         }
 
+        val headerMergedSources = if (safeCustomHeaders.isEmpty()) {
+            rawResult.sources
+        } else {
+            rawResult.sources.map { src ->
+                src.copy(headers = mergeCustomHeaders(src.headers, safeCustomHeaders))
+            }
+        }
+
         // Final security + 64-byte magic header + M3U8 manifest validation across every resolved source
         val (safeSources, blockedReason) = verifyAndFilterSourcesInternal(
-            sources = rawResult.sources,
+            sources = headerMergedSources,
             client = scopedHttp,
             allowPrivateNetwork = allowPrivateInput,
         )
-        if (rawResult.sources.isNotEmpty() && safeSources.isEmpty()) {
+        if (headerMergedSources.isNotEmpty() && safeSources.isEmpty()) {
             return@withContext rawResult.copy(
                 sources = emptyList(),
                 needsBrowserSniff = false,
@@ -1236,15 +1259,15 @@ class NetworkStreamHostResolver private constructor(
         url: String,
         scopedHttp: OkHttpClient,
         allowPrivate: Boolean,
+        customHeaders: Map<String, String> = emptyMap(),
     ): DirectProbeOutcome {
         if (StreamSecurityGuard.inspectRequestUrl(url, blockPrivateNetwork = !allowPrivate).isBlocked) {
             return DirectProbeOutcome.Blocked("Blocked unsafe or restricted URL")
         }
-        val req = Request.Builder()
-            .url(url)
-            .head()
-            .header("User-Agent", CHROME_UA)
-            .build()
+        val requestHeaders = mergeCustomHeaders(mapOf("User-Agent" to CHROME_UA), customHeaders)
+        val reqBuilder = Request.Builder().url(url).head()
+        requestHeaders.forEach { (k, v) -> reqBuilder.header(k, v) }
+        val req = reqBuilder.build()
         val resp = runCatching { scopedHttp.newCall(req).execute() }.getOrNull() ?: return DirectProbeOutcome.NotDirectMedia
         resp.use {
             val ct = it.header("Content-Type")?.lowercase().orEmpty()
@@ -1272,10 +1295,48 @@ class NetworkStreamHostResolver private constructor(
                     qualityLabel = if (isHls) "HLS" else "Direct",
                     isHls = isHls,
                     isDash = isDash,
-                    headers = mapOf("User-Agent" to CHROME_UA),
+                    headers = requestHeaders,
                 ),
             )
         }
+    }
+
+    private fun sanitizeCustomHeaders(raw: Map<String, String>): Map<String, String> {
+        if (raw.isEmpty()) return emptyMap()
+        val allowed = setOf("referer", "referrer", "user-agent", "origin", "cookie")
+        val result = linkedMapOf<String, String>()
+        raw.forEach { (rawKey, rawVal) ->
+            val keyLower = rawKey.trim().lowercase()
+            if (keyLower in allowed) {
+                val cleanVal = rawVal.replace("\r", "").replace("\n", "").trim()
+                if (cleanVal.isNotEmpty()) {
+                    val canonicalKey = when (keyLower) {
+                        "referer", "referrer" -> "Referer"
+                        "user-agent" -> "User-Agent"
+                        "origin" -> "Origin"
+                        "cookie" -> "Cookie"
+                        else -> rawKey.trim()
+                    }
+                    result[canonicalKey] = cleanVal
+                }
+            }
+        }
+        return result
+    }
+
+    private fun mergeCustomHeaders(
+        base: Map<String, String>,
+        overrides: Map<String, String>,
+    ): Map<String, String> {
+        if (overrides.isEmpty()) return base
+        val merged = linkedMapOf<String, String>()
+        base.forEach { (k, v) -> merged[k] = v }
+        overrides.forEach { (overrideKey, overrideVal) ->
+            val existingKeys = merged.keys.filter { it.equals(overrideKey, ignoreCase = true) }
+            existingKeys.forEach { merged.remove(it) }
+            merged[overrideKey] = overrideVal
+        }
+        return merged
     }
 
     private fun fetchPage(

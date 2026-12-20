@@ -104,6 +104,7 @@ import dev.roxy.kryptonplayer.core.ui.components.LocalMochyHaptics
 import dev.roxy.kryptonplayer.core.ui.components.LottieStickerImage
 import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsColors
 import dev.roxy.kryptonplayer.core.ui.components.MochyScrollBlurHeader
+import dev.roxy.kryptonplayer.core.ui.components.SettingsGridTransition
 import dev.roxy.kryptonplayer.core.ui.components.mochyScrollFadeEdge
 import dev.roxy.kryptonplayer.core.ui.components.rememberMochyCollapseProgress
 import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
@@ -383,7 +384,10 @@ fun AllSettingsContent(
                             SettingsUpdateBanner(
                                 updateState = updateState,
                                 appVersion = appVersion,
-                                onClick = onUpdateAction,
+                                onClick = {
+                                    SettingsGridTransition.clearPending()
+                                    onUpdateAction()
+                                },
                                 modifier = Modifier.animateItem(),
                             )
                         }

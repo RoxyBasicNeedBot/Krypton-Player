@@ -31,6 +31,7 @@ import dev.roxy.kryptonplayer.core.common.extensions.getMediaContentUri
 import dev.roxy.kryptonplayer.core.common.extensions.safeQueryParameter
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackController
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackEvent
+import dev.roxy.kryptonplayer.core.common.playback.PlaybackIntentExtras
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackLoopMode
 import dev.roxy.kryptonplayer.core.ui.theme.KryptonPlayerTheme
 import dev.roxy.kryptonplayer.core.ui.theme.LocalPlaybackController
@@ -232,10 +233,13 @@ class PlayerActivity : ComponentActivity() {
         val snap = playbackController.state.value
         val currentItem = snap.currentItem
         val incomingHeaders = playerApi.getHeaders()
+        val incomingForceSoftware = intent.hasExtra(PlaybackIntentExtras.EXTRA_HW_ACCEL) &&
+            !intent.getBooleanExtra(PlaybackIntentExtras.EXTRA_HW_ACCEL, true)
         val isSessionActive = !snap.isEnded && !snap.isIdle && snap.error == null && snap.playlist.isNotEmpty()
         val returningFromBackground = !isIntentNew && currentItem != null && isSessionActive
         val isNewUriTheCurrentMediaItem = currentItem?.uri?.toString() == uri.toString() &&
             currentItem.httpHeaders == incomingHeaders &&
+            currentItem.forceSoftwareDecode == incomingForceSoftware &&
             isSessionActive
 
         if (returningFromBackground || isNewUriTheCurrentMediaItem) {
@@ -324,6 +328,12 @@ class PlayerActivity : ComponentActivity() {
                 }
                 val itemSubs = if (index == indexToPlay) apiSubs else emptyList()
                 val itemHeaders = if (index == indexToPlay) apiHeaders else emptyMap()
+                val itemForceSoftware = if (index == indexToPlay) {
+                    intent.hasExtra(PlaybackIntentExtras.EXTRA_HW_ACCEL) &&
+                        !intent.getBooleanExtra(PlaybackIntentExtras.EXTRA_HW_ACCEL, true)
+                } else {
+                    false
+                }
                 dev.roxy.kryptonplayer.core.common.playback.PlaybackMediaItem(
                     mediaId = itemUriStr,
                     uri = parsedUri,
@@ -332,6 +342,7 @@ class PlayerActivity : ComponentActivity() {
                     positionMs = if (index == indexToPlay) apiPosition ?: 0L else 0L,
                     externalSubtitles = itemSubs,
                     httpHeaders = itemHeaders,
+                    forceSoftwareDecode = itemForceSoftware,
                 )
             }
             indexToPlay to items

@@ -60,6 +60,7 @@ import dev.roxy.kryptonplayer.core.ui.components.LottieStickerImage
 import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsCard
 import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsColors
 import dev.roxy.kryptonplayer.core.ui.components.RoundedHighlight
+import dev.roxy.kryptonplayer.core.ui.components.SettingsGridTransition
 import dev.roxy.kryptonplayer.core.ui.components.mochyItemPress
 import dev.roxy.kryptonplayer.feature.settings.R as SettingsR
 
@@ -173,6 +174,7 @@ internal fun RecommendedPaneCard(
                         indication = remember { RoundedHighlight(cornerRadius = 16.dp) },
                     ) {
                         haptics.play(HapticCue.TAP)
+                        SettingsGridTransition.clearPending()
                         recommendation.onClick()
                     }
                     .padding(horizontal = 10.dp, vertical = 10.dp)
@@ -303,6 +305,7 @@ internal fun SettingsPaneLinkRow(
                 indication = remember { RoundedHighlight(cornerRadius = 14.dp) },
                 onClick = {
                     haptics.play(HapticCue.TAP)
+                    SettingsGridTransition.clearPending()
                     item.onClick()
                 },
             )

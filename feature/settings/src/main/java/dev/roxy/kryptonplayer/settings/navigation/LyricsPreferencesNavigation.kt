@@ -3,7 +3,6 @@ package dev.roxy.kryptonplayer.settings.navigation
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavOptions
-import androidx.navigation.compose.composable
 import androidx.navigation.navOptions
 import dev.roxy.kryptonplayer.settings.screens.lyrics.LyricsPreferencesScreen
 
@@ -14,7 +13,7 @@ fun NavController.navigateToLyricsPreferences(navOptions: NavOptions? = navOptio
 }
 
 fun NavGraphBuilder.lyricsPreferencesScreen(onNavigateUp: () -> Unit) {
-    composable(route = lyricsPreferencesNavigationRoute) {
+    settingsGridComposable(route = lyricsPreferencesNavigationRoute) {
         LyricsPreferencesScreen(onNavigateUp = onNavigateUp)
     }
 }
