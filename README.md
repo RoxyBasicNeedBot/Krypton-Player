@@ -311,13 +311,13 @@ License    : GNU Affero General Public License v3.0
 
 | ⭐ Stars | 🍴 Forks | 📥 Total Downloads | 👀 Watchers | 🏷️ Latest Release | 🐛 Open Issues |
 | :---: | :---: | :---: | :---: | :---: | :---: |
-| **22** | **10** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
+| **23** | **10** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
 <p>
-  <b>🏆 Next Star Milestone:</b> `██████████████████░░` **88%** (22 / 25 ⭐)
+  <b>🏆 Next Star Milestone:</b> `██████████████████░░` **92%** (23 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 20, 2026 • 11:23 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 20, 2026 • 14:21 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -328,11 +328,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`fef4200`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/fef4200e3f9863e703e14d99914955c0b247d5c7) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 20, 2026 |
 | [`fa20be7`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/fa20be744381cc10949b0011436c1f3a40464096) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 20, 2026 |
 | [`0bd1f3a`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/0bd1f3add9b14a8975b1874bcec7340b6e52ac99) | feat(stream,telegram): add MoonGetter/Cobalt extractors, 26 official... | `@RoxyBasicNeedBot` | Dec 20, 2026 |
 | [`85fb8ed`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/85fb8edfedffc037f59037b1c0a26df46b9572a4) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 20, 2026 |
 | [`f7f2f94`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/f7f2f94293a410f0b51a57290db4eb6868360521) | feat(stream,hub,player): polish network stream UI with host icons, ad... | `@RoxyBasicNeedBot` | Dec 20, 2026 |
-| [`8009507`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/800950734b4307e8589eb10f4f4e8d20e1196544) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 20, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
