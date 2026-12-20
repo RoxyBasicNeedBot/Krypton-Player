@@ -171,7 +171,52 @@ fun MochyNavigationDock(
     }
 
     val safeSelectedIndex = selectedTabIndex.coerceIn(0, tabs.lastIndex)
-    val pill = rememberNavPill(safeSelectedIndex, tabs.size)
+    MochyFloatingCapsuleBar(
+        tabs = tabs,
+        selectedTabIndex = safeSelectedIndex,
+        onTabSelected = onTabSelected,
+        modifier = modifier
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 8.dp),
+        height = MochyNavBarHeight,
+        baseColor = ChromeBaseColor,
+        outlineColor = ChromeOutlineColor,
+        highlightColor = ChromeHighlightColor,
+        onSearchDoubleTap = onSearchDoubleTap,
+        backdrop = backdrop,
+        persistTransitionState = true,
+    )
+}
+
+/**
+ * Reusable Mochy-calibrated floating capsule nav bar with asymmetric lead/trail sliding pill,
+ * press lift, sideways drag-to-switch with tick haptics, and optional per-slot icon overlays.
+ */
+@Composable
+internal fun MochyFloatingCapsuleBar(
+    tabs: List<MochyNavTabItem>,
+    selectedTabIndex: Int,
+    onTabSelected: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    height: Dp = MochyNavBarHeight,
+    baseColor: Color = ChromeBaseColor,
+    outlineColor: Color = ChromeOutlineColor,
+    highlightColor: Color = ChromeHighlightColor,
+    onSearchDoubleTap: (() -> Unit)? = null,
+    backdrop: PlatformBackdrop? = null,
+    persistTransitionState: Boolean = false,
+    iconOverlay: @Composable (index: Int, defaultIcon: @Composable () -> Unit) -> Unit = { _, defaultIcon -> defaultIcon() },
+) {
+    val haptics = LocalMochyHaptics.current
+    val viewConfiguration = LocalViewConfiguration.current
+    val lastTap = remember { longArrayOf(0L) }
+    val safeSelectedIndex = selectedTabIndex.coerceIn(0, tabs.lastIndex.coerceAtLeast(0))
+    val pill = rememberNavPill(
+        selectedIndex = safeSelectedIndex,
+        tabCount = tabs.size,
+        persistTransitionState = persistTransitionState,
+    )
+    val outlineStroke = remember { ChromeOutlineStroke }
 
     val dockSurfaceModifier = if (backdrop != null) {
         Modifier
@@ -187,42 +232,39 @@ fun MochyNavigationDock(
                     }
                 },
                 onDrawSurface = {
-                    drawRect(ChromeBaseColor.copy(alpha = FrostTintAlpha))
+                    drawRect(baseColor.copy(alpha = FrostTintAlpha))
                     drawRect(ChromeTopSheen)
                 },
             )
     } else {
         Modifier
-            .background(ChromeBaseColor.copy(alpha = FallbackTintAlpha))
+            .background(baseColor.copy(alpha = FallbackTintAlpha))
             .background(ChromeTopSheen)
     }
 
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 8.dp),
+        modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.BottomCenter,
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 420.dp)
-                .height(MochyNavBarHeight)
+                .height(height)
                 .clip(MochyNavBarShape)
                 .then(dockSurfaceModifier)
                 .drawWithContent {
                     drawContent()
                     val half = ChromeOutlineWidthPx / 2f
                     drawRoundRect(
-                        color = ChromeOutlineColor,
+                        color = outlineColor,
                         topLeft = Offset(half, half),
                         size = Size(
                             width = (size.width - ChromeOutlineWidthPx).coerceAtLeast(0f),
                             height = (size.height - ChromeOutlineWidthPx).coerceAtLeast(0f),
                         ),
                         cornerRadius = CornerRadius((size.height / 2f - half).coerceAtLeast(0f)),
-                        style = ChromeOutlineStroke,
+                        style = outlineStroke,
                     )
                 },
         ) {
@@ -233,7 +275,7 @@ fun MochyNavigationDock(
                     .navHighlight(
                         pill = pill,
                         tabCount = tabs.size,
-                        fillColor = ChromeHighlightColor,
+                        fillColor = highlightColor,
                     )
                     .navPillDrag(
                         pill = pill,
@@ -251,6 +293,7 @@ fun MochyNavigationDock(
                     MochyTabSlot(
                         tab = tab,
                         isSelected = index == safeSelectedIndex,
+                        iconOverlay = { defaultIcon -> iconOverlay(index, defaultIcon) },
                         onClick = {
                             val now = android.os.SystemClock.uptimeMillis()
                             if (tab.title == "Search" &&
@@ -277,6 +320,7 @@ fun MochyNavigationDock(
 private fun RowScope.MochyTabSlot(
     tab: MochyNavTabItem,
     isSelected: Boolean,
+    iconOverlay: @Composable (defaultIcon: @Composable () -> Unit) -> Unit = { it() },
     onClick: () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -304,7 +348,9 @@ private fun RowScope.MochyTabSlot(
             .testTag("mochy_nav_tab_${tab.title.lowercase()}"),
         contentAlignment = Alignment.Center,
     ) {
-        TabIcons(tab = tab, isSelected = isSelected) { lit.value }
+        iconOverlay {
+            TabIcons(tab = tab, isSelected = isSelected) { lit.value }
+        }
     }
 }
 
@@ -407,9 +453,15 @@ private class NavPillState(initialIndex: Int) {
 }
 
 @Composable
-private fun rememberNavPill(selectedIndex: Int, tabCount: Int): NavPillState {
-    val initialIndex = if (selectedIndex >= 0 && tabCount > 0) {
+private fun rememberNavPill(
+    selectedIndex: Int,
+    tabCount: Int,
+    persistTransitionState: Boolean = true,
+): NavPillState {
+    val initialIndex = if (persistTransitionState && selectedIndex >= 0 && tabCount > 0) {
         MochyNavTransitionState.lastSettledIndex.coerceIn(0, tabCount - 1)
+    } else if (selectedIndex >= 0 && tabCount > 0) {
+        selectedIndex.coerceIn(0, tabCount - 1)
     } else {
         0
     }
@@ -420,7 +472,9 @@ private fun rememberNavPill(selectedIndex: Int, tabCount: Int): NavPillState {
             return@LaunchedEffect
         }
         val target = selectedIndex.toFloat()
-        MochyNavTransitionState.lastSettledIndex = selectedIndex
+        if (persistTransitionState) {
+            MochyNavTransitionState.lastSettledIndex = selectedIndex
+        }
         if (pill.shown.value == 0f) {
             pill.start.snapTo(target)
             pill.end.snapTo(target)

@@ -11,12 +11,17 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -24,6 +29,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,6 +61,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -68,6 +76,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
@@ -75,6 +84,8 @@ import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -100,7 +111,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -114,15 +127,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -132,10 +156,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.request.ImageRequest
@@ -153,6 +179,7 @@ import dev.roxy.kryptonplayer.core.data.network.extractor.ResolvedStreamSource
 import dev.roxy.kryptonplayer.core.data.network.extractor.StreamHostDetector
 import dev.roxy.kryptonplayer.core.data.network.extractor.StreamHostKind
 import dev.roxy.kryptonplayer.core.data.network.extractor.StreamSecurityGuard
+import dev.roxy.kryptonplayer.core.ui.R as CoreUiR
 import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
 import dev.roxy.kryptonplayer.core.ui.liquidglass.PlatformBackdrop
 import dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily
@@ -164,6 +191,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
+import kotlin.math.ceil
 
 private val STREAM_SCHEMES = listOf("https://", "rtsp://", "rtmp://", "http://", "udp://", "tdlib://")
 
@@ -197,6 +225,32 @@ private val NS_BORDER = Color.White.copy(alpha = 0.10f)
 private val NS_BORDER_STRONG = Color.White.copy(alpha = 0.15f)
 private val NS_DIVIDER = Color.White.copy(alpha = 0.07f)
 
+/**
+ * Stores the window bounds & corner radius of the tapped button/card launching Network Stream,
+ * so the full-screen Network Stream window expands out of it and shrinks back on Back/close.
+ */
+object NetworkStreamLaunchAnchor {
+    var boundsInWindow: Rect? = null
+    var cornerRadius: Dp = 22.dp
+
+    fun record(coords: LayoutCoordinates?, cornerRadius: Dp = 22.dp) {
+        if (coords != null && coords.isAttached) {
+            boundsInWindow = coords.boundsInWindow()
+            this.cornerRadius = cornerRadius
+        }
+    }
+
+    fun clear() {
+        boundsInWindow = null
+    }
+}
+
+private data class SupportedHostBadge(
+    val label: String,
+    val filterKey: String,
+    val iconRes: Int? = null,
+)
+
 private val PROTOCOL_FILTER_CHIPS = listOf(
     "ALL",
     "MP4",
@@ -206,26 +260,40 @@ private val PROTOCOL_FILTER_CHIPS = listOf(
     "LuluStream",
     "Streamtape",
     "DoodStream",
+    "VidHide",
     "VOE",
     "GoFile",
     "Pixeldrain",
     "MediaFire",
+    "StreamWish",
+    "MixDrop",
+    "Vidara",
+    "Vidoza",
+    "Mp4Upload",
 )
 
 private val SUPPORTED_HOST_BADGES = listOf(
-    "HLS .m3u8" to "HLS",
-    "MP4" to "MP4",
-    "MKV" to "MKV",
-    "FileMoon" to "FileMoon",
-    "LuluStream" to "LuluStream",
-    "Streamtape" to "Streamtape",
-    "DoodStream" to "DoodStream",
-    "VidHide" to "VidHide",
-    "VOE" to "VOE",
-    "GoFile" to "GoFile",
-    "Pixeldrain" to "Pixeldrain",
-    "MediaFire" to "MediaFire",
+    SupportedHostBadge("FileMoon", "FileMoon", CoreUiR.drawable.host_icon_filemoon),
+    SupportedHostBadge("LuluStream", "LuluStream", CoreUiR.drawable.host_icon_lulustream),
+    SupportedHostBadge("Streamtape", "Streamtape", CoreUiR.drawable.host_icon_streamtape),
+    SupportedHostBadge("DoodStream", "DoodStream", CoreUiR.drawable.host_icon_doodstream),
+    SupportedHostBadge("GoFile", "GoFile", CoreUiR.drawable.host_icon_gofile),
+    SupportedHostBadge("VidHide", "VidHide", CoreUiR.drawable.host_icon_vidhide),
+    SupportedHostBadge("VOE", "VOE", CoreUiR.drawable.host_icon_voe),
+    SupportedHostBadge("Pixeldrain", "Pixeldrain", CoreUiR.drawable.host_icon_pixeldrain),
+    SupportedHostBadge("MediaFire", "MediaFire", CoreUiR.drawable.host_icon_mediafire),
+    SupportedHostBadge("StreamWish", "StreamWish", CoreUiR.drawable.host_icon_streamwish),
+    SupportedHostBadge("MixDrop", "MixDrop", CoreUiR.drawable.host_icon_mixdrop),
+    SupportedHostBadge("Vidara", "Vidara", CoreUiR.drawable.host_icon_vidara),
+    SupportedHostBadge("Vidoza", "Vidoza", CoreUiR.drawable.host_icon_vidoza),
+    SupportedHostBadge("Mp4Upload", "Mp4Upload", CoreUiR.drawable.host_icon_mp4upload),
+    SupportedHostBadge("HLS .m3u8", "HLS", null),
+    SupportedHostBadge("MP4", "MP4", null),
+    SupportedHostBadge("MKV", "MKV", null),
 )
+
+private fun hostIconForKey(key: String): Int? =
+    SUPPORTED_HOST_BADGES.firstOrNull { it.filterKey.equals(key, ignoreCase = true) }?.iconRes
 
 private val ACTIVE_EXTRACTION_HOST_COUNT: Int =
     StreamHostKind.entries.count { it.supportsExtraction && it != StreamHostKind.GENERIC_WEB }
@@ -402,7 +470,13 @@ fun MochyNetworkStreamSheet(
     var showClearConfirm by remember { mutableStateOf(false) }
     var recentEntries by remember { mutableStateOf<List<NetworkStreamHistoryEntry>>(emptyList()) }
     var engineConfig by remember { mutableStateOf(NetworkStreamEngineConfig()) }
-    var entered by remember { mutableStateOf(false) }
+    val morph = remember { Animatable(0f) }
+    var isClosing by remember { mutableStateOf(false) }
+    val anchorRect = remember { NetworkStreamLaunchAnchor.boundsInWindow }
+    val anchorCornerRadius = remember { NetworkStreamLaunchAnchor.cornerRadius }
+    DisposableEffect(Unit) {
+        onDispose { NetworkStreamLaunchAnchor.clear() }
+    }
 
     // Search & Library filters
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -429,7 +503,16 @@ fun MochyNetworkStreamSheet(
     }
 
     LaunchedEffect(Unit) {
-        entered = true
+        launch {
+            morph.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = MochyContainerMotion.ContainerOpenDamping,
+                    stiffness = MochyContainerMotion.ContainerOpenStiffness,
+                    visibilityThreshold = 0.001f,
+                ),
+            )
+        }
         clipboardUrl = readClipboardStreamUrl(appContext)
         NetworkStreamDownloader.ensureSavedInAppLoaded(appContext)
         val loadedHistory = withContext(Dispatchers.IO) {
@@ -769,12 +852,28 @@ fun MochyNetworkStreamSheet(
         )
     }
 
+    fun dismissWithMorph() {
+        if (isClosing) return
+        isClosing = true
+        scope.launch {
+            morph.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(
+                    durationMillis = MochyContainerMotion.ContainerCloseMillis,
+                    easing = MochyContainerMotion.ContainerCloseEasing,
+                ),
+            )
+            NetworkStreamLaunchAnchor.clear()
+            onDismiss()
+        }
+    }
+
     Dialog(
         onDismissRequest = {
             when {
                 menuEntry != null -> menuEntry = null
                 activeTab != NetworkStreamTab.STREAM -> activeTab = NetworkStreamTab.STREAM
-                else -> onDismiss()
+                else -> dismissWithMorph()
             }
         },
         properties = DialogProperties(
@@ -783,6 +882,11 @@ fun MochyNetworkStreamSheet(
             dismissOnClickOutside = false,
         ),
     ) {
+        val dialogView = LocalView.current
+        SideEffect {
+            val win = (dialogView.parent as? DialogWindowProvider)?.window
+            win?.setDimAmount(0f)
+        }
         BackHandler {
             when {
                 menuEntry != null -> {
@@ -798,7 +902,7 @@ fun MochyNetworkStreamSheet(
                     haptics.play(HapticCue.TICK)
                     activeTab = NetworkStreamTab.STREAM
                 }
-                else -> onDismiss()
+                else -> dismissWithMorph()
             }
         }
 
@@ -807,38 +911,81 @@ fun MochyNetworkStreamSheet(
             downloads.filter { it.status == NetworkDownloadStatus.DOWNLOADING }
         }
         val favoritesCount = remember(recentEntries) { recentEntries.count { it.isFavorite } }
-        val bottomContentPadding = if (showMiniPlayer) 168.dp else 94.dp
+        val bottomContentPadding = if (showMiniPlayer) 174.dp else 102.dp
+        val density = LocalDensity.current
+        var windowSize by remember { mutableStateOf(IntSize.Zero) }
+        val startCornerPx = with(density) { anchorCornerRadius.toPx() }
+        val fallbackOffsetPx = with(density) { 42.dp.toPx() }
+        val fallbackCornerPx = with(density) { 28.dp.toPx() }
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(NS_STAGE_BG),
+                .onSizeChanged { windowSize = it },
             contentAlignment = Alignment.TopCenter,
         ) {
-            // Subtle ambient backdrop blur on wide screens/tablets
-            if (!heroThumbnailRef.isNullOrBlank()) {
-                StreamBackdropImage(
-                    thumbnailRef = heroThumbnailRef,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .alpha(0.22f)
-                        .blur(48.dp),
-                )
-            }
-
-            // Core mobile-proportioned atmospheric column
+            // Receding black dim synced to the exact same Mochy open/close clock as the morphing window
             Box(
                 modifier = Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth()
-                    .widthIn(max = 520.dp)
-                    .background(NS_BG),
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val p = morph.value.coerceIn(0f, 1f)
+                        alpha = p * 0.58f
+                    }
+                    .background(Color.Black),
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val p = morph.value.coerceIn(0f, 1f)
+                        val w = windowSize.width.toFloat()
+                        val h = windowSize.height.toFloat()
+                        if (anchorRect != null && w > 1f && h > 1f) {
+                            val startSx = (anchorRect.width / w).coerceIn(0.08f, 1f)
+                            val startSy = (anchorRect.height / h).coerceIn(0.06f, 1f)
+                            val startTx = anchorRect.center.x - w / 2f
+                            val startTy = anchorRect.center.y - h / 2f
+                            scaleX = startSx + (1f - startSx) * p
+                            scaleY = startSy + (1f - startSy) * p
+                            translationX = startTx * (1f - p)
+                            translationY = startTy * (1f - p)
+                            val cornerPx = startCornerPx * (1f - p)
+                            shape = RoundedCornerShape(cornerPx)
+                            clip = p < 0.995f
+                            alpha = (p / 0.14f).coerceIn(0f, 1f)
+                        } else {
+                            val s = 0.88f + 0.12f * p
+                            scaleX = s
+                            scaleY = s
+                            translationY = fallbackOffsetPx * (1f - p)
+                            shape = RoundedCornerShape(fallbackCornerPx * (1f - p))
+                            clip = p < 0.995f
+                            alpha = (p / 0.45f).coerceIn(0f, 1f)
+                        }
+                    }
+                    .background(NS_STAGE_BG),
+                contentAlignment = Alignment.TopCenter,
             ) {
-                AnimatedVisibility(
-                    visible = entered,
-                    enter = fadeIn(tween(210, easing = MochyMotion.EaseOut)) +
-                        slideInVertically(tween(260, easing = MochyMotion.EaseOut)) { it / 20 },
-                    exit = fadeOut(tween(150)),
+                // Subtle ambient backdrop blur on wide screens/tablets
+                if (!heroThumbnailRef.isNullOrBlank()) {
+                    StreamBackdropImage(
+                        thumbnailRef = heroThumbnailRef,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .alpha(0.22f)
+                            .blur(48.dp),
+                    )
+                }
+
+                // Core mobile-proportioned atmospheric column
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth()
+                        .widthIn(max = 520.dp)
+                        .background(NS_BG),
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         AnimatedContent(
@@ -871,7 +1018,7 @@ fun MochyNetworkStreamSheet(
                                         urlFocusRequester = urlFocusRequester,
                                         onBack = {
                                             haptics.play(HapticCue.TAP)
-                                            onDismiss()
+                                            dismissWithMorph()
                                         },
                                         onOpenHeadersTab = {
                                             haptics.play(HapticCue.TICK)
@@ -1170,15 +1317,15 @@ fun MochyNetworkStreamSheet(
                             }
                         }
 
-                        // Fixed bottom dock: live smoked-glass mini-player (only when active playback exists) + 4-slot capsule dock
+                        // Fixed bottom dock: live smoked-glass mini-player (only when active playback exists) + Mochy capsule dock
                         StreamBottomDock(
                             activeTab = activeTab,
+                            activeDownloads = activeDownloads,
                             playbackSnapshot = playbackSnapshot,
                             playbackController = playbackController,
                             showMiniPlayer = showMiniPlayer,
                             onSelectTab = { nextTab ->
                                 if (activeTab != nextTab) {
-                                    haptics.play(HapticCue.TICK)
                                     activeTab = nextTab
                                 }
                             },
@@ -1553,11 +1700,10 @@ private fun StreamHomeTab(
     onDeleteDownload: (NetworkDownloadItem) -> Unit,
     onThumbnailResolved: (String, String, Long) -> Unit,
 ) {
-    val carouselState = rememberLazyListState()
-    val carouselFling = rememberSnapFlingBehavior(carouselState, SnapPosition.Start)
     val recentPagerState = rememberLazyListState()
     val recentPagerFling = rememberSnapFlingBehavior(recentPagerState, SnapPosition.Start)
     val recentColumns = remember(recentEntries) { recentEntries.chunked(3) }
+    var showAllSupported by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier
@@ -1895,36 +2041,28 @@ private fun StreamHomeTab(
             }
         }
 
-        // 3. Horizontal Snap Glass Card Carousel ("Paste stream URL" + peeking "Supported hosters")
-        item(key = "composer_carousel") {
-            BoxWithConstraints(
+        // 3. Aligned URL Composer + Compact Supported Sites with Real Icons & "More" toggle
+        item(key = "composer_and_supported") {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
                     .padding(top = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                val primaryCardWidth = maxWidth * 0.89f
-                val secondaryCardWidth = maxWidth * 0.80f
-
-                LazyRow(
-                    state = carouselState,
-                    flingBehavior = carouselFling,
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                // Card 1: Full-width Paste stream URL composer (zero height mismatch gap)
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = NS_CARD_GLASS,
+                    border = BorderStroke(0.5.dp, NS_BORDER_STRONG),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    // Card 1: Paste stream URL composer
-                    item(key = "card_paste") {
-                        Surface(
-                            shape = RoundedCornerShape(22.dp),
-                            color = NS_CARD_GLASS,
-                            border = BorderStroke(0.5.dp, NS_BORDER_STRONG),
-                            modifier = Modifier.width(primaryCardWidth),
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
                                 // Card header matching prototype "New release" card
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -2209,82 +2347,132 @@ private fun StreamHomeTab(
                                 }
                             }
                         }
-                    }
 
-                    // Card 2: Peeking Supported hosters capability card (NO fake demo URLs!)
-                    item(key = "card_hosters") {
-                        Surface(
-                            shape = RoundedCornerShape(22.dp),
-                            color = NS_CARD_GLASS,
-                            border = BorderStroke(0.5.dp, NS_BORDER_STRONG),
-                            modifier = Modifier.width(secondaryCardWidth),
+                // Card 2: Compact full-width Supported sites card with Mochy-Library-style gliding icon marquee + "More" toggle
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = NS_CARD_DARK,
+                    border = BorderStroke(0.5.dp, NS_BORDER_STRONG),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateContentSize(
+                            animationSpec = spring(
+                                dampingRatio = 0.86f,
+                                stiffness = 420f,
+                            ),
+                        ),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                Text(
+                                    text = "Supported sites",
+                                    fontFamily = JioHotstarFontFamily,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = NS_TEXT_PRIMARY,
+                                )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = NS_ACCENT_SOFT,
                                 ) {
                                     Text(
-                                        text = "Supported hosters",
+                                        text = "$ACTIVE_EXTRACTION_HOST_COUNT active",
                                         fontFamily = JioHotstarFontFamily,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFFD2D7CE),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                     )
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = NS_ACCENT_SOFT,
-                                    ) {
-                                        Text(
-                                            text = "$ACTIVE_EXTRACTION_HOST_COUNT active",
-                                            fontFamily = JioHotstarFontFamily,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Color(0xFFD2D7CE),
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                                        )
-                                    }
                                 }
-
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable(onClick = { showAllSupported = !showAllSupported })
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
                                 Text(
-                                    text = "Automatic header, manifest & security verification for direct streams and supported hosters.",
+                                    text = if (showAllSupported) "Less" else "More",
                                     fontFamily = JioHotstarFontFamily,
-                                    fontSize = 12.5.sp,
-                                    lineHeight = 18.sp,
-                                    color = Color(0xFFA6ABA2),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = NS_ACCENT,
                                 )
+                                Icon(
+                                    imageVector = if (showAllSupported) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    contentDescription = if (showAllSupported) "Collapse supported sites" else "Show all supported sites",
+                                    tint = NS_ACCENT,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
+                        }
 
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    SUPPORTED_HOST_BADGES.forEach { (label, filterKey) ->
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(CircleShape)
-                                                .background(Color(0xFF161915))
-                                                .border(0.5.dp, NS_BORDER, CircleShape)
-                                                .clickable(
-                                                    interactionSource = remember { MutableInteractionSource() },
-                                                    indication = remember { RoundedHighlight(14.dp) },
-                                                    onClick = { onSelectProtocolBadge(filterKey) },
-                                                )
-                                                .padding(horizontal = 11.dp, vertical = 6.dp),
-                                        ) {
-                                            Text(
-                                                text = label,
-                                                fontFamily = JioHotstarFontFamily,
-                                                fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = Color(0xFFDFE3DC),
+                        if (!showAllSupported) {
+                            MochyHostIconMarquee(
+                                badges = SUPPORTED_HOST_BADGES,
+                                onSelectProtocolBadge = onSelectProtocolBadge,
+                            )
+                        } else {
+                            FlowRow(
+                                modifier = Modifier.padding(horizontal = 14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                SUPPORTED_HOST_BADGES.forEach { badge ->
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF1A1D18))
+                                            .border(0.5.dp, NS_BORDER, CircleShape)
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = remember { RoundedHighlight(14.dp) },
+                                                onClick = { onSelectProtocolBadge(badge.filterKey) },
+                                            )
+                                            .padding(
+                                                start = if (badge.iconRes != null) 6.dp else 10.dp,
+                                                end = 10.dp,
+                                                top = 5.dp,
+                                                bottom = 5.dp,
+                                            ),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        if (badge.iconRes != null) {
+                                            Image(
+                                                painter = painterResource(id = badge.iconRes),
+                                                contentDescription = null,
+                                                contentScale = ContentScale.Fit,
+                                                modifier = Modifier
+                                                    .size(16.dp)
+                                                    .clip(RoundedCornerShape(4.dp)),
                                             )
                                         }
+                                        Text(
+                                            text = badge.label,
+                                            fontFamily = JioHotstarFontFamily,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = Color(0xFFDFE3DC),
+                                            maxLines = 1,
+                                        )
                                     }
                                 }
                             }
@@ -2829,7 +3017,8 @@ private fun SearchProtocolsTab(
                         animationSpec = tween(160),
                         label = "protoChipInk",
                     )
-                    Box(
+                    val chipIconRes = remember(proto) { hostIconForKey(proto) }
+                    Row(
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(bg)
@@ -2839,8 +3028,25 @@ private fun SearchProtocolsTab(
                                 shape = CircleShape,
                             )
                             .clickable(onClick = { onProtocolSelect(proto) })
-                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                            .padding(
+                                start = if (chipIconRes != null) 8.dp else 14.dp,
+                                end = 14.dp,
+                                top = 7.dp,
+                                bottom = 7.dp,
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
+                        if (chipIconRes != null) {
+                            Image(
+                                painter = painterResource(id = chipIconRes),
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .size(15.dp)
+                                    .clip(RoundedCornerShape(4.dp)),
+                            )
+                        }
                         Text(
                             text = proto,
                             fontFamily = JioHotstarFontFamily,
@@ -3439,6 +3645,7 @@ private fun StreamEngineHeadersTab(
 @Composable
 private fun StreamBottomDock(
     activeTab: NetworkStreamTab,
+    activeDownloads: List<NetworkDownloadItem>,
     playbackSnapshot: PlaybackStateSnapshot,
     playbackController: PlaybackController?,
     showMiniPlayer: Boolean,
@@ -3448,6 +3655,53 @@ private fun StreamBottomDock(
     onSeekNext: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val dockTabs = remember {
+        listOf(
+            MochyNavTabItem(
+                title = "Stream",
+                unlitIconRes = CoreUiR.drawable.ic_nav_home_outline,
+                litIconRes = CoreUiR.drawable.ic_nav_home_filled,
+                iconSize = 22.dp,
+            ),
+            MochyNavTabItem(
+                title = "Protocols",
+                unlitIconRes = CoreUiR.drawable.ic_nav_search_outline,
+                litIconRes = CoreUiR.drawable.ic_nav_search_filled,
+                iconSize = 22.dp,
+            ),
+            MochyNavTabItem(
+                title = "Library",
+                unlitVector = Icons.Outlined.VideoLibrary,
+                litVector = Icons.Rounded.VideoLibrary,
+                iconSize = 23.dp,
+            ),
+            MochyNavTabItem(
+                title = "Engine",
+                unlitVector = Icons.Rounded.Tune,
+                litVector = Icons.Rounded.Tune,
+                iconSize = 22.dp,
+            ),
+        )
+    }
+    val selectedIndex = when (activeTab) {
+        NetworkStreamTab.STREAM -> 0
+        NetworkStreamTab.SEARCH -> 1
+        NetworkStreamTab.LIBRARY -> 2
+        NetworkStreamTab.HEADERS -> 3
+    }
+    val isDownloading = activeDownloads.isNotEmpty()
+    val knownTotal = activeDownloads.sumOf { if (it.totalBytes > 0L) it.totalBytes else 0L }
+    val knownDone = activeDownloads.sumOf {
+        if (it.totalBytes > 0L) it.downloadedBytes.coerceAtMost(it.totalBytes) else 0L
+    }
+    val targetDownloadFraction = if (knownTotal > 0L) {
+        (knownDone.toFloat() / knownTotal.toFloat()).coerceIn(0f, 1f)
+    } else if (isDownloading) {
+        0.18f
+    } else {
+        0f
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -3459,8 +3713,9 @@ private fun StreamBottomDock(
                 ),
             )
             .navigationBarsPadding()
-            .padding(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 10.dp),
+            .padding(top = 12.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (showMiniPlayer && playbackController != null) {
             val item = playbackSnapshot.currentItem
@@ -3480,7 +3735,9 @@ private fun StreamBottomDock(
                     color = NS_SURFACE_ALT.copy(alpha = 0.96f),
                     border = BorderStroke(0.5.dp, NS_BORDER),
                     shadowElevation = 14.dp,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp),
                 ) {
                     Box(modifier = Modifier.fillMaxWidth()) {
                         Row(
@@ -3560,90 +3817,118 @@ private fun StreamBottomDock(
             }
         }
 
-        // Floating 4-Slot Capsule Navigation Bar (matching prototype bottom pill dock)
-        Surface(
-            shape = CircleShape,
-            color = NS_NAV_BG,
-            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.09f)),
-            shadowElevation = 16.dp,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                DockNavItem(
-                    icon = if (activeTab == NetworkStreamTab.STREAM) Icons.Rounded.Home else Icons.Outlined.Home,
-                    contentDescription = "Network Stream Home",
-                    selected = activeTab == NetworkStreamTab.STREAM,
-                    onClick = { onSelectTab(NetworkStreamTab.STREAM) },
-                    modifier = Modifier.weight(1f),
-                )
-                DockNavItem(
-                    icon = Icons.Rounded.Search,
-                    contentDescription = "Search and Protocols",
-                    selected = activeTab == NetworkStreamTab.SEARCH,
-                    onClick = { onSelectTab(NetworkStreamTab.SEARCH) },
-                    modifier = Modifier.weight(1f),
-                )
-                DockNavItem(
-                    icon = if (activeTab == NetworkStreamTab.LIBRARY) Icons.Rounded.VideoLibrary else Icons.Outlined.VideoLibrary,
-                    contentDescription = "Stream Library and Downloads",
-                    selected = activeTab == NetworkStreamTab.LIBRARY,
-                    onClick = { onSelectTab(NetworkStreamTab.LIBRARY) },
-                    modifier = Modifier.weight(1f),
-                )
-                DockNavItem(
-                    icon = Icons.Rounded.Tune,
-                    contentDescription = "Stream Engine and Headers",
-                    selected = activeTab == NetworkStreamTab.HEADERS,
-                    onClick = { onSelectTab(NetworkStreamTab.HEADERS) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
+        // Exact Mochy sliding liquid-pill floating capsule bar adapted to Network Stream's warm obsidian-sage tokens
+        MochyFloatingCapsuleBar(
+            tabs = dockTabs,
+            selectedTabIndex = selectedIndex,
+            onTabSelected = { index ->
+                val target = when (index) {
+                    0 -> NetworkStreamTab.STREAM
+                    1 -> NetworkStreamTab.SEARCH
+                    2 -> NetworkStreamTab.LIBRARY
+                    else -> NetworkStreamTab.HEADERS
+                }
+                onSelectTab(target)
+            },
+            height = 58.dp,
+            baseColor = Color(0xFF141613),
+            outlineColor = Color.White.copy(alpha = 0.11f),
+            highlightColor = Color(0xFFB5BAB1).copy(alpha = 0.22f),
+            persistTransitionState = false,
+            modifier = Modifier.padding(horizontal = 24.dp),
+            iconOverlay = { index, defaultIcon ->
+                if (index == 2) {
+                    StreamLibraryDownloadBadge(
+                        isDownloading = isDownloading,
+                        progressFraction = targetDownloadFraction,
+                        icon = defaultIcon,
+                    )
+                } else {
+                    defaultIcon()
+                }
+            },
+        )
     }
 }
 
+/**
+ * Mochy Music-inspired Library nav icon morph: smoothly shrinks the VideoLibrary icon and pops a
+ * circular download progress badge while active Network Stream downloads run, then restores it.
+ */
 @Composable
-private fun DockNavItem(
-    icon: ImageVector,
-    contentDescription: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
+private fun StreamLibraryDownloadBadge(
+    isDownloading: Boolean,
+    progressFraction: Float,
+    icon: @Composable () -> Unit,
 ) {
-    val bg by animateColorAsState(
-        targetValue = if (selected) NS_NAV_ACTIVE else Color.Transparent,
-        animationSpec = tween(180, easing = MochyMotion.EaseOut),
-        label = "dockTabBg",
+    val iconScale = remember { Animatable(1f) }
+    val badgeScale = remember { Animatable(0f) }
+    val smoothProgress by animateFloatAsState(
+        targetValue = if (isDownloading) progressFraction else 1f,
+        animationSpec = tween(durationMillis = 420),
+        label = "streamLibDownloadProgress",
     )
-    val tint by animateColorAsState(
-        targetValue = if (selected) Color.White else Color(0xFF9EA39A),
-        animationSpec = tween(180),
-        label = "dockTabTint",
-    )
-    Box(
-        modifier = modifier
-            .height(44.dp)
-            .clip(CircleShape)
-            .background(bg)
-            .bouncyPress(0.92f)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = remember { RoundedHighlight(22.dp) },
-                onClick = onClick,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(22.dp),
-        )
+
+    LaunchedEffect(isDownloading) {
+        if (isDownloading) {
+            iconScale.animateTo(0f, tween(150, easing = FastOutLinearInEasing))
+            badgeScale.animateTo(1f, spring(dampingRatio = 0.48f, stiffness = 420f))
+        } else if (badgeScale.value > 0f) {
+            delay(450L)
+            badgeScale.animateTo(1.12f, tween(110))
+            badgeScale.animateTo(0f, tween(140, easing = FastOutLinearInEasing))
+            iconScale.animateTo(1f, spring(dampingRatio = 0.52f, stiffness = 420f))
+        }
+    }
+
+    Box(contentAlignment = Alignment.Center) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.graphicsLayer {
+                scaleX = iconScale.value
+                scaleY = iconScale.value
+            },
+        ) {
+            icon()
+        }
+
+        if (badgeScale.value > 0.001f) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(25.dp)
+                    .graphicsLayer {
+                        scaleX = badgeScale.value
+                        scaleY = badgeScale.value
+                    },
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ArrowDownward,
+                    contentDescription = "Downloading streams",
+                    tint = Color.White,
+                    modifier = Modifier.size(12.dp),
+                )
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val stroke = 2.dp.toPx()
+                    val inset = stroke / 2f
+                    val arcSize = Size(size.width - stroke, size.height - stroke)
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.28f),
+                        radius = size.minDimension / 2f - inset,
+                        style = Stroke(stroke),
+                    )
+                    drawArc(
+                        color = NS_ACCENT_DOT,
+                        startAngle = -90f,
+                        sweepAngle = 360f * smoothProgress.coerceIn(0.05f, 1f),
+                        useCenter = false,
+                        topLeft = Offset(inset, inset),
+                        size = arcSize,
+                        style = Stroke(stroke, cap = StrokeCap.Round),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -4701,5 +4986,121 @@ private fun shareStreamUrl(context: Context, text: String) {
         context.startActivity(Intent.createChooser(intent, "Share stream URL"))
     }.onFailure {
         Toast.makeText(context, "Unable to share link", Toast.LENGTH_SHORT).show()
+    }
+}
+
+/**
+ * Continuously gliding horizontal squircle marquee of verified hoster icons with labels,
+ * adapted from Mochy Music's Library `ProviderMarquee` (GPL-3.0, ui/screens/library/LibraryImport.kt).
+ */
+@Composable
+private fun MochyHostIconMarquee(
+    badges: List<SupportedHostBadge>,
+    onSelectProtocolBadge: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val iconBadges = remember(badges) { badges.filter { it.iconRes != null } }
+    if (iconBadges.isEmpty()) return
+
+    val itemWidth = 64.dp
+    val gap = 8.dp
+    val tileShape = remember { RoundedCornerShape(12.dp) }
+    val setWidth = (itemWidth + gap) * iconBadges.size
+    val setPx = with(LocalDensity.current) { setWidth.toPx() }
+
+    val travel = rememberInfiniteTransition(label = "hostIconMarquee").animateFloat(
+        initialValue = 0f,
+        targetValue = setPx,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2200 * iconBadges.size, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "hostIconMarqueeTravel",
+    )
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .clipToBounds(),
+    ) {
+        val sets = (ceil(maxWidth / setWidth).toInt() + 1).coerceAtLeast(2)
+        Row(
+            modifier = Modifier
+                .wrapContentWidth(align = Alignment.Start, unbounded = true)
+                .graphicsLayer { translationX = -travel.value },
+            horizontalArrangement = Arrangement.spacedBy(gap),
+        ) {
+            repeat(sets) {
+                iconBadges.forEach { badge ->
+                    val iconRes = badge.iconRes ?: return@forEach
+                    Column(
+                        modifier = Modifier
+                            .width(itemWidth)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = remember { RoundedHighlight(10.dp) },
+                                onClick = { onSelectProtocolBadge(badge.filterKey) },
+                            )
+                            .padding(vertical = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(tileShape)
+                                .background(Color(0xFF171A15))
+                                .border(0.5.dp, NS_BORDER_STRONG, tileShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Image(
+                                painter = painterResource(id = iconRes),
+                                contentDescription = badge.label,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .size(27.dp)
+                                    .clip(RoundedCornerShape(7.dp)),
+                            )
+                        }
+                        Text(
+                            text = badge.label,
+                            fontFamily = JioHotstarFontFamily,
+                            fontSize = 9.5.sp,
+                            lineHeight = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xFFD2D7CE),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Soft left & right fade masks so icons emerge/vanish smoothly inside the card
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .width(22.dp)
+                .height(62.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(NS_CARD_DARK, Color.Transparent),
+                    ),
+                ),
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .width(22.dp)
+                .height(62.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(Color.Transparent, NS_CARD_DARK),
+                    ),
+                ),
+        )
     }
 }

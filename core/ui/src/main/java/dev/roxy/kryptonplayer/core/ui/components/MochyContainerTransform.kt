@@ -545,3 +545,94 @@ fun Modifier.containerTransformTarget(
             }
     }
 }
+
+/**
+ * In-screen card-expand source for transitions inside an `AnimatedContent` (e.g., Krypton Hub
+ * "App Settings" card -> All Settings directory), reusing the exact Mochy spring & close curve.
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun Modifier.localContainerTransformSource(
+    key: String,
+    visibilityScope: AnimatedVisibilityScope,
+    cornerRadius: Dp = 22.dp,
+): Modifier {
+    val sharedScope = LocalSharedTransitionScope.current ?: return this
+    val owner = remember(key) { TransformOwner(key, "local", key) }
+    val placed = this.onPlaced { owner.place(it, cornerRadius) }
+    val cardOpacity = remember(key) { mutableFloatStateOf(0f) }
+    val onBounds = remember(key, visibilityScope) {
+        { _: Rect, remaining: Float ->
+            if (visibilityScope.transition.targetState == EnterExitState.Visible) {
+                val t = ((0.17f - remaining) / 0.13f).coerceIn(0f, 1f)
+                cardOpacity.floatValue = t * t * (3f - 2f * t)
+            }
+        }
+    }
+    val clip = rememberMorphingCornerClip(key, cornerRadius, onBounds)
+    return with(sharedScope) {
+        val state = rememberSharedContentState(key)
+        placed
+            .sharedBounds(
+                sharedContentState = state,
+                animatedVisibilityScope = visibilityScope,
+                enter = EnterTransition.None,
+                exit = ExitTransition.None,
+                boundsTransform = ContainerBoundsTransform,
+                resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.FillBounds),
+                zIndexInOverlay = 2f,
+                clipInOverlayDuringTransition = clip,
+            )
+            .drawWithCache {
+                var paint: Paint? = null
+                val bounds = Rect(Offset.Zero, size)
+                onDrawWithContent {
+                    if (!state.isMatchFound || !sharedScope.isTransitionActive) {
+                        drawContent()
+                    } else if (visibilityScope.transition.targetState == EnterExitState.Visible) {
+                        val opacity = cardOpacity.floatValue
+                        if (opacity >= 1f) {
+                            drawContent()
+                        } else if (opacity > 0f) {
+                            val blend = paint ?: Paint().also { paint = it }
+                            blend.alpha = opacity
+                            drawContext.canvas.withSaveLayer(bounds, blend) { drawContent() }
+                        }
+                    }
+                }
+            }
+    }
+}
+
+/**
+ * In-screen card-expand target paired with [localContainerTransformSource].
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun Modifier.localContainerTransformTarget(
+    key: String,
+    visibilityScope: AnimatedVisibilityScope,
+    sourceCornerRadius: Dp = 22.dp,
+): Modifier {
+    val sharedScope = LocalSharedTransitionScope.current ?: return this
+    remember(key) { TargetRegistration(key, key) }
+    val clip = rememberMorphingCornerClip(key, sourceCornerRadius)
+    return with(sharedScope) {
+        val state = rememberSharedContentState(key)
+        this@localContainerTransformTarget
+            .sharedBounds(
+                sharedContentState = state,
+                animatedVisibilityScope = visibilityScope,
+                enter = EnterTransition.None,
+                exit = ExitTransition.None,
+                boundsTransform = ContainerBoundsTransform,
+                resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.Crop, Alignment.TopCenter),
+                zIndexInOverlay = 1f,
+                clipInOverlayDuringTransition = clip,
+            )
+            .onSizeChanged {
+                ContainerTransformRegistry.targetWidth = it.width.toFloat()
+                ContainerTransformRegistry.targetHeight = it.height.toFloat()
+            }
+    }
+}
