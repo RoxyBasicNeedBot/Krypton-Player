@@ -659,4 +659,120 @@ class NetworkStreamHostExtractorTest {
         assertTrue(verifiedDirect.isResolved)
         assertTrue(verifiedDirect.sources.first().isMediaVerified)
     }
+
+    @Test
+    fun `detectHostKind routes MoonGetter hosts, ResolveURL mirrors, and Cobalt platforms without collisions`() {
+        // MoonGetter + Cloud + Embed hosts
+        assertEquals(StreamHostKind.GOOGLE_DRIVE, StreamHostDetector.detectHostKind("https://drive.google.com/file/d/1AbCdEfGh/view"))
+        assertEquals(StreamHostKind.DROPBOX, StreamHostDetector.detectHostKind("https://www.dropbox.com/scl/fi/abc/video.mp4?rlkey=xyz&dl=0"))
+        assertEquals(StreamHostKind.ARCHIVE_ORG, StreamHostDetector.detectHostKind("https://archive.org/details/big-buck-bunny"))
+        assertEquals(StreamHostKind.OKRU, StreamHostDetector.detectHostKind("https://ok.ru/videoembed/123456"))
+        assertEquals(StreamHostKind.VK, StreamHostDetector.detectHostKind("https://vkvideo.ru/video-12345_67890"))
+        assertEquals(StreamHostKind.MAILRU, StreamHostDetector.detectHostKind("https://my.mail.ru/video/embed/123456"))
+        assertEquals(StreamHostKind.VIDMOLY, StreamHostDetector.detectHostKind("https://vidmoly.to/embed-abc123.html"))
+        assertEquals(StreamHostKind.UQLOAD, StreamHostDetector.detectHostKind("https://uqload.vc/embed-abc123.html"))
+        assertEquals(StreamHostKind.SENDVID, StreamHostDetector.detectHostKind("https://sendvid.com/abc123"))
+        assertEquals(StreamHostKind.YOURUPLOAD, StreamHostDetector.detectHostKind("https://www.yourupload.com/embed/abc123"))
+        assertEquals(StreamHostKind.FIRELOAD, StreamHostDetector.detectHostKind("https://www.fireload.com/5cab2fd19d300d84/movie.mp4"))
+        assertEquals(StreamHostKind.HEXLOAD, StreamHostDetector.detectHostKind("https://hexload.com/embed-abc123.html"))
+        assertEquals(StreamHostKind.ONECLOUDFILE, StreamHostDetector.detectHostKind("https://1cloudfile.com/Qhji"))
+        assertEquals(StreamHostKind.RPMSTREAM, StreamHostDetector.detectHostKind("https://pelisplus.rpmstream.live/#abc123"))
+        assertEquals(StreamHostKind.SAVEFILES, StreamHostDetector.detectHostKind("https://savefiles.com/e/riku8n8bps1j"))
+        assertEquals(StreamHostKind.VIMEOS, StreamHostDetector.detectHostKind("https://vimeos.net/embed-2nulhg4mnuz7.html"))
+
+        // ResolveURL refreshed mirrors
+        assertEquals(StreamHostKind.LULUSTREAM, StreamHostDetector.detectHostKind("https://streamhihi.com/e/abc123"))
+        assertEquals(StreamHostKind.DOODSTREAM, StreamHostDetector.detectHostKind("https://d-s.io/e/abc123"))
+        assertEquals(StreamHostKind.STREAMWISH, StreamHostDetector.detectHostKind("https://hglink.to/e/abc123"))
+        assertEquals(StreamHostKind.VIDHIDE, StreamHostDetector.detectHostKind("https://movearnpre.com/v/abc123"))
+        assertEquals(StreamHostKind.MIXDROP, StreamHostDetector.detectHostKind("https://m1xdrop.net/e/abc123"))
+        assertEquals(StreamHostKind.VOE, StreamHostDetector.detectHostKind("https://smoki.cc/e/abc123"))
+
+        // Cobalt platforms (ensure x.com doesn't collide with mixdrop, vimeo doesn't collide with vimeos)
+        assertEquals(StreamHostKind.YOUTUBE, StreamHostDetector.detectHostKind("https://youtu.be/dQw4w9WgXcQ"))
+        assertEquals(StreamHostKind.INSTAGRAM, StreamHostDetector.detectHostKind("https://www.instagram.com/reel/abc123/"))
+        assertEquals(StreamHostKind.TIKTOK, StreamHostDetector.detectHostKind("https://vm.tiktok.com/ZM12345/"))
+        assertEquals(StreamHostKind.TWITTER, StreamHostDetector.detectHostKind("https://x.com/user/status/123456789"))
+        assertEquals(StreamHostKind.FACEBOOK, StreamHostDetector.detectHostKind("https://fb.watch/abc123/"))
+        assertEquals(StreamHostKind.REDDIT, StreamHostDetector.detectHostKind("https://www.reddit.com/r/videos/comments/abc/"))
+        assertEquals(StreamHostKind.DAILYMOTION, StreamHostDetector.detectHostKind("https://dai.ly/x8abc"))
+        assertEquals(StreamHostKind.VIMEO, StreamHostDetector.detectHostKind("https://vimeo.com/123456"))
+        assertEquals(StreamHostKind.BILIBILI, StreamHostDetector.detectHostKind("https://www.bilibili.com/video/BV1xx"))
+        assertEquals(StreamHostKind.TWITCH, StreamHostDetector.detectHostKind("https://clips.twitch.tv/FunnyClip"))
+        assertEquals(StreamHostKind.STREAMABLE, StreamHostDetector.detectHostKind("https://streamable.com/abc123"))
+        // Ensure TeraBox stays NOT mapped as a host extractor
+        assertEquals(StreamHostKind.GENERIC_WEB, StreamHostDetector.detectHostKind("https://terabox.com/s/1abc"))
+    }
+
+    @Test
+    fun `MoonGetter parsers decode Google Drive, Dropbox, OKru, VK, Mailru, 1CloudFile, RPMStream, and Cobalt`() {
+        // Google Drive
+        assertEquals("1AbCd", MoonGetterParsers.extractGoogleDriveFileId("https://drive.google.com/file/d/1AbCd/view"))
+        val gConfirm = """<input name="id" value="1AbCd"><input name="export" value="download"><input name="confirm" value="t"><input name="uuid" value="u-9">"""
+        assertEquals(
+            "https://drive.usercontent.google.com/download?id=1AbCd&export=download&authuser=0&confirm=t&uuid=u-9",
+            MoonGetterParsers.parseGoogleDriveConfirmUrl(gConfirm),
+        )
+
+        // Dropbox
+        assertEquals(
+            "https://www.dropbox.com/scl/fi/abc/video.mp4?rlkey=xyz&dl=1",
+            MoonGetterParsers.buildDropboxDirectUrl("https://www.dropbox.com/scl/fi/abc/video.mp4?rlkey=xyz&dl=0"),
+        )
+
+        // Archive.org
+        val archiveJson = """{"metadata":{"title":"Sample Film"},"files":[{"name":"sample.mp4","format":"MPEG4","size":"12345","height":"720"}]}"""
+        val (arcTitle, arcSources) = MoonGetterParsers.parseArchiveOrgMetadata("sample-item", archiveJson, emptyMap())
+        assertEquals("Sample Film", arcTitle)
+        assertEquals("https://archive.org/download/sample-item/sample.mp4", arcSources.single().url)
+
+        // OK.ru
+        val okHtml = """<div data-options="{&quot;flashvars&quot;:{&quot;metadata&quot;:&quot;{\&quot;videos\&quot;:[{\&quot;name\&quot;:\&quot;hd\&quot;,\&quot;url\&quot;:\&quot;https://cdn.ok.ru/video.mp4\&quot;}]}&quot;}}"></div>"""
+        assertEquals("720p", MoonGetterParsers.parseOkRuHtml(okHtml, emptyMap()).single().qualityLabel)
+
+        // VK
+        assertEquals("https://vk.com/video_ext.php?oid=-12345&id=67890", MoonGetterParsers.normalizeVkEmbedUrl("https://vkvideo.ru/video-12345_67890"))
+        assertEquals("1080p", MoonGetterParsers.parseVkHtml(""""url1080":"https:\/\/cdn.vk.com\/v.mp4"""", emptyMap()).single().qualityLabel)
+
+        // Mail.ru
+        assertEquals(
+            "https://my.mail.ru/+/video/meta/123",
+            MoonGetterParsers.extractMailRuMetadataUrl("""{"metadataUrl":"//my.mail.ru/+/video/meta/123"}""", "123"),
+        )
+        val mailMeta = """{"meta":{"id":"123"},"videos":[{"key":"720p","url":"//cdn64.my.mail.ru/hv/file.mp4?t=1"}]}"""
+        assertEquals("https://cdn64.my.mail.ru/hv/file.mp4?t=1", MoonGetterParsers.parseMailRuMetadata(mailMeta, "123", emptyMap()).single().url)
+        assertEquals("video_key=abc", MoonGetterParsers.extractNamedCookie(listOf("other=x; Path=/, video_key=abc; Secure"), "video_key"))
+
+        // 1CloudFile XOR 0x7a
+        val cloudTarget = "https://fs21.1cloudfile.com/Qhji/test.mp4?token=1"
+        val cloudHex = cloudTarget.map { (it.code xor 0x7a).toString(16).padStart(2, '0') }.joinToString("")
+        assertEquals(cloudTarget, MoonGetterParsers.parseOneCloudFileSource("""l("$cloudHex","DOWNLOAD FILE (1 MB)")"""))
+
+        // RPMStream known fixture (Apache-2.0 MoonGetter test vector)
+        val rpmFixture = "6d6ebd25bbcc2794896b8441d923ec6e27b81cbf526bf0722e980b8d161d4aab871bd5ad42e93621bbf1dd819746c04b0bd71d98796993c6379a3dcd9c9e81b8962823c10f49067abfcfcd1ee7ddbbd0383fab9584b5d9f8eff12ec99013a0ef69c8a51a8c657048548b37d4d49889367a11974461f5ac3e79402daeac3eb32004fe31d71c8d1adbaaf5a1f655131ad555f015d69d5591e95382d9cdb4fe1994af1e3fb6da35f97ee7e5d54cf72c1586"
+        val rpmLink = MoonGetterParsers.parseRpmLink("https://pelisplus.rpmstream.live/#abc123")!!
+        val rpmJson = MoonGetterParsers.decryptRpmPayload(rpmFixture)!!
+        assertEquals(
+            "https://pelisplus.rpmstream.live/v4/pl/cdn.example/meb/abc123/master.1.m3u8?k=signed%2Bkey&kx=2000000000",
+            MoonGetterParsers.extractRpmNativeHlsUrl(rpmJson, rpmLink),
+        )
+
+        // Cobalt API v10/v11
+        assertEquals(null, CobaltStreamParser.resolveEndpointUrl("https://your-worker.domain.workers.dev/"))
+        assertEquals("https://my-cobalt.example.workers.dev/", CobaltStreamParser.resolveEndpointUrl("https://my-cobalt.example.workers.dev"))
+        val tunnelRes = CobaltStreamParser.parseResponse(
+            """{"status":"tunnel","url":"https://tunnel.example/stream.mp4","filename":"clip.mp4"}""",
+            StreamHostKind.YOUTUBE,
+            "https://youtu.be/abc",
+        )
+        assertTrue(tunnelRes.isResolved)
+        assertEquals("clip", tunnelRes.title)
+        val pickerRes = CobaltStreamParser.parseResponse(
+            """{"status":"picker","picker":[{"type":"photo","url":"https://img.example/1.jpg"},{"type":"video","url":"https://vid.example/2.mp4"}]}""",
+            StreamHostKind.INSTAGRAM,
+            "https://instagram.com/p/abc",
+        )
+        assertEquals(1, pickerRes.sources.size)
+        assertEquals("https://vid.example/2.mp4", pickerRes.sources.single().url)
+    }
 }

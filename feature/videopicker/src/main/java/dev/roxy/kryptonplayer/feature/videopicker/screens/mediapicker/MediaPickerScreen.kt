@@ -190,6 +190,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import dev.roxy.kryptonplayer.core.ui.components.MochyScrollBlurHeader
 import dev.roxy.kryptonplayer.core.ui.components.MochyNetworkStreamButton
 import dev.roxy.kryptonplayer.core.ui.components.MochyNetworkStreamSheet
+import dev.roxy.kryptonplayer.core.ui.components.containerTransformSource
+import dev.roxy.kryptonplayer.feature.videopicker.navigation.TELEGRAM_CLOUD_BUTTON_CORNER_DP
+import dev.roxy.kryptonplayer.feature.videopicker.navigation.TELEGRAM_CLOUD_TRANSFORM_KEY
 import dev.roxy.kryptonplayer.core.ui.components.createMochyElementBlurEffect
 import dev.roxy.kryptonplayer.core.ui.components.rememberMochyCollapseProgress
 import kotlin.math.PI
@@ -1086,6 +1089,10 @@ internal fun MediaPickerScreen(
                                             onTelegramClick()
                                         },
                                         backdrop = backdrop,
+                                        modifier = Modifier.containerTransformSource(
+                                            key = TELEGRAM_CLOUD_TRANSFORM_KEY,
+                                            cornerRadius = TELEGRAM_CLOUD_BUTTON_CORNER_DP,
+                                        ),
                                     )
                                     HeaderProfileAvatar(
                                         profilePicUri = profilePicUri,
