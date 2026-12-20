@@ -317,7 +317,7 @@ License    : GNU Affero General Public License v3.0
   <b>🏆 Next Star Milestone:</b> `██████████████████░░` **88%** (22 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 20, 2026 • 02:52 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 20, 2026 • 08:29 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -328,11 +328,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`d8c3718`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/d8c3718ad9b490e3a2f8c5782889a465fb40d2f8) | feat(stream,nav,settings): rebuild network stream, smooth single-dock... | `@RoxyBasicNeedBot` | Dec 20, 2026 |
+| [`920a483`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/920a483564f407498bc3108ffb79e3dcc51fa2bd) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 20, 2026 |
 | [`00065cb`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/00065cb3f9fdfcfbbb460179ff729ab0b2f502fe) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 19, 2026 |
 | [`5689e20`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/5689e204ba6b1113bd453e52d0b6f8f57e4b2b7c) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 19, 2026 |
 | [`ddae445`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/ddae44503594dcd476483e8fd65017e1da6116ff) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 19, 2026 |
-| [`f00fef9`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/f00fef9fffcbaf00a6e8b9aa82c4eb9cba8da39d) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 19, 2026 |
-| [`1ded07f`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/1ded07f7bfafc728be325f95a921766dc63b1f8f) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 19, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
