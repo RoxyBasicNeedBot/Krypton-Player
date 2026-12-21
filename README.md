@@ -360,7 +360,7 @@ License    : GNU Affero General Public License v3.0
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **23** | **10** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 21, 2026 • 19:12 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 21, 2026 • 19:38 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -371,11 +371,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`122cc0a`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/122cc0a1f24abd99adbfa90e5cf0a1e852d901d5) | feat(pages,readme,ci): update GitHub Pages with 38 shots & 27 TG stic... | `@RoxyBasicNeedBot` | Dec 21, 2026 |
+| [`f102859`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/f1028593b6c4058943e3becb3d412e0336150fd8) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 21, 2026 |
 | [`d312ca6`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/d312ca69a88bdd42ca1a8659af6a185632a59342) | feat(extractors,reels,ui,readme): drop Cobalt/YouTube for 10 pure-Kot... | `@RoxyBasicNeedBot` | Dec 21, 2026 |
 | [`85390a5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/85390a5e295eeb51cbd6611c6fb97df54c2d3678) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 21, 2026 |
 | [`49e8df9`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/49e8df9221064fdcae434a852ebf3efc437026ef) | docs(readme): monochrome AMOLED redesign with animated stickers & Coo... | `@RoxyBasicNeedBot` | Dec 21, 2026 |
-| [`369abb1`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/369abb1b943fb8903b016fc59842e1eae7d8c440) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 21, 2026 |
-| [`c109bd1`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c109bd1174ae98002b18f6bf68b369deb5d9f39c) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 21, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
