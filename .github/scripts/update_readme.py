@@ -173,8 +173,6 @@ def build_stats_block(repo_data: dict[str, Any], releases: list[dict[str, Any]])
         for asset in rel.get("assets", []):
             total_downloads += int(asset.get("download_count", 0))
 
-    goal = next_milestone(stars)
-    bar = progress_bar(stars, goal)
     synced_at = datetime.now(timezone.utc).strftime("%b %d, %Y • %H:%M UTC")
 
     return f"""<div align="center">
@@ -182,10 +180,6 @@ def build_stats_block(repo_data: dict[str, Any], releases: list[dict[str, Any]])
 | ⭐ Stars | 🍴 Forks | 📥 Total Downloads | 👀 Watchers | 🏷️ Latest Release | 🐛 Open Issues |
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **{fmt_num(stars)}** | **{fmt_num(forks)}** | **{fmt_num(total_downloads)}** | **{fmt_num(watchers)}** | **[{latest_tag}]({latest_url})** | **[{fmt_num(open_issues)}](https://github.com/{REPO}/issues)** |
-
-<p>
-  <b>🏆 Next Star Milestone:</b> {bar}
-</p>
 
 <sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: {synced_at}</i></sub>
 
