@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@600&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261222a" />
+  <link rel="stylesheet" href="./styles.css?v=20261222b" />
 </head>
 <body>
   <!-- Translucent Floating Top Navbar -->
@@ -98,6 +98,14 @@
             <strong>Anime4K shaders</strong>, live <strong>Synced Lyrics</strong>, <strong>40 direct stream providers</strong>,
             <strong>TMDB Explore</strong>, and native <strong>TDLib Telegram Cloud</strong> across Android, Android TV, Windows x64, and Linux.
           </p>
+
+          <div class="status-banner" role="status">
+            <span class="status-dot" aria-hidden="true"></span>
+            <div class="status-banner-copy">
+              <strong>Currently, the Android version is Stable &amp; recommended.</strong>
+              <span>Windows x64 &amp; Linux desktop builds are still in active Beta.</span>
+            </div>
+          </div>
 
           <div class="hero-cta-row">
             <a class="pill press" id="heroPrimaryBtn" href="#download">
@@ -556,6 +564,13 @@
             <img class="tg-sticker md" src="./assets/stickers/znv_trophy.gif" alt="" width="38" height="38" />
           </h2>
           <p class="sec-sub">Direct official builds auto-synced from the GitHub Releases API — share this link directly with friends, zero store login needed.</p>
+          <div class="status-banner status-banner-wide" role="status">
+            <span class="status-dot" aria-hidden="true"></span>
+            <div class="status-banner-copy">
+              <strong>Android is Stable &amp; ready for daily use!</strong>
+              <span>Windows x64 &amp; Linux builds are still in active Beta development.</span>
+            </div>
+          </div>
         </div>
 
         <div class="dl-cards">
@@ -565,6 +580,7 @@
                 <div class="dl-ver" id="cardAndroidVer">v0.16.119</div>
                 <div class="dl-plat-row">
                   <div class="dl-plat">Android &amp; TV</div>
+                  <span class="plat-pill stable">Stable</span>
                   <img class="tg-sticker sm" src="./assets/stickers/duck_champion.gif" alt="" width="24" height="24" />
                 </div>
               </div>
@@ -580,6 +596,7 @@
                 <div class="dl-ver" id="cardWindowsVer">v0.16.119</div>
                 <div class="dl-plat-row">
                   <div class="dl-plat">Windows x64</div>
+                  <span class="plat-pill beta">Beta</span>
                   <img class="tg-sticker sm" src="./assets/stickers/znv_emblem.gif" alt="" width="22" height="22" />
                 </div>
               </div>
@@ -595,6 +612,7 @@
                 <div class="dl-ver" id="cardLinuxVer">v0.16.119</div>
                 <div class="dl-plat-row">
                   <div class="dl-plat">Linux Desktop</div>
+                  <span class="plat-pill beta">Beta</span>
                   <img class="tg-sticker sm" src="./assets/stickers/znv_verified.gif" alt="" width="22" height="22" />
                 </div>
               </div>
