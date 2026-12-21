@@ -133,7 +133,7 @@ def sync_snap_direct_link(content: str, releases: list[dict[str, Any]]) -> str:
     replacement = (
         '<!-- BOT:SNAP_LINK:START -->'
         f'<a href="{snap_url}">'
-        '<img src="assets/animations/m3-dl-snap.svg" width="236" alt="Download Linux Snap (.snap)" />'
+        '<img src="assets/animations/dl-snap.gif" width="210" alt="Download Linux Snap (.snap)" />'
         "</a>"
         "<!-- BOT:SNAP_LINK:END -->"
     )

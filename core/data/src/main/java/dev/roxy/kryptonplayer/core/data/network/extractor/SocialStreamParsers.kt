@@ -259,6 +259,7 @@ object SocialStreamParsers {
             .sortedByDescending { it.first }
             .map { it.second }
             .distinctBy { it.url }
+            .toList()
         return if (sources.isEmpty()) {
             emptyResult(originalUrl, StreamHostKind.TIKTOK, "SSSTik returned no playable video links")
         } else {

@@ -51,37 +51,19 @@ License    : GNU Affero General Public License v3.0
 
 <div align="center">
 
-<p><sub><b>Click any platform card to download directly from GitHub Releases:</b></sub></p>
+<p align="center">
+  <img src="https://user-images.githubusercontent.com/74038190/212281763-e6ecd7ef-c4aa-45b6-a97c-f33f6bb592bd.gif" width="24" height="24" align="center" alt="" />&nbsp;<sub><b>Click any platform card to download directly from GitHub Releases</b></sub>&nbsp;<img src="https://user-images.githubusercontent.com/74038190/216649426-0c2ee152-84d8-4707-85c4-27a378d2f78a.gif" width="26" height="26" align="center" alt="" />
+</p>
 
-<table>
-  <tr>
-    <td align="center" width="25%">
-      <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/app-arm64-v8a-release.apk">
-        <img src="assets/animations/m3-dl-android.svg" width="236" alt="Download Android ARM64 APK" />
-      </a>
-    </td>
-    <td align="center" width="25%">
-      <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/KryptonPlayer-Setup-x64.exe">
-        <img src="assets/animations/m3-dl-windows.svg" width="236" alt="Download Windows x64 Setup Installer (.exe)" />
-      </a>
-    </td>
-    <td align="center" width="25%">
-      <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/KryptonPlayer-linux-x86_64.flatpak">
-        <img src="assets/animations/m3-dl-flatpak.svg" width="236" alt="Download Linux Flatpak Bundle (.flatpak)" />
-      </a>
-    </td>
-    <td align="center" width="25%">
-      <!-- BOT:SNAP_LINK:START --><a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.88/krypton-player_0.16.88_amd64.snap"><img src="assets/animations/m3-dl-snap.svg" width="236" alt="Download Linux Snap (.snap)" /></a><!-- BOT:SNAP_LINK:END -->
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/app-arm64-v8a-release.apk"><img src="assets/animations/dl-android.gif" width="210" alt="Download Android ARM64 APK" /></a>&nbsp;&nbsp;<a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/KryptonPlayer-Setup-x64.exe"><img src="assets/animations/dl-windows.gif" width="210" alt="Download Windows x64 Setup Installer (.exe)" /></a>&nbsp;&nbsp;<a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/KryptonPlayer-linux-x86_64.flatpak"><img src="assets/animations/dl-flatpak.gif" width="210" alt="Download Linux Flatpak Bundle (.flatpak)" /></a>&nbsp;&nbsp;<!-- BOT:SNAP_LINK:START --><a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.88/krypton-player_0.16.88_amd64.snap"><img src="assets/animations/dl-snap.gif" width="210" alt="Download Linux Snap (.snap)" /></a><!-- BOT:SNAP_LINK:END -->
+</p>
 
-<p>
-  <b>Other Variants:</b>&nbsp;
-  <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/app-universal-release.apk"><code>Android Universal APK</code></a> &bull;
-  <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/app-armeabi-v7a-release.apk"><code>Android ARMv7 APK</code></a> &bull;
-  <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/KryptonPlayer-x64.msix"><code>Windows MSIX</code></a> &bull;
-  <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/KryptonPlayer-win-x64-portable.zip"><code>Windows Portable ZIP</code></a>
+<p align="center">
+  <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/app-universal-release.apk"><img src="https://img.shields.io/badge/Android-Universal%20APK-111318?style=flat-square&logo=android&logoColor=3DDC84&labelColor=09090B" height="22" alt="Android Universal APK" /></a>&nbsp;
+  <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/app-armeabi-v7a-release.apk"><img src="https://img.shields.io/badge/Android-ARMv7%20APK-111318?style=flat-square&logo=android&logoColor=3DDC84&labelColor=09090B" height="22" alt="Android ARMv7 APK" /></a>&nbsp;
+  <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/KryptonPlayer-x64.msix"><img src="https://img.shields.io/badge/Windows-MSIX-111318?style=flat-square&logo=windows&logoColor=00A4EF&labelColor=09090B" height="22" alt="Windows MSIX" /></a>&nbsp;
+  <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/KryptonPlayer-win-x64-portable.zip"><img src="https://img.shields.io/badge/Windows-Portable%20ZIP-111318?style=flat-square&logo=windows&logoColor=00A4EF&labelColor=09090B" height="22" alt="Windows Portable ZIP" /></a>
 </p>
 
 </div>
