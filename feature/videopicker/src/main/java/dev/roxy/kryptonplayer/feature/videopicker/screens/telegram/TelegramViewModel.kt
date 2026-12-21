@@ -1465,6 +1465,87 @@ class TelegramViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Resolves playable URIs specifically for Telegram Cloud Reels without altering [getPlayableUri].
+     * Prefers valid offline downloaded files (`file://`), otherwise appends missing TDLib
+     * `username=` and `token=` query params so [TelegramStreamingProxy] resolves reliably.
+     */
+    fun resolveVideosForReels(videos: List<Video>): List<Video> {
+        val activeToken = preferencesRepository.playerPreferences.value.telegramToken
+        return videos.map { video ->
+            if (video.isImage) return@map video
+            val offlineFile = telegramDownloadManager.getOfflineFile(video)
+            if (offlineFile != null &&
+                offlineFile.exists() &&
+                !offlineFile.name.endsWith(".part") &&
+                offlineFile.length() >= dev.roxy.kryptonplayer.core.data.download.TelegramDownloadManager.MIN_VALID_VIDEO_SIZE
+            ) {
+                return@map video.copy(uriString = android.net.Uri.fromFile(offlineFile).toString())
+            }
+            if (video.path.startsWith("file://") || video.path.startsWith("/")) {
+                val rawPath = if (video.path.startsWith("file://")) android.net.Uri.parse(video.path).path else video.path
+                val decodedPath = try {
+                    if (rawPath != null) java.net.URLDecoder.decode(rawPath, "UTF-8") else null
+                } catch (_: Exception) { rawPath }
+                val directFile = decodedPath?.let { java.io.File(it) }?.takeIf {
+                    it.exists() &&
+                        it.length() >= dev.roxy.kryptonplayer.core.data.download.TelegramDownloadManager.MIN_VALID_VIDEO_SIZE &&
+                        !it.name.endsWith(".part")
+                } ?: rawPath?.let { java.io.File(it) }?.takeIf {
+                    it.exists() &&
+                        it.length() >= dev.roxy.kryptonplayer.core.data.download.TelegramDownloadManager.MIN_VALID_VIDEO_SIZE &&
+                        !it.name.endsWith(".part")
+                }
+                if (directFile != null) {
+                    return@map video.copy(uriString = android.net.Uri.fromFile(directFile).toString())
+                }
+            }
+            val extId = video.externalId
+            val baseRemoteStream = when {
+                video.uriString.startsWith("tdlib://") -> video.uriString
+                video.path.startsWith("http") -> video.path
+                video.uriString.startsWith("http") -> video.uriString
+                !extId.isNullOrEmpty() -> dev.roxy.kryptonplayer.core.data.network.NetworkConfig.streamUrl(extId, activeToken)
+                else -> video.uriString.ifBlank { video.path }
+            }
+            val remoteWithUsername = if (baseRemoteStream.startsWith("tdlib://") && !baseRemoteStream.contains("username=")) {
+                try {
+                    val parsedUri = android.net.Uri.parse(baseRemoteStream)
+                    val cId = parsedUri.getQueryParameter("chatId")?.toLongOrNull()
+                    if (cId != null) {
+                        val u = tdlibManager.getRegisteredChannelUsername(cId)
+                            ?: telegramCacheManager.getChannelUsername(cId, activeToken)
+                        if (!u.isNullOrEmpty()) {
+                            tdlibManager.registerChannelUsername(cId, u)
+                            val sep = if (baseRemoteStream.contains("?")) "&" else "?"
+                            "$baseRemoteStream${sep}username=${java.net.URLEncoder.encode(u, "UTF-8")}"
+                        } else {
+                            baseRemoteStream
+                        }
+                    } else {
+                        baseRemoteStream
+                    }
+                } catch (_: Exception) {
+                    baseRemoteStream
+                }
+            } else {
+                baseRemoteStream
+            }
+            val remoteStream = if (remoteWithUsername.startsWith("tdlib://") && !remoteWithUsername.contains("token=") && activeToken.isNotBlank()) {
+                val sep = if (remoteWithUsername.contains("?")) "&" else "?"
+                val encodedToken = try { java.net.URLEncoder.encode(activeToken, "UTF-8") } catch (_: Exception) { activeToken }
+                "$remoteWithUsername${sep}token=$encodedToken"
+            } else {
+                remoteWithUsername
+            }
+            dev.roxy.kryptonplayer.core.data.download.TelegramDownloadManager.registerFallbackUrl(video.nameWithExtension, remoteStream)
+            extId?.let {
+                dev.roxy.kryptonplayer.core.data.download.TelegramDownloadManager.registerFallbackUrl(it, remoteStream)
+            }
+            video.copy(uriString = remoteStream)
+        }
+    }
+
     fun getPlayableUriForPost(post: dev.roxy.kryptonplayer.core.data.network.models.ChannelPostDto): android.net.Uri {
         val safeName = try {
             java.net.URLEncoder.encode(post.fileName ?: "video.mp4", "UTF-8")

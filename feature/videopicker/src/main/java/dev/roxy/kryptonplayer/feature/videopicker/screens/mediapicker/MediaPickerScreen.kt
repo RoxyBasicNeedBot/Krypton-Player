@@ -18,6 +18,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.LinearEasing
@@ -704,6 +705,19 @@ internal fun MediaPickerScreen(
                 val isHomeRoot = selectedTab == MediaPickerTab.HOME && uiState.folderName == null && !selectionManager.isInSelectionMode
                 val isExploreRoot = selectedTab == MediaPickerTab.EXPLORE && !selectionManager.isInSelectionMode
                 val isSearchRoot = selectedTab == MediaPickerTab.SEARCH && uiState.folderName == null && !selectionManager.isInSelectionMode
+                val isBottomNavVisible = uiState.folderName == null && currentDestination == null && !selectionManager.isInSelectionMode
+                val isExploreSubNavVisible = isBottomNavVisible && selectedTab == MediaPickerTab.EXPLORE && tmdbExploreState.activeSeeAllCategory == null
+                val targetReelsFabBottomPadding =
+                    (if (isBottomNavVisible) 72.dp else 0.dp) +
+                        (if (isMiniPlayerVisible) 76.dp else 0.dp)
+                val reelsFabBottomPadding by animateDpAsState(
+                    targetValue = targetReelsFabBottomPadding,
+                    animationSpec = spring(
+                        dampingRatio = 0.84f,
+                        stiffness = 460f,
+                    ),
+                    label = "reelsFabBottomPadding",
+                )
                 val exploreCollapseProgress = when {
                     tmdbExploreState.activeSeeAllCategory != null -> exploreSeeAllCollapseProgress
                     exploreSubMode == ExploreSubMode.HIGHLIGHTS -> highlightsCollapseProgress
@@ -720,7 +734,7 @@ internal fun MediaPickerScreen(
                         val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
                         Box(
                             modifier = Modifier
-                                .padding(bottom = if (isMiniPlayerVisible) 80.dp else 0.dp)
+                                .padding(bottom = reelsFabBottomPadding)
                                 .size(56.dp)
                                 .shadow(
                                     elevation = 8.dp,
@@ -1383,8 +1397,6 @@ internal fun MediaPickerScreen(
                     }
                 },
             ) { scaffoldPadding ->
-                val isBottomNavVisible = uiState.folderName == null && currentDestination == null && !selectionManager.isInSelectionMode
-                val isExploreSubNavVisible = isBottomNavVisible && selectedTab == MediaPickerTab.EXPLORE && tmdbExploreState.activeSeeAllCategory == null
                 val hoistedDockClearance = if (isBottomNavVisible) 80.dp else 0.dp
                 val isFolderDetail = uiState.folderName != null && !isFolderSearching
                 val updatedScaffoldPadding = if (isFolderDetail && !selectionManager.isInSelectionMode) {
@@ -1721,17 +1733,17 @@ internal fun MediaPickerScreen(
             }
         }
 
-        val isBottomNavVisible = uiState.folderName == null && currentDestination == null && !selectionManager.isInSelectionMode
-        val isExploreSubNavVisible = isBottomNavVisible && selectedTab == MediaPickerTab.EXPLORE && tmdbExploreState.activeSeeAllCategory == null
-        LaunchedEffect(isBottomNavVisible, isExploreSubNavVisible) {
+        val chromeOwner = remember { Any() }
+        LaunchedEffect(chromeOwner, isBottomNavVisible, isExploreSubNavVisible) {
             MiniPlayerHostState.updateMediaPickerChrome(
+                owner = chromeOwner,
                 bottomNavHidden = !isBottomNavVisible,
                 exploreSubNavVisible = isExploreSubNavVisible,
             )
         }
-        DisposableEffect(Unit) {
+        DisposableEffect(chromeOwner) {
             onDispose {
-                MiniPlayerHostState.resetMediaPickerChrome()
+                MiniPlayerHostState.resetMediaPickerChrome(owner = chromeOwner)
             }
         }
 

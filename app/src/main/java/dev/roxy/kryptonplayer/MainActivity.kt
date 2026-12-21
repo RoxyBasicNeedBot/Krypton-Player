@@ -595,13 +595,15 @@ class MainActivity : ComponentActivity() {
                             val isSearchRoute = currentRoute?.contains("SearchRoute", ignoreCase = true) == true
                             val isImageGallery = currentRoute?.contains("ImageGalleryRoute", ignoreCase = true) == true
                             val isMediaPickerRoute = currentRoute == null || currentRoute.contains("MediaPickerRoute", ignoreCase = true)
+                            val isMediaPickerFolderDetail = currentRoute?.contains("MediaPickerRoute", ignoreCase = true) == true &&
+                                !currentBackStackEntry?.arguments?.getString("folderId").isNullOrBlank()
                             val isExploreSubNavVisible by MiniPlayerHostState.isExploreSubNavVisible.collectAsStateWithLifecycle()
                             val isMediaPickerBottomNavHidden by MiniPlayerHostState.isMediaPickerBottomNavHidden.collectAsStateWithLifecycle()
                             val activeMainTab by MediaPickerTabController.activeTab.collectAsStateWithLifecycle()
                             val isSettingsHubVisible by MediaPickerTabController.isSettingsHubVisible.collectAsStateWithLifecycle()
 
                             val isBottomNavVisible = when {
-                                isTelegramCloud || isSearchRoute || isImageGallery -> false
+                                isTelegramCloud || isSearchRoute || isImageGallery || isMediaPickerFolderDetail -> false
                                 isMediaPickerRoute -> !isMediaPickerBottomNavHidden
                                 isSettingsRoot -> isSettingsHubVisible
                                 currentRoute != null -> (

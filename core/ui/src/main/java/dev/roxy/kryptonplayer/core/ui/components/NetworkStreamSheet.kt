@@ -286,7 +286,6 @@ private val PROTOCOL_FILTER_CHIPS = listOf(
     "RPMStream",
     "Savefiles",
     "Vimeos",
-    "YouTube",
     "Instagram",
     "TikTok",
     "X / Twitter",
@@ -330,7 +329,6 @@ private val SUPPORTED_HOST_BADGES = listOf(
     SupportedHostBadge("RPMStream", "RPMStream", null),
     SupportedHostBadge("Savefiles", "Savefiles", CoreUiR.drawable.host_icon_savefiles),
     SupportedHostBadge("Vimeos", "Vimeos", CoreUiR.drawable.host_icon_vimeos),
-    SupportedHostBadge("YouTube", "YouTube", CoreUiR.drawable.host_icon_youtube),
     SupportedHostBadge("Instagram", "Instagram", CoreUiR.drawable.host_icon_instagram),
     SupportedHostBadge("TikTok", "TikTok", CoreUiR.drawable.host_icon_tiktok),
     SupportedHostBadge("X / Twitter", "X / Twitter", CoreUiR.drawable.host_icon_xtwitter),
@@ -2968,10 +2966,14 @@ private fun SearchProtocolsTab(
     val filtered = remember(recentEntries, searchQuery, protocolFilter) {
         val q = searchQuery.trim().lowercase(Locale.US)
         recentEntries.filter { entry ->
+            val detectedKind = StreamHostDetector.detectHostKind(entry.url)
             val protoMatches = protocolFilter == "ALL" ||
+                detectedKind.displayName.equals(protocolFilter, ignoreCase = true) ||
                 entry.formatHint.equals(protocolFilter, ignoreCase = true) ||
-                entry.hostLabel.contains(protocolFilter, ignoreCase = true) ||
-                entry.url.contains(protocolFilter, ignoreCase = true)
+                (protocolFilter in setOf("MP4", "HLS", "MKV") && (
+                    entry.hostLabel.contains(protocolFilter, ignoreCase = true) ||
+                        entry.url.contains(protocolFilter, ignoreCase = true)
+                    ))
             val queryMatches = q.isEmpty() ||
                 entry.title.lowercase(Locale.US).contains(q) ||
                 entry.hostLabel.lowercase(Locale.US).contains(q) ||

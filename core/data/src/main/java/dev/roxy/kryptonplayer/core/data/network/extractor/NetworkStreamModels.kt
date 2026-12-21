@@ -41,8 +41,7 @@ enum class StreamHostKind(
     RPMSTREAM("RPM", "RPMStream", true),
     SAVEFILES("SAVEF", "Savefiles", true),
     VIMEOS("VIMEOS", "Vimeos", true),
-    // Cobalt API (via configured Cloudflare Worker URL)
-    YOUTUBE("YT", "YouTube", true),
+    // Direct Per-Site Social & Creator Extractors (zero Cobalt, zero YouTube)
     INSTAGRAM("IG", "Instagram", true),
     TIKTOK("TIKTOK", "TikTok", true),
     TWITTER("X", "X / Twitter", true),
@@ -258,7 +257,6 @@ object StreamHostDetector {
             hostMatches(host, "savefiles.com") && "/e/" in lower -> StreamHostKind.SAVEFILES
             hostMatches(host, "vimeos.net") -> StreamHostKind.VIMEOS
             isDirectMediaPath(normalized) -> StreamHostKind.DIRECT
-            hostMatches(host, "youtube.com") || hostMatches(host, "youtu.be") -> StreamHostKind.YOUTUBE
             hostMatches(host, "instagram.com") -> StreamHostKind.INSTAGRAM
             hostMatches(host, "tiktok.com") -> StreamHostKind.TIKTOK
             hostMatches(host, "x.com") || hostMatches(host, "twitter.com") -> StreamHostKind.TWITTER

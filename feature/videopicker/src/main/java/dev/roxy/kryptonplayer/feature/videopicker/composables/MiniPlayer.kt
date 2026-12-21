@@ -111,6 +111,15 @@ private val MiniPlayerBorderBrush = Brush.verticalGradient(
  * overlapping or hovering awkwardly when a screen hides its bottom navigation bar.
  */
 object MiniPlayerHostState {
+    private data class ChromeState(
+        val bottomNavHidden: Boolean,
+        val exploreSubNavVisible: Boolean,
+    )
+
+    // Keyed per MediaPickerScreen instance so an outgoing screen's onDispose during
+    // push/pop transitions never clobbers the active screen's dock/sub-nav visibility.
+    private val chromeOwners = LinkedHashMap<Any, ChromeState>()
+
     private val _isExploreSubNavVisible = MutableStateFlow(false)
     val isExploreSubNavVisible: StateFlow<Boolean> = _isExploreSubNavVisible.asStateFlow()
 
@@ -118,16 +127,27 @@ object MiniPlayerHostState {
     val isMediaPickerBottomNavHidden: StateFlow<Boolean> = _isMediaPickerBottomNavHidden.asStateFlow()
 
     fun updateMediaPickerChrome(
+        owner: Any,
         bottomNavHidden: Boolean,
         exploreSubNavVisible: Boolean,
     ) {
-        _isMediaPickerBottomNavHidden.value = bottomNavHidden
-        _isExploreSubNavVisible.value = exploreSubNavVisible
+        chromeOwners[owner] = ChromeState(
+            bottomNavHidden = bottomNavHidden,
+            exploreSubNavVisible = exploreSubNavVisible,
+        )
+        publishActiveChrome()
     }
 
-    fun resetMediaPickerChrome() {
-        _isMediaPickerBottomNavHidden.value = false
-        _isExploreSubNavVisible.value = false
+    fun resetMediaPickerChrome(owner: Any) {
+        if (chromeOwners.remove(owner) != null) {
+            publishActiveChrome()
+        }
+    }
+
+    private fun publishActiveChrome() {
+        val active = chromeOwners.values.lastOrNull()
+        _isMediaPickerBottomNavHidden.value = active?.bottomNavHidden ?: false
+        _isExploreSubNavVisible.value = active?.exploreSubNavVisible ?: false
     }
 }
 
