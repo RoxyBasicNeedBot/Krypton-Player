@@ -4,19 +4,19 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Krypton Player — Cinema, With style &lt;3</title>
-  <meta name="description" content="Pure Black AMOLED &amp; Liquid Glass 4K HDR media player for Android, Android TV, Windows x64, and Linux. Native TDLib Telegram Cloud, libmpv, Anime4K shaders &amp; synced lyrics." />
+  <meta name="description" content="Pure Black AMOLED &amp; Liquid Glass 4K HDR media player for Android, Android TV, Windows x64, and Linux. Native TDLib Telegram Cloud, libmpv, 40 direct stream providers, Anime4K shaders &amp; synced lyrics." />
   <meta name="theme-color" content="#0e0e0f" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Krypton Player — Cinema, With style" />
   <meta property="og:description" content="Download official verified APKs, Windows Setup/MSIX, and Linux Flatpak/Snap builds straight from GitHub Releases." />
-  <meta property="og:image" content="https://roxybasicneedbot.github.io/Krypton-Player/assets/store-hero-studio.jpg" />
+  <meta property="og:image" content="https://roxybasicneedbot.github.io/Krypton-Player/assets/screenshots/showcase/shot_30.jpg" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" type="image/png" href="./assets/favicon.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@600&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261216c" />
+  <link rel="stylesheet" href="./styles.css?v=20261222b" />
 </head>
 <body>
   <!-- Translucent Floating Top Navbar -->
@@ -42,11 +42,16 @@
           <span class="link-bar" aria-hidden="true"></span>
           <a href="#tour">Tour</a>
           <span class="link-bar" aria-hidden="true"></span>
+          <a href="#gallery">Screens</a>
+          <span class="link-bar" aria-hidden="true"></span>
           <a href="#download">Download</a>
           <span class="link-bar" aria-hidden="true"></span>
           <a href="#community">Community</a>
         </nav>
-        <span class="nav-ver-pill" id="navVersionBadge">v0.16.88</span>
+        <span class="nav-ver-pill">
+          <img class="tg-sticker xs" src="./assets/stickers/znv_sparkles.gif" alt="" width="16" height="16" />
+          <span id="navVersionBadge">v0.16.119</span>
+        </span>
       </div>
 
       <button class="menu-btn press" id="menuBtn" type="button" aria-label="Open menu">
@@ -59,6 +64,7 @@
     <a href="#devices">Devices</a>
     <a href="#features">Capabilities</a>
     <a href="#tour">Interactive Tour</a>
+    <a href="#gallery">All 38 Screenshots</a>
     <a href="#faq">FAQ</a>
     <a href="#download">Download Builds</a>
     <a href="./privacy.html">Privacy Policy</a>
@@ -82,13 +88,24 @@
 
       <div class="wrap hero-grid">
         <div>
-          <span class="hero-kicker">Cinema</span>
+          <span class="hero-kicker kicker-with-sticker">
+            <span>Cinema</span>
+            <img class="tg-sticker hero-sticker" src="./assets/stickers/duck_wave.gif" alt="" width="40" height="40" />
+          </span>
           <h1>With style &lt;3</h1>
           <p class="hero-copy">
             Pure Black AMOLED 4K HDR media player powered by <strong>libmpv + FFmpeg</strong>,
-            <strong>Anime4K shaders</strong>, live <strong>Synced Lyrics</strong>, <strong>TMDB Explore</strong>,
-            and native <strong>TDLib Telegram Cloud</strong> across Android, Android TV, Windows x64, and Linux.
+            <strong>Anime4K shaders</strong>, live <strong>Synced Lyrics</strong>, <strong>40 direct stream providers</strong>,
+            <strong>TMDB Explore</strong>, and native <strong>TDLib Telegram Cloud</strong> across Android, Android TV, Windows x64, and Linux.
           </p>
+
+          <div class="status-banner" role="status">
+            <span class="status-dot" aria-hidden="true"></span>
+            <div class="status-banner-copy">
+              <strong>Currently, the Android version is Stable &amp; recommended.</strong>
+              <span>Windows x64 &amp; Linux desktop builds are still in active Beta.</span>
+            </div>
+          </div>
 
           <div class="hero-cta-row">
             <a class="pill press" id="heroPrimaryBtn" href="#download">
@@ -97,7 +114,7 @@
               </span>
               <span>
                 <span id="heroPrimaryLabel">Download Here!</span>
-                <span class="pill-sub" id="heroPrimaryMeta">v0.16.88 &bull; Auto-detecting build</span>
+                <span class="pill-sub" id="heroPrimaryMeta">v0.16.119 &bull; Auto-detecting build</span>
               </span>
             </a>
 
@@ -110,20 +127,31 @@
           </div>
 
           <div class="hero-sub-meta">
-            <span id="heroStatTag">v0.16.88</span>
+            <span id="heroStatTag">v0.16.119</span>
             <span>&bull;</span>
             <span id="heroStatDl">— downloads</span>
             <span>&bull;</span>
             <button class="inline-link-btn" id="openQrBtn" type="button">Share link / QR</button>
             <span>&bull;</span>
-            <a href="#changelog">Release notes</a>
+            <a href="#gallery">38 screenshots</a>
           </div>
         </div>
 
         <div class="hero-showcase">
-          <div class="hero-blend-stage">
-            <img class="hero-blend-img" src="./assets/store-hero-studio.webp" alt="Krypton Player 4K Cinema HUD on laptop and Explore hub on smartphone" width="1090" height="650" />
+          <div class="hero-device-stage">
+            <button class="hero-frame hero-frame-land press" type="button" data-shot="./assets/screenshots/showcase/shot_30.jpg" data-title="Amazon X-Ray Cinema (Landscape)">
+              <img src="./assets/screenshots/showcase/shot_30.jpg" alt="Krypton Player Amazon X-Ray Cinema HUD" />
+            </button>
+            <div class="hero-phones-float">
+              <button class="hero-frame hero-frame-port left press" type="button" data-shot="./assets/screenshots/showcase/shot_01.jpg" data-title="Home &amp; Continue Watching">
+                <img src="./assets/screenshots/showcase/shot_01.jpg" alt="Krypton Player Home and Continue Watching" />
+              </button>
+              <button class="hero-frame hero-frame-port right press" type="button" data-shot="./assets/screenshots/showcase/shot_03.jpg" data-title="Telegram Cloud Cinema">
+                <img src="./assets/screenshots/showcase/shot_03.jpg" alt="Krypton Player Telegram Cloud Cinema" />
+              </button>
+            </div>
             <div class="hero-blend-pill">
+              <img class="tg-sticker sm" src="./assets/stickers/duck_cool.gif" alt="" width="24" height="24" />
               <span><span class="live-dot"></span>Direct GitHub Releases CDN &bull; Zero Login</span>
               <a href="#download" style="text-decoration:none;color:#fff;font-weight:700;">All Builds &rarr;</a>
             </div>
@@ -132,40 +160,63 @@
       </div>
     </section>
 
-    <!-- 2. DEVICES SHOWCASE RAIL -->
+    <!-- 2. DEVICES SHOWCASE RAIL (Unedited Captures Matching Exact Aspect Ratios) -->
     <section class="devices-section" id="devices">
       <div class="ghost-word" aria-hidden="true">DEVICES &bull; DEVICES &bull; DEVICES</div>
       <div class="wrap">
         <div class="devices-rail-track" id="devicesTrack">
-          <button class="device-shot wide" type="button" data-shot="./assets/screenshots/cinema-hud.webp" data-title="Krypton Desktop &amp; Tablet Cinema HUD">
-            <img src="./assets/screenshots/cinema-hud.webp" alt="Krypton Player 4K Cinema HUD on landscape display" />
-            <span class="device-shot-tag">4K Cinema HUD &bull; Desktop &amp; Tablet</span>
+          <button class="device-shot wide" type="button" data-shot="./assets/screenshots/showcase/shot_30.jpg" data-title="Amazon X-Ray Cinema • Landscape">
+            <img src="./assets/screenshots/showcase/shot_30.jpg" alt="Krypton Player Amazon X-Ray Cinema in landscape" loading="lazy" />
+            <span class="device-shot-tag">X-Ray Cinema &bull; Landscape</span>
           </button>
 
-          <button class="device-shot tall" type="button" data-shot="./assets/screenshots/explore.webp" data-title="Krypton Phone — TMDB Explore Catalog">
-            <img src="./assets/screenshots/explore.webp" alt="Krypton Player Explore Screen on Phone" />
-            <span class="device-shot-tag">Explore &bull; Android</span>
+          <button class="device-shot tall" type="button" data-shot="./assets/screenshots/showcase/shot_01.jpg" data-title="Home &amp; Continue Watching">
+            <img src="./assets/screenshots/showcase/shot_01.jpg" alt="Krypton Player Home screen" loading="lazy" />
+            <span class="device-shot-tag">Home &bull; Android</span>
           </button>
 
-          <button class="device-shot tall" type="button" data-shot="./assets/screenshots/telegram-cloud.webp" data-title="Telegram Cloud Cinema">
-            <img src="./assets/screenshots/telegram-cloud.webp" alt="Telegram Cloud Cinema Screen" />
+          <button class="device-shot tall" type="button" data-shot="./assets/screenshots/showcase/shot_02.jpg" data-title="Network Stream Hub • 40 Providers">
+            <img src="./assets/screenshots/showcase/shot_02.jpg" alt="Krypton Player Network Stream Hub" loading="lazy" />
+            <span class="device-shot-tag">40 Stream Hosts</span>
+          </button>
+
+          <button class="device-shot tall" type="button" data-shot="./assets/screenshots/showcase/shot_03.jpg" data-title="Telegram Cloud Cinema">
+            <img src="./assets/screenshots/showcase/shot_03.jpg" alt="Telegram Cloud Cinema Screen" loading="lazy" />
             <span class="device-shot-tag">Telegram Cloud</span>
           </button>
 
-          <button class="device-shot tall" type="button" data-shot="./assets/screenshots/power-tools.webp" data-title="Creative Power Tools">
-            <img src="./assets/screenshots/power-tools.webp" alt="Creative Power Tools Menu" />
-            <span class="device-shot-tag">Power Tools</span>
+          <button class="device-shot wide" type="button" data-shot="./assets/screenshots/showcase/shot_31.jpg" data-title="Live Synced Lyrics Overlay">
+            <img src="./assets/screenshots/showcase/shot_31.jpg" alt="Live Synced Lyrics Overlay in landscape" loading="lazy" />
+            <span class="device-shot-tag">Synced Lyrics &bull; Overlay</span>
           </button>
 
-          <button class="device-shot tall" type="button" data-shot="./assets/screenshots/lyrics.webp" data-title="Floating Synced Karaoke Lyrics">
-            <img src="./assets/screenshots/lyrics.webp" alt="Floating Synced Lyrics UI" />
-            <span class="device-shot-tag">Synced Lyrics</span>
+          <button class="device-shot tall" type="button" data-shot="./assets/screenshots/showcase/shot_07.jpg" data-title="Explore • Movies, TV &amp; Anime">
+            <img src="./assets/screenshots/showcase/shot_07.jpg" alt="Krypton Player Explore Screen" loading="lazy" />
+            <span class="device-shot-tag">Explore &bull; TMDB</span>
+          </button>
+
+          <button class="device-shot tall" type="button" data-shot="./assets/screenshots/showcase/shot_14.jpg" data-title="Krypton Hub">
+            <img src="./assets/screenshots/showcase/shot_14.jpg" alt="Krypton Hub Screen" loading="lazy" />
+            <span class="device-shot-tag">Krypton Hub</span>
+          </button>
+
+          <button class="device-shot tall" type="button" data-shot="./assets/screenshots/showcase/shot_15.jpg" data-title="Watching Stats">
+            <img src="./assets/screenshots/showcase/shot_15.jpg" alt="Watching Stats Analytics Screen" loading="lazy" />
+            <span class="device-shot-tag">Watching Stats</span>
+          </button>
+
+          <button class="device-shot tall" type="button" data-shot="./assets/screenshots/showcase/shot_25.jpg" data-title="Vertical Reels Mode">
+            <img src="./assets/screenshots/showcase/shot_25.jpg" alt="Vertical Reels Mode" loading="lazy" />
+            <span class="device-shot-tag">Reels Mode</span>
           </button>
         </div>
 
         <div class="devices-foot">
           <div>
-            <h2 class="sec-title">Phone, Desktop, TV, you name it.</h2>
+            <h2 class="sec-title heading-with-sticker">
+              <span>Phone, Desktop, TV, you name it.</span>
+              <img class="tg-sticker md" src="./assets/stickers/duck_hero.gif" alt="" width="40" height="40" />
+            </h2>
             <p class="sec-sub">Android 8–15, Android TV Leanback, Windows x64 Liquid Glass, and Linux GTK4 + Libadwaita — one cinema ecosystem synced cleanly.</p>
           </div>
           <div class="circle-arrow-group">
@@ -176,116 +227,172 @@
       </div>
     </section>
 
-    <!-- 3. QUICK LOOK & MODULAR CAPABILITIES (v0.16.31 Showcase Cards) -->
+    <!-- 3. QUICK LOOK & MODULAR CAPABILITIES (All Landscape Unedited Captures + Animated TG Stickers) -->
     <section class="modular-section" id="features">
       <div class="ghost-word" aria-hidden="true">QUICK LOOK &bull; MODULES &bull; ENGINE</div>
       <div class="wrap">
         <div class="mod-scroller" id="modTrack">
           <div class="mod-col">
             <div class="mod-col-head">
-              <div class="mod-icon">▶</div>
+              <div class="mod-icon">
+                <img class="tg-sticker sm" src="./assets/stickers/znv_bolt.gif" alt="" width="24" height="24" />
+              </div>
               <div>
-                <div class="mod-title">Native libmpv Engine</div>
-                <div class="mod-author">Quick look &bull; 4K HDR</div>
+                <div class="mod-title">Amazon X-Ray Cinema</div>
+                <div class="mod-author">Quick look &bull; libmpv 4K HDR</div>
               </div>
             </div>
             <article class="mod-card">
-              <div class="mod-banner" data-shot="./assets/showcase_libmpv_cinema.webp" data-title="Quick Look: Native libmpv 4K HDR Engine" style="cursor:pointer;">
-                <img src="./assets/showcase_libmpv_cinema.webp" alt="Quick look: Native libmpv Engine 4K HDR playback" />
+              <div class="mod-banner" data-shot="./assets/screenshots/showcase/shot_30.jpg" data-title="Amazon X-Ray Cinema">
+                <img src="./assets/screenshots/showcase/shot_30.jpg" alt="Amazon X-Ray Cinema overlay inside player" loading="lazy" />
               </div>
               <div class="mod-body">
                 <span class="mod-tag yellow">Playback Core</span>
-                <h3>HEVC 10-bit, AV1 &amp; Anime4K</h3>
-                <p>Dolby Vision / HDR10+ passthrough, bundled 23 Anime4K shaders &amp; 80 HDR-Toys presets, ASS/PGS subtitles, and PiP controls.</p>
+                <h3>HEVC 10-bit, AV1 &amp; X-Ray</h3>
+                <p>Live cast, trivia, Anime4K shaders, HDR-Toys presets, ASS/PGS subtitles, aspect ratio lock, and PiP controls.</p>
               </div>
             </article>
           </div>
 
           <div class="mod-col">
             <div class="mod-col-head">
-              <div class="mod-icon">☁</div>
+              <div class="mod-icon">
+                <img class="tg-sticker sm" src="./assets/stickers/znv_note.gif" alt="" width="24" height="24" />
+              </div>
               <div>
-                <div class="mod-title">Telegram Cloud &amp; Lyrics</div>
-                <div class="mod-author">Quick look &bull; MTProto 2.0</div>
+                <div class="mod-title">Synced Lyrics Overlay</div>
+                <div class="mod-author">Quick look &bull; Live .LRC</div>
               </div>
             </div>
             <article class="mod-card">
-              <div class="mod-banner" data-shot="./assets/showcase_telegram_cloud_lyrics.webp" data-title="Quick Look: Telegram Cloud &amp; Floating Synced Lyrics" style="cursor:pointer;">
-                <img src="./assets/showcase_telegram_cloud_lyrics.webp" alt="Quick look: Telegram Cloud and Floating Lyrics" />
+              <div class="mod-banner" data-shot="./assets/screenshots/showcase/shot_31.jpg" data-title="Live Synced Lyrics Overlay">
+                <img src="./assets/screenshots/showcase/shot_31.jpg" alt="Live Synced Lyrics Overlay inside video player" loading="lazy" />
               </div>
               <div class="mod-body">
-                <span class="mod-tag">Cloud + Lyrics</span>
-                <h3>Zero-storage streaming &amp; .LRC</h3>
-                <p>Stream movies, series &amp; vertical Reels directly over Native TDLib alongside floating karaoke lyrics with tap-to-seek.</p>
+                <span class="mod-tag">Lyrics &amp; Audio</span>
+                <h3>Floating karaoke lines</h3>
+                <p>Tap any lyric line to seek live during movies, music videos, or Telegram Cloud streams with zero clutter.</p>
               </div>
             </article>
           </div>
 
           <div class="mod-col">
             <div class="mod-col-head">
-              <div class="mod-icon">★</div>
+              <div class="mod-icon">
+                <img class="tg-sticker sm" src="./assets/stickers/znv_spinner.gif" alt="" width="24" height="24" />
+              </div>
               <div>
-                <div class="mod-title">Mochi Hub &amp; Explore</div>
-                <div class="mod-author">Quick look &bull; Community</div>
+                <div class="mod-title">Shazam &amp; Soundtracks</div>
+                <div class="mod-author">Quick look &bull; In-Player ID</div>
               </div>
             </div>
             <article class="mod-card">
-              <div class="mod-banner" data-shot="./assets/showcase_mochi_hub_contributors.webp" data-title="Quick Look: Mochi Hub &amp; Contributors" style="cursor:pointer;">
-                <img src="./assets/showcase_mochi_hub_contributors.webp" alt="Quick look: Mochi Hub and In-App Contributors" />
+              <div class="mod-banner" data-shot="./assets/screenshots/showcase/shot_29.jpg" data-title="Shazam &amp; Soundtracks">
+                <img src="./assets/screenshots/showcase/shot_29.jpg" alt="Shazam song recognition and soundtrack finder" loading="lazy" />
               </div>
               <div class="mod-body">
-                <span class="mod-tag green">AMOLED UI</span>
-                <h3>Pure Black Mochi Hub</h3>
-                <p>Frosted floating navigation dock, 26 Material Kolor presets, TMDB discovery, and live contributor stats built right in.</p>
+                <span class="mod-tag green">Audio Intelligence</span>
+                <h3>Identify any scene track</h3>
+                <p>Recognize background songs right from playback without leaving fullscreen cinema mode.</p>
               </div>
             </article>
           </div>
 
           <div class="mod-col">
             <div class="mod-col-head">
-              <div class="mod-icon">◷</div>
+              <div class="mod-icon">
+                <img class="tg-sticker sm" src="./assets/stickers/znv_star.gif" alt="" width="24" height="24" />
+              </div>
               <div>
-                <div class="mod-title">Watch-Time &amp; Analytics</div>
-                <div class="mod-author">Quick look &bull; Room v8</div>
+                <div class="mod-title">Ringtone &amp; Audio Studio</div>
+                <div class="mod-author">Quick look &bull; Lossless Trim</div>
               </div>
             </div>
             <article class="mod-card">
-              <div class="mod-banner" data-shot="./assets/showcase_watch_stats.webp" data-title="Quick Look: Watch-Time Analytics &amp; Folder Distributions" style="cursor:pointer;">
-                <img src="./assets/showcase_watch_stats.webp" alt="Quick look: Watch-Time and Folder Distributions" />
+              <div class="mod-banner" data-shot="./assets/screenshots/showcase/shot_27.jpg" data-title="Ringtone &amp; Audio Extractor">
+                <img src="./assets/screenshots/showcase/shot_27.jpg" alt="Ringtone and Audio Extractor tool" loading="lazy" />
               </div>
               <div class="mod-body">
-                <span class="mod-tag yellow">Insights</span>
-                <h3>Cumulative watch metrics</h3>
-                <p>Tracks hourly playback patterns, All Time vs 7-day watch duration, and local + Telegram cloud folder breakdown charts.</p>
+                <span class="mod-tag yellow">Creator Tools</span>
+                <h3>Extract clips &amp; ringtones</h3>
+                <p>Trim crisp audio tracks or 10-second clips straight from local or streamed videos on device.</p>
               </div>
             </article>
           </div>
 
           <div class="mod-col">
             <div class="mod-col-head">
-              <div class="mod-icon">🛡</div>
+              <div class="mod-icon">
+                <img class="tg-sticker sm" src="./assets/stickers/znv_fire.gif" alt="" width="24" height="24" />
+              </div>
               <div>
-                <div class="mod-title">Sanitized Dump Log</div>
-                <div class="mod-author">Quick look &bull; Diagnostics</div>
+                <div class="mod-title">1-Tap Status &amp; Reels</div>
+                <div class="mod-author">Quick look &bull; Quick Export</div>
               </div>
             </div>
             <article class="mod-card">
-              <div class="mod-banner" data-shot="./assets/showcase_dump_log.webp" data-title="Quick Look: Sanitized Dump Log Reporter" style="cursor:pointer;">
-                <img src="./assets/showcase_dump_log.webp" alt="Quick look: Sanitized Dump Log redacting secrets" />
+              <div class="mod-banner" data-shot="./assets/screenshots/showcase/shot_28.jpg" data-title="1-Tap Status &amp; Reel Maker">
+                <img src="./assets/screenshots/showcase/shot_28.jpg" alt="1-Tap Status and Reel Maker" loading="lazy" />
               </div>
               <div class="mod-body">
-                <span class="mod-tag green">Privacy-First</span>
-                <h3>Auto-redacted bug reports</h3>
-                <p>Collects device specs, libmpv &amp; TDLib diagnostics while auto-redacting tokens and credentials before issue sharing.</p>
+                <span class="mod-tag">Share Ready</span>
+                <h3>Instant vertical status clips</h3>
+                <p>Crop and export favorite moments as vertical status reels directly from the player toolbar.</p>
+              </div>
+            </article>
+          </div>
+
+          <div class="mod-col">
+            <div class="mod-col-head">
+              <div class="mod-icon">
+                <img class="tg-sticker sm" src="./assets/stickers/znv_window.gif" alt="" width="24" height="24" />
+              </div>
+              <div>
+                <div class="mod-title">Play on PC (USB Cinema)</div>
+                <div class="mod-author">Quick look &bull; Desktop Bridge</div>
+              </div>
+            </div>
+            <article class="mod-card">
+              <div class="mod-banner" data-shot="./assets/screenshots/showcase/shot_26.jpg" data-title="Play on PC USB Cinema">
+                <img src="./assets/screenshots/showcase/shot_26.jpg" alt="Play on PC USB Cinema bridge" loading="lazy" />
+              </div>
+              <div class="mod-body">
+                <span class="mod-tag green">Cross-Device</span>
+                <h3>Hand off playback to PC</h3>
+                <p>Push local or cloud playback straight to Krypton Desktop over USB with unified position sync.</p>
               </div>
             </article>
           </div>
         </div>
 
+        <!-- Animated Telegram Sticker Feature Badges -->
+        <div class="feature-chips-row">
+          <span class="feature-chip">
+            <img class="tg-sticker xs" src="./assets/stickers/znv_globe.gif" alt="" width="20" height="20" />
+            <span>40 Direct Stream Providers (No Cobalt)</span>
+          </span>
+          <span class="feature-chip">
+            <img class="tg-sticker xs" src="./assets/stickers/znv_telegram.gif" alt="" width="20" height="20" />
+            <span>Native TDLib MTProto Cloud &amp; Reels</span>
+          </span>
+          <span class="feature-chip">
+            <img class="tg-sticker xs" src="./assets/stickers/znv_crown.gif" alt="" width="20" height="20" />
+            <span>Krypton Hub &amp; Cinema Pass</span>
+          </span>
+          <span class="feature-chip">
+            <img class="tg-sticker xs" src="./assets/stickers/znv_chart.gif" alt="" width="20" height="20" />
+            <span>Watching Stats &amp; Folder Charts</span>
+          </span>
+          <span class="feature-chip">
+            <img class="tg-sticker xs" src="./assets/stickers/duck_security.gif" alt="" width="20" height="20" />
+            <span>Security-Audited &amp; Zero Ads</span>
+          </span>
+        </div>
+
         <div class="devices-foot">
           <div>
             <h2 class="sec-title">Powerful, Modular</h2>
-            <p class="sec-sub">Zero bloat, zero ads. Hardware shaders, MTProto streaming, synced lyrics, and multi-device controls built cleanly in Kotlin &amp; GTK4.</p>
+            <p class="sec-sub">Zero bloat, zero ads. Hardware shaders, pure-Kotlin extractors, MTProto streaming, synced lyrics, and multi-device controls built cleanly in Kotlin &amp; GTK4.</p>
           </div>
           <div class="circle-arrow-group">
             <button class="circle-btn press" type="button" data-scroll-target="modTrack" data-dir="-1" aria-label="Scroll modules left">&larr;</button>
@@ -295,21 +402,24 @@
       </div>
     </section>
 
-    <!-- 4. INTERACTIVE QUICK TOUR (Mochy mini-player + 4-tab sliding pill dock + live screen swap) -->
+    <!-- 4. INTERACTIVE QUICK TOUR -->
     <section class="tour-section" id="tour">
       <div class="wrap tour-layout">
         <div>
-          <h2 class="sec-title">See it in action.</h2>
-          <p class="sec-sub">Tap any dock tab or the mini-player below to switch live UI captures inside the frame.</p>
+          <h2 class="sec-title heading-with-sticker">
+            <span>See it in action.</span>
+            <img class="tg-sticker md" src="./assets/stickers/znv_orbit.gif" alt="" width="38" height="38" />
+          </h2>
+          <p class="sec-sub">Tap any dock tab or the mini-player below to switch unedited live UI captures inside the frame.</p>
         </div>
 
         <div class="tour-controls-stack">
           <div class="tour-mini" id="tourMini">
             <div class="tour-mini-meta">
-              <img class="tour-mini-art" id="tourMiniArt" src="./assets/screenshots/gestures.webp" alt="" />
+              <img class="tour-mini-art" id="tourMiniArt" src="./assets/screenshots/showcase/shot_01.jpg" alt="" />
               <div class="tour-mini-text">
-                <div class="tour-mini-title" id="tourMiniTitle">Starry Night &bull; 4K HDR MV</div>
-                <div class="tour-mini-sub" id="tourMiniSub">Anime4K HQ &bull; Swipe &amp; 2.0x Boost</div>
+                <div class="tour-mini-title" id="tourMiniTitle">Home &amp; Continue Watching</div>
+                <div class="tour-mini-sub" id="tourMiniSub">AMOLED Library &bull; Quick Resume</div>
               </div>
             </div>
             <div class="tour-mini-btns">
@@ -321,31 +431,63 @@
 
           <div class="tour-nav" role="tablist" aria-label="Interactive UI tour tabs">
             <div class="tour-nav-hl" id="tourNavHl"></div>
-            <button class="tour-tab active" type="button" data-tour-idx="0">Cinema</button>
+            <button class="tour-tab active" type="button" data-tour-idx="0">Home</button>
             <button class="tour-tab" type="button" data-tour-idx="1">Explore</button>
             <button class="tour-tab" type="button" data-tour-idx="2">Cloud</button>
-            <button class="tour-tab" type="button" data-tour-idx="3">Tools</button>
+            <button class="tour-tab" type="button" data-tour-idx="3">Hub</button>
           </div>
 
           <div class="tour-caption-box">
-            <strong id="tourDescTitle">Swipe HUD &amp; 2.0x Turbo</strong>
-            <p id="tourDescText">Pure AMOLED gestures for vertical brightness &amp; volume, double-tap seek, and instant press-and-hold 2.0x boost.</p>
+            <strong id="tourDescTitle">Home &amp; Continue Watching</strong>
+            <p id="tourDescText">Pure Black AMOLED library with instant resume, folder organization, and floating frosted capsule navigation.</p>
           </div>
         </div>
 
         <div class="tour-phone" id="tourPhoneBox" title="Click to expand preview">
-          <img id="tourPhoneImg" src="./assets/screenshots/gestures.webp" alt="Interactive Krypton Player app screen preview" />
+          <img id="tourPhoneImg" src="./assets/screenshots/showcase/shot_01.jpg" alt="Interactive Krypton Player app screen preview" />
         </div>
       </div>
     </section>
 
-    <!-- 5. FAQ ACCORDION -->
+    <!-- 5. ALL 38 UNEDITED SCREENSHOTS GALLERY -->
+    <section class="gallery-section" id="gallery">
+      <div class="ghost-word" aria-hidden="true">GALLERY &bull; SHOWCASE &bull; 38 SHOTS</div>
+      <div class="wrap">
+        <div class="gallery-head">
+          <div>
+            <h2 class="sec-title heading-with-sticker">
+              <span>Every screen, unedited.</span>
+              <img class="tg-sticker md" src="./assets/stickers/znv_crystal.gif" alt="" width="38" height="38" />
+              <img class="tg-sticker sm" src="./assets/stickers/duck_wink.gif" alt="" width="32" height="32" />
+            </h2>
+            <p class="sec-sub">All 38 real captures straight from Krypton Player — click any frame for full-resolution preview and arrow-key navigation.</p>
+          </div>
+          <div class="filter-pills" id="galleryFilters" role="tablist" aria-label="Filter screenshots by section">
+            <button class="tab-btn active" type="button" data-gallery-cat="all">All (38)</button>
+            <button class="tab-btn" type="button" data-gallery-cat="cloud">Cloud &amp; Home</button>
+            <button class="tab-btn" type="button" data-gallery-cat="explore">Explore &amp; Details</button>
+            <button class="tab-btn" type="button" data-gallery-cat="hub">Hub &amp; Settings</button>
+            <button class="tab-btn" type="button" data-gallery-cat="player">Player &amp; Gestures</button>
+          </div>
+        </div>
+        <div class="gallery-grid" id="galleryGrid"></div>
+      </div>
+    </section>
+
+    <!-- 6. FAQ ACCORDION -->
     <section class="faq-section" id="faq">
       <div class="ghost-word" aria-hidden="true">QUESTION &bull; FAQ &bull; SUPPORT</div>
       <div class="wrap faq-grid">
         <div>
-          <h2 class="sec-title">Got questions?</h2>
-          <p class="sec-sub">Answers about APK architectures, Telegram MTProto privacy, Windows Liquid Glass &amp; Linux packages.</p>
+          <h2 class="sec-title heading-with-sticker">
+            <span>Got questions?</span>
+            <img class="tg-sticker md" src="./assets/stickers/duck_thumbs.gif" alt="" width="38" height="38" />
+          </h2>
+          <p class="sec-sub">Answers about APK architectures, Telegram MTProto privacy, 40 direct Kotlin stream providers, Windows &amp; Linux packages.</p>
+          <div class="faq-note-badge">
+            <img class="tg-sticker xs" src="./assets/stickers/znv_bell.gif" alt="" width="22" height="22" />
+            <span>Auto-synced live from GitHub Releases</span>
+          </div>
         </div>
 
         <div class="faq-panel">
@@ -356,7 +498,7 @@
             </button>
             <div class="faq-a-wrap">
               <div class="faq-a">
-                <p>Choose <strong>arm64-v8a</strong> for almost any modern Android phone, tablet, or 64-bit Android TV box — it gives the smallest download (~60 MB) with R8 optimization. Use <strong>universal</strong> if you are unsure or installing on older hardware.</p>
+                <p>Choose <strong>arm64-v8a</strong> for almost any modern Android phone, tablet, or 64-bit Android TV box — smallest download with R8 optimization. Use <strong>universal</strong> if you are unsure or installing on older hardware.</p>
               </div>
             </div>
           </div>
@@ -368,7 +510,19 @@
             </button>
             <div class="faq-a-wrap">
               <div class="faq-a">
-                <p>Krypton Player connects directly to Telegram&apos;s servers via the official open-source <strong>TDLib MTProto 2.0</strong> native library (`libtdjni.so` / Telethon). Streams do not route through third-party proxies, and credentials stay locally on your device.</p>
+                <p>Krypton Player connects directly to Telegram&apos;s servers via the official open-source <strong>TDLib MTProto 2.0</strong> native library (<code>libtdjni.so</code>). Streams do not route through third-party proxies, and credentials stay locally on your device.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-q" type="button" aria-expanded="false">
+              <span>How does Network Stream extract links from 40 supported websites?</span>
+              <span class="faq-plus">+</span>
+            </button>
+            <div class="faq-a-wrap">
+              <div class="faq-a">
+                <p>Pure-Kotlin per-site extractors resolve direct video streams on device (zero Cobalt API dependency) with magic-header verification before playback — covering social clips, cloud drives, and video hosts cleanly.</p>
               </div>
             </div>
           </div>
@@ -380,7 +534,7 @@
             </button>
             <div class="faq-a-wrap">
               <div class="faq-a">
-                <p>Yes. 100% open-source under GNU AGPL v3.0 with zero ads, zero paywalls, and zero tracking. Windows gets our Compose Multiplatform Liquid Glass `.exe` installer, Microsoft Store `.msix`, and `.zip`; Linux gets self-contained `.flatpak` and Ubuntu `.snap` bundles.</p>
+                <p>Yes. 100% open-source under GNU AGPL v3.0 with zero ads, zero paywalls, and zero tracking. Windows gets our Compose Multiplatform Liquid Glass <code>.exe</code> installer, Microsoft Store <code>.msix</code>, and <code>.zip</code>; Linux gets self-contained <code>.flatpak</code> and Ubuntu <code>.snap</code> bundles.</p>
               </div>
             </div>
           </div>
@@ -392,7 +546,7 @@
             </button>
             <div class="faq-a-wrap">
               <div class="faq-a">
-                <p>Every artifact below links directly to GitHub&apos;s official CDN (`github.com/RoxyBasicNeedBot/Krypton-Player/releases`) alongside a one-click <strong>SHA-256 checksum copy button</strong> pulled from release `.sha256` digests.</p>
+                <p>Every artifact below links directly to GitHub&apos;s official CDN (<code>github.com/RoxyBasicNeedBot/Krypton-Player/releases</code>) alongside a one-click <strong>SHA-256 checksum copy button</strong> pulled from release digests.</p>
               </div>
             </div>
           </div>
@@ -400,24 +554,38 @@
       </div>
     </section>
 
-    <!-- 6. DOWNLOADS HERO CARDS + RELEASE MATRIX + SYSTEM SPECS -->
+    <!-- 7. DOWNLOADS HERO CARDS + RELEASE MATRIX + SYSTEM SPECS -->
     <section class="download-section" id="download">
       <div class="ghost-word" aria-hidden="true">DOWNLOAD &bull; RELEASES &bull; KRYPTON</div>
       <div class="wrap">
         <div class="sec-head">
-          <h2 class="sec-title">Download Now</h2>
+          <h2 class="sec-title heading-with-sticker">
+            <span>Download Now</span>
+            <img class="tg-sticker md" src="./assets/stickers/znv_trophy.gif" alt="" width="38" height="38" />
+          </h2>
           <p class="sec-sub">Direct official builds auto-synced from the GitHub Releases API — share this link directly with friends, zero store login needed.</p>
+          <div class="status-banner status-banner-wide" role="status">
+            <span class="status-dot" aria-hidden="true"></span>
+            <div class="status-banner-copy">
+              <strong>Android is Stable &amp; ready for daily use!</strong>
+              <span>Windows x64 &amp; Linux builds are still in active Beta development.</span>
+            </div>
+          </div>
         </div>
 
         <div class="dl-cards">
           <div class="dl-card-col">
             <a class="dl-card press" id="cardAndroidDl" href="#releaseTable">
               <div class="dl-card-top">
-                <div class="dl-ver" id="cardAndroidVer">v0.16.88</div>
-                <div class="dl-plat">Android &amp; TV</div>
+                <div class="dl-ver" id="cardAndroidVer">v0.16.119</div>
+                <div class="dl-plat-row">
+                  <div class="dl-plat">Android &amp; TV</div>
+                  <span class="plat-pill stable">Stable</span>
+                  <img class="tg-sticker sm" src="./assets/stickers/duck_champion.gif" alt="" width="24" height="24" />
+                </div>
               </div>
               <div class="dl-stats" id="cardAndroidMeta">arm64-v8a APK &bull; Loading size...</div>
-              <img class="dl-peek" src="./assets/screenshots/explore.webp" alt="" />
+              <img class="dl-peek" src="./assets/screenshots/showcase/shot_01.jpg" alt="" loading="lazy" />
             </a>
             <a class="dl-source-link" href="https://github.com/RoxyBasicNeedBot/Krypton-Player" target="_blank" rel="noopener noreferrer">&lt;/&gt; View Sources (Kotlin + Compose)</a>
           </div>
@@ -425,11 +593,15 @@
           <div class="dl-card-col">
             <a class="dl-card press" id="cardWindowsDl" href="#releaseTable">
               <div class="dl-card-top">
-                <div class="dl-ver" id="cardWindowsVer">v0.16.88</div>
-                <div class="dl-plat">Windows x64</div>
+                <div class="dl-ver" id="cardWindowsVer">v0.16.119</div>
+                <div class="dl-plat-row">
+                  <div class="dl-plat">Windows x64</div>
+                  <span class="plat-pill beta">Beta</span>
+                  <img class="tg-sticker sm" src="./assets/stickers/znv_emblem.gif" alt="" width="22" height="22" />
+                </div>
               </div>
               <div class="dl-stats" id="cardWindowsMeta">Setup .exe + MSIX &bull; Loading size...</div>
-              <img class="dl-peek" src="./assets/screenshots/cinema-hud.webp" alt="" />
+              <img class="dl-peek land" src="./assets/screenshots/showcase/shot_26.jpg" alt="" loading="lazy" />
             </a>
             <a class="dl-source-link" href="https://github.com/RoxyBasicNeedBot/Krypton-Player/tree/main/desktopApp" target="_blank" rel="noopener noreferrer">&lt;/&gt; View Desktop Sources (KMP)</a>
           </div>
@@ -437,11 +609,15 @@
           <div class="dl-card-col">
             <a class="dl-card press" id="cardLinuxDl" href="#releaseTable">
               <div class="dl-card-top">
-                <div class="dl-ver" id="cardLinuxVer">v0.16.88</div>
-                <div class="dl-plat">Linux Desktop</div>
+                <div class="dl-ver" id="cardLinuxVer">v0.16.119</div>
+                <div class="dl-plat-row">
+                  <div class="dl-plat">Linux Desktop</div>
+                  <span class="plat-pill beta">Beta</span>
+                  <img class="tg-sticker sm" src="./assets/stickers/znv_verified.gif" alt="" width="22" height="22" />
+                </div>
               </div>
               <div class="dl-stats" id="cardLinuxMeta">Flatpak + Snap &bull; Loading size...</div>
-              <img class="dl-peek" src="./assets/screenshots/telegram-cloud.webp" alt="" />
+              <img class="dl-peek" src="./assets/screenshots/showcase/shot_03.jpg" alt="" loading="lazy" />
             </a>
             <a class="dl-source-link" href="https://github.com/RoxyBasicNeedBot/Krypton-Player/tree/main/linux" target="_blank" rel="noopener noreferrer">&lt;/&gt; View Linux Sources (GTK4)</a>
           </div>
@@ -503,7 +679,7 @@
               <ul>
                 <li><strong>OS:</strong> Android 8.0 Oreo (API 26) – Android 15 + Leanback TV</li>
                 <li><strong>ABIs:</strong> <code>arm64-v8a</code>, <code>armeabi-v7a</code>, <code>universal</code></li>
-                <li><strong>Stack:</strong> Kotlin, Jetpack Compose, Media3 + FFmpeg, <code>libtdjni.so</code></li>
+                <li><strong>Stack:</strong> Kotlin, Jetpack Compose, libmpv + FFmpeg, <code>libtdjni.so</code></li>
               </ul>
             </div>
             <div class="spec-card">
@@ -527,9 +703,14 @@
       </div>
     </section>
 
-    <!-- 7. COMMUNITY SECTION (Mochy "Say Hi! join our community <3") -->
+    <!-- 8. COMMUNITY SECTION WITH ANIMATED TG STICKERS -->
     <section class="community-section" id="community">
       <div class="wrap">
+        <div class="community-sticker-row" aria-hidden="true">
+          <img class="tg-sticker lg" src="./assets/stickers/duck_heart.gif" alt="" width="48" height="48" />
+          <img class="tg-sticker lg round-mono" src="./assets/stickers/girl_bw.gif" alt="" width="48" height="48" />
+          <img class="tg-sticker lg" src="./assets/stickers/duck_party.gif" alt="" width="48" height="48" />
+        </div>
         <h2>Say Hi! join our community &lt;3</h2>
         <div class="community-ctas">
           <a class="pill press" href="https://t.me/KryptonPlayer" target="_blank" rel="noopener noreferrer">
@@ -557,7 +738,7 @@
     </section>
   </main>
 
-  <!-- PURE BLACK MOCHY FOOTER WITH FULL PRIVACY & TERMS -->
+  <!-- PURE BLACK FOOTER WITH FULL PRIVACY & TERMS -->
   <footer class="foot">
     <div class="wrap foot-grid">
       <div class="foot-brand">
@@ -575,7 +756,7 @@
           <li><a href="#download">Krypton for Android</a></li>
           <li><a href="#download">Krypton for Windows</a></li>
           <li><a href="#download">Krypton for Linux</a></li>
-          <li><a href="#changelog">Changelog</a></li>
+          <li><a href="#gallery">All 38 Screenshots</a></li>
         </ul>
       </div>
 
@@ -619,20 +800,25 @@
     </div>
   </div>
 
-  <!-- Lightbox Modal -->
+  <!-- Lightbox Modal with Prev / Next Navigation -->
   <div class="modal-backdrop" id="lightboxModal" role="dialog" aria-modal="true" aria-labelledby="lightboxTitle">
     <div class="modal-panel wide">
       <div class="modal-header">
         <h3 id="lightboxTitle">Screen Preview</h3>
-        <button class="ghost-btn press" id="closeLightboxBtn" type="button">Close</button>
+        <div class="lightbox-actions">
+          <button class="ghost-btn press" id="lightboxPrevBtn" type="button" aria-label="Previous screenshot">&larr;</button>
+          <span class="sync-status" id="lightboxCounter"></span>
+          <button class="ghost-btn press" id="lightboxNextBtn" type="button" aria-label="Next screenshot">&rarr;</button>
+          <button class="ghost-btn press" id="closeLightboxBtn" type="button">Close</button>
+        </div>
       </div>
-      <img class="lightbox-img" id="lightboxImg" src="./assets/screenshots/cinema-hud.webp" alt="Krypton Player full screenshot preview" />
+      <img class="lightbox-img" id="lightboxImg" src="./assets/screenshots/showcase/shot_30.jpg" alt="Krypton Player full screenshot preview" />
     </div>
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite">Copied!</div>
 
-  <script src="./qr.js?v=20261216c"></script>
-  <script src="./app.js?v=20261216c"></script>
+  <script src="./qr.js?v=20261222a"></script>
+  <script src="./app.js?v=20261222a"></script>
 </body>
 </html>

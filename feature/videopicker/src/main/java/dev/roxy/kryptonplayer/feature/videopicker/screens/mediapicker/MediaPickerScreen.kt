@@ -18,6 +18,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.LinearEasing
@@ -556,21 +557,31 @@ internal fun MediaPickerScreen(
     LaunchedEffect(Unit) {
         MediaPickerTabController.targetTab.collect { target ->
             if (target != null) {
-                snapNextTabSwitch = true
-                when (target) {
-                    MainTargetTab.HOME -> {
-                        selectedTab = MediaPickerTab.HOME
-                    }
-                    MainTargetTab.SEARCH -> {
-                        selectedTab = MediaPickerTab.SEARCH
-                    }
-                    MainTargetTab.EXPLORE -> {
-                        detailBackStack = emptyList()
-                        selectedTab = MediaPickerTab.EXPLORE
-                    }
+                val shouldSnap = MediaPickerTabController.pendingSnap.value
+                val nextTab = when (target) {
+                    MainTargetTab.HOME -> MediaPickerTab.HOME
+                    MainTargetTab.SEARCH -> MediaPickerTab.SEARCH
+                    MainTargetTab.EXPLORE -> MediaPickerTab.EXPLORE
                 }
+                if (nextTab == MediaPickerTab.EXPLORE && selectedTab != MediaPickerTab.EXPLORE) {
+                    detailBackStack = emptyList()
+                }
+                if (selectedTab != nextTab) {
+                    snapNextTabSwitch = shouldSnap
+                    selectedTab = nextTab
+                }
+                MediaPickerTabController.pendingSnap.value = false
                 MediaPickerTabController.targetTab.value = null
             }
+        }
+    }
+
+    LaunchedEffect(selectedTab) {
+        when (selectedTab) {
+            MediaPickerTab.HOME -> MediaPickerTabController.reportActiveTab(MainTargetTab.HOME)
+            MediaPickerTab.SEARCH -> MediaPickerTabController.reportActiveTab(MainTargetTab.SEARCH)
+            MediaPickerTab.EXPLORE -> MediaPickerTabController.reportActiveTab(MainTargetTab.EXPLORE)
+            MediaPickerTab.SETTINGS -> Unit
         }
     }
 
@@ -602,6 +613,18 @@ internal fun MediaPickerScreen(
     }
 
     var searchTabFocusTrigger by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) {
+        var initial = true
+        MediaPickerTabController.searchFocusTrigger.collect { tick ->
+            if (initial) {
+                initial = false
+            } else if (tick > 0) {
+                snapNextTabSwitch = false
+                selectedTab = MediaPickerTab.SEARCH
+                searchTabFocusTrigger += 1
+            }
+        }
+    }
     var showMoreMenu by rememberSaveable { mutableStateOf(false) }
     var showQuickSettingsDialog by rememberSaveable { mutableStateOf(false) }
     var showUrlDialog by rememberSaveable { mutableStateOf(false) }
@@ -682,6 +705,19 @@ internal fun MediaPickerScreen(
                 val isHomeRoot = selectedTab == MediaPickerTab.HOME && uiState.folderName == null && !selectionManager.isInSelectionMode
                 val isExploreRoot = selectedTab == MediaPickerTab.EXPLORE && !selectionManager.isInSelectionMode
                 val isSearchRoot = selectedTab == MediaPickerTab.SEARCH && uiState.folderName == null && !selectionManager.isInSelectionMode
+                val isBottomNavVisible = uiState.folderName == null && currentDestination == null && !selectionManager.isInSelectionMode
+                val isExploreSubNavVisible = isBottomNavVisible && selectedTab == MediaPickerTab.EXPLORE && tmdbExploreState.activeSeeAllCategory == null
+                val targetReelsFabBottomPadding =
+                    (if (isBottomNavVisible) 80.dp else 0.dp) +
+                        (if (isMiniPlayerVisible) 76.dp else 0.dp)
+                val reelsFabBottomPadding by animateDpAsState(
+                    targetValue = targetReelsFabBottomPadding,
+                    animationSpec = spring(
+                        dampingRatio = 0.84f,
+                        stiffness = 460f,
+                    ),
+                    label = "reelsFabBottomPadding",
+                )
                 val exploreCollapseProgress = when {
                     tmdbExploreState.activeSeeAllCategory != null -> exploreSeeAllCollapseProgress
                     exploreSubMode == ExploreSubMode.HIGHLIGHTS -> highlightsCollapseProgress
@@ -698,7 +734,7 @@ internal fun MediaPickerScreen(
                         val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
                         Box(
                             modifier = Modifier
-                                .padding(bottom = if (isMiniPlayerVisible) 80.dp else 0.dp)
+                                .padding(bottom = reelsFabBottomPadding)
                                 .size(56.dp)
                                 .shadow(
                                     elevation = 8.dp,
@@ -1358,69 +1394,10 @@ internal fun MediaPickerScreen(
                                 }
                             },
                         )
-                    } else if (currentDestination == null && uiState.folderName == null) {
-                        MediaNavigationBar(
-                            selectedTab = selectedTab,
-                            navigationBarStyle = uiState.preferences.navigationBarStyle,
-                            onTabSelected = {
-                                CrashBreadcrumbs.recordClick("Nav Tab: $it", "MediaNavigationBar")
-                                snapNextTabSwitch = false
-                                selectedTab = it
-                            },
-                            onSearchClick = {
-                                CrashBreadcrumbs.recordClick("Search Icon", "MediaNavigationBar", "Focusing Search")
-                                snapNextTabSwitch = false
-                                selectedTab = MediaPickerTab.SEARCH
-                                searchTabFocusTrigger += 1
-                            },
-                            onSettingsClick = {
-                                CrashBreadcrumbs.recordClick("Settings Icon", "MediaNavigationBar")
-                                onSettingsClick()
-                            },
-                            onMoreClick = {
-                                CrashBreadcrumbs.recordClick("More Menu Icon", "MediaNavigationBar")
-                                showMoreMenu = !showMoreMenu
-                            },
-                            moreMenuContent = {
-                                val folder = (uiState.mediaDataState as? DataState.Success)?.value
-                                val videoToPlay = folder?.recentlyPlayedVideo ?: folder?.firstVideo
-                                NavigationMoreMenuContent(
-                                    expanded = showMoreMenu,
-                                    onDismissRequest = { showMoreMenu = false },
-                                    onOpenLocalVideo = {
-                                        CrashBreadcrumbs.recordClick("More Menu -> Open Local Video", "MediaPickerScreen")
-                                        showMoreMenu = false
-                                        selectVideoFileLauncher.launch("video/*")
-                                    },
-                                    onOpenNetworkStream = {
-                                        CrashBreadcrumbs.recordClick("More Menu -> Open Network Stream (Link)", "MediaPickerScreen")
-                                        showMoreMenu = false
-                                        showUrlDialog = true
-                                    },
-                                    onPlayRecentlyPlayed = {
-                                        CrashBreadcrumbs.recordClick("More Menu -> Play Recently Played", "MediaPickerScreen")
-                                        showMoreMenu = false
-                                        if (videoToPlay != null) {
-                                            onPlayVideo(videoToPlay.uriString.toUri())
-                                        }
-                                    },
-                                    recentlyPlayedEnabled = videoToPlay != null
-                                )
-                            },
-                            backdrop = backdrop,
-                            isWideScreen = isWideScreen,
-                            showHighlightsSubNav = selectedTab == MediaPickerTab.EXPLORE && tmdbExploreState.activeSeeAllCategory == null,
-                            exploreSubMode = exploreSubMode,
-                            onExploreSubModeSelected = { nextMode ->
-                                exploreSubMode = nextMode
-                                if (nextMode == ExploreSubMode.BEST_OF) {
-                                    tmdbExploreViewModel.selectBestOfCategory(tmdbExploreState.selectedBestOfCategory)
-                                }
-                            },
-                        )
                     }
                 },
             ) { scaffoldPadding ->
+                val hoistedDockClearance = if (isBottomNavVisible) 80.dp else 0.dp
                 val isFolderDetail = uiState.folderName != null && !isFolderSearching
                 val updatedScaffoldPadding = if (isFolderDetail && !selectionManager.isInSelectionMode) {
                     PaddingValues(
@@ -1428,6 +1405,7 @@ internal fun MediaPickerScreen(
                         top = 0.dp,
                         end = if (isWideScreen) 24.dp else 0.dp,
                         bottom = scaffoldPadding.calculateBottomPadding() +
+                                hoistedDockClearance +
                                 (if (isMiniPlayerVisible) 80.dp else 0.dp) +
                                 (if (isWideScreen) 16.dp else 0.dp),
                     )
@@ -1436,6 +1414,7 @@ internal fun MediaPickerScreen(
                         start = if (isWideScreen) 24.dp else 0.dp,
                         end = if (isWideScreen) 24.dp else 0.dp,
                         bottom = scaffoldPadding.calculateBottomPadding() +
+                                hoistedDockClearance +
                                 (if (isMiniPlayerVisible) 80.dp else 0.dp) +
                                 (if (isWideScreen) 16.dp else 0.dp),
                     )
@@ -1754,18 +1733,46 @@ internal fun MediaPickerScreen(
             }
         }
 
-        val isBottomNavVisible = uiState.folderName == null && currentDestination == null && !selectionManager.isInSelectionMode
-        val isExploreSubNavVisible = isBottomNavVisible && selectedTab == MediaPickerTab.EXPLORE && tmdbExploreState.activeSeeAllCategory == null
-        LaunchedEffect(isBottomNavVisible, isExploreSubNavVisible) {
+        val chromeOwner = remember { Any() }
+        LaunchedEffect(chromeOwner, isBottomNavVisible, isExploreSubNavVisible) {
             MiniPlayerHostState.updateMediaPickerChrome(
+                owner = chromeOwner,
                 bottomNavHidden = !isBottomNavVisible,
                 exploreSubNavVisible = isExploreSubNavVisible,
             )
         }
-        DisposableEffect(Unit) {
+        DisposableEffect(chromeOwner) {
             onDispose {
-                MiniPlayerHostState.resetMediaPickerChrome()
+                MiniPlayerHostState.resetMediaPickerChrome(owner = chromeOwner)
             }
+        }
+
+        // Fixed overlay above the hoisted bottom dock so toggling Explore never resizes Scaffold padding.
+        AnimatedVisibility(
+            visible = isExploreSubNavVisible,
+            enter = slideInVertically(
+                initialOffsetY = { it / 2 },
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = 520f),
+            ) + fadeIn(animationSpec = tween(160)),
+            exit = slideOutVertically(
+                targetOffsetY = { it / 2 },
+                animationSpec = tween(140),
+            ) + fadeOut(animationSpec = tween(130)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 82.dp),
+        ) {
+            ExploreHighlightsSubNavBar(
+                selectedMode = exploreSubMode,
+                onModeSelected = { nextMode ->
+                    exploreSubMode = nextMode
+                    if (nextMode == ExploreSubMode.BEST_OF) {
+                        tmdbExploreViewModel.selectBestOfCategory(tmdbExploreState.selectedBestOfCategory)
+                    }
+                },
+                backdrop = backdrop,
+            )
         }
         val updatePillBottomPadding = (if (isBottomNavVisible) 88.dp else 12.dp) +
             (if (isExploreSubNavVisible) 54.dp else 0.dp) +
@@ -1847,7 +1854,7 @@ internal fun MediaPickerScreen(
     if (showUrlDialog) {
         NetworkUrlDialog(
             onDismiss = { showUrlDialog = false },
-            onDone = { showUrlDialog = false; onPlayVideo(it.trim().toUri()) },
+            onDone = { onPlayVideo(it.trim().toUri()) },
         )
     }
 

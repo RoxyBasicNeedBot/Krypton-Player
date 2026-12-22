@@ -46,6 +46,7 @@ data class PlaybackMediaItem(
     val subtitleSpeed: Float? = null,
     val externalSubtitles: List<Uri> = emptyList(),
     val httpHeaders: Map<String, String> = emptyMap(),
+    val forceSoftwareDecode: Boolean = false,
 )
 
 /**
@@ -59,6 +60,7 @@ object PlaybackIntentExtras {
     const val EXTRA_SUBS = "subs"
     const val EXTRA_SUBS_NAME = "subs.name"
     const val EXTRA_SUBS_ENABLE = "subs.enable"
+    const val EXTRA_HW_ACCEL = "hw_accel"
 
     /** Converts a header map into alternating `[key, value, ...]` pairs expected by `EXTRA_HEADERS`. */
     fun toHeaderArray(headers: Map<String, String>): Array<String> {

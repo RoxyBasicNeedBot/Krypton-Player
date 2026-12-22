@@ -4,6 +4,7 @@
 )
 package dev.roxy.kryptonplayer.feature.player.ui.ringtone
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.media.MediaPlayer
 import android.media.RingtoneManager
@@ -66,6 +67,32 @@ fun RingtoneMakerBottomSheet(
             mediaPlayer?.release()
             mediaPlayer = null
         }
+    }
+
+    fun openWriteSettingsSafely() {
+        val intents = listOf(
+            Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply {
+                data = Uri.fromParts("package", context.packageName, null)
+            },
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", context.packageName, null)
+            },
+            Intent(Settings.ACTION_SETTINGS),
+        )
+        for (intent in intents) {
+            try {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                return
+            } catch (_: ActivityNotFoundException) {
+            } catch (_: SecurityException) {
+            }
+        }
+        Toast.makeText(
+            context,
+            "Unable to open system settings on this device.",
+            Toast.LENGTH_SHORT,
+        ).show()
     }
 
     ModalBottomSheet(
@@ -297,10 +324,7 @@ fun RingtoneMakerBottomSheet(
                         onClick = {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.System.canWrite(context)) {
                                 Toast.makeText(context, "Please allow Write System Settings to set Ringtone", Toast.LENGTH_LONG).show()
-                                val intent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply {
-                                    data = Uri.parse("package:${context.packageName}")
-                                }
-                                context.startActivity(intent)
+                                openWriteSettingsSafely()
                                 return@Button
                             }
 
@@ -342,10 +366,7 @@ fun RingtoneMakerBottomSheet(
                         onClick = {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.System.canWrite(context)) {
                                 Toast.makeText(context, "Please allow Write System Settings to set Notification Tone", Toast.LENGTH_LONG).show()
-                                val intent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply {
-                                    data = Uri.parse("package:${context.packageName}")
-                                }
-                                context.startActivity(intent)
+                                openWriteSettingsSafely()
                                 return@FilledTonalButton
                             }
 

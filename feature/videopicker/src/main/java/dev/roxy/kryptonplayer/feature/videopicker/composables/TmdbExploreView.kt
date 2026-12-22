@@ -358,21 +358,21 @@ fun TmdbExploreView(
             transitionSpec = {
                 if (targetState.ordinal > initialState.ordinal) {
                     (slideInHorizontally(
-                        animationSpec = spring(dampingRatio = 0.85f, stiffness = 450f),
-                    ) { width -> width / 4 } + fadeIn(tween(240)))
+                        animationSpec = spring(dampingRatio = 0.92f, stiffness = 480f),
+                    ) { width -> width / 10 } + fadeIn(tween(160)))
                         .togetherWith(
                             slideOutHorizontally(
-                                animationSpec = spring(dampingRatio = 0.85f, stiffness = 450f),
-                            ) { width -> -width / 4 } + fadeOut(tween(200))
+                                animationSpec = spring(dampingRatio = 0.92f, stiffness = 480f),
+                            ) { width -> -width / 10 } + fadeOut(tween(130))
                         )
                 } else {
                     (slideInHorizontally(
-                        animationSpec = spring(dampingRatio = 0.85f, stiffness = 450f),
-                    ) { width -> -width / 4 } + fadeIn(tween(240)))
+                        animationSpec = spring(dampingRatio = 0.92f, stiffness = 480f),
+                    ) { width -> -width / 10 } + fadeIn(tween(160)))
                         .togetherWith(
                             slideOutHorizontally(
-                                animationSpec = spring(dampingRatio = 0.85f, stiffness = 450f),
-                            ) { width -> width / 4 } + fadeOut(tween(200))
+                                animationSpec = spring(dampingRatio = 0.92f, stiffness = 480f),
+                            ) { width -> width / 10 } + fadeOut(tween(130))
                         )
                 }
             },

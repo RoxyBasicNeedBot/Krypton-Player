@@ -16,6 +16,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
@@ -23,13 +24,19 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BugReport
@@ -39,6 +46,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -57,6 +66,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.roxy.kryptonplayer.core.common.MediaPickerTabController
 import dev.roxy.kryptonplayer.core.data.update.AppUpdateInfo
 import dev.roxy.kryptonplayer.core.data.update.UpdateState
 import dev.roxy.kryptonplayer.core.ui.R
@@ -64,9 +74,14 @@ import dev.roxy.kryptonplayer.core.ui.components.AppUpdateSheet
 import dev.roxy.kryptonplayer.core.ui.components.MochiActionBottomSheet
 import dev.roxy.kryptonplayer.core.ui.components.MochiActionSheetHeader
 import dev.roxy.kryptonplayer.core.ui.components.MochiActionSheetRow
+import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsColors
+import dev.roxy.kryptonplayer.core.ui.components.MochyContainerMotion
 import dev.roxy.kryptonplayer.core.ui.components.MochyNetworkStreamSheet
+import dev.roxy.kryptonplayer.core.ui.components.NetworkStreamLaunchAnchor
 import dev.roxy.kryptonplayer.core.ui.components.NetworkStreamPlayPayload
+import dev.roxy.kryptonplayer.core.ui.components.SettingsGridTransition
 import dev.roxy.kryptonplayer.core.ui.components.launchNetworkStreamIntent
+import dev.roxy.kryptonplayer.core.ui.components.localContainerTransformTarget
 import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
 import dev.roxy.kryptonplayer.settings.composables.AllSettingsContent
 import dev.roxy.kryptonplayer.settings.composables.DumpLogIssueSheet
@@ -207,6 +222,15 @@ fun SettingsScreen(
         viewModel.resumePendingInstall()
     }
 
+    LaunchedEffect(showAllSettings) {
+        MediaPickerTabController.setSettingsHubVisible(!showAllSettings)
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            MediaPickerTabController.setSettingsHubVisible(true)
+        }
+    }
+
     LaunchedEffect(updateState) {
         when (val state = updateState) {
             is UpdateState.Available -> {
@@ -295,11 +319,9 @@ fun SettingsScreen(
         SettingsNetworkUrlDialog(
             onDismiss = { showNetworkStreamDialog = false },
             onDone = { url ->
-                showNetworkStreamDialog = false
                 launchNetworkStreamIntent(context, NetworkStreamPlayPayload(url = url))
             },
             onResolved = { payload ->
-                showNetworkStreamDialog = false
                 launchNetworkStreamIntent(context, payload)
             },
         )
@@ -321,6 +343,7 @@ fun SettingsScreen(
             },
             onOpenNetworkStream = {
                 isMoreMenuExpanded = false
+                NetworkStreamLaunchAnchor.clear()
                 showNetworkStreamDialog = true
             },
             onOpenDumpLog = {
@@ -355,18 +378,24 @@ fun SettingsScreen(
             targetState = showAllSettings,
             transitionSpec = {
                 if (targetState) {
-                    // Forward: Mochi Hub -> App Settings (incoming glides over receding Hub)
+                    // Exact Mochy container-transform open: App Settings expands from Hub card while Hub recedes & dims
                     ContentTransform(
-                        targetContentEnter = MochyNavTransitions.forwardEnter(),
-                        initialContentExit = MochyNavTransitions.forwardExit(),
+                        targetContentEnter = EnterTransition.None,
+                        initialContentExit = scaleOut(
+                            animationSpec = MochyContainerMotion.HomeRecedeSpring,
+                            targetScale = 0.92f,
+                        ),
                         targetContentZIndex = 1f,
                         sizeTransform = SizeTransform(clip = false),
                     )
                 } else {
-                    // Back: App Settings -> Mochi Hub (parallax return underneath departing screen)
+                    // Exact Mochy container-transform back: App Settings shrinks back into Hub card while Hub rises
                     ContentTransform(
-                        targetContentEnter = MochyNavTransitions.popEnter(),
-                        initialContentExit = MochyNavTransitions.popExit(),
+                        targetContentEnter = scaleIn(
+                            animationSpec = MochyContainerMotion.HomeReturnEase,
+                            initialScale = 0.92f,
+                        ),
+                        initialContentExit = ExitTransition.None,
                         targetContentZIndex = -1f,
                         sizeTransform = SizeTransform(clip = false),
                     )
@@ -375,36 +404,71 @@ fun SettingsScreen(
             label = "mochy_hub_settings_transition",
         ) { inAllSettings ->
             if (!inAllSettings) {
-                MochyHubContent(
-                    appName = stringResource(id = R.string.app_name),
-                    appVersion = appVersion,
-                    primaryAbi = primaryAbi,
-                    developerName = stringResource(id = R.string.app_developer),
-                    userStats = userStats,
-                    updateState = updateState,
-                    pendingUpdateInfo = pendingUpdateInfo,
-                    onOpenAllSettings = { showAllSettings = true },
-                    onSettingClick = onItemClick,
-                    onUpdateAction = handleUpdateAction,
-                    onOpenLocalVideo = { selectVideoFileLauncher.launch("video/*") },
-                    onOpenNetworkStream = { showNetworkStreamDialog = true },
-                    onOpenTelegram = { openUriSafely(HUB_TELEGRAM_URL) },
-                    onOpenGitHub = { openUriSafely(HUB_GITHUB_URL) },
-                    onNavigateToHome = onNavigateToHome,
-                    onNavigateToExplore = onNavigateToExplore,
-                    onSearchClick = onSearchClick,
-                    onOpenDumpLog = { showDumpLogSheet = true },
-                )
+                val hubDimProgress by transition.animateFloat(
+                    transitionSpec = {
+                        if (targetState == EnterExitState.PostExit) {
+                            MochyContainerMotion.HomeRecedeSpring
+                        } else {
+                            MochyContainerMotion.HomeReturnEase
+                        }
+                    },
+                    label = "hub_recede_dim",
+                ) { state -> if (state == EnterExitState.Visible) 0f else 1f }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    MochyHubContent(
+                        appName = stringResource(id = R.string.app_name),
+                        appVersion = appVersion,
+                        primaryAbi = primaryAbi,
+                        developerName = stringResource(id = R.string.app_developer),
+                        userStats = userStats,
+                        updateState = updateState,
+                        pendingUpdateInfo = pendingUpdateInfo,
+                        hubVisibilityScope = this@AnimatedContent,
+                        onOpenAllSettings = { showAllSettings = true },
+                        onSettingClick = onItemClick,
+                        onUpdateAction = handleUpdateAction,
+                        onOpenLocalVideo = { selectVideoFileLauncher.launch("video/*") },
+                        onOpenNetworkStream = { showNetworkStreamDialog = true },
+                        onOpenTelegram = { openUriSafely(HUB_TELEGRAM_URL) },
+                        onOpenGitHub = { openUriSafely(HUB_GITHUB_URL) },
+                        onNavigateToHome = onNavigateToHome,
+                        onNavigateToExplore = onNavigateToExplore,
+                        onSearchClick = onSearchClick,
+                        onOpenDumpLog = { showDumpLogSheet = true },
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawBehind {
+                                val a = hubDimProgress.coerceIn(0f, 1f) * 0.55f
+                                if (a > 0.001f) drawRect(Color.Black.copy(alpha = a))
+                            },
+                    )
+                }
             } else {
-                AllSettingsContent(
-                    appVersion = appVersion,
-                    updateState = updateState,
-                    onBackToHub = { showAllSettings = false },
-                    onItemClick = onItemClick,
-                    onUpdateAction = handleUpdateAction,
-                    onMoreMenuClick = { isMoreMenuExpanded = true },
-                    moreMenuContent = quickMenu,
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .localContainerTransformTarget(
+                            key = "hub-all-settings",
+                            visibilityScope = this@AnimatedContent,
+                            sourceCornerRadius = 22.dp,
+                        )
+                        .background(MochiSettingsColors.Canvas),
+                ) {
+                    AllSettingsContent(
+                        appVersion = appVersion,
+                        updateState = updateState,
+                        onBackToHub = {
+                            SettingsGridTransition.clearPending()
+                            showAllSettings = false
+                        },
+                        onItemClick = onItemClick,
+                        onUpdateAction = handleUpdateAction,
+                        onMoreMenuClick = { isMoreMenuExpanded = true },
+                        moreMenuContent = quickMenu,
+                    )
+                }
             }
         }
     }

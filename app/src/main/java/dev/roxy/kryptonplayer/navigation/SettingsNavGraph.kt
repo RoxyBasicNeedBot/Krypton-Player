@@ -93,7 +93,7 @@ fun NavGraphBuilder.settingsNavGraph(
         settingsScreen(
             onNavigateUp = navController::navigateUp,
             onNavigateToHome = {
-                MediaPickerTabController.openTab(MainTargetTab.HOME)
+                MediaPickerTabController.openTab(MainTargetTab.HOME, snap = true)
                 if (!navController.popBackStack(SETTINGS_ROUTE, inclusive = true)) {
                     if (!navController.popBackStack(settingsNavigationRoute, inclusive = true)) {
                         navController.navigateUp()
@@ -101,7 +101,7 @@ fun NavGraphBuilder.settingsNavGraph(
                 }
             },
             onNavigateToExplore = {
-                MediaPickerTabController.openTab(MainTargetTab.EXPLORE)
+                MediaPickerTabController.openTab(MainTargetTab.EXPLORE, snap = true)
                 if (!navController.popBackStack(SETTINGS_ROUTE, inclusive = true)) {
                     if (!navController.popBackStack(settingsNavigationRoute, inclusive = true)) {
                         navController.navigateUp()
@@ -109,7 +109,7 @@ fun NavGraphBuilder.settingsNavGraph(
                 }
             },
             onSearchClick = {
-                MediaPickerTabController.openTab(MainTargetTab.SEARCH)
+                MediaPickerTabController.openTab(MainTargetTab.SEARCH, snap = true)
                 if (!navController.popBackStack(SETTINGS_ROUTE, inclusive = true)) {
                     if (!navController.popBackStack(settingsNavigationRoute, inclusive = true)) {
                         navController.navigateUp()

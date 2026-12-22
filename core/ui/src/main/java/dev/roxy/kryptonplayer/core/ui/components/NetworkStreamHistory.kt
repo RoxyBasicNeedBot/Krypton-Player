@@ -36,7 +36,87 @@ data class NetworkStreamHistoryEntry(
     val durationMs: Long = 0L,
     val formatHint: String = "STREAM",
     val isDownloadedInApp: Boolean = false,
+    val isFavorite: Boolean = false,
+    val qualityLabel: String? = null,
 )
+
+/**
+ * Persisted Stream Engine & custom request header configuration stored privately on-device.
+ */
+data class NetworkStreamEngineConfig(
+    val customReferer: String = "",
+    val customUserAgent: String = "",
+    val autoResolveHosters: Boolean = true,
+    val hwAccelEnabled: Boolean = true,
+    val downloadNotificationsEnabled: Boolean = true,
+) {
+    fun toSafeHeadersMap(): Map<String, String> = buildMap {
+        val referer = NetworkStreamEngineStore.sanitizeReferer(customReferer)
+        val ua = NetworkStreamEngineStore.sanitizeUserAgent(customUserAgent)
+        if (referer.isNotEmpty()) put("Referer", referer)
+        if (ua.isNotEmpty()) put("User-Agent", ua)
+    }
+
+    val hasCustomHeaders: Boolean
+        get() = customReferer.isNotBlank() || customUserAgent.isNotBlank()
+}
+
+object NetworkStreamEngineStore {
+    private const val PREFS_NAME = "krypton_network_streams"
+    private const val KEY_REFERER = "engine_custom_referer"
+    private const val KEY_USER_AGENT = "engine_custom_user_agent"
+    private const val KEY_AUTO_RESOLVE = "engine_auto_resolve_hosters"
+    private const val KEY_HW_ACCEL = "engine_hw_accel"
+    private const val KEY_DOWNLOAD_NOTIFICATIONS = NetworkStreamDownloader.KEY_DOWNLOAD_NOTIFICATIONS
+    private const val MAX_UA_LENGTH = 256
+
+    private val lock = Any()
+
+    fun sanitizeReferer(raw: String): String {
+        val cleaned = raw.replace("\r", "").replace("\n", "").trim()
+        if (cleaned.isEmpty() || cleaned.contains(' ')) return ""
+        val lower = cleaned.lowercase(Locale.US)
+        if (!lower.startsWith("http://") && !lower.startsWith("https://")) return ""
+        val threat = StreamSecurityGuard.inspectRequestUrl(cleaned, blockPrivateNetwork = false)
+        return if (threat.isBlocked) "" else cleaned
+    }
+
+    fun sanitizeUserAgent(raw: String): String =
+        raw.replace("\r", "").replace("\n", "").trim().take(MAX_UA_LENGTH)
+
+    fun load(context: Context): NetworkStreamEngineConfig {
+        val appContext = context.applicationContext
+        return synchronized(lock) {
+            val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            NetworkStreamEngineConfig(
+                customReferer = sanitizeReferer(prefs.getString(KEY_REFERER, "").orEmpty()),
+                customUserAgent = sanitizeUserAgent(prefs.getString(KEY_USER_AGENT, "").orEmpty()),
+                autoResolveHosters = prefs.getBoolean(KEY_AUTO_RESOLVE, true),
+                hwAccelEnabled = prefs.getBoolean(KEY_HW_ACCEL, true),
+                downloadNotificationsEnabled = prefs.getBoolean(KEY_DOWNLOAD_NOTIFICATIONS, true),
+            )
+        }
+    }
+
+    fun save(context: Context, config: NetworkStreamEngineConfig): NetworkStreamEngineConfig {
+        val clean = config.copy(
+            customReferer = sanitizeReferer(config.customReferer),
+            customUserAgent = sanitizeUserAgent(config.customUserAgent),
+        )
+        val appContext = context.applicationContext
+        synchronized(lock) {
+            appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_REFERER, clean.customReferer)
+                .putString(KEY_USER_AGENT, clean.customUserAgent)
+                .putBoolean(KEY_AUTO_RESOLVE, clean.autoResolveHosters)
+                .putBoolean(KEY_HW_ACCEL, clean.hwAccelEnabled)
+                .putBoolean(KEY_DOWNLOAD_NOTIFICATIONS, clean.downloadNotificationsEnabled)
+                .apply()
+        }
+        return clean
+    }
+}
 
 /**
  * Safe, MODE_PRIVATE SharedPreferences history store for played network streams.
@@ -60,6 +140,7 @@ object NetworkStreamHistoryStore {
         thumbnailUrl: String? = null,
         durationMs: Long = 0L,
         formatHint: String? = null,
+        qualityLabel: String? = null,
         extractDirectPlayUrl: String? = null,
         extractHeaders: Map<String, String> = emptyMap(),
     ) {
@@ -73,6 +154,7 @@ object NetworkStreamHistoryStore {
                 thumbnailUrl = thumbnailUrl,
                 durationMs = durationMs,
                 formatHint = formatHint,
+                qualityLabel = qualityLabel,
             )
             if (thumbnailUrl.isNullOrBlank()) {
                 NetworkStreamThumbnailCache.extractAndSaveForPlayedStream(
@@ -116,6 +198,8 @@ object NetworkStreamHistoryStore {
                         ) ?: NetworkStreamThumbnailCache.getCachedThumbPath(appContext, url)
                         val lastPlayed = obj.optLong("lastPlayedAtMs", 0L)
                         val durationMs = obj.optLong("durationMs", 0L).coerceAtLeast(0L)
+                        val isFavorite = obj.optBoolean("isFavorite", false)
+                        val qualityLabel = obj.optString("qualityLabel").trim().takeIf { it.isNotBlank() }
                         add(
                             NetworkStreamHistoryEntry(
                                 url = url,
@@ -126,6 +210,8 @@ object NetworkStreamHistoryStore {
                                 durationMs = durationMs,
                                 formatHint = formatHint,
                                 isDownloadedInApp = NetworkStreamDownloader.hasInAppDownload(appContext, url, title),
+                                isFavorite = isFavorite,
+                                qualityLabel = qualityLabel,
                             ),
                         )
                     } else {
@@ -166,6 +252,7 @@ object NetworkStreamHistoryStore {
         thumbnailUrl: String? = null,
         durationMs: Long = 0L,
         formatHint: String? = null,
+        qualityLabel: String? = null,
     ): List<NetworkStreamHistoryEntry> {
         val appContext = context.applicationContext
         val normalized = StreamHostDetector.normalizeUrl(url)
@@ -185,6 +272,8 @@ object NetworkStreamHistoryStore {
                 ?: deriveHostLabel(url = normalized, hostKind = hostKind)
             val resolvedFormat = formatHint?.trim()?.takeIf { it.isNotBlank() }
                 ?: deriveFormatHint(url = normalized, hostKind = hostKind)
+            val resolvedQuality = qualityLabel?.trim()?.takeIf { it.isNotBlank() }
+                ?: existing?.qualityLabel
             val cachedLocalThumb = NetworkStreamThumbnailCache.getCachedThumbPath(appContext, normalized)
             val resolvedThumb = cachedLocalThumb
                 ?: safeIncomingThumb
@@ -200,10 +289,31 @@ object NetworkStreamHistoryStore {
                 durationMs = resolvedDuration,
                 formatHint = resolvedFormat,
                 isDownloadedInApp = NetworkStreamDownloader.hasInAppDownload(appContext, normalized, resolvedTitle),
+                isFavorite = existing?.isFavorite ?: false,
+                qualityLabel = resolvedQuality,
             )
             val updated = (listOf(updatedEntry) + current.filterNot { canonicalUrlKey(it.url) == key })
                 .take(MAX_ITEMS)
             saveLocked(appContext, updated)
+            updated
+        }
+    }
+
+    fun toggleFavorite(context: Context, url: String): List<NetworkStreamHistoryEntry> {
+        val appContext = context.applicationContext
+        val key = canonicalUrlKey(url)
+        return synchronized(storeLock) {
+            val current = load(appContext)
+            var changed = false
+            val updated = current.map { entry ->
+                if (canonicalUrlKey(entry.url) == key) {
+                    changed = true
+                    entry.copy(isFavorite = !entry.isFavorite)
+                } else {
+                    entry
+                }
+            }
+            if (changed) saveLocked(appContext, updated)
             updated
         }
     }
@@ -279,6 +389,12 @@ object NetworkStreamHistoryStore {
                         put("durationMs", entry.durationMs)
                     }
                     put("formatHint", entry.formatHint)
+                    if (entry.isFavorite) {
+                        put("isFavorite", true)
+                    }
+                    if (!entry.qualityLabel.isNullOrBlank()) {
+                        put("qualityLabel", entry.qualityLabel)
+                    }
                 },
             )
         }

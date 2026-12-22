@@ -16,7 +16,15 @@ object JsUnpacker {
     private val POSTER_META_REGEX = Regex("""<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
     private val JW_IMAGE_REGEX = Regex("""["']?image["']?\s*:\s*["'](https?://[^"']+)["']""", RegexOption.IGNORE_CASE)
     private val STREAMTAPE_LINK_VAR_REGEX = Regex(
-        """document\.getElementById\(\s*['"](?:robotlink|norobotlink|ideoolink|botlink)['"]\s*\)\.innerHTML\s*=\s*([^;\n<]+)""",
+        """(?:document\.)?getElementById\(\s*['"][^'"]+['"]\s*\)\s*\.innerHTML\s*=\s*([^;\n<]+)""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val STREAMTAPE_DIV_TOKEN_BASE_REGEX = Regex(
+        """id=["'](?:no)?robotlink["'][^>]*>([^<]*get_video\?[^<]*token=)[^&<]*""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val STREAMTAPE_INNER_TOKEN_REGEX = Regex(
+        """getElementById\(\s*['"](?:no)?robotlink['"]\s*\)\s*\.innerHTML\s*=.*?token=([\w-]+)""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -125,28 +133,43 @@ object JsUnpacker {
     /**
      * Evaluates Streamtape's obfuscated JS string expression, e.g.:
      * `document.getElementById('robotlink').innerHTML = '//streamtape.com/get_video?id=' + ('xyzabc').substring(3)`
+     * Matches any element ID (following ResolveURL `streamtape.py`) and scans from the last assignment
+     * backward so real scripts beat earlier decoy assignments.
      */
-    fun extractStreamtapeUrl(html: String): String? {
-        STREAMTAPE_LINK_VAR_REGEX.findAll(html).forEach { match ->
-            val expr = match.groupValues[1].trim()
-            val evaluated = evaluateJsStringExpr(expr)
-            if (!evaluated.isNullOrBlank() && ("get_video" in evaluated || "streamtape" in evaluated || "//" in evaluated)) {
-                val normalized = when {
-                    evaluated.startsWith("//") -> "https:$evaluated"
-                    evaluated.startsWith("http://") || evaluated.startsWith("https://") -> evaluated
-                    evaluated.startsWith("/") -> "https://streamtape.com$evaluated"
-                    else -> "https://$evaluated"
-                }
-                return if ("&stream=1" in normalized || "?stream=1" in normalized) {
-                    normalized
-                } else if ("?" in normalized) {
-                    "$normalized&stream=1"
-                } else {
-                    normalized
-                }
+    fun extractStreamtapeUrl(html: String, pageOrigin: String = "https://streamtape.com"): String? {
+        val evaluatedCandidates = STREAMTAPE_LINK_VAR_REGEX.findAll(html)
+            .toList()
+            .asReversed()
+            .mapNotNull { match ->
+                val expr = match.groupValues[1].trim()
+                evaluateJsStringExpr(expr)?.takeIf { it.isNotBlank() }
             }
+        val preferred = evaluatedCandidates.firstOrNull { "get_video" in it || "token=" in it }
+            ?: evaluatedCandidates.firstOrNull { "streamtape" in it || "//" in it }
+            ?: extractStreamtapeDivTokenFallback(html)
+            ?: return null
+        val origin = pageOrigin.trimEnd('/').ifBlank { "https://streamtape.com" }
+        val normalized = when {
+            preferred.startsWith("//") -> "https:$preferred"
+            preferred.startsWith("http://") || preferred.startsWith("https://") -> preferred
+            preferred.startsWith("/") -> "$origin$preferred"
+            else -> "https://$preferred"
         }
-        return null
+        return if ("&stream=1" in normalized || "?stream=1" in normalized) {
+            normalized
+        } else if ("?" in normalized) {
+            "$normalized&stream=1"
+        } else {
+            normalized
+        }
+    }
+
+    private fun extractStreamtapeDivTokenFallback(html: String): String? {
+        val base = STREAMTAPE_DIV_TOKEN_BASE_REGEX.findAll(html).lastOrNull()?.groupValues?.getOrNull(1)?.trim()
+            ?: return null
+        val token = STREAMTAPE_INNER_TOKEN_REGEX.findAll(html).lastOrNull()?.groupValues?.getOrNull(1)?.trim()
+            ?: return null
+        return "$base$token"
     }
 
     /**
@@ -189,33 +212,41 @@ object JsUnpacker {
         var current = baseValue
         while (remainder.isNotEmpty()) {
             if (!remainder.startsWith(".")) return null
-            val methodMatch = Regex("""^\.(substring|slice)\(\s*(-?\d+)(?:\s*,\s*(-?\d+))?\s*\)""").find(remainder)
+            val methodMatch = Regex("""^\.(substring|slice|substr)\(\s*(-?\d+)(?:\s*,\s*(-?\d+))?\s*\)""").find(remainder)
                 ?: return null
             val method = methodMatch.groupValues[1]
             val arg1 = methodMatch.groupValues[2].toIntOrNull() ?: return null
             val arg2 = methodMatch.groupValues.getOrNull(3)?.takeIf { it.isNotEmpty() }?.toIntOrNull()
 
-            current = applyJsSliceOrSubstring(current, method == "slice", arg1, arg2)
+            current = applyJsSliceOrSubstring(current, method, arg1, arg2)
             remainder = remainder.substring(methodMatch.range.last + 1).trim()
         }
         return current
     }
 
-    private fun applyJsSliceOrSubstring(value: String, isSlice: Boolean, startRaw: Int, endRaw: Int?): String {
+    private fun applyJsSliceOrSubstring(value: String, method: String, startRaw: Int, endRaw: Int?): String {
         val len = value.length
-        return if (isSlice) {
-            val start = (if (startRaw < 0) len + startRaw else startRaw).coerceIn(0, len)
-            val end = if (endRaw == null) len else (if (endRaw < 0) len + endRaw else endRaw).coerceIn(0, len)
-            if (start >= end) "" else value.substring(start, end)
-        } else {
-            var start = startRaw.coerceIn(0, len)
-            var end = (endRaw ?: len).coerceIn(0, len)
-            if (start > end) {
-                val tmp = start
-                start = end
-                end = tmp
+        return when (method) {
+            "slice" -> {
+                val start = (if (startRaw < 0) len + startRaw else startRaw).coerceIn(0, len)
+                val end = if (endRaw == null) len else (if (endRaw < 0) len + endRaw else endRaw).coerceIn(0, len)
+                if (start >= end) "" else value.substring(start, end)
             }
-            value.substring(start, end)
+            "substr" -> {
+                val start = (if (startRaw < 0) len + startRaw else startRaw).coerceIn(0, len)
+                val end = if (endRaw == null) len else (start + endRaw.coerceAtLeast(0)).coerceIn(0, len)
+                if (start >= end) "" else value.substring(start, end)
+            }
+            else -> {
+                var start = startRaw.coerceIn(0, len)
+                var end = (endRaw ?: len).coerceIn(0, len)
+                if (start > end) {
+                    val tmp = start
+                    start = end
+                    end = tmp
+                }
+                value.substring(start, end)
+            }
         }
     }
 

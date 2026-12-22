@@ -14,6 +14,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -129,7 +130,9 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -168,8 +171,12 @@ import dev.roxy.kryptonplayer.core.ui.components.MochyNavigationDock
 import dev.roxy.kryptonplayer.core.ui.components.MochyPromptButton
 import dev.roxy.kryptonplayer.core.ui.components.MochyPromptButtonState
 import dev.roxy.kryptonplayer.core.ui.components.MochyScrollBlurHeader
+import dev.roxy.kryptonplayer.core.ui.components.NetworkStreamLaunchAnchor
 import dev.roxy.kryptonplayer.core.ui.components.NextDialog
 import dev.roxy.kryptonplayer.core.ui.components.RoundedHighlight
+import dev.roxy.kryptonplayer.core.ui.components.SettingsGridTransition
+import dev.roxy.kryptonplayer.core.ui.components.containerTransformSource
+import dev.roxy.kryptonplayer.core.ui.components.localContainerTransformSource
 import dev.roxy.kryptonplayer.core.ui.components.mochyItemPress
 import dev.roxy.kryptonplayer.core.ui.components.toPromptButtonState
 import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
@@ -180,6 +187,12 @@ import dev.roxy.kryptonplayer.settings.HubUserStatsSummary
 import dev.roxy.kryptonplayer.settings.Setting
 import dev.roxy.kryptonplayer.settings.contributors.ContributorUiModel
 import dev.roxy.kryptonplayer.settings.contributors.GitHubContributorsRepository
+import dev.roxy.kryptonplayer.settings.navigation.aboutPreferencesNavigationRoute
+import dev.roxy.kryptonplayer.settings.navigation.appearancePreferencesNavigationRoute
+import dev.roxy.kryptonplayer.settings.navigation.audioPreferencesNavigationRoute
+import dev.roxy.kryptonplayer.settings.navigation.discordPreferencesNavigationRoute
+import dev.roxy.kryptonplayer.settings.navigation.statsPreferencesNavigationRoute
+import dev.roxy.kryptonplayer.settings.navigation.storagePreferencesNavigationRoute
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -244,6 +257,7 @@ fun MochyHubContent(
     onNavigateToExplore: () -> Unit,
     onSearchClick: () -> Unit,
     onOpenDumpLog: () -> Unit = {},
+    hubVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -252,6 +266,7 @@ fun MochyHubContent(
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
     val backdrop = rememberBackdrop(MochyV10Tokens.Canvas)
+    var netStreamCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     val profilePrefs = remember {
         context.getSharedPreferences("krypton_profile_prefs", Context.MODE_PRIVATE)
@@ -369,6 +384,7 @@ fun MochyHubContent(
                 },
                 onOpenAbout = {
                     showContributorsSheet = false
+                    SettingsGridTransition.clearPending()
                     onSettingClick(Setting.ABOUT)
                 },
                 onClose = { showContributorsSheet = false },
@@ -401,6 +417,7 @@ fun MochyHubContent(
                 },
                 onOpenDiscord = {
                     showSupportSheet = false
+                    SettingsGridTransition.clearPending()
                     onSettingClick(Setting.DISCORD)
                 },
                 onOpenDumpLog = {
@@ -409,6 +426,7 @@ fun MochyHubContent(
                 },
                 onOpenAbout = {
                     showSupportSheet = false
+                    SettingsGridTransition.clearPending()
                     onSettingClick(Setting.ABOUT)
                 },
                 onOpenMochyRepo = {
@@ -901,6 +919,7 @@ fun MochyHubContent(
                                 Surface(
                                     onClick = {
                                         collapseHeader()
+                                        SettingsGridTransition.clearPending()
                                         onSettingClick(Setting.STATS)
                                     },
                                     shape = CircleShape,
@@ -987,8 +1006,14 @@ fun MochyHubContent(
                                 // Section A: Quick actions (Mochi v10.4.0 "What you want to do?")
                                 HubSectionHeading(text = "What you want to do?")
 
-                                // Featured App Settings Banner (Mochi v10.4.0 MascotBannerCard rhythm)
-                                HubAppSettingsBannerCard(onClick = onOpenAllSettings)
+                                // Featured App Settings Banner (morphs smoothly into All Settings & back)
+                                HubAppSettingsBannerCard(
+                                    onClick = {
+                                        SettingsGridTransition.clearPending()
+                                        onOpenAllSettings()
+                                    },
+                                    visibilityScope = hubVisibilityScope,
+                                )
 
                                 Spacer(modifier = Modifier.height(12.dp))
 
@@ -1012,19 +1037,27 @@ fun MochyHubContent(
                                         label = "Network stream",
                                         subtitle = "HLS, DASH & direct URL",
                                         animation = SettingsIconAnimation.PULSE,
-                                        onClick = onOpenNetworkStream,
+                                        onClick = {
+                                            NetworkStreamLaunchAnchor.record(netStreamCoords, HubCardCornerDp)
+                                            onOpenNetworkStream()
+                                        },
                                         modifier = Modifier
                                             .weight(1f)
+                                            .onGloballyPositioned { netStreamCoords = it }
                                             .testTag("hub_quick_network_stream"),
                                     )
                                 }
 
                                 Spacer(modifier = Modifier.height(12.dp))
 
-                                // Watching Stats Card (Mochi v10.4.0 RepoFiguresCard rhythm!)
+                                // Watching Stats Card (expands smoothly into Stats & shrinks back)
                                 HubWatchingStatsCard(
                                     userStats = userStats,
-                                    onClick = { onSettingClick(Setting.STATS) },
+                                    transformKey = SettingsGridTransition.cardTransformKey(statsPreferencesNavigationRoute),
+                                    onClick = {
+                                        SettingsGridTransition.arm(statsPreferencesNavigationRoute)
+                                        onSettingClick(Setting.STATS)
+                                    },
                                 )
 
                                 Spacer(modifier = Modifier.height(26.dp))
@@ -1039,7 +1072,10 @@ fun MochyHubContent(
                                     updateState = updateState,
                                     pendingUpdateInfo = pendingUpdateInfo,
                                     onUpdateClick = onUpdateAction,
-                                    onAboutClick = { onSettingClick(Setting.ABOUT) },
+                                    onAboutClick = {
+                                        SettingsGridTransition.clearPending()
+                                        onSettingClick(Setting.ABOUT)
+                                    },
                                 )
 
                                 Spacer(modifier = Modifier.height(12.dp))
@@ -1074,9 +1110,13 @@ fun MochyHubContent(
 
                                 Spacer(modifier = Modifier.height(12.dp))
 
-                                // Discord Rich Presence Banner Card (Mochi v10.4.0 Discord banner rhythm)
+                                // Discord Rich Presence Banner Card (expands smoothly into Discord RPC & shrinks back)
                                 HubDiscordBannerCard(
-                                    onClick = { onSettingClick(Setting.DISCORD) },
+                                    transformKey = SettingsGridTransition.cardTransformKey(discordPreferencesNavigationRoute),
+                                    onClick = {
+                                        SettingsGridTransition.arm(discordPreferencesNavigationRoute)
+                                        onSettingClick(Setting.DISCORD)
+                                    },
                                 )
 
                                 Spacer(modifier = Modifier.height(12.dp))
@@ -1092,7 +1132,11 @@ fun MochyHubContent(
                                             subtitle = "AMOLED, dock & style",
                                             iconRes = SettingsR.drawable.mochy10_palette,
                                             testTag = "hub_tile_appearance",
-                                            onClick = { onSettingClick(Setting.APPEARANCE) },
+                                            transformKey = SettingsGridTransition.cardTransformKey(appearancePreferencesNavigationRoute),
+                                            onClick = {
+                                                SettingsGridTransition.arm(appearancePreferencesNavigationRoute)
+                                                onSettingClick(Setting.APPEARANCE)
+                                            },
                                             modifier = Modifier.weight(1f),
                                         )
                                         HubShortcutTile(
@@ -1100,7 +1144,10 @@ fun MochyHubContent(
                                             subtitle = "Telegram Cloud sync",
                                             iconRes = SettingsR.drawable.mochy10_cast_connected,
                                             testTag = "hub_tile_watch_party",
-                                            onClick = { onSettingClick(Setting.WATCH_PARTY) },
+                                            onClick = {
+                                                SettingsGridTransition.clearPending()
+                                                onSettingClick(Setting.WATCH_PARTY)
+                                            },
                                             modifier = Modifier.weight(1f),
                                         )
                                     }
@@ -1113,7 +1160,11 @@ fun MochyHubContent(
                                             subtitle = "Volume boost & tracks",
                                             iconRes = SettingsR.drawable.mochy10_equalizer,
                                             testTag = "hub_tile_audio",
-                                            onClick = { onSettingClick(Setting.AUDIO) },
+                                            transformKey = SettingsGridTransition.cardTransformKey(audioPreferencesNavigationRoute),
+                                            onClick = {
+                                                SettingsGridTransition.arm(audioPreferencesNavigationRoute)
+                                                onSettingClick(Setting.AUDIO)
+                                            },
                                             modifier = Modifier.weight(1f),
                                         )
                                         HubShortcutTile(
@@ -1121,7 +1172,11 @@ fun MochyHubContent(
                                             subtitle = "Cache & downloads",
                                             iconRes = SettingsR.drawable.mochy10_storage,
                                             testTag = "hub_tile_storage",
-                                            onClick = { onSettingClick(Setting.STORAGE) },
+                                            transformKey = SettingsGridTransition.cardTransformKey(storagePreferencesNavigationRoute),
+                                            onClick = {
+                                                SettingsGridTransition.arm(storagePreferencesNavigationRoute)
+                                                onSettingClick(Setting.STORAGE)
+                                            },
                                             modifier = Modifier.weight(1f),
                                         )
                                     }
@@ -1136,7 +1191,11 @@ fun MochyHubContent(
                                         openHubUrlSafely(uriHandler, KRYPTON_GITHUB_ISSUES_URL, context)
                                     },
                                     onOpenTelegram = onOpenTelegram,
-                                    onOpenAbout = { onSettingClick(Setting.ABOUT) },
+                                    aboutTransformKey = SettingsGridTransition.cardTransformKey(aboutPreferencesNavigationRoute),
+                                    onOpenAbout = {
+                                        SettingsGridTransition.arm(aboutPreferencesNavigationRoute)
+                                        onSettingClick(Setting.ABOUT)
+                                    },
                                     onOpenContributors = { showContributorsSheet = true },
                                 )
 
@@ -1302,24 +1361,7 @@ fun MochyHubContent(
             }
         }
 
-        // ---- 4. Progressive Bottom Vignette & Floating GPU-Blurred Navigation Dock ----
-        MochyBottomBlurScrim(
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
-        MochyNavigationDock(
-            selectedTabIndex = 3,
-            onTabSelected = { index ->
-                when (index) {
-                    0 -> onNavigateToHome()
-                    1 -> onSearchClick()
-                    2 -> onNavigateToExplore()
-                    3 -> Unit
-                }
-            },
-            onSearchDoubleTap = onSearchClick,
-            backdrop = backdrop,
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
+        // Bottom dock & scrim are hoisted to MainActivity so tab switching stays pinned with zero duplicate blurs.
     }
 }
 
@@ -1723,13 +1765,27 @@ private fun HubSectionHeading(text: String) {
  * preserving the bottom-anchored `app_settings_character` animation slot.
  */
 @Composable
-private fun HubAppSettingsBannerCard(onClick: () -> Unit) {
+private fun HubAppSettingsBannerCard(
+    onClick: () -> Unit,
+    visibilityScope: AnimatedVisibilityScope? = null,
+) {
     val interaction = remember { MutableInteractionSource() }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .height(98.dp)
+            .then(
+                if (visibilityScope != null) {
+                    Modifier.localContainerTransformSource(
+                        key = "hub-all-settings",
+                        visibilityScope = visibilityScope,
+                        cornerRadius = HubCardCornerDp,
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .mochyTactilePress(interaction)
             .clip(HubPageCardShape)
             .background(MochyV10Tokens.PageCard)
@@ -1903,6 +1959,7 @@ private fun HubActionTile(
 @Composable
 private fun HubWatchingStatsCard(
     userStats: HubUserStatsSummary,
+    transformKey: String? = null,
     onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -1919,6 +1976,16 @@ private fun HubWatchingStatsCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (transformKey != null) {
+                    Modifier.containerTransformSource(
+                        key = transformKey,
+                        cornerRadius = HubCardCornerDp,
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .mochyTactilePress(interaction)
             .clip(HubPageCardShape)
             .background(if (isPressed) MochyV10Tokens.PageCardPressed else MochyV10Tokens.PageCard)
@@ -2488,13 +2555,26 @@ private fun HubDumpLogTriangleTile(
  * Discord Rich Presence Banner Card in Mochi v10.4.0's compact horizontal banner style.
  */
 @Composable
-private fun HubDiscordBannerCard(onClick: () -> Unit) {
+private fun HubDiscordBannerCard(
+    transformKey: String? = null,
+    onClick: () -> Unit,
+) {
     val interaction = remember { MutableInteractionSource() }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .height(86.dp)
+            .then(
+                if (transformKey != null) {
+                    Modifier.containerTransformSource(
+                        key = transformKey,
+                        cornerRadius = HubCardCornerDp,
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .mochyTactilePress(interaction)
             .clip(HubPageCardShape)
             .background(MochyV10Tokens.PageCard)
@@ -2563,6 +2643,7 @@ private fun HubShortcutTile(
     testTag: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    transformKey: String? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val isPressed by interaction.collectIsPressedAsState()
@@ -2570,6 +2651,16 @@ private fun HubShortcutTile(
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier
+            .then(
+                if (transformKey != null) {
+                    Modifier.containerTransformSource(
+                        key = transformKey,
+                        cornerRadius = HubCardCornerDp,
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .mochyTactilePress(interaction)
             .clip(HubPageCardShape)
             .background(if (isPressed) MochyV10Tokens.PageCardPressed else MochyV10Tokens.PageCard)
@@ -2643,6 +2734,7 @@ private fun HubCommunityStarCard(
     onOpenTelegram: () -> Unit,
     onOpenAbout: () -> Unit,
     onOpenContributors: () -> Unit,
+    aboutTransformKey: String? = null,
 ) {
     Column(
         modifier = Modifier
@@ -2730,7 +2822,18 @@ private fun HubCommunityStarCard(
                 label = "About",
                 iconRes = SettingsR.drawable.mochy10_info,
                 onClick = onOpenAbout,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .then(
+                        if (aboutTransformKey != null) {
+                            Modifier.containerTransformSource(
+                                key = aboutTransformKey,
+                                cornerRadius = 13.dp,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
             )
         }
     }
