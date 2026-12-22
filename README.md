@@ -373,7 +373,7 @@ License    : GNU Affero General Public License v3.0
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **23** | **10** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[1](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 22, 2026 • 08:04 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 22, 2026 • 08:21 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -384,11 +384,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`8ef0039`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8ef0039fad5af44984ef9d16cb4d062a76f88fab) | docs(readme): restore latest README.md, assets, and update_readme.py... | `@RoxyBasicNeedBot` | Dec 22, 2026 |
+| [`0bcc0fc`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/0bcc0fc9087fd484d6c6066c36f2cd858c917aad) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 22, 2026 |
+| [`35735c3`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/35735c3aebf2c55a94991218f21590c8bd560851) | revert: restore main to 620025d (v0.16.119) | `@RoxyBasicNeedBot` | Dec 22, 2026 |
+| [`c564cb5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c564cb53db2ef997045fa55339259bb016ef6e3c) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 22, 2026 |
 | [`155d998`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/155d99806bc9bf3cb1a36f585b3955c7a3d39c17) | fix(tdlib,reels,mpv): revert d312ca6 Telegram/PlaybackSession edits a... | `@RoxyBasicNeedBot` | Dec 22, 2026 |
-| [`ecb3f9f`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/ecb3f9fb5580dd9f65da76131d39a89199d46c8b) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 22, 2026 |
-| [`922de26`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/922de2679113b9eb37cc57bbf176236237c4c6cc) | fix(ui): import VelocityTracker.addPointerInputChange extension in Mo... | `@RoxyBasicNeedBot` | Dec 22, 2026 |
-| [`1bea28d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/1bea28d47c3a4f5983fd559d3b6ab8dbf4d9a190) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 22, 2026 |
-| [`25b7807`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/25b7807dd1b7b7d905ea64ee6cf2271fc2239f46) | fix(downloader): declare download id before coroutine launch | `@RoxyBasicNeedBot` | Dec 22, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
