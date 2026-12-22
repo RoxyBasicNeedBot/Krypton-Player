@@ -453,8 +453,8 @@ object NetworkStreamDownloader {
             NetworkStreamDownloadService.start(appContext)
         }
 
+        val id = item.id
         val job = scope.launch {
-            val id = item.id
             try {
                 var activeDirectUrl = item.directUrl.ifBlank { item.sourceUrl }
                 var activeHeaders = item.headers
