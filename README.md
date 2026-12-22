@@ -373,7 +373,7 @@ License    : GNU Affero General Public License v3.0
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **23** | **10** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[1](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 22, 2026 • 06:05 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 22, 2026 • 06:19 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -384,11 +384,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`25b7807`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/25b7807dd1b7b7d905ea64ee6cf2271fc2239f46) | fix(downloader): declare download id before coroutine launch | `@RoxyBasicNeedBot` | Dec 22, 2026 |
+| [`138c5d5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/138c5d52a7e48517ee5afccabffc64ae54e4192e) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 22, 2026 |
 | [`dcf3094`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/dcf3094c8911f88cb855b6b0e21b5acb611f75f7) | fix: harden TDLib/stream downloads, add bg service, fix return nav, p... | `@RoxyBasicNeedBot` | Dec 22, 2026 |
 | [`17328bd`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/17328bd73881a96f5fa016f3f370c79008cb873d) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 22, 2026 |
 | [`3327414`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/3327414ed9a439e5d5ed48b6794faf15deef368a) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 22, 2026 |
-| [`a885bc3`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a885bc327769c9a9eb99c8558134d56f71563745) | fix(extractor,player,ui): align Streamtape/DoodStream with ResolveURL... | `@RoxyBasicNeedBot` | Dec 22, 2026 |
-| [`c2bffab`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c2bffab556a2e4cd543e201215beded0242ee3d6) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 21, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
