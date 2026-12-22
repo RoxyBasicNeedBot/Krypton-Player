@@ -61,7 +61,7 @@ class ControlsVisibilityState(
         autoHideControls(duration)
     }
 
-    fun setSeekbarInteracting(interacting: Boolean) {
+    fun updateSeekbarInteracting(interacting: Boolean) {
         if (isSeekbarInteracting == interacting) {
             if (interacting) autoHideControlsJob?.cancel()
             return

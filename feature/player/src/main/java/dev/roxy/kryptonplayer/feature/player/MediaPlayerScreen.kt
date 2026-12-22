@@ -667,14 +667,14 @@ fun MediaPlayerScreen(
                                     videoContentScale = videoZoomAndContentScaleState.videoContentScale,
                                     isPipSupported = pictureInPictureState.isPipSupported,
                                     onSeek = { pos ->
-                                        controlsVisibilityState.setSeekbarInteracting(true)
+                                        controlsVisibilityState.updateSeekbarInteracting(true)
                                         seekGestureState.onSeek(pos)
                                     },
                                     onSeekEnd = {
                                         seekGestureState.onSeekEnd()
-                                        controlsVisibilityState.setSeekbarInteracting(false)
+                                        controlsVisibilityState.updateSeekbarInteracting(false)
                                     },
-                                    onSeekbarInteractionChanged = controlsVisibilityState::setSeekbarInteracting,
+                                    onSeekbarInteractionChanged = controlsVisibilityState::updateSeekbarInteracting,
                                     onRotateClick = rotationState::rotate,
                                     onPlayInBackgroundClick = onPlayInBackgroundClick,
                                     onPlaylistClick = {
