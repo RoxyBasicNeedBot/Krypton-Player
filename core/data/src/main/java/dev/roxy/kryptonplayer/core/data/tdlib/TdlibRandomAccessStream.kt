@@ -1025,7 +1025,11 @@ class TdlibRandomAccessStream(
         }
 
         override fun read(b: ByteArray, off: Int, len: Int): Int {
-            return this@TdlibRandomAccessStream.read(b, off, len)
+            if (len == 0) return 0
+            while (true) {
+                val n = this@TdlibRandomAccessStream.read(b, off, len)
+                if (n != 0) return n
+            }
         }
 
         override fun close() {

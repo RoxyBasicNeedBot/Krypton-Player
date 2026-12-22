@@ -153,7 +153,6 @@ fun TelegramRoute(
     val isLinking by viewModel.isLinking.collectAsState()
     val linkError by viewModel.linkError.collectAsState()
     val context = LocalContext.current
-    val routeCoroutineScope = rememberCoroutineScope()
 
     // Watch Party UI states
     var showJoinDialog by remember { mutableStateOf(false) }
@@ -226,14 +225,7 @@ fun TelegramRoute(
             onNavigateUp = onNavigateUp,
             onPlayVideo = { uri, title -> onPlayVideo(uri, title, null, null) },
             onImageClick = onImageClick,
-            onReelsClick = { videos, startIndex, title ->
-                routeCoroutineScope.launch {
-                    val resolvedVideos = withContext(Dispatchers.IO) {
-                        viewModel.resolveVideosForReels(videos)
-                    }
-                    onReelsClick(resolvedVideos, startIndex, title)
-                }
-            },
+            onReelsClick = onReelsClick,
             onRefresh = { 
                 viewModel.fetchVideos()
                 viewModel.fetchChannels()

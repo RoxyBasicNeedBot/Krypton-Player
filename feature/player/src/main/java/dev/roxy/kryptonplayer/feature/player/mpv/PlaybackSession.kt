@@ -80,8 +80,6 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
     private var assetsCopied = false
     private var defaultUserAgent: String? = null
     private var appliedUserAgent: String? = null
-    private var appliedReferer: String = ""
-    private var appliedExtraHeaders: String = ""
 
     private var seekAudioGuardToken = 0L
     private var seekAudioGuardPreviousMute: Boolean? = null
@@ -159,8 +157,6 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
             appliedLoopbackStreamMode = null
             defaultUserAgent = null
             appliedUserAgent = null
-            appliedReferer = ""
-            appliedExtraHeaders = ""
             clearSeekAudioGuardLocked(restoreMute = false)
             clearTransitionAudioGuardLocked(restoreMute = false)
             updateState { it.copy(phase = PlaybackPhase.INITIALIZING, error = null) }
@@ -352,10 +348,7 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
         val referer = sanitizedHeaders.firstOrNull {
             it.first.equals("referer", ignoreCase = true) || it.first.equals("referrer", ignoreCase = true)
         }?.second.orEmpty()
-        if (referer != appliedReferer) {
-            runCatching { MPVLib.setPropertyString("referrer", referer) }
-            appliedReferer = referer
-        }
+        runCatching { MPVLib.setPropertyString("referrer", referer) }
 
         val extraHeaders = sanitizedHeaders
             .filterNot {
@@ -364,10 +357,7 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
                     it.first.equals("referrer", ignoreCase = true)
             }
             .joinToString(",") { "${it.first}: ${it.second}" }
-        if (extraHeaders != appliedExtraHeaders) {
-            runCatching { MPVLib.setPropertyString("http-header-fields", extraHeaders) }
-            appliedExtraHeaders = extraHeaders
-        }
+        runCatching { MPVLib.setPropertyString("http-header-fields", extraHeaders) }
         runCatching { MPVLib.setPropertyString("force-media-title", title) }
 
         if (!_state.value.surfaceAttached) {
