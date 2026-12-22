@@ -53,13 +53,31 @@ class ControlsVisibilityState(
     var controlsLocked: Boolean by mutableStateOf(false)
         private set
 
+    var isSeekbarInteracting: Boolean by mutableStateOf(false)
+        private set
+
     fun showControls(duration: Duration = hideAfter) {
         controlsVisible = true
         autoHideControls(duration)
     }
 
+    fun setSeekbarInteracting(interacting: Boolean) {
+        if (isSeekbarInteracting == interacting) {
+            if (interacting) autoHideControlsJob?.cancel()
+            return
+        }
+        isSeekbarInteracting = interacting
+        if (interacting) {
+            autoHideControlsJob?.cancel()
+            controlsVisible = true
+        } else if (controlsVisible && !controlsLocked) {
+            autoHideControls(hideAfter)
+        }
+    }
+
     fun hideControls() {
         autoHideControlsJob?.cancel()
+        isSeekbarInteracting = false
         controlsVisible = false
     }
 
@@ -72,6 +90,7 @@ class ControlsVisibilityState(
     }
 
     fun lockControls() {
+        isSeekbarInteracting = false
         controlsLocked = true
     }
 
@@ -81,11 +100,11 @@ class ControlsVisibilityState(
     }
 
     suspend fun observe() {
-        if (player.state.value.isPlaying) {
+        if (player.state.value.isPlaying && !isSeekbarInteracting) {
             autoHideControls()
         }
         player.events.collect { event ->
-            if (event is PlaybackEvent.IsPlayingChanged && event.isPlaying) {
+            if (event is PlaybackEvent.IsPlayingChanged && event.isPlaying && !isSeekbarInteracting) {
                 autoHideControls()
             }
         }
@@ -93,9 +112,10 @@ class ControlsVisibilityState(
 
     private fun autoHideControls(duration: Duration = hideAfter) {
         autoHideControlsJob?.cancel()
+        if (isSeekbarInteracting) return
         autoHideControlsJob = scope.launch {
             delay(duration)
-            if (player.state.value.isPlaying) {
+            if (player.state.value.isPlaying && !isSeekbarInteracting) {
                 controlsVisible = false
             }
         }

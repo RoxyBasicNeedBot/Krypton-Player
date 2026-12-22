@@ -64,6 +64,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -81,6 +82,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -147,6 +150,7 @@ fun ControlsBottomView(
     onToggleLike: () -> Unit = {},
     onSeek: (Long) -> Unit,
     onSeekEnd: () -> Unit,
+    onSeekbarInteractionChanged: (Boolean) -> Unit = {},
     sliderStyle: String = "STANDARD",
     showThumbnails: Boolean = false,
     thumbnailState: SeekbarThumbnailState? = null,
@@ -218,6 +222,7 @@ fun ControlsBottomView(
             duration = mediaPresentationState.duration.toFloat(),
             onSeek = { onSeek(it.toLong()) },
             onSeekFinished = { onSeekEnd() },
+            onInteractionChanged = onSeekbarInteractionChanged,
             sliderStyle = sliderStyle,
             isPlaying = mediaPresentationState.isPlaying,
             showThumbnails = showThumbnails,
@@ -453,6 +458,7 @@ private fun PlayerSeekbar(
     duration: Float,
     onSeek: (Float) -> Unit,
     onSeekFinished: () -> Unit,
+    onInteractionChanged: (Boolean) -> Unit = {},
     sliderStyle: String,
     isPlaying: Boolean,
     showThumbnails: Boolean = false,
@@ -460,10 +466,18 @@ private fun PlayerSeekbar(
     skipSegments: List<SkipSegment> = emptyList(),
 ) {
     var isScrubbing by remember { mutableStateOf(false) }
+    var isTouchingSlider by remember { mutableStateOf(false) }
+    val currentOnInteractionChanged by rememberUpdatedState(onInteractionChanged)
     var scrubPosition by remember { mutableFloatStateOf(0f) }
     var sliderSize by remember { mutableStateOf(IntSize.Zero) }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
+
+    DisposableEffect(Unit) {
+        onDispose {
+            currentOnInteractionChanged(false)
+        }
+    }
 
     // Request thumbnail when scrubbing
     LaunchedEffect(isScrubbing, scrubPosition) {
@@ -486,14 +500,30 @@ private fun PlayerSeekbar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .onGloballyPositioned { sliderSize = it.size }
+                        // Pause controls auto-hide immediately on touch down and keep paused until lift
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    val anyPressed = event.changes.any { it.pressed }
+                                    if (anyPressed != isTouchingSlider) {
+                                        isTouchingSlider = anyPressed
+                                        currentOnInteractionChanged(anyPressed || isScrubbing)
+                                    }
+                                }
+                            }
+                        }
                 ) {
                 val wrappedOnValueChange: (Float) -> Unit = { value ->
                     isScrubbing = true
                     scrubPosition = value
+                    currentOnInteractionChanged(true)
                     onSeek(value)
                 }
                 val wrappedOnFinished: () -> Unit = {
                     isScrubbing = false
+                    isTouchingSlider = false
+                    currentOnInteractionChanged(false)
                     thumbnailState?.clearThumbnail()
                     onSeekFinished()
                 }

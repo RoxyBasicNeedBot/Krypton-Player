@@ -95,6 +95,9 @@ class TapGestureState(
         }
 
         val snap = player.state.value
+        if (isLongPressGestureInAction) {
+            handleOnLongPressRelease()
+        }
         when (action) {
             DoubleTapAction.SEEK_BACKWARD -> {
                 if (seekMillis >= 0L || pendingDoubleTapTargetPosition < 0L) {
@@ -136,12 +139,16 @@ class TapGestureState(
 
     fun handleLongPress(offset: Offset) {
         if (!useLongPressGesture) return
+        // Never re-enter while already active (prevents overwriting speedBeforeLongPress with 2x)
+        if (isLongPressGestureInAction) return
+        // Avoid accidentally entering 2x hold mode in the middle of a rapid double-tap seek burst
+        if (seekMillis != 0L) return
         val snap = player.state.value
         if (!snap.isPlaying) {
             player.play()
         }
         isLongPressGestureInAction = true
-        speedBeforeLongPress = snap.playbackSpeed
+        speedBeforeLongPress = snap.playbackSpeed.coerceIn(0.25f, 4.0f)
 
         val closestIndex = SPEED_STEPS.indexOfFirst { it == longPressSpeed }.let { idx ->
             if (idx != -1) idx else {
@@ -156,6 +163,9 @@ class TapGestureState(
     }
 
     fun triggerButtonSeek(deltaMillis: Long, seekPlayer: Boolean = false) {
+        if (isLongPressGestureInAction) {
+            handleOnLongPressRelease()
+        }
         val snap = player.state.value
         if (seekPlayer) {
             val dur = if (snap.durationMs > 0L) snap.durationMs else Long.MAX_VALUE
@@ -213,7 +223,9 @@ class TapGestureState(
     fun handleOnLongPressRelease() {
         if (isLongPressGestureInAction) {
             isLongPressGestureInAction = false
-            player.setPlaybackSpeed(speedBeforeLongPress)
+            val restoreSpeed = speedBeforeLongPress.takeIf { it > 0f }?.coerceIn(0.25f, 4.0f) ?: 1.0f
+            player.setPlaybackSpeed(restoreSpeed)
+            currentDynamicSpeed = longPressSpeed
             dragAccumulator = 0f
         }
     }

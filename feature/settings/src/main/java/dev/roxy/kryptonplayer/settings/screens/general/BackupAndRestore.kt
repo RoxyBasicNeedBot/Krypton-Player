@@ -4,39 +4,33 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import dev.roxy.kryptonplayer.core.ui.components.launchSafely
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Backup
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -45,26 +39,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dev.roxy.kryptonplayer.core.ui.R
-import dev.roxy.kryptonplayer.core.ui.components.MochiCategoryHeroCard
-import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsCard
-import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsColors
-import dev.roxy.kryptonplayer.core.ui.components.MochiSubScreenTopBar
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import dev.roxy.kryptonplayer.core.ui.components.HapticCue
+import dev.roxy.kryptonplayer.core.ui.components.LocalMochyHaptics
+import dev.roxy.kryptonplayer.core.ui.components.launchSafely
+import dev.roxy.kryptonplayer.core.ui.components.mochyHighlightTarget
+import dev.roxy.kryptonplayer.core.ui.components.mochyItemPress
+import dev.roxy.kryptonplayer.feature.settings.R as SettingsR
+import dev.roxy.kryptonplayer.settings.composables.settings.MochySettingEntry
+import dev.roxy.kryptonplayer.settings.composables.settings.MochySettingsSection
+import dev.roxy.kryptonplayer.settings.composables.settings.MochySubColors
+import dev.roxy.kryptonplayer.settings.composables.settings.MochySubSettingsScaffold
+import dev.roxy.kryptonplayer.settings.composables.settings.mochyTextStyle
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -75,6 +73,11 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @HiltViewModel
 class BackupRestoreViewModel @Inject constructor() : ViewModel() {
@@ -223,7 +226,8 @@ sealed interface BackupRestoreState {
     data class Error(val error: String) : BackupRestoreState
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private val BackupCardShape = RoundedCornerShape(28.dp)
+
 @Composable
 fun BackupAndRestoreScreen(
     onNavigateUp: () -> Unit,
@@ -252,248 +256,401 @@ fun BackupAndRestoreScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
-            MochiSubScreenTopBar(
-                title = "Backup & Restore",
-                onNavigateUp = onNavigateUp,
+    val selectedCount = listOf(backupDb, backupPrefs, backupHistory).count { it }
+    val isBusy = uiState is BackupRestoreState.Loading
+    val canRunAction = !isBusy && selectedCount > 0
+
+    MochySubSettingsScaffold(
+        title = "Backup & Restore",
+        onBack = onNavigateUp,
+    ) {
+        Text(
+            text = "Export your library database, preferences, and watch history into a single archive you can restore anytime.",
+            style = mochyTextStyle(14f, FontWeight.Medium, MochySubColors.Muted, -0.1f),
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        BackupArchiveSummaryCard(
+            selectedCount = selectedCount,
+            totalCount = 3,
+            modifier = Modifier.mochyHighlightTarget("backup_archive", cornerRadius = 28.dp),
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            BackupActionPillButton(
+                label = "Back up now",
+                iconRes = SettingsR.drawable.mochy10_backup,
+                primary = true,
+                enabled = canRunAction,
+                onClick = {
+                    val sdf = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
+                    val fileName = "KryptonPlayer_Backup_${sdf.format(Date())}.npbackup"
+                    createBackupLauncher.launchSafely(context, fileName)
+                },
             )
-        },
-        containerColor = MochiSettingsColors.Canvas,
-    ) { innerPadding ->
-        val selectedCategoriesCount = listOf(backupDb, backupPrefs, backupHistory).count { it }
+            BackupActionPillButton(
+                label = "Restore a backup",
+                iconRes = SettingsR.drawable.mochy10_restore,
+                primary = false,
+                enabled = canRunAction,
+                onClick = {
+                    restoreBackupLauncher.launchSafely(
+                        context,
+                        arrayOf("application/zip", "application/octet-stream", "*/*"),
+                    )
+                },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = uiState != BackupRestoreState.Idle,
+            enter = expandVertically(tween(240)) + fadeIn(tween(240)),
+            exit = shrinkVertically(tween(200)) + fadeOut(tween(180)),
+        ) {
+            Column {
+                Spacer(modifier = Modifier.height(14.dp))
+                BackupStatusCard(
+                    state = uiState,
+                    onDismiss = viewModel::resetState,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(22.dp))
+
+        MochySettingsSection(
+            title = "What to include",
+            items = listOf(
+                MochySettingEntry(
+                    key = "Library Database",
+                    title = "Library Database",
+                    description = "All scanned videos, folders metadata, and layouts",
+                    iconRes = SettingsR.drawable.mochy10_storage,
+                    onClick = { backupDb = !backupDb },
+                    trailingContent = { BackupCheckCircle(checked = backupDb) },
+                ),
+                MochySettingEntry(
+                    key = "App Preferences",
+                    title = "App Preferences",
+                    description = "Theming settings, custom seeds, and slider configurations",
+                    iconRes = SettingsR.drawable.mochy10_tune,
+                    onClick = { backupPrefs = !backupPrefs },
+                    trailingContent = { BackupCheckCircle(checked = backupPrefs) },
+                ),
+                MochySettingEntry(
+                    key = "Watch History & Search",
+                    title = "Watch History & Search",
+                    description = "Video playback states, durations watched, and search keywords",
+                    iconRes = SettingsR.drawable.mochy10_history,
+                    onClick = { backupHistory = !backupHistory },
+                    trailingContent = { BackupCheckCircle(checked = backupHistory) },
+                ),
+            ),
+        )
+
+        if (selectedCount == 0) {
+            Text(
+                text = "Select at least one category above to create or restore a backup.",
+                style = mochyTextStyle(13f, FontWeight.Medium, MochySubColors.Danger, -0.1f),
+                modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 16.dp),
+            )
+        }
+
+        MochySettingsSection(
+            title = "Archive details",
+            items = listOf(
+                MochySettingEntry(
+                    key = "Archive format",
+                    title = "Archive format",
+                    description = "Compressed ZIP package (.npbackup)",
+                    iconRes = SettingsR.drawable.mochy10_download,
+                ),
+                MochySettingEntry(
+                    key = "Storage location",
+                    title = "Storage location",
+                    description = "Saved locally via Android's file picker in your chosen folder",
+                    iconRes = SettingsR.drawable.mochy10_security,
+                ),
+                MochySettingEntry(
+                    key = "After restoring",
+                    title = "After restoring",
+                    description = "Restart the app to apply restored preferences and history",
+                    iconRes = SettingsR.drawable.mochy10_warning,
+                ),
+            ),
+        )
+    }
+}
+
+@Composable
+private fun BackupArchiveSummaryCard(
+    selectedCount: Int,
+    totalCount: Int,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(BackupCardShape)
+            .background(MochySubColors.GroupCard)
+            .padding(horizontal = 20.dp, vertical = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(MochySubColors.IconCircle),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(id = SettingsR.drawable.mochy10_cloud),
+                contentDescription = null,
+                tint = MochySubColors.IconInk,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+
+        Spacer(modifier = Modifier.width(16.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Portable archive",
+                style = mochyTextStyle(16f, FontWeight.Bold, MochySubColors.Ink, -0.25f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "$selectedCount of $totalCount categories selected · .npbackup",
+                style = mochyTextStyle(12.5f, FontWeight.Medium, MochySubColors.Muted, 0f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        Spacer(modifier = Modifier.width(10.dp))
 
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState()),
-            contentAlignment = Alignment.TopCenter,
+                .clip(CircleShape)
+                .background(MochySubColors.SubPill)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 620.dp)
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                MochiCategoryHeroCard(
-                    lottieRes = R.raw.mochy_anim_backup_sync,
-                    title = "Backup & Restore",
-                    subtitle = "Export settings & watch history into one encrypted archive",
-                    badges = listOf("$selectedCategoriesCount/3 Selected", ".npbackup"),
-                    lottieSize = 44.dp,
-                    lottieSpeed = 0.7f,
-                    modifier = Modifier.padding(top = 14.dp),
-                )
-
-                // Options Selection
-                MochiSettingsCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = MochiSettingsColors.Card,
-                    borderColor = MochiSettingsColors.Border,
-                    cornerRadius = 20.dp,
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = "SELECTIVE BACKUP CATEGORIES",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.8.sp,
-                            color = MochiSettingsColors.TextSecondary,
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
-                        )
-
-                        BackupCategoryOption(
-                            title = "Library Database",
-                            subtitle = "All scanned videos, folders metadata, and layouts",
-                            checked = backupDb,
-                            onCheckedChange = { backupDb = it },
-                        )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            thickness = 0.6.dp,
-                            color = MochiSettingsColors.Divider,
-                        )
-                        BackupCategoryOption(
-                            title = "App Preferences",
-                            subtitle = "Theming settings, custom seeds, and slider configurations",
-                            checked = backupPrefs,
-                            onCheckedChange = { backupPrefs = it },
-                        )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            thickness = 0.6.dp,
-                            color = MochiSettingsColors.Divider,
-                        )
-                        BackupCategoryOption(
-                            title = "Watch History & Search",
-                            subtitle = "Video playback states, durations watched, and search keywords",
-                            checked = backupHistory,
-                            onCheckedChange = { backupHistory = it },
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                    }
-                }
-
-                // Action Buttons
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Button(
-                        onClick = {
-                            val sdf = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
-                            val fileName = "KryptonPlayer_Backup_${sdf.format(Date())}.npbackup"
-                            createBackupLauncher.launchSafely(context, fileName)
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MochiSettingsColors.AccentWhite,
-                            contentColor = MochiSettingsColors.Canvas,
-                        ),
-                    ) {
-                        Icon(imageVector = Icons.Default.Backup, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Export", fontWeight = FontWeight.SemiBold)
-                    }
-
-                    Button(
-                        onClick = {
-                            restoreBackupLauncher.launchSafely(context, arrayOf("application/zip", "application/octet-stream", "*/*"))
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MochiSettingsColors.Row,
-                            contentColor = MochiSettingsColors.TextPrimary,
-                        ),
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.mochy_ic_replay),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Import", fontWeight = FontWeight.SemiBold)
-                    }
-                }
-
-                // Status Loading/Success Dialogs
-                AnimatedVisibility(visible = uiState != BackupRestoreState.Idle) {
-                    MochiSettingsCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        containerColor = MochiSettingsColors.CardElevated,
-                        borderColor = MochiSettingsColors.Border,
-                        cornerRadius = 18.dp,
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            when (val state = uiState) {
-                                is BackupRestoreState.Loading -> {
-                                    LoadingIndicator(
-                                        modifier = Modifier.size(56.dp),
-                                        color = MochiSettingsColors.AccentWhite,
-                                    )
-                                    Text(
-                                        text = state.message,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MochiSettingsColors.TextPrimary,
-                                    )
-                                }
-                                is BackupRestoreState.Success -> {
-                                    Text(
-                                        text = "Success",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = Color(0xFF4CAF50),
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    Text(
-                                        text = state.message,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MochiSettingsColors.TextSecondary,
-                                    )
-                                    TextButton(onClick = { viewModel.resetState() }) {
-                                        Text("Dismiss", color = MochiSettingsColors.AccentWhite)
-                                    }
-                                }
-                                is BackupRestoreState.Error -> {
-                                    Text(
-                                        text = "Error",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = Color(0xFFEF5350),
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    Text(
-                                        text = state.error,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MochiSettingsColors.TextSecondary,
-                                    )
-                                    TextButton(onClick = { viewModel.resetState() }) {
-                                        Text("Dismiss", color = MochiSettingsColors.AccentWhite)
-                                    }
-                                }
-                                BackupRestoreState.Idle -> {}
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(24.dp))
-            }
+            Text(
+                text = "$selectedCount/$totalCount",
+                style = mochyTextStyle(12f, FontWeight.Bold, Color.White, 0f),
+            )
         }
     }
 }
 
-/**
- * Selectable checkbox row for a single backup/restore category inside a matte obsidian card.
- */
 @Composable
-private fun BackupCategoryOption(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
+private fun BackupActionPillButton(
+    label: String,
+    iconRes: Int,
+    primary: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
+    val haptics = LocalMochyHaptics.current
+    val interaction = remember { MutableInteractionSource() }
+    val bgColor = if (primary) Color.White else MochySubColors.GroupCard
+    val contentColor = if (primary) MochySubColors.Canvas else Color.White
+
     Row(
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .mochyItemPress(interaction, pressedScale = 0.97f)
+            .fillMaxWidth()
+            .heightIn(min = 50.dp)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
+            .clip(CircleShape)
+            .background(bgColor)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+            ) {
+                haptics.play(HapticCue.TAP)
+                onClick()
+            }
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+    ) {
+        Icon(
+            painter = painterResource(id = iconRes),
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(
+            text = label,
+            style = mochyTextStyle(15f, FontWeight.SemiBold, contentColor, -0.3f),
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun BackupStatusCard(
+    state: BackupRestoreState,
+    onDismiss: () -> Unit,
+) {
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .clip(BackupCardShape)
+            .background(MochySubColors.GroupCard)
+            .padding(horizontal = 20.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Checkbox(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = CheckboxDefaults.colors(
-                checkedColor = MochiSettingsColors.AccentWhite,
-                uncheckedColor = MochiSettingsColors.TextMuted,
-                checkmarkColor = MochiSettingsColors.Canvas,
-            ),
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        when (state) {
+            is BackupRestoreState.Loading -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Box(
+                        modifier = Modifier.size(32.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.2.dp,
+                            color = Color.White,
+                            trackColor = MochySubColors.Track,
+                        )
+                    }
+                    Text(
+                        text = state.message,
+                        style = mochyTextStyle(14.5f, FontWeight.Medium, MochySubColors.Ink, -0.1f),
+                    )
+                }
+            }
+
+            is BackupRestoreState.Success -> {
+                StatusOutcomeRow(
+                    iconRes = SettingsR.drawable.mochy10_check,
+                    accent = MochySubColors.Green,
+                    title = "Success",
+                    message = state.message,
+                )
+                StatusDismissPill(onClick = onDismiss)
+            }
+
+            is BackupRestoreState.Error -> {
+                StatusOutcomeRow(
+                    iconRes = SettingsR.drawable.mochy10_warning,
+                    accent = MochySubColors.Danger,
+                    title = "Error",
+                    message = state.error,
+                )
+                StatusDismissPill(onClick = onDismiss)
+            }
+
+            BackupRestoreState.Idle -> Unit
+        }
+    }
+}
+
+@Composable
+private fun StatusOutcomeRow(
+    iconRes: Int,
+    accent: Color,
+    title: String,
+    message: String,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(accent.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(id = iconRes),
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                color = MochiSettingsColors.TextPrimary,
+                style = mochyTextStyle(15f, FontWeight.Bold, accent, -0.2f),
             )
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MochiSettingsColors.TextSecondary,
+                text = message,
+                style = mochyTextStyle(13f, FontWeight.Medium, MochySubColors.Muted, 0f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatusDismissPill(onClick: () -> Unit) {
+    val haptics = LocalMochyHaptics.current
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 42.dp)
+            .mochyItemPress(interaction, pressedScale = 0.97f)
+            .clip(CircleShape)
+            .background(MochySubColors.SubPill)
+            .clickable(interactionSource = interaction, indication = null) {
+                haptics.play(HapticCue.TAP)
+                onClick()
+            }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = "Dismiss",
+            style = mochyTextStyle(14f, FontWeight.SemiBold, Color.White, -0.2f),
+        )
+    }
+}
+
+@Composable
+private fun BackupCheckCircle(checked: Boolean) {
+    val bg by animateColorAsState(
+        targetValue = if (checked) Color.White else Color.Transparent,
+        animationSpec = tween(180),
+        label = "backup_check_bg",
+    )
+    val ring by animateColorAsState(
+        targetValue = if (checked) Color.White else Color.White.copy(alpha = 0.28f),
+        animationSpec = tween(180),
+        label = "backup_check_ring",
+    )
+    Box(
+        modifier = Modifier
+            .size(22.dp)
+            .clip(CircleShape)
+            .background(bg)
+            .border(1.4.dp, ring, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (checked) {
+            Icon(
+                painter = painterResource(id = SettingsR.drawable.mochy10_check),
+                contentDescription = null,
+                tint = MochySubColors.IconInk,
+                modifier = Modifier.size(13.dp),
             )
         }
     }

@@ -16,8 +16,13 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
+import android.media.AudioAttributes
+import android.media.SoundPool
 import android.net.Uri
 import android.os.SystemClock
+import dev.roxy.kryptonplayer.feature.videopicker.R as PickerR
+import androidx.compose.foundation.border
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
@@ -60,9 +65,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -233,9 +235,68 @@ private sealed interface HeroCard {
     data class Continue(val video: Video) : HeroCard
     data class Summon(val picks: List<Video>) : HeroCard
     data object Gacha : HeroCard
+    data object Rewrap : HeroCard
 }
 
-private enum class HeroPillKind { Play, Roll, Rolling, Summon }
+private enum class HeroPillKind { Play, Roll, Rolling, Summon, Random, Picking, Rewrap }
+
+/** Exact Mochy GachaSounds: dry wooden tick per cover and chime on winner using SoundPool. */
+private class GachaSounds(private val context: Context) {
+    private var pool: SoundPool? = null
+    private var tickSound = 0
+    private var winSound = 0
+    @Volatile private var tickLoaded = false
+    @Volatile private var winLoaded = false
+    private var lastTick = 0L
+
+    fun prepare() {
+        if (pool != null) return
+        runCatching {
+            val created = SoundPool.Builder()
+                .setMaxStreams(4)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_GAME)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build(),
+                )
+                .build()
+            created.setOnLoadCompleteListener { _, sampleId, status ->
+                if (status == 0) {
+                    if (sampleId == tickSound) tickLoaded = true
+                    if (sampleId == winSound) winLoaded = true
+                }
+            }
+            tickSound = created.load(context, PickerR.raw.gacha_tick, 1)
+            winSound = created.load(context, PickerR.raw.gacha_win, 1)
+            pool = created
+        }
+    }
+
+    fun tick() {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastTick < 28L) return
+        lastTick = now
+        val p = pool ?: return
+        if (tickSound != 0 && tickLoaded) {
+            runCatching { p.play(tickSound, 0.55f, 0.55f, 1, 0, 0.94f + Random.nextFloat() * 0.12f) }
+        }
+    }
+
+    fun win() {
+        val p = pool ?: return
+        if (winSound != 0 && winLoaded) {
+            runCatching { p.play(winSound, 0.80f, 0.80f, 2, 0, 1f) }
+        }
+    }
+
+    fun release() {
+        tickLoaded = false
+        winLoaded = false
+        runCatching { pool?.release() }
+        pool = null
+    }
+}
 
 @Immutable
 private class GachaTint(val light: Color, val deep: Color)
@@ -308,13 +369,14 @@ fun MochyHeroCarousel(
             compareByDescending<Video> { it.lastPlayedAt?.time ?: 0L }
                 .thenByDescending { it.playedPercentage.coerceIn(0f, 1f) }
                 .thenByDescending { it.dateModified },
-        ).distinctBy { it.id }.take(12)
+        ).distinctBy { it.id }.take(18)
     }
-    val cards = remember(lastPlayed, quickPicks, videos.size) {
+    val cards = remember(lastPlayed, quickPicks) {
         buildList {
             add(HeroCard.Continue(lastPlayed))
-            if (videos.size >= 3) add(HeroCard.Summon(quickPicks))
-            if (videos.size >= 2) add(HeroCard.Gacha)
+            if (quickPicks.size >= 3) add(HeroCard.Summon(quickPicks))
+            if (quickPicks.size >= 2) add(HeroCard.Gacha)
+            add(HeroCard.Rewrap)
         }
     }
 
@@ -338,8 +400,12 @@ fun MochyHeroCarousel(
         label = "heroWipeCurve",
     )
 
+    val context = LocalContext.current
     val gacha = remember { MochyGachaState() }
+    val sounds = remember { GachaSounds(context.applicationContext) }
+    DisposableEffect(sounds) { onDispose { sounds.release() } }
     var showQuickPicksSheet by remember { mutableStateOf(false) }
+    var activeRecapMode by remember { mutableStateOf<RecapStoryMode?>(null) }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
 
@@ -351,13 +417,14 @@ fun MochyHeroCarousel(
         }
     }
 
-    // Pointer kickback & haptic tick for every cover passing the coral pointer
+    // Pointer kickback, tick audio & haptic tick for every cover passing the coral pointer
     LaunchedEffect(gacha) {
         var lastBuzz = 0L
         snapshotFlow { gacha.reel.value.roundToInt() }
             .drop(1)
             .collect {
                 if (gacha.phase != MochyGachaPhase.Rolling) return@collect
+                sounds.tick()
                 val now = SystemClock.uptimeMillis()
                 if (now - lastBuzz >= 45L) {
                     lastBuzz = now
@@ -374,6 +441,7 @@ fun MochyHeroCarousel(
         if (gacha.phase == MochyGachaPhase.Rolling || gacha.candidates.size < 2) return
         scope.launch {
             gacha.phase = MochyGachaPhase.Rolling
+            sounds.prepare()
             try {
                 gacha.candidates = refreshHiddenCandidates(gacha, videos)
                 val candidates = gacha.candidates
@@ -389,6 +457,7 @@ fun MochyHeroCarousel(
                 val won = candidates[winner]
                 gacha.result = won
                 gacha.phase = MochyGachaPhase.Landed
+                sounds.win()
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
 
                 launch {
@@ -438,12 +507,30 @@ fun MochyHeroCarousel(
         ) {
             QuickPicksSheetContent(
                 picks = quickPicks,
+                sounds = sounds,
                 onVideoClick = { video ->
                     showQuickPicksSheet = false
                     onVideoClick(video.uriString.toUri())
                 },
+                onOpenMonthlyRewind = {
+                    showQuickPicksSheet = false
+                    activeRecapMode = RecapStoryMode.MONTHLY
+                },
+                onOpenRewrap2026 = {
+                    showQuickPicksSheet = false
+                    activeRecapMode = RecapStoryMode.REWRAP_2026
+                },
             )
         }
+    }
+
+    activeRecapMode?.let { mode ->
+        val recapStats = remember(videos, mode) { computeKryptonRecapStats(videos, mode) }
+        MochyRecapStoryDialog(
+            stats = recapStats,
+            onPlayVideo = { video -> onVideoClick(video.uriString.toUri()) },
+            onDismiss = { activeRecapMode = null },
+        )
     }
 
     Box(
@@ -485,10 +572,20 @@ fun MochyHeroCarousel(
                         state = gacha,
                         pageOffset = pageOffsetProvider,
                         wipeCurve = { wipeCurveState.value },
+                        onShown = { sounds.prepare() },
                         onRoll = onRoll,
                         onPlayResult = {
                             gacha.result?.let { onVideoClick(it.uriString.toUri()) }
                         },
+                    )
+                }
+                HeroCard.Rewrap -> {
+                    RewrapHeroPage(
+                        topVideo = lastPlayed,
+                        pageOffset = pageOffsetProvider,
+                        wipeCurve = { wipeCurveState.value },
+                        onOpenRewrap = { activeRecapMode = RecapStoryMode.REWRAP_2026 },
+                        onOpenMonthly = { activeRecapMode = RecapStoryMode.MONTHLY },
                     )
                 }
             }
@@ -761,6 +858,7 @@ private fun GachaPage(
     state: MochyGachaState,
     pageOffset: () -> Float,
     wipeCurve: () -> Float,
+    onShown: () -> Unit,
     onRoll: () -> Unit,
     onPlayResult: () -> Unit,
 ) {
@@ -769,6 +867,9 @@ private fun GachaPage(
     val result = state.result
     val candidates = state.candidates
     val landed = result != null && !rolling
+
+    // Preload Gacha tick/win audio as soon as the card appears so the first Roll clicks immediately
+    LaunchedEffect(Unit) { onShown() }
 
     // Sample Palette light & deep tint from each candidate thumbnail (runs once per video ID)
     LaunchedEffect(candidates) {
@@ -1081,87 +1182,334 @@ private fun GachaPage(
 }
 
 @Composable
+private fun RewrapHeroPage(
+    topVideo: Video,
+    pageOffset: () -> Float,
+    wipeCurve: () -> Float,
+    onOpenRewrap: () -> Unit,
+    onOpenMonthly: () -> Unit,
+) {
+    val context = LocalContext.current
+    val thumb = remember(topVideo) { topVideo.thumbnailModel() }
+    var tint by remember(thumb) { mutableStateOf(Color(0xFF282834)) }
+    LaunchedEffect(thumb) {
+        if (thumb != null) extractDarkCoverTint(context, thumb)?.let { tint = it }
+    }
+    val topColor by animateColorAsState(
+        targetValue = Color(ColorUtils.blendARGB(tint.toArgb(), android.graphics.Color.BLACK, 0.35f)),
+        animationSpec = tween(700),
+        label = "rewrapHeroTop",
+    )
+
+    MochyPageFrame(pageOffset = pageOffset, curve = wipeCurve) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onOpenRewrap,
+                )
+                .mochyMediaDrift(pageOffset)
+                .drawBehind {
+                    drawRect(Brush.verticalGradient(listOf(topColor, Color(0xFF141418), Color.Black)))
+                },
+        ) {
+            Text(
+                text = "2026",
+                fontSize = 148.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = (-8).sp,
+                color = Color.White.copy(alpha = 0.08f),
+                maxLines = 1,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 24.dp, y = 44.dp),
+            )
+        }
+
+        MochyHeroScrims()
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .mochyTextDrift(pageOffset),
+        ) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = HeroContentInset, end = HeroContentInset, bottom = 64.dp),
+            ) {
+                Text(
+                    text = "Your cinema story",
+                    style = HeroLabelStyle,
+                    color = HeroLabelColor,
+                    maxLines = 1,
+                )
+                Text(
+                    text = "2026 Rewrap",
+                    style = HeroTitleStyle,
+                    color = Color.White,
+                    maxLines = 2,
+                )
+                Spacer(Modifier.height(11.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    MochyHeroPill(
+                        kind = HeroPillKind.Rewrap,
+                        label = "Open Rewrap",
+                        onClick = onOpenRewrap,
+                    )
+                    MochyHeroPill(
+                        kind = HeroPillKind.Summon,
+                        label = "Monthly",
+                        onClick = onOpenMonthly,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Exact Mochy SpeedDialSheet adapted for Krypton Player:
+ * - Profile avatar header + bold "Quick picks" + working Random hopping roulette pill (with tick/win audio!)
+ * - Peeking HorizontalPager of 3x3 rounded dark pages (`TilesPerPage = 9`)
+ * - Quick chips for Monthly Rewind & 2026 Rewrap stories
+ */
+@Composable
 private fun QuickPicksSheetContent(
     picks: List<Video>,
+    sounds: GachaSounds,
     onVideoClick: (Video) -> Unit,
+    onOpenMonthlyRewind: () -> Unit,
+    onOpenRewrap2026: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
     val blank = remember { ColorPainter(Color(0xFF1F2026)) }
+
+    val profilePicUri = remember(context) {
+        runCatching {
+            context.getSharedPreferences("krypton_profile_prefs", Context.MODE_PRIVATE)
+                .getString("profile_pic_uri", null)
+        }.getOrNull()
+    }
+
+    val pages = remember(picks) { picks.chunked(9).ifEmpty { listOf(emptyList()) } }
+    val pagerState = rememberPagerState { pages.size }
+
+    var picking by remember { mutableStateOf(false) }
+    var pickedId by remember { mutableStateOf<Long?>(null) }
+    val pickPop = remember { Animatable(1f) }
+
+    fun pickRandom() {
+        if (picking || picks.isEmpty()) return
+        picking = true
+        sounds.prepare()
+        scope.launch {
+            try {
+                val winner = picks.random()
+                val winPage = (picks.indexOfFirst { it.id == winner.id } / 9).coerceIn(0, pages.lastIndex)
+                pagerState.animateScrollToPage(winPage)
+                val onPage = pages.getOrNull(winPage).orEmpty()
+                repeat(9) { hop ->
+                    pickedId = onPage.filter { it.id != pickedId }.randomOrNull()?.id ?: winner.id
+                    sounds.tick()
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    delay(45L + hop * 20L)
+                }
+                pickedId = winner.id
+                sounds.win()
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                pickPop.snapTo(1f)
+                pickPop.animateTo(1.1f, tween(120))
+                pickPop.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 380f))
+                onVideoClick(winner)
+            } finally {
+                picking = false
+                pickedId = null
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .fillMaxHeight(0.76f)
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp),
+            .padding(bottom = 24.dp),
     ) {
-        Text(
-            text = "Quick picks",
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.9).sp,
-            color = Color.White,
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = "Jump straight into recent & ready videos",
-            fontSize = 13.sp,
-            color = Color.White.copy(alpha = 0.58f),
-        )
-        Spacer(Modifier.height(14.dp))
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(bottom = 18.dp),
+        Row(
+            verticalAlignment = Alignment.Bottom,
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f),
+                .padding(horizontal = 24.dp),
         ) {
-            items(items = picks, key = { it.id }) { video ->
-                Column(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFF161619))
-                        .clickable { onVideoClick(video) },
-                ) {
-                    Box(
+            Column(modifier = Modifier.weight(1f)) {
+                if (!profilePicUri.isNullOrBlank()) {
+                    AsyncImage(
+                        model = profilePicUri,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(16f / 10f)
-                            .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)),
+                            .size(50.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF282830)),
+                    )
+                } else {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(50.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF282830)),
                     ) {
-                        AsyncImage(
-                            model = video.thumbnailModel(),
-                            contentDescription = video.displayName,
-                            contentScale = ContentScale.Crop,
-                            placeholder = blank,
-                            error = blank,
-                            fallback = blank,
-                            modifier = Modifier.fillMaxSize(),
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(24.dp),
                         )
-                        if (video.formattedDuration.isNotBlank()) {
-                            Text(
-                                text = video.formattedDuration,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White,
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(6.dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(Color.Black.copy(alpha = 0.72f))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "Quick picks",
+                    fontSize = 32.sp,
+                    lineHeight = 36.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-1.1).sp,
+                    color = Color.White,
+                )
+            }
+
+            if (picks.isNotEmpty()) {
+                MochyHeroPill(
+                    kind = if (picking) HeroPillKind.Picking else HeroPillKind.Random,
+                    label = if (picking) "picking" else "Random",
+                    enabled = !picking,
+                    onClick = ::pickRandom,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // Direct recap launchers inside Summon sheet
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color(0xFF1C1C1E))
+                    .border(0.75.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                    .clickable(enabled = !picking, onClick = onOpenMonthlyRewind)
+                    .padding(horizontal = 13.dp, vertical = 7.dp),
+            ) {
+                Text("Monthly Rewind", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            }
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color(0xFF1C1C1E))
+                    .border(0.75.dp, Color(0xFFF5E27A).copy(alpha = 0.38f), CircleShape)
+                    .clickable(enabled = !picking, onClick = onOpenRewrap2026)
+                    .padding(horizontal = 13.dp, vertical = 7.dp),
+            ) {
+                Text("2026 Rewrap", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFF5E27A))
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        HorizontalPager(
+            state = pagerState,
+            contentPadding = PaddingValues(horizontal = 24.dp),
+            pageSpacing = 12.dp,
+            userScrollEnabled = !picking,
+            modifier = Modifier.fillMaxWidth(),
+        ) { page ->
+            val pageTiles = pages.getOrNull(page).orEmpty()
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(Color(0xFF161619))
+                    .padding(14.dp),
+            ) {
+                repeat(3) { rowIdx ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        repeat(3) { colIdx ->
+                            val video = pageTiles.getOrNull(rowIdx * 3 + colIdx)
+                            if (video != null) {
+                                val isPicked = pickedId == video.id
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .aspectRatio(1f)
+                                        .graphicsLayer {
+                                            val s = if (isPicked) pickPop.value else 1f
+                                            scaleX = s
+                                            scaleY = s
+                                        }
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .border(
+                                            width = if (isPicked) 2.5.dp else 0.5.dp,
+                                            color = if (isPicked) Color.White else Color.White.copy(alpha = 0.08f),
+                                            shape = RoundedCornerShape(14.dp),
+                                        )
+                                        .clickable(enabled = !picking) { onVideoClick(video) },
+                                ) {
+                                    AsyncImage(
+                                        model = video.thumbnailModel(),
+                                        contentDescription = video.displayName,
+                                        contentScale = ContentScale.Crop,
+                                        placeholder = blank,
+                                        error = blank,
+                                        fallback = blank,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .align(Alignment.BottomCenter)
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.84f)),
+                                                ),
+                                            )
+                                            .padding(horizontal = 6.dp, vertical = 5.dp),
+                                    ) {
+                                        Text(
+                                            text = video.displayName,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .aspectRatio(1f)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Color.White.copy(alpha = 0.04f)),
+                                )
+                            }
                         }
                     }
-                    Text(
-                        text = video.displayName,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                    )
                 }
             }
         }
@@ -1178,7 +1526,8 @@ private fun MochyHeroPill(
     enabled: Boolean = true,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val hasDie = kind == HeroPillKind.Roll || kind == HeroPillKind.Rolling
+    val hasDie = kind == HeroPillKind.Roll || kind == HeroPillKind.Rolling ||
+        kind == HeroPillKind.Random || kind == HeroPillKind.Picking
     Box(
         modifier = modifier
             .press3D(maxTilt = 3f, pressedScale = 0.94f)
@@ -1204,15 +1553,15 @@ private fun MochyHeroPill(
                     .height(33.dp)
                     .padding(
                         start = when (current) {
-                            HeroPillKind.Play -> 19.dp
+                            HeroPillKind.Play, HeroPillKind.Rewrap -> 19.dp
                             HeroPillKind.Summon -> 17.dp
-                            HeroPillKind.Roll, HeroPillKind.Rolling -> 11.dp
+                            HeroPillKind.Roll, HeroPillKind.Rolling, HeroPillKind.Random, HeroPillKind.Picking -> 11.dp
                         },
                         end = if (hasDie) 13.dp else 17.dp,
                     ),
             ) {
                 when (current) {
-                    HeroPillKind.Play -> {
+                    HeroPillKind.Play, HeroPillKind.Rewrap -> {
                         Icon(
                             imageVector = Icons.Rounded.PlayArrow,
                             contentDescription = null,
@@ -1221,8 +1570,8 @@ private fun MochyHeroPill(
                         )
                         Spacer(Modifier.width(7.dp))
                     }
-                    HeroPillKind.Roll, HeroPillKind.Rolling -> {
-                        GachaDie(spinning = current == HeroPillKind.Rolling)
+                    HeroPillKind.Roll, HeroPillKind.Rolling, HeroPillKind.Random, HeroPillKind.Picking -> {
+                        GachaDie(spinning = current == HeroPillKind.Rolling || current == HeroPillKind.Picking)
                         Spacer(Modifier.width(8.dp))
                     }
                     HeroPillKind.Summon -> Unit
@@ -1449,7 +1798,7 @@ private suspend fun extractGachaTint(context: Context, data: String): GachaTint?
     }
 }
 
-private suspend fun extractDarkCoverTint(context: Context, data: String): Color? = withContext(Dispatchers.IO) {
+internal suspend fun extractDarkCoverTint(context: Context, data: String): Color? = withContext(Dispatchers.IO) {
     try {
         val request = ImageRequest.Builder(context)
             .data(data)

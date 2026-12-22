@@ -1,9 +1,15 @@
 package dev.roxy.kryptonplayer.settings.screens.thumbnail
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -14,33 +20,27 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,10 +51,14 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -65,17 +69,20 @@ import dev.roxy.kryptonplayer.core.model.ApplicationPreferences
 import dev.roxy.kryptonplayer.core.model.ThumbnailGenerationStrategy
 import dev.roxy.kryptonplayer.core.ui.R
 import dev.roxy.kryptonplayer.core.ui.components.CancelButton
-import dev.roxy.kryptonplayer.core.ui.components.MochiCategoryHeroCard
-import dev.roxy.kryptonplayer.core.ui.components.MochiPreviewFrame
-import dev.roxy.kryptonplayer.core.ui.components.MochiSectionLabel
-import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsCard
-import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsColors
-import dev.roxy.kryptonplayer.core.ui.components.MochiSubScreenTopBar
 import dev.roxy.kryptonplayer.core.ui.components.NextDialog
-import dev.roxy.kryptonplayer.core.ui.components.PreferenceSlider
-import dev.roxy.kryptonplayer.core.ui.components.SingleSelectablePreference
-import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
+import dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily
 import dev.roxy.kryptonplayer.core.ui.theme.KryptonPlayerTheme
+import dev.roxy.kryptonplayer.feature.settings.R as SettingsR
+import dev.roxy.kryptonplayer.settings.composables.settings.MochyBareSliderCard
+import dev.roxy.kryptonplayer.settings.composables.settings.MochyCustomiseCardTitle
+import dev.roxy.kryptonplayer.settings.composables.settings.MochyCustomiseTextInset
+import dev.roxy.kryptonplayer.settings.composables.settings.MochySettingEntry
+import dev.roxy.kryptonplayer.settings.composables.settings.MochySettingsSection
+import dev.roxy.kryptonplayer.settings.composables.settings.MochyStorageActionButton
+import dev.roxy.kryptonplayer.settings.composables.settings.MochySubColors
+import dev.roxy.kryptonplayer.settings.composables.settings.MochySubSearchBar
+import dev.roxy.kryptonplayer.settings.composables.settings.MochySubSettingsScaffold
+import dev.roxy.kryptonplayer.settings.composables.settings.matchingQuery
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -93,7 +100,6 @@ fun ThumbnailPreferencesScreen(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ThumbnailPreferencesContent(
     uiState: ThumbnailPreferencesUiState,
@@ -101,145 +107,186 @@ private fun ThumbnailPreferencesContent(
     onEvent: (ThumbnailPreferencesEvent) -> Unit,
 ) {
     val preferences = uiState.preferences
+    val haptic = LocalHapticFeedback.current
+    var query by rememberSaveable { mutableStateOf("") }
     var frameSliderValue by rememberSaveable { mutableFloatStateOf(preferences.thumbnailFramePosition * 100f) }
     var pendingChange by remember { mutableStateOf<ThumbnailPreferenceChange?>(null) }
+    var lastTick by remember { mutableIntStateOf((preferences.thumbnailFramePosition * 20f).roundToInt()) }
 
     LaunchedEffect(preferences.thumbnailFramePosition, pendingChange) {
         if (pendingChange == null) {
             frameSliderValue = preferences.thumbnailFramePosition * 100f
+            lastTick = (preferences.thumbnailFramePosition * 20f).roundToInt()
         }
     }
 
-    val resetIconButtonColors = IconButtonDefaults.filledIconButtonColors(
-        containerColor = MochiSettingsColors.Row,
-        contentColor = MochiSettingsColors.TextPrimary,
-        disabledContainerColor = MochiSettingsColors.Stage,
-        disabledContentColor = MochiSettingsColors.TextMuted,
-    )
+    val isPositionEditable = preferences.thumbnailGenerationStrategy != ThumbnailGenerationStrategy.FIRST_FRAME
+    val defaultPosition = ApplicationPreferences.DEFAULT_THUMBNAIL_FRAME_POSITION
+    val hasPendingPositionChange = abs(frameSliderValue / 100f - preferences.thumbnailFramePosition) > 0.0001f
+    val canResetPosition = isPositionEditable &&
+        (hasPendingPositionChange || abs(defaultPosition - preferences.thumbnailFramePosition) > 0.0001f)
 
-    Scaffold(
-        topBar = {
-            MochiSubScreenTopBar(
-                title = stringResource(id = R.string.thumbnail_generation),
-                onNavigateUp = onNavigateUp,
+    val strategyItems = listOf(
+        MochySettingEntry(
+            key = "First frame",
+            title = stringResource(id = R.string.first_frame),
+            description = stringResource(id = R.string.first_frame_desc),
+            iconRes = SettingsR.drawable.mochy10_play,
+            keywords = "first frame opening start zero fast",
+            onClick = {
+                if (preferences.thumbnailGenerationStrategy == ThumbnailGenerationStrategy.FIRST_FRAME) return@MochySettingEntry
+                pendingChange = ThumbnailPreferenceChange.Strategy(ThumbnailGenerationStrategy.FIRST_FRAME)
+            },
+            trailingContent = {
+                ThumbnailRadioCircle(
+                    selected = preferences.thumbnailGenerationStrategy == ThumbnailGenerationStrategy.FIRST_FRAME,
+                )
+            },
+        ),
+        MochySettingEntry(
+            key = "Frame at position",
+            title = stringResource(id = R.string.frame_at_position),
+            description = stringResource(id = R.string.frame_at_position_desc),
+            iconRes = SettingsR.drawable.mochy10_timer,
+            keywords = "frame position percentage custom timestamp scrub",
+            onClick = {
+                if (preferences.thumbnailGenerationStrategy == ThumbnailGenerationStrategy.FRAME_AT_PERCENTAGE) return@MochySettingEntry
+                pendingChange = ThumbnailPreferenceChange.Strategy(ThumbnailGenerationStrategy.FRAME_AT_PERCENTAGE)
+            },
+            trailingContent = {
+                ThumbnailRadioCircle(
+                    selected = preferences.thumbnailGenerationStrategy == ThumbnailGenerationStrategy.FRAME_AT_PERCENTAGE,
+                )
+            },
+        ),
+        MochySettingEntry(
+            key = "Hybrid",
+            title = stringResource(id = R.string.hybrid),
+            description = stringResource(id = R.string.hybrid_desc),
+            iconRes = SettingsR.drawable.mochy10_sparks,
+            keywords = "hybrid smart automatic fallback balanced",
+            onClick = {
+                if (preferences.thumbnailGenerationStrategy == ThumbnailGenerationStrategy.HYBRID) return@MochySettingEntry
+                pendingChange = ThumbnailPreferenceChange.Strategy(ThumbnailGenerationStrategy.HYBRID)
+            },
+            trailingContent = {
+                ThumbnailRadioCircle(
+                    selected = preferences.thumbnailGenerationStrategy == ThumbnailGenerationStrategy.HYBRID,
+                )
+            },
+        ),
+    ).matchingQuery(query)
+
+    val showFramePosition = query.isBlank() || run {
+        val terms = query.trim().lowercase().split(' ').filter { it.isNotBlank() }
+        val haystack = "frame position slider target percent percentage scrub reset duration thumbnail"
+        terms.all { it in haystack }
+    }
+
+    MochySubSettingsScaffold(
+        title = stringResource(id = R.string.thumbnail_generation),
+        onBack = onNavigateUp,
+        searchBar = {
+            MochySubSearchBar(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = "Search thumbnail settings...",
             )
         },
-        containerColor = MochiSettingsColors.Canvas,
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(state = rememberScrollState())
-                .padding(innerPadding),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 620.dp)
-                    .padding(horizontal = 16.dp),
-            ) {
-                Spacer(modifier = Modifier.height(14.dp))
+    ) {
+        if (query.isBlank()) {
+            FrameScrubPreviewCard(
+                strategy = preferences.thumbnailGenerationStrategy,
+                framePercent = frameSliderValue,
+                onScrubPercent = { newPercent -> frameSliderValue = newPercent },
+            )
+            Spacer(modifier = Modifier.height(18.dp))
+        }
 
-                MochiCategoryHeroCard(
-                    lottieRes = R.raw.mochy_anim_thumbnail,
-                    title = "Thumbnail Extraction",
-                    subtitle = "Key frame sampling & position target",
-                    badges = listOf("${frameSliderValue.toInt()}%"),
-                    lottieSize = 44.dp,
-                    lottieSpeed = 0.7f,
-                )
+        if (query.isNotBlank() && strategyItems.isEmpty() && !showFramePosition) {
+            Text(
+                text = "Nothing matches \"$query\"",
+                fontFamily = JioHotstarFontFamily,
+                fontSize = 15.sp,
+                color = Color.White.copy(alpha = 0.6f),
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
+            )
+        } else {
+            MochySettingsSection(
+                title = stringResource(id = R.string.thumbnail_generation_strategy),
+                items = strategyItems,
+                modifier = Modifier.selectableGroup(),
+            )
 
-                MochiSectionLabel(text = "Target Preview")
-                FrameScrubPreviewCard(
-                    strategy = preferences.thumbnailGenerationStrategy,
-                    framePercent = frameSliderValue,
-                    onScrubPercent = { newPercent -> frameSliderValue = newPercent },
-                    onScrubFinished = {
-                        val newPosition = frameSliderValue / 100f
-                        if (abs(newPosition - preferences.thumbnailFramePosition) > 0.0001f) {
-                            pendingChange = ThumbnailPreferenceChange.FramePosition(newPosition)
-                        }
-                    },
-                )
-
-                MochiSectionLabel(text = stringResource(id = R.string.thumbnail_generation_strategy))
-
+            if (showFramePosition) {
                 Column(
-                    modifier = Modifier.selectableGroup(),
-                    verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(MochySubColors.GroupCard),
                 ) {
-                    SingleSelectablePreference(
-                        title = stringResource(id = R.string.first_frame),
-                        description = stringResource(id = R.string.first_frame_desc),
-                        selected = preferences.thumbnailGenerationStrategy == ThumbnailGenerationStrategy.FIRST_FRAME,
-                        onClick = {
-                            if (preferences.thumbnailGenerationStrategy == ThumbnailGenerationStrategy.FIRST_FRAME) return@SingleSelectablePreference
-                            pendingChange = ThumbnailPreferenceChange.Strategy(ThumbnailGenerationStrategy.FIRST_FRAME)
-                        },
-                        isFirstItem = true,
-                    )
-                    SingleSelectablePreference(
-                        title = stringResource(id = R.string.frame_at_position),
-                        description = stringResource(id = R.string.frame_at_position_desc),
-                        selected = preferences.thumbnailGenerationStrategy == ThumbnailGenerationStrategy.FRAME_AT_PERCENTAGE,
-                        onClick = {
-                            if (preferences.thumbnailGenerationStrategy == ThumbnailGenerationStrategy.FRAME_AT_PERCENTAGE) return@SingleSelectablePreference
-                            pendingChange = ThumbnailPreferenceChange.Strategy(ThumbnailGenerationStrategy.FRAME_AT_PERCENTAGE)
+                    MochyCustomiseCardTitle(
+                        title = stringResource(R.string.frame_position),
+                        canReset = canResetPosition,
+                        onReset = {
+                            if (abs(defaultPosition - preferences.thumbnailFramePosition) > 0.0001f) {
+                                frameSliderValue = defaultPosition * 100f
+                                pendingChange = ThumbnailPreferenceChange.FramePosition(defaultPosition)
+                            } else {
+                                frameSliderValue = defaultPosition * 100f
+                            }
                         },
                     )
-                    SingleSelectablePreference(
-                        title = stringResource(id = R.string.hybrid),
-                        description = stringResource(id = R.string.hybrid_desc),
-                        selected = preferences.thumbnailGenerationStrategy == ThumbnailGenerationStrategy.HYBRID,
-                        onClick = {
-                            if (preferences.thumbnailGenerationStrategy == ThumbnailGenerationStrategy.HYBRID) return@SingleSelectablePreference
-                            pendingChange = ThumbnailPreferenceChange.Strategy(ThumbnailGenerationStrategy.HYBRID)
-                        },
-                        isLastItem = true,
+                    Text(
+                        text = stringResource(R.string.frame_position_value, frameSliderValue),
+                        fontFamily = JioHotstarFontFamily,
+                        fontSize = 12.sp,
+                        color = MochySubColors.Muted,
+                        modifier = Modifier.padding(horizontal = MochyCustomiseTextInset),
                     )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    MochyBareSliderCard(
+                        title = "Target position",
+                        valueText = "${frameSliderValue.roundToInt()}%",
+                        startLabel = "0%",
+                        endLabel = "100%",
+                        fraction = (frameSliderValue / 100f).coerceIn(0f, 1f),
+                        enabled = isPositionEditable,
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        onFractionChange = { fraction ->
+                            val nextPercent = (fraction * 100f).coerceIn(0f, 100f)
+                            val tick = (nextPercent / 5f).roundToInt()
+                            if (tick != lastTick) {
+                                lastTick = tick
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            frameSliderValue = nextPercent
+                        },
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
                 }
 
-                PreferenceSlider(
-                    enabled = preferences.thumbnailGenerationStrategy != ThumbnailGenerationStrategy.FIRST_FRAME,
-                    modifier = Modifier.padding(vertical = 16.dp),
-                    title = stringResource(R.string.frame_position),
-                    description = stringResource(R.string.frame_position_value, frameSliderValue),
-                    icon = NextIcons.Frame,
-                    value = frameSliderValue,
-                    valueRange = 0f..100f,
-                    isFirstItem = true,
-                    isLastItem = true,
-                    onValueChange = { frameSliderValue = it },
-                    onValueChangeFinished = {
-                        val newPosition = frameSliderValue / 100f
-                        if (abs(newPosition - preferences.thumbnailFramePosition) > 0.0001f) {
-                            pendingChange = ThumbnailPreferenceChange.FramePosition(newPosition)
-                        }
-                    },
-                    trailingContent = {
-                        FilledIconButton(
-                            enabled = preferences.thumbnailGenerationStrategy != ThumbnailGenerationStrategy.FIRST_FRAME,
-                            onClick = {
-                                val defaultPosition = ApplicationPreferences.DEFAULT_THUMBNAIL_FRAME_POSITION
-                                if (abs(defaultPosition - preferences.thumbnailFramePosition) > 0.0001f) {
-                                    frameSliderValue = defaultPosition * 100f
-                                    pendingChange = ThumbnailPreferenceChange.FramePosition(defaultPosition)
-                                }
-                            },
-                            colors = resetIconButtonColors,
-                        ) {
-                            Icon(
-                                imageVector = NextIcons.History,
-                                contentDescription = stringResource(id = R.string.reset_seek_sensitivity),
-                            )
-                        }
-                    },
-                )
-
-                Spacer(modifier = Modifier.height(24.dp))
+                AnimatedVisibility(
+                    visible = isPositionEditable && hasPendingPositionChange,
+                    enter = expandVertically(tween(220)) + fadeIn(tween(220)),
+                    exit = shrinkVertically(tween(200)) + fadeOut(tween(180)),
+                ) {
+                    MochyStorageActionButton(
+                        label = "Apply ${frameSliderValue.roundToInt()}% target",
+                        detail = "Confirm & rebuild thumbnail cache",
+                        modifier = Modifier.padding(top = 12.dp),
+                        onClick = {
+                            val newPosition = frameSliderValue / 100f
+                            if (abs(newPosition - preferences.thumbnailFramePosition) > 0.0001f) {
+                                pendingChange = ThumbnailPreferenceChange.FramePosition(newPosition)
+                            }
+                        },
+                    )
+                }
             }
         }
+
+        Spacer(modifier = Modifier.height(24.dp))
     }
 
     pendingChange?.let { change ->
@@ -284,8 +331,40 @@ private fun ThumbnailPreferencesContent(
     }
 }
 
+@Composable
+private fun ThumbnailRadioCircle(selected: Boolean) {
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) Color.White else Color.Transparent,
+        animationSpec = tween(180),
+        label = "thumbnail_radio_bg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) Color.White else Color.White.copy(alpha = 0.28f),
+        animationSpec = tween(180),
+        label = "thumbnail_radio_border",
+    )
+
+    Box(
+        modifier = Modifier
+            .size(22.dp)
+            .clip(CircleShape)
+            .background(bgColor)
+            .border(width = 1.5.dp, color = borderColor, shape = CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) {
+            Icon(
+                painter = painterResource(id = SettingsR.drawable.mochy10_check),
+                contentDescription = null,
+                tint = MochySubColors.IconInk,
+                modifier = Modifier.size(13.dp),
+            )
+        }
+    }
+}
+
 /**
- * Interactive 16:9 timeline filmstrip preview card showing an animated white scrub indicator
+ * Interactive 16:9 monochrome filmstrip preview card showing an animated white scrub indicator
  * gliding smoothly to the selected frame target percentage.
  */
 @Composable
@@ -293,7 +372,6 @@ private fun FrameScrubPreviewCard(
     strategy: ThumbnailGenerationStrategy,
     framePercent: Float,
     onScrubPercent: (Float) -> Unit,
-    onScrubFinished: () -> Unit,
 ) {
     val isPositionEditable = strategy != ThumbnailGenerationStrategy.FIRST_FRAME
     val targetFraction = when (strategy) {
@@ -311,211 +389,218 @@ private fun FrameScrubPreviewCard(
     )
 
     val strategyLabel = when (strategy) {
-        ThumbnailGenerationStrategy.FIRST_FRAME -> "First Frame • 0%"
-        ThumbnailGenerationStrategy.FRAME_AT_PERCENTAGE -> "Frame at ${framePercent.toInt()}%"
-        ThumbnailGenerationStrategy.HYBRID -> "Hybrid • ${framePercent.toInt()}%"
+        ThumbnailGenerationStrategy.FIRST_FRAME -> "First Frame · 0%"
+        ThumbnailGenerationStrategy.FRAME_AT_PERCENTAGE -> "Frame at ${framePercent.roundToInt()}%"
+        ThumbnailGenerationStrategy.HYBRID -> "Hybrid · ${framePercent.roundToInt()}%"
     }
     val strategyCaption = when (strategy) {
         ThumbnailGenerationStrategy.FIRST_FRAME -> "Locked to opening keyframe at start of video"
         ThumbnailGenerationStrategy.FRAME_AT_PERCENTAGE -> "Drag timeline or slider below to adjust target frame"
-        ThumbnailGenerationStrategy.HYBRID -> "Samples near ${framePercent.toInt()}% with fast fallback"
+        ThumbnailGenerationStrategy.HYBRID -> "Samples near ${framePercent.roundToInt()}% with fast fallback"
     }
 
-    MochiSettingsCard(cornerRadius = 20.dp) {
-        Column(
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(28.dp))
+            .background(MochySubColors.GroupCard)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = "Timeline Filmstrip",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 15.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = MochiSettingsColors.TextPrimary,
-                    )
-                    Text(
-                        text = strategyCaption,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                        color = MochiSettingsColors.TextSecondary,
-                    )
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MochiSettingsColors.Row,
-                    border = BorderStroke(0.6.dp, MochiSettingsColors.BorderSubtle),
-                ) {
-                    Text(
-                        text = strategyLabel,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MochiSettingsColors.TextPrimary,
-                    )
-                }
+                Text(
+                    text = "Timeline Filmstrip",
+                    fontFamily = JioHotstarFontFamily,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White.copy(alpha = 0.92f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = strategyCaption,
+                    fontFamily = JioHotstarFontFamily,
+                    fontSize = 12.sp,
+                    color = MochySubColors.Muted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
 
-            MochiPreviewFrame(
-                cornerRadius = 14.dp,
-                aspectRatio = 16f / 9f,
+            Spacer(modifier = Modifier.width(10.dp))
+
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(MochySubColors.SubPill)
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
             ) {
-                val density = LocalDensity.current
-                BoxWithConstraints(
+                Text(
+                    text = strategyLabel,
+                    fontFamily = JioHotstarFontFamily,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White.copy(alpha = 0.9f),
+                    maxLines = 1,
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(20.dp))
+                .background(MochySubColors.LabCard),
+        ) {
+            val density = LocalDensity.current
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(isPositionEditable) {
+                        if (!isPositionEditable) return@pointerInput
+                        detectTapGestures { offset ->
+                            val widthPx = size.width.toFloat().coerceAtLeast(1f)
+                            val pct = ((offset.x / widthPx) * 100f).coerceIn(0f, 100f)
+                            onScrubPercent(pct)
+                        }
+                    }
+                    .pointerInput(isPositionEditable) {
+                        if (!isPositionEditable) return@pointerInput
+                        detectHorizontalDragGestures { change, _ ->
+                            change.consume()
+                            val widthPx = size.width.toFloat().coerceAtLeast(1f)
+                            val pct = ((change.position.x / widthPx) * 100f).coerceIn(0f, 100f)
+                            onScrubPercent(pct)
+                        }
+                    },
+            ) {
+                val trackPaddingDp = 12.dp
+                val usableWidthDp = (maxWidth - trackPaddingDp * 2).coerceAtLeast(1.dp)
+                val indicatorXPx = with(density) { (trackPaddingDp + usableWidthDp * animatedFraction).toPx() }
+                val badgeHalfWidthPx = with(density) { 21.dp.toPx() }
+                val needleHalfWidthPx = with(density) { 1.dp.toPx() }
+                val highlightWindowHalfPx = with(density) { 26.dp.toPx() }
+                val maxWidthPx = with(density) { maxWidth.toPx() }
+
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .pointerInput(isPositionEditable) {
-                            if (!isPositionEditable) return@pointerInput
-                            detectTapGestures { offset ->
-                                val widthPx = size.width.toFloat().coerceAtLeast(1f)
-                                val pct = ((offset.x / widthPx) * 100f).coerceIn(0f, 100f)
-                                onScrubPercent(pct)
-                                onScrubFinished()
-                            }
-                        }
-                        .pointerInput(isPositionEditable) {
-                            if (!isPositionEditable) return@pointerInput
-                            detectHorizontalDragGestures(
-                                onDragEnd = { onScrubFinished() },
-                                onDragCancel = { onScrubFinished() },
-                            ) { change, _ ->
-                                change.consume()
-                                val widthPx = size.width.toFloat().coerceAtLeast(1f)
-                                val pct = ((change.position.x / widthPx) * 100f).coerceIn(0f, 100f)
-                                onScrubPercent(pct)
-                            }
-                        },
+                        .padding(vertical = 10.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    val trackPaddingDp = 12.dp
-                    val usableWidthDp = (maxWidth - trackPaddingDp * 2).coerceAtLeast(1.dp)
-                    val indicatorXPx = with(density) { (trackPaddingDp + usableWidthDp * animatedFraction).toPx() }
-                    val badgeHalfWidthPx = with(density) { 21.dp.toPx() }
-                    val needleHalfWidthPx = with(density) { 1.dp.toPx() }
-                    val highlightWindowHalfPx = with(density) { 26.dp.toPx() }
-                    val maxWidthPx = with(density) { maxWidth.toPx() }
+                    FilmstripSprocketRail()
 
-                    Column(
+                    Row(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(vertical = 10.dp),
-                        verticalArrangement = Arrangement.SpaceBetween,
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .padding(horizontal = trackPaddingDp, vertical = 8.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MochySubColors.GroupCard),
                     ) {
-                        FilmstripSprocketRail()
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                                .padding(horizontal = trackPaddingDp, vertical = 8.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(MochiSettingsColors.Card)
-                                .border(0.75.dp, MochiSettingsColors.BorderSubtle, RoundedCornerShape(8.dp)),
-                        ) {
-                            val cellLabels = listOf("0%", "25%", "50%", "75%", "100%")
-                            cellLabels.forEachIndexed { index, stamp ->
-                                val isActiveCell = (animatedFraction * 4f).roundToInt() == index
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .background(
-                                            Brush.verticalGradient(
-                                                colors = if (isActiveCell) {
-                                                    listOf(Color(0xFF232734), Color(0xFF151821))
-                                                } else {
-                                                    listOf(Color(0xFF171920), Color(0xFF101217))
-                                                },
-                                            ),
-                                        )
-                                        .then(
-                                            if (index < cellLabels.lastIndex) {
-                                                Modifier.border(
-                                                    width = 0.6.dp,
-                                                    color = MochiSettingsColors.BorderSubtle,
-                                                )
+                        val cellLabels = listOf("0%", "25%", "50%", "75%", "100%")
+                        cellLabels.forEachIndexed { index, stamp ->
+                            val isActiveCell = (animatedFraction * 4f).roundToInt() == index
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colors = if (isActiveCell) {
+                                                listOf(MochySubColors.FrameFill, MochySubColors.GroupCard)
                                             } else {
-                                                Modifier
+                                                listOf(MochySubColors.LabRow, MochySubColors.LabCard)
                                             },
                                         ),
-                                ) {
-                                    Text(
-                                        text = stamp,
+                                    ),
+                            ) {
+                                if (index < cellLabels.lastIndex) {
+                                    Box(
                                         modifier = Modifier
-                                            .align(Alignment.BottomStart)
-                                            .padding(horizontal = 6.dp, vertical = 5.dp),
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontSize = 9.5.sp,
-                                            fontWeight = FontWeight.Medium,
-                                        ),
-                                        color = if (isActiveCell) MochiSettingsColors.TextPrimary else MochiSettingsColors.TextMuted,
+                                            .align(Alignment.CenterEnd)
+                                            .width(0.75.dp)
+                                            .fillMaxHeight()
+                                            .background(Color.White.copy(alpha = 0.06f)),
                                     )
                                 }
+                                Text(
+                                    text = stamp,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(horizontal = 6.dp, vertical = 5.dp),
+                                    fontFamily = JioHotstarFontFamily,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (isActiveCell) Color.White else MochySubColors.Muted,
+                                )
                             }
                         }
-
-                        FilmstripSprocketRail()
                     }
 
-                    // Active sampling window highlight tracking the animated scrub position
-                    val clampedHighlightX = (indicatorXPx - highlightWindowHalfPx)
-                        .coerceIn(0f, (maxWidthPx - highlightWindowHalfPx * 2f).coerceAtLeast(0f))
-                    Box(
-                        modifier = Modifier
-                            .offset { IntOffset(clampedHighlightX.roundToInt(), 0) }
-                            .align(Alignment.CenterStart)
-                            .width(52.dp)
-                            .fillMaxHeight()
-                            .padding(vertical = 26.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .border(
-                                width = 1.dp,
-                                color = MochiSettingsColors.AccentWhite.copy(alpha = if (isPositionEditable) 0.32f else 0.22f),
-                                shape = RoundedCornerShape(6.dp),
-                            ),
-                    )
+                    FilmstripSprocketRail()
+                }
 
-                    // Crisp animated white scrub indicator needle
-                    val needleX = (indicatorXPx - needleHalfWidthPx).coerceIn(0f, (maxWidthPx - needleHalfWidthPx * 2f).coerceAtLeast(0f))
-                    Box(
-                        modifier = Modifier
-                            .offset { IntOffset(needleX.roundToInt(), 0) }
-                            .width(2.dp)
-                            .fillMaxHeight()
-                            .padding(vertical = 18.dp)
-                            .background(MochiSettingsColors.AccentWhite),
-                    )
+                // Active sampling window highlight tracking the animated scrub position
+                val clampedHighlightX = (indicatorXPx - highlightWindowHalfPx)
+                    .coerceIn(0f, (maxWidthPx - highlightWindowHalfPx * 2f).coerceAtLeast(0f))
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(clampedHighlightX.roundToInt(), 0) }
+                        .align(Alignment.CenterStart)
+                        .width(52.dp)
+                        .fillMaxHeight()
+                        .padding(vertical = 26.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .border(
+                            width = 1.dp,
+                            color = Color.White.copy(alpha = if (isPositionEditable) 0.34f else 0.22f),
+                            shape = RoundedCornerShape(6.dp),
+                        ),
+                )
 
-                    // Top percentage tag riding cleanly above the scrub needle
-                    val badgeX = (indicatorXPx - badgeHalfWidthPx)
-                        .coerceIn(0f, (maxWidthPx - badgeHalfWidthPx * 2f).coerceAtLeast(0f))
-                    Surface(
-                        modifier = Modifier
-                            .offset { IntOffset(badgeX.roundToInt(), 0) }
-                            .padding(top = 4.dp)
-                            .alpha(if (isPositionEditable) 1f else 0.85f),
-                        shape = RoundedCornerShape(6.dp),
-                        color = MochiSettingsColors.AccentWhite,
-                    ) {
-                        Text(
-                            text = "${(animatedFraction * 100f).roundToInt()}%",
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                            color = MochiSettingsColors.Canvas,
-                        )
-                    }
+                // Crisp animated white scrub indicator needle
+                val needleX = (indicatorXPx - needleHalfWidthPx)
+                    .coerceIn(0f, (maxWidthPx - needleHalfWidthPx * 2f).coerceAtLeast(0f))
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(needleX.roundToInt(), 0) }
+                        .width(2.dp)
+                        .fillMaxHeight()
+                        .padding(vertical = 18.dp)
+                        .background(Color.White),
+                )
+
+                // Top percentage tag riding cleanly above the scrub needle
+                val badgeX = (indicatorXPx - badgeHalfWidthPx)
+                    .coerceIn(0f, (maxWidthPx - badgeHalfWidthPx * 2f).coerceAtLeast(0f))
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(badgeX.roundToInt(), 0) }
+                        .padding(top = 4.dp)
+                        .alpha(if (isPositionEditable) 1f else 0.85f)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = "${(animatedFraction * 100f).roundToInt()}%",
+                        fontFamily = JioHotstarFontFamily,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MochySubColors.Canvas,
+                    )
                 }
             }
         }
@@ -536,7 +621,7 @@ private fun FilmstripSprocketRail() {
                     .width(12.dp)
                     .height(5.dp)
                     .clip(RoundedCornerShape(1.5.dp))
-                    .background(MochiSettingsColors.Row),
+                    .background(MochySubColors.Track),
             )
         }
     }

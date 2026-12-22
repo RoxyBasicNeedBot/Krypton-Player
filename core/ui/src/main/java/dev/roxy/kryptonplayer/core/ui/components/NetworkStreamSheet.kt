@@ -145,10 +145,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
@@ -229,7 +231,15 @@ private val NS_TEXT_SECONDARY = Color(0xFFC7CBC2)
 private val NS_TEXT_MUTED = Color(0xFF989D94)
 private val NS_TEXT_DIM = Color(0xFF8E938A)
 private val NS_PLACEHOLDER = Color(0xFF777C73)
-private val NS_DANGER = Color(0xFFF09C96)
+private val NS_DANGER = Color(0xFFF07A70)
+
+@androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.S)
+private fun createNetworkSwipeBlurEffect(radiusPx: Float): androidx.compose.ui.graphics.RenderEffect? {
+    if (radiusPx <= 0.35f) return null
+    return android.graphics.RenderEffect
+        .createBlurEffect(radiusPx, radiusPx, android.graphics.Shader.TileMode.DECAL)
+        .asComposeRenderEffect()
+}
 private val NS_BORDER = Color.White.copy(alpha = 0.10f)
 private val NS_BORDER_STRONG = Color.White.copy(alpha = 0.15f)
 private val NS_DIVIDER = Color.White.copy(alpha = 0.07f)
@@ -998,6 +1008,10 @@ fun MochyNetworkStreamSheet(
         val startCornerPx = with(density) { anchorCornerRadius.toPx() }
         val fallbackOffsetPx = with(density) { 42.dp.toPx() }
         val fallbackCornerPx = with(density) { 28.dp.toPx() }
+        val swipeOffsetX = remember { Animatable(0f) }
+        var passedSwipeThreshold by remember { mutableStateOf(false) }
+        val edgeZonePx = with(density) { 28.dp.toPx() }
+        val minSwipePx = with(density) { 88.dp.toPx() }
 
         Box(
             modifier = Modifier
@@ -1011,7 +1025,9 @@ fun MochyNetworkStreamSheet(
                     .fillMaxSize()
                     .graphicsLayer {
                         val p = morph.value.coerceIn(0f, 1f)
-                        alpha = p * 0.58f
+                        val w = windowSize.width.toFloat().coerceAtLeast(1f)
+                        val swipeProgress = (swipeOffsetX.value / w).coerceIn(0f, 1f)
+                        alpha = (p * 0.58f) * (1f - swipeProgress * 0.45f)
                     }
                     .background(Color.Black),
             )
@@ -1023,6 +1039,8 @@ fun MochyNetworkStreamSheet(
                         val p = morph.value.coerceIn(0f, 1f)
                         val w = windowSize.width.toFloat()
                         val h = windowSize.height.toFloat()
+                        val dragPx = swipeOffsetX.value.coerceAtLeast(0f)
+                        val swipeProgress = if (w > 1f) (dragPx / w).coerceIn(0f, 1f) else 0f
                         if (anchorRect != null && w > 1f && h > 1f) {
                             val startSx = (anchorRect.width / w).coerceIn(0.08f, 1f)
                             val startSy = (anchorRect.height / h).coerceIn(0.06f, 1f)
@@ -1030,20 +1048,29 @@ fun MochyNetworkStreamSheet(
                             val startTy = anchorRect.center.y - h / 2f
                             scaleX = startSx + (1f - startSx) * p
                             scaleY = startSy + (1f - startSy) * p
-                            translationX = startTx * (1f - p)
+                            translationX = startTx * (1f - p) + dragPx
                             translationY = startTy * (1f - p)
                             val cornerPx = startCornerPx * (1f - p)
                             shape = RoundedCornerShape(cornerPx)
                             clip = p < 0.995f
-                            alpha = (p / 0.14f).coerceIn(0f, 1f)
+                            alpha = (p / 0.14f).coerceIn(0f, 1f) * (1f - swipeProgress * 0.14f)
                         } else {
                             val s = 0.88f + 0.12f * p
                             scaleX = s
                             scaleY = s
+                            translationX = dragPx
                             translationY = fallbackOffsetPx * (1f - p)
                             shape = RoundedCornerShape(fallbackCornerPx * (1f - p))
                             clip = p < 0.995f
-                            alpha = (p / 0.45f).coerceIn(0f, 1f)
+                            alpha = (p / 0.45f).coerceIn(0f, 1f) * (1f - swipeProgress * 0.14f)
+                        }
+                        if (dragPx > 1f) {
+                            shadowElevation = 24f * (1f - swipeProgress * 0.4f)
+                        }
+                        renderEffect = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S && swipeProgress > 0.005f) {
+                            createNetworkSwipeBlurEffect(swipeProgress * 10f)
+                        } else {
+                            null
                         }
                     }
                     .background(NS_STAGE_BG),
@@ -1072,8 +1099,16 @@ fun MochyNetworkStreamSheet(
                         AnimatedContent(
                             targetState = activeTab,
                             transitionSpec = {
-                                fadeIn(tween(190, easing = MochyMotion.EaseOut)) togetherWith
-                                    fadeOut(tween(130))
+                                (fadeIn(tween(200, easing = MochyMotion.EaseOut)) +
+                                    androidx.compose.animation.scaleIn(
+                                        animationSpec = tween(200, easing = MochyMotion.EaseOut),
+                                        initialScale = 0.985f,
+                                    )) togetherWith
+                                    (fadeOut(tween(130)) +
+                                        androidx.compose.animation.scaleOut(
+                                            animationSpec = tween(130),
+                                            targetScale = 0.992f,
+                                        ))
                             },
                             label = "networkStreamTab",
                             modifier = Modifier.fillMaxSize(),
@@ -1773,6 +1808,61 @@ fun MochyNetworkStreamSheet(
                     }
                 }
             }
+
+            // Left-edge swipe-to-go-back gesture with live translation, fade & API 31+ DECAL blur
+            if (menuEntry == null && pendingDownload == null && !showClearConfirm) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(top = statusBarTop + 62.dp)
+                        .width(28.dp)
+                        .fillMaxHeight()
+                        .pointerInput(windowSize.width, activeTab) {
+                            androidx.compose.foundation.gestures.detectHorizontalDragGestures(
+                                onDragStart = { passedSwipeThreshold = false },
+                                onDragEnd = {
+                                    val w = windowSize.width.toFloat().coerceAtLeast(1f)
+                                    val threshold = maxOf(w * 0.28f, minSwipePx)
+                                    if (swipeOffsetX.value >= threshold) {
+                                        scope.launch {
+                                            haptics.play(HapticCue.TAP)
+                                            if (activeTab != NetworkStreamTab.STREAM) {
+                                                swipeOffsetX.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 460f))
+                                                activeTab = NetworkStreamTab.STREAM
+                                            } else {
+                                                swipeOffsetX.animateTo(w, tween(160, easing = FastOutLinearInEasing))
+                                                dismissWithMorph()
+                                            }
+                                        }
+                                    } else {
+                                        scope.launch {
+                                            swipeOffsetX.animateTo(0f, spring(dampingRatio = 0.84f, stiffness = 420f))
+                                        }
+                                    }
+                                },
+                                onDragCancel = {
+                                    scope.launch {
+                                        swipeOffsetX.animateTo(0f, spring(dampingRatio = 0.84f, stiffness = 420f))
+                                    }
+                                },
+                                onHorizontalDrag = { change, dragAmount ->
+                                    val next = (swipeOffsetX.value + dragAmount).coerceAtLeast(0f)
+                                    if (next > 0f || dragAmount > 0f) {
+                                        change.consume()
+                                        val w = windowSize.width.toFloat().coerceAtLeast(1f)
+                                        val threshold = maxOf(w * 0.28f, minSwipePx)
+                                        val crossed = next >= threshold
+                                        if (crossed != passedSwipeThreshold) {
+                                            passedSwipeThreshold = crossed
+                                            haptics.play(HapticCue.TICK)
+                                        }
+                                        scope.launch { swipeOffsetX.snapTo(next) }
+                                    }
+                                },
+                            )
+                        },
+                )
+            }
         }
     }
 }
@@ -1936,17 +2026,27 @@ private fun StreamHomeTab(
                         .padding(horizontal = 16.dp)
                         .padding(bottom = 14.dp),
                 ) {
-                    Text(
-                        text = "Network Stream",
-                        fontFamily = JioHotstarFontFamily,
-                        fontSize = 35.sp,
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = 38.sp,
-                        letterSpacing = (-1.0).sp,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = "Network Stream",
+                            fontFamily = JioHotstarFontFamily,
+                            fontSize = 35.sp,
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = 38.sp,
+                            letterSpacing = (-1.0).sp,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        MochyBetaBadge(
+                            label = "BETA",
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = "Direct · HLS · Hosters · ${recentEntries.size} stream${if (recentEntries.size == 1) "" else "s"} ready",
@@ -3629,7 +3729,7 @@ private fun StreamLibraryTab(
                                         Icon(
                                             imageVector = Icons.Rounded.CheckCircle,
                                             contentDescription = null,
-                                            tint = Color.White,
+                                            tint = MochiTokens.SuccessAccent,
                                             modifier = Modifier.size(12.dp),
                                         )
                                     }
@@ -4850,22 +4950,6 @@ private fun EngineToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    val trackColor by animateColorAsState(
-        targetValue = if (checked) NS_ACCENT else NS_NAV_ACTIVE,
-        animationSpec = tween(170),
-        label = "engineSwitchTrack",
-    )
-    val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 20.dp else 0.dp,
-        animationSpec = tween(170, easing = MochyMotion.EaseOut),
-        label = "engineSwitchThumb",
-    )
-    val thumbColor by animateColorAsState(
-        targetValue = if (checked) NS_ACCENT_INK else Color.White.copy(alpha = 0.72f),
-        animationSpec = tween(170),
-        label = "engineSwitchDot",
-    )
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -4889,25 +4973,13 @@ private fun EngineToggleRow(
                 text = subtitle,
                 fontFamily = JioHotstarFontFamily,
                 fontSize = 12.sp,
-                color = Color(0xFF959A91),
+                color = Color(0xFF8E8E93),
             )
         }
-        Box(
-            modifier = Modifier
-                .width(48.dp)
-                .height(28.dp)
-                .clip(CircleShape)
-                .background(trackColor)
-                .padding(4.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .offset(x = thumbOffset)
-                    .size(20.dp)
-                    .clip(CircleShape)
-                    .background(thumbColor),
-            )
-        }
+        MochiSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+        )
     }
 }
 
@@ -5259,14 +5331,14 @@ private fun StreamDownloadRow(
                         Icon(
                             imageVector = Icons.Rounded.CheckCircle,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = MochiTokens.SuccessAccent,
                             modifier = Modifier.size(12.dp),
                         )
                         Text(
                             text = "Downloaded",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = MochiTokens.SuccessAccent,
                         )
                         Text(
                             text = "•",

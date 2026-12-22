@@ -1,19 +1,20 @@
 /*
  * Open-Source Libraries & Upstream Attribution screen for Krypton Player.
  *
- * Editorial frosted-glass license layout and filter chips adapted from
- * Mochy Music v10.4.0 (commit 5812043e), GPL-3.0:
+ * Monochrome obsidian collapsing-header layout, live warping search pill,
+ * grouped cards, and license dialog adapted from Mochy Music v10.4.0
+ * (commit 5812043e), GPL-3.0:
  *   https://github.com/realidkroo/Mochy-Music
  *   - ui/screens/update/AboutSheet.kt (LicenseCard & attribution hierarchy)
+ *   - ui/component/SubSettingsScaffold.kt (collapsing header & warping search pill)
  *   - ui/screens/settings/devspace/DevRepoCards.kt (FilterChips)
  *
  * Licensed under the GNU General Public License v3.0 (GPL-3.0).
  */
 package dev.roxy.kryptonplayer.settings.screens.about
 
-import androidx.compose.foundation.BorderStroke
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -22,41 +23,32 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.OpenInBrowser
-import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -65,13 +57,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -79,15 +69,16 @@ import androidx.compose.ui.unit.sp
 import com.mikepenz.aboutlibraries.Libs
 import com.mikepenz.aboutlibraries.util.withContext
 import dev.roxy.kryptonplayer.core.ui.R
-import dev.roxy.kryptonplayer.core.ui.components.MochiSectionLabel
-import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsCard
-import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsColors
-import dev.roxy.kryptonplayer.core.ui.components.MochyMotion
-import dev.roxy.kryptonplayer.core.ui.components.MochyScrollBlurHeader
+import dev.roxy.kryptonplayer.core.ui.components.HapticCue
+import dev.roxy.kryptonplayer.core.ui.components.LocalMochyHaptics
 import dev.roxy.kryptonplayer.core.ui.components.mochyItemPress
-import dev.roxy.kryptonplayer.core.ui.components.mochyScrollFadeEdge
-import dev.roxy.kryptonplayer.core.ui.liquidglass.layerBackdrop
-import dev.roxy.kryptonplayer.core.ui.liquidglass.rememberBackdrop
+import dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily
+import dev.roxy.kryptonplayer.feature.settings.R as SettingsR
+import dev.roxy.kryptonplayer.settings.composables.settings.MochySubColors
+import dev.roxy.kryptonplayer.settings.composables.settings.MochySubSearchBar
+import dev.roxy.kryptonplayer.settings.composables.settings.MochySubSettingsScaffold
+
+private val GroupedCardShape = RoundedCornerShape(28.dp)
 
 private enum class LicenseFilter(val label: String) {
     All("All"),
@@ -130,21 +121,11 @@ fun LibrariesScreen(
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
-    val listState = rememberLazyListState()
-    val backdrop = rememberBackdrop(MochiSettingsColors.Canvas)
+    val haptics = LocalMochyHaptics.current
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedFilter by rememberSaveable { mutableStateOf(LicenseFilter.All) }
-
-    val scrollFraction by remember {
-        derivedStateOf {
-            if (listState.firstVisibleItemIndex > 0) {
-                1f
-            } else {
-                (listState.firstVisibleItemScrollOffset / 100f).coerceIn(0f, 1f)
-            }
-        }
-    }
+    var selectedLibrary by remember { mutableStateOf<LibraryRowUiModel?>(null) }
 
     val allLibraries = remember(context) {
         val libs = Libs.Builder().withContext(context).build()
@@ -184,198 +165,110 @@ fun LibrariesScreen(
         }
     }
 
-    Scaffold(
-        containerColor = MochiSettingsColors.Canvas,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-    ) { _ ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MochiSettingsColors.Canvas),
-        ) {
-            // Sibling 1: scrollable content captured into backdrop (never self-sampled)
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .layerBackdrop(backdrop)
-                    .background(MochiSettingsColors.Canvas),
-                contentAlignment = Alignment.TopCenter,
-            ) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .widthIn(max = 640.dp)
-                        .mochyScrollFadeEdge(topFadeHeight = 16.dp, bottomFadeHeight = 36.dp),
-                    contentPadding = PaddingValues(
-                        start = 18.dp,
-                        end = 18.dp,
-                        top = 74.dp,
-                        bottom = 48.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    item(key = "libraries_status_spacer") {
-                        Spacer(modifier = Modifier.statusBarsPadding())
-                    }
-
-                    // Featured upstream attribution (Mochy Music GPL-3.0, Next Player, mpv-android, mpvRx, FFmpeg, libass)
-                    item(key = "libraries_upstream_attribution") {
-                        Column(
-                            modifier = Modifier.mochyStaggeredEntrance(index = 0),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            MochiSectionLabel(text = "Core Projects & Inspiration")
-                            UpstreamAttributionBanner(
-                                onOpenUrl = { url -> uriHandler.openUriOrToast(url, context) },
-                            )
-                        }
-                    }
-
-                    // Search bar + Mochi DevRepoCards-style license filter pills
-                    item(key = "libraries_controls") {
-                        Column(
-                            modifier = Modifier
-                                .padding(top = 8.dp)
-                                .mochyStaggeredEntrance(index = 1),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            MochiSectionLabel(
-                                text = "Third-Party Dependencies (${filteredLibraries.size})",
-                            )
-                            LibrarySearchBar(
-                                query = searchQuery,
-                                onQueryChange = { searchQuery = it },
-                                onClear = { searchQuery = "" },
-                            )
-                            LibraryFilterChips(
-                                selected = selectedFilter,
-                                countOf = { filterCounts[it] ?: 0 },
-                                onSelect = { selectedFilter = it },
-                            )
-                        }
-                    }
-
-                    if (filteredLibraries.isEmpty()) {
-                        item(key = "libraries_empty") {
-                            MochiSettingsCard(
-                                modifier = Modifier.padding(top = 8.dp),
-                                containerColor = MochiSettingsColors.Card,
-                                borderColor = MochiSettingsColors.Border,
-                                cornerRadius = 20.dp,
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 20.dp, vertical = 28.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Text(
-                                        text = "No matching libraries",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MochiSettingsColors.TextPrimary,
-                                    )
-                                    Text(
-                                        text = "Try clearing your search or choosing another license filter.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MochiSettingsColors.TextSecondary,
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        itemsIndexed(
-                            items = filteredLibraries,
-                            key = { _, library -> library.uniqueId },
-                        ) { index, library ->
-                            val websiteUrl = library.website
-                            LibraryItemCard(
-                                name = library.name,
-                                version = library.version,
-                                author = library.author,
-                                licenseNames = library.licenseNames,
-                                hasWebsite = websiteUrl != null,
-                                modifier = if (index < 6) {
-                                    Modifier.mochyStaggeredEntrance(index = index + 2, stepDelayMs = 28L)
-                                } else {
-                                    Modifier
-                                },
-                                onClick = {
-                                    if (websiteUrl != null) {
-                                        uriHandler.openUriOrToast(uri = websiteUrl, context = context)
-                                    }
-                                },
-                            )
-                        }
-                    }
-
-                    item(key = "libraries_nav_spacer") {
-                        Spacer(modifier = Modifier.navigationBarsPadding())
-                    }
+    selectedLibrary?.let { library ->
+        LibraryDetailDialog(
+            library = library,
+            onOpenWebsite = library.website?.let { url ->
+                {
+                    selectedLibrary = null
+                    uriHandler.openUriOrToast(uri = url, context = context)
                 }
-            }
+            },
+            onDismiss = { selectedLibrary = null },
+        )
+    }
 
-            // Sibling 2: collapsing frosted blur header sampling backdrop
-            MochyScrollBlurHeader(
-                scrollFraction = scrollFraction,
-                backdrop = backdrop,
-                tintColor = MochiSettingsColors.Canvas,
-                modifier = Modifier.align(Alignment.TopCenter),
+    MochySubSettingsScaffold(
+        title = stringResource(id = R.string.libraries),
+        onBack = onNavigateUp,
+        searchBar = {
+            MochySubSearchBar(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                placeholder = "Search libraries, authors or licenses…",
+                modifier = Modifier.testTag("libraries_search_input"),
+            )
+        },
+    ) {
+        // Core upstream attribution card (single canonical GPL-3.0 list via KryptonUpstreamCredits)
+        LibrariesSectionTitle(text = "Core Projects & Inspiration")
+        UpstreamAttributionCard(
+            onOpenUrl = { url -> uriHandler.openUriOrToast(url, context) },
+        )
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        // License filter pills & third-party catalog header
+        LibrariesSectionTitle(
+            text = "Third-Party Dependencies (${filteredLibraries.size})",
+        )
+        LibraryFilterChips(
+            selected = selectedFilter,
+            countOf = { filterCounts[it] ?: 0 },
+            onSelect = {
+                haptics.play(HapticCue.TICK)
+                selectedFilter = it
+            },
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+
+        if (filteredLibraries.isEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = GroupedCardShape,
+                colors = CardDefaults.cardColors(containerColor = MochySubColors.GroupCard),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             ) {
-                val easedScroll = MochyMotion.EaseOut.transform(scrollFraction)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .widthIn(max = 640.dp)
-                        .align(Alignment.Center)
-                        .height(64.dp)
-                        .padding(horizontal = 18.dp),
+                        .padding(horizontal = 20.dp, vertical = 22.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MochiSettingsColors.CardElevated.copy(alpha = 0.92f),
-                        border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
-                    ) {
-                        IconButton(
-                            onClick = onNavigateUp,
-                            modifier = Modifier.testTag("libraries_back_button"),
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.mochy_arrow_back_ios),
-                                contentDescription = stringResource(id = R.string.navigate_up),
-                                tint = MochiSettingsColors.TextPrimary,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = stringResource(id = R.string.libraries),
-                        fontSize = (24f - 4f * easedScroll).sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MochiSettingsColors.TextPrimary,
-                        letterSpacing = (-0.4f + 0.15f * easedScroll).sp,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-
-                    Surface(
-                        shape = CircleShape,
-                        color = MochiSettingsColors.Row,
-                        border = BorderStroke(0.6.dp, MochiSettingsColors.BorderSubtle),
-                    ) {
+                    MochyLibraryIconCircle(iconRes = SettingsR.drawable.mochy10_info)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "${allLibraries.size}",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MochiSettingsColors.TextSecondary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            text = "No matching libraries",
+                            fontFamily = JioHotstarFontFamily,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MochySubColors.Ink,
                         )
+                        Text(
+                            text = "Try clearing your search or choosing another license filter.",
+                            fontFamily = JioHotstarFontFamily,
+                            fontSize = 12.sp,
+                            color = MochySubColors.Muted,
+                        )
+                    }
+                }
+            }
+        } else {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = GroupedCardShape,
+                colors = CardDefaults.cardColors(containerColor = MochySubColors.GroupCard),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            ) {
+                Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                    filteredLibraries.forEachIndexed { index, library ->
+                        key(library.uniqueId) {
+                            LibraryItemRow(
+                                library = library,
+                                onClick = {
+                                    haptics.play(HapticCue.TAP)
+                                    selectedLibrary = library
+                                },
+                            )
+                            if (index < filteredLibraries.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 66.dp, end = 20.dp),
+                                    thickness = 0.5.dp,
+                                    color = Color.White.copy(alpha = 0.06f),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -384,35 +277,66 @@ fun LibrariesScreen(
 }
 
 @Composable
-private fun UpstreamAttributionBanner(
+private fun LibrariesSectionTitle(text: String) {
+    Text(
+        text = text,
+        fontFamily = JioHotstarFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 15.sp,
+        color = Color.White,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
+    )
+}
+
+@Composable
+private fun MochyLibraryIconCircle(
+    @DrawableRes iconRes: Int,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(32.dp)
+            .clip(CircleShape)
+            .background(MochySubColors.IconCircle),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(id = iconRes),
+            contentDescription = null,
+            tint = MochySubColors.IconInk,
+            modifier = Modifier.size(16.dp),
+        )
+    }
+}
+
+@Composable
+private fun UpstreamAttributionCard(
     onOpenUrl: (String) -> Unit,
 ) {
-    MochiSettingsCard(
-        containerColor = MochiSettingsColors.Card,
-        borderColor = MochiSettingsColors.Border,
-        cornerRadius = 22.dp,
+    val haptics = LocalMochyHaptics.current
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = GroupedCardShape,
+        colors = CardDefaults.cardColors(containerColor = MochySubColors.GroupCard),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(vertical = 6.dp)) {
             KryptonUpstreamCredits.forEachIndexed { index, credit ->
-                val interaction = remember { MutableInteractionSource() }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .mochyItemPress(interaction, pressedScale = 0.985f)
-                        .clickable(
-                            interactionSource = interaction,
-                            indication = null,
-                            onClick = { onOpenUrl(credit.url) },
-                        )
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .heightIn(min = 58.dp)
+                        .clickable {
+                            haptics.play(HapticCue.TAP)
+                            onOpenUrl(credit.url)
+                        }
+                        .padding(horizontal = 20.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    MochyPersonAvatar(
-                        name = credit.name,
-                        avatarUrl = githubAvatarUrl(credit.githubUser),
-                        size = 38.dp,
-                    )
+                    MochyLibraryIconCircle(iconRes = SettingsR.drawable.mochy10_link)
+                    Spacer(modifier = Modifier.width(14.dp))
                     Column(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -423,113 +347,53 @@ private fun UpstreamAttributionBanner(
                         ) {
                             Text(
                                 text = credit.name,
-                                fontSize = 14.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MochiSettingsColors.TextPrimary,
+                                fontFamily = JioHotstarFontFamily,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MochySubColors.Ink,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false),
                             )
                             Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = MochiSettingsColors.IconBadge,
-                                border = BorderStroke(0.6.dp, MochiSettingsColors.BorderSubtle),
+                                shape = CircleShape,
+                                color = MochySubColors.BackCircle,
                             ) {
                                 Text(
                                     text = credit.licenseTag,
+                                    fontFamily = JioHotstarFontFamily,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MochiSettingsColors.TextSecondary,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    color = MochySubColors.Muted,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                                 )
                             }
                         }
                         Text(
                             text = credit.subtitle,
-                            fontSize = 11.5.sp,
-                            color = MochiSettingsColors.TextSecondary,
+                            fontFamily = JioHotstarFontFamily,
+                            fontSize = 12.sp,
+                            color = MochySubColors.Muted,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    Spacer(modifier = Modifier.width(8.dp))
                     Icon(
-                        imageVector = Icons.Rounded.OpenInBrowser,
+                        painter = painterResource(id = SettingsR.drawable.mochy10_navigate_next),
                         contentDescription = null,
-                        tint = MochiSettingsColors.TextMuted,
-                        modifier = Modifier.size(15.dp),
+                        tint = Color.White.copy(alpha = 0.5f),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
                 if (index < KryptonUpstreamCredits.lastIndex) {
                     HorizontalDivider(
-                        modifier = Modifier.padding(start = 64.dp, end = 14.dp),
-                        thickness = 0.6.dp,
-                        color = MochiSettingsColors.Divider,
+                        modifier = Modifier.padding(start = 66.dp, end = 20.dp),
+                        thickness = 0.5.dp,
+                        color = Color.White.copy(alpha = 0.06f),
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LibrarySearchBar(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onClear: () -> Unit,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(46.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(MochiSettingsColors.Card)
-            .border(0.75.dp, MochiSettingsColors.Border, RoundedCornerShape(16.dp))
-            .padding(horizontal = 14.dp),
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.Search,
-            contentDescription = null,
-            tint = MochiSettingsColors.TextMuted,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(Modifier.width(10.dp))
-        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (query.isEmpty()) {
-                Text(
-                    text = "Search libraries, authors or licenses…",
-                    fontSize = 14.sp,
-                    color = MochiSettingsColors.TextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
-                cursorBrush = SolidColor(MochiSettingsColors.AccentWhite),
-                textStyle = TextStyle(
-                    color = MochiSettingsColors.TextPrimary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("libraries_search_input"),
-            )
-        }
-        if (query.isNotEmpty()) {
-            IconButton(
-                onClick = onClear,
-                modifier = Modifier.size(28.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = "Clear search",
-                    tint = MochiSettingsColors.TextSecondary,
-                    modifier = Modifier.size(16.dp),
-                )
             }
         }
     }
@@ -554,145 +418,255 @@ private fun LibraryFilterChips(
             val interaction = remember { MutableInteractionSource() }
             Text(
                 text = if (count > 0) "${filter.label} $count" else filter.label,
+                fontFamily = JioHotstarFontFamily,
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = (-0.2).sp,
-                color = if (isSelected) MochiSettingsColors.Canvas else MochiSettingsColors.TextPrimary,
+                color = if (isSelected) Color.Black else Color.White.copy(alpha = 0.88f),
                 maxLines = 1,
                 modifier = Modifier
                     .mochyItemPress(interaction, pressedScale = 0.94f)
                     .clip(CircleShape)
-                    .background(if (isSelected) MochiSettingsColors.AccentWhite else MochiSettingsColors.Row)
-                    .border(
-                        width = 0.6.dp,
-                        color = if (isSelected) Color.Transparent else MochiSettingsColors.BorderSubtle,
-                        shape = CircleShape,
-                    )
+                    .background(if (isSelected) Color.White else MochySubColors.GroupCard)
                     .clickable(interactionSource = interaction, indication = null) { onSelect(filter) }
-                    .padding(horizontal = 13.dp, vertical = 7.dp),
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
             )
         }
     }
 }
 
-/**
- * Cold matte obsidian card presenting a third-party open-source library entry and its licenses.
- */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LibraryItemCard(
-    name: String,
-    version: String?,
-    author: String,
-    licenseNames: List<String>,
-    hasWebsite: Boolean,
+private fun LibraryItemRow(
+    library: LibraryRowUiModel,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    MochiSettingsCard(
-        modifier = if (hasWebsite) {
-            modifier.mochyItemPress(interaction, pressedScale = 0.985f)
-        } else {
-            modifier
-        },
-        containerColor = MochiSettingsColors.Card,
-        borderColor = MochiSettingsColors.Border,
-        cornerRadius = 18.dp,
+    val iconRes = when {
+        library.licenseNames.isNotEmpty() -> SettingsR.drawable.mochy10_license
+        library.website != null -> SettingsR.drawable.mochy10_link
+        else -> SettingsR.drawable.mochy10_info
+    }
+    val subtitle = remember(library.author, library.licenseNames) {
+        buildList {
+            if (library.author.isNotBlank()) add(library.author)
+            if (library.licenseNames.isNotEmpty()) add(library.licenseNames.joinToString(" · "))
+        }.joinToString(" — ")
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 58.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(
-                    enabled = hasWebsite,
-                    interactionSource = interaction,
-                    indication = null,
-                    onClick = onClick,
-                )
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        MochyLibraryIconCircle(iconRes = iconRes)
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = name,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = MochiSettingsColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    version?.takeIf { it.isNotBlank() }?.let { artifactVersion ->
-                        Surface(
-                            shape = RoundedCornerShape(7.dp),
-                            color = MochiSettingsColors.Row,
-                            border = BorderStroke(0.6.dp, MochiSettingsColors.BorderSubtle),
-                        ) {
-                            Text(
-                                text = artifactVersion,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                ),
-                                color = MochiSettingsColors.TextSecondary,
-                                maxLines = 1,
-                            )
-                        }
+                Text(
+                    text = library.name,
+                    fontFamily = JioHotstarFontFamily,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MochySubColors.Ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                library.version?.takeIf { it.isNotBlank() }?.let { artifactVersion ->
+                    Surface(
+                        shape = CircleShape,
+                        color = MochySubColors.BackCircle,
+                    ) {
+                        Text(
+                            text = artifactVersion,
+                            fontFamily = JioHotstarFontFamily,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MochySubColors.Muted,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        )
                     }
                 }
+            }
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    fontFamily = JioHotstarFontFamily,
+                    fontSize = 12.sp,
+                    color = MochySubColors.Muted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Icon(
+            painter = painterResource(
+                id = if (library.website != null) {
+                    SettingsR.drawable.mochy10_navigate_next
+                } else {
+                    SettingsR.drawable.mochy10_info
+                },
+            ),
+            contentDescription = null,
+            tint = Color.White.copy(alpha = if (library.website != null) 0.5f else 0.35f),
+            modifier = Modifier.size(if (library.website != null) 20.dp else 16.dp),
+        )
+    }
+}
 
-                if (author.isNotBlank()) {
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LibraryDetailDialog(
+    library: LibraryRowUiModel,
+    onOpenWebsite: (() -> Unit)?,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = GroupedCardShape,
+        containerColor = MochySubColors.GroupCard,
+        icon = {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(MochySubColors.IconCircle),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(
+                        id = if (library.licenseNames.isNotEmpty()) {
+                            SettingsR.drawable.mochy10_license
+                        } else {
+                            SettingsR.drawable.mochy10_info
+                        },
+                    ),
+                    contentDescription = null,
+                    tint = MochySubColors.IconInk,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        },
+        title = {
+            Text(
+                text = library.name,
+                fontFamily = JioHotstarFontFamily,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!library.version.isNullOrBlank()) {
                     Text(
-                        text = author,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
-                        color = MochiSettingsColors.TextSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                        text = "Version ${library.version}",
+                        fontFamily = JioHotstarFontFamily,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MochySubColors.Muted,
                     )
                 }
-
-                if (licenseNames.isNotEmpty()) {
+                if (library.author.isNotBlank()) {
+                    Text(
+                        text = library.author,
+                        fontFamily = JioHotstarFontFamily,
+                        fontSize = 13.5.sp,
+                        color = MochySubColors.Ink,
+                    )
+                }
+                if (library.licenseNames.isNotEmpty()) {
                     FlowRow(
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(top = 2.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        licenseNames.forEach { licenseName ->
+                        library.licenseNames.forEach { licenseName ->
                             Surface(
-                                shape = RoundedCornerShape(7.dp),
-                                color = MochiSettingsColors.IconBadge,
-                                border = BorderStroke(0.6.dp, MochiSettingsColors.BorderSubtle),
+                                shape = CircleShape,
+                                color = MochySubColors.BackCircle,
                             ) {
                                 Text(
                                     text = licenseName,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Medium,
-                                    ),
-                                    color = MochiSettingsColors.TextSecondary,
+                                    fontFamily = JioHotstarFontFamily,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color(0xFFE5E5EA),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                 )
                             }
                         }
                     }
+                } else {
+                    Text(
+                        text = "No license metadata listed for this artifact.",
+                        fontFamily = JioHotstarFontFamily,
+                        fontSize = 12.5.sp,
+                        color = MochySubColors.Muted,
+                    )
                 }
             }
-
-            if (hasWebsite) {
-                MochyArrowBadge()
+        },
+        confirmButton = {
+            if (onOpenWebsite != null) {
+                Button(
+                    onClick = onOpenWebsite,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.White,
+                        contentColor = Color.Black,
+                    ),
+                ) {
+                    Icon(
+                        painter = painterResource(id = SettingsR.drawable.mochy10_link),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Open Website",
+                        fontFamily = JioHotstarFontFamily,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            } else {
+                Button(
+                    onClick = onDismiss,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.White,
+                        contentColor = Color.Black,
+                    ),
+                ) {
+                    Text(
+                        text = "Done",
+                        fontFamily = JioHotstarFontFamily,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
-        }
-    }
+        },
+        dismissButton = if (onOpenWebsite != null) {
+            {
+                TextButton(onClick = onDismiss) {
+                    Text(
+                        text = "Close",
+                        fontFamily = JioHotstarFontFamily,
+                        color = MochySubColors.Muted,
+                    )
+                }
+            }
+        } else {
+            null
+        },
+    )
 }

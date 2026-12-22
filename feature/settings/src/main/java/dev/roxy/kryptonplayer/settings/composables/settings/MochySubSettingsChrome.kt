@@ -82,6 +82,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -130,6 +131,7 @@ import dev.roxy.kryptonplayer.core.ui.liquidglass.layerBackdrop
 import dev.roxy.kryptonplayer.core.ui.liquidglass.rememberBackdrop
 import dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily
 import dev.roxy.kryptonplayer.feature.settings.R as SettingsR
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -291,6 +293,13 @@ internal fun MochySubSettingsScaffold(
     val collapseProgress by collapse
     var titleHeightPx by remember { mutableIntStateOf(0) }
     var searchOverlayVisible by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val currentOnBack by rememberUpdatedState(onBack)
+    val density = LocalDensity.current
+    val scaffoldHaptics = LocalMochyHaptics.current
+    var pageWidthPx by remember { mutableFloatStateOf(0f) }
+    val swipeOffsetX = remember { Animatable(0f) }
+    var swipePastThreshold by remember { mutableStateOf(false) }
 
     LaunchedEffect(collapse) {
         snapshotFlow { collapse.value < 0.5f }.collect { expanded ->
@@ -301,212 +310,315 @@ internal fun MochySubSettingsScaffold(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MochySubColors.Canvas),
+            .background(MochySubColors.Canvas)
+            .onSizeChanged { pageWidthPx = it.width.toFloat() },
     ) {
-        // Scrollable content wrapped in sibling layerBackdrop so top bar blurs live beneath it
+        // Sliding page wrapper supporting interactive left-edge swipe-to-go-back with API 31+ DECAL blur
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(backdrop)
-                .background(MochySubColors.Canvas),
-            contentAlignment = Alignment.TopCenter,
+                .graphicsLayer {
+                    val tx = swipeOffsetX.value.coerceAtLeast(0f)
+                    val progress = if (pageWidthPx > 0f) (tx / pageWidthPx).coerceIn(0f, 1f) else 0f
+                    translationX = tx
+                    alpha = 1f - progress * 0.14f
+                    renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && progress > 0.015f) {
+                        createDecalBlurEffect(progress * 8f)
+                    } else {
+                        null
+                    }
+                }
+                .drawBehind {
+                    val tx = swipeOffsetX.value
+                    if (tx > 0.5f && pageWidthPx > 0f) {
+                        val progress = (tx / pageWidthPx).coerceIn(0f, 1f)
+                        val shadowWidthPx = 24.dp.toPx()
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.48f * progress)),
+                                startX = -shadowWidthPx,
+                                endX = 0f,
+                            ),
+                            topLeft = Offset(-shadowWidthPx, 0f),
+                            size = Size(shadowWidthPx, size.height),
+                        )
+                        drawRect(
+                            color = Color.White.copy(alpha = 0.09f * progress),
+                            topLeft = Offset.Zero,
+                            size = Size(1.dp.toPx(), size.height),
+                        )
+                    }
+                },
         ) {
-            Column(
+            // Scrollable content wrapped in sibling layerBackdrop so top bar blurs live beneath it
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = maxContentWidth)
-                    .verticalScroll(scrollState)
-                    .padding(horizontal = MochySubPageMargin),
+                    .layerBackdrop(backdrop)
+                    .background(MochySubColors.Canvas),
+                contentAlignment = Alignment.TopCenter,
             ) {
-                Spacer(modifier = Modifier.height(totalHeaderHeight))
-                if (searchBar != null) {
-                    Spacer(modifier = Modifier.height(SearchBarHeight + 16.dp))
-                }
-                content()
-                Spacer(
+                Column(
                     modifier = Modifier
-                        .navigationBarsPadding()
-                        .height(32.dp),
-                )
+                        .fillMaxSize()
+                        .widthIn(max = maxContentWidth)
+                        .verticalScroll(scrollState)
+                        .padding(horizontal = MochySubPageMargin),
+                ) {
+                    Spacer(modifier = Modifier.height(totalHeaderHeight))
+                    if (searchBar != null) {
+                        Spacer(modifier = Modifier.height(SearchBarHeight + 16.dp))
+                    }
+                    content()
+                    Spacer(
+                        modifier = Modifier
+                            .navigationBarsPadding()
+                            .height(32.dp),
+                    )
+                }
             }
-        }
 
-        // Progressive GPU frosted blur header once collapsed
-        val headerBlurVisible by remember { derivedStateOf { collapse.value > 0.01f } }
-        if (headerBlurVisible) {
-            MochyScrollBlurHeader(
-                scrollFraction = collapseProgress,
-                backdrop = backdrop,
-                tintColor = MochySubColors.Canvas,
-                maxBlurRadius = 24.dp,
-                animateFraction = false,
-                applyStatusBarsPadding = false,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(totalHeaderHeight)
-                    .align(Alignment.TopCenter),
-            ) {}
-        }
+            // Progressive GPU frosted blur header once collapsed
+            val headerBlurVisible by remember { derivedStateOf { collapse.value > 0.01f } }
+            if (headerBlurVisible) {
+                MochyScrollBlurHeader(
+                    scrollFraction = collapseProgress,
+                    backdrop = backdrop,
+                    tintColor = MochySubColors.Canvas,
+                    maxBlurRadius = 24.dp,
+                    animateFraction = false,
+                    applyStatusBarsPadding = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(totalHeaderHeight)
+                        .align(Alignment.TopCenter),
+                ) {}
+            }
 
-        // Header chrome (centered to match maxContentWidth on tablets)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = maxContentWidth)
-                .align(Alignment.TopCenter),
-        ) {
+            // Header chrome (centered to match maxContentWidth on tablets)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(totalHeaderHeight)
-                    .padding(top = statusBarTop, start = MochySubPageMargin, end = MochySubPageMargin),
+                    .widthIn(max = maxContentWidth)
+                    .align(Alignment.TopCenter),
             ) {
-                MochyLabBackButton(
-                    onBack = onBack,
-                    modifier = Modifier.padding(top = HeaderTopPadding),
-                )
-
-                Text(
-                    text = title,
-                    style = TextStyle(
-                        fontFamily = JioHotstarFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 32.sp,
-                        lineHeight = 36.sp,
-                        letterSpacing = (-0.035).em,
-                        color = Color.White,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .onSizeChanged { titleHeightPx = it.height }
-                        .graphicsLayer {
-                            val p = collapseProgress
-                            transformOrigin = TransformOrigin(0f, 0f)
-                            val s = lerpFloat(1f, CollapsedTitleScale, p)
-                            scaleX = s
-                            scaleY = s
-                            val collapsedTop = BackButtonCenterY.toPx() - (titleHeightPx * CollapsedTitleScale) / 2f
-                            translationX = lerpFloat(0f, CollapsedTitleX.toPx(), p)
-                            translationY = lerpFloat(ExpandedTitleTop.toPx(), collapsedTop, p)
-                            renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                val blurPx = sin(p.coerceIn(0f, 1f) * PI.toFloat()) * TitleMorphMaxBlurPx
-                                createDecalBlurEffect(blurPx)
-                            } else {
-                                null
-                            }
-                        },
-                )
-            }
-
-            if (searchBar != null) {
-                val haptics = LocalMochyHaptics.current
-                val iconTappable by remember { derivedStateOf { collapse.value > 0.6f } }
-                val expandedBarY = totalHeaderHeight
-                val collapsedBarY = statusBarTop + HeaderTopPadding
-
                 Box(
                     modifier = Modifier
-                        .layout { measurable, constraints ->
-                            val pageWidth = constraints.maxWidth.toDp()
-                            val expandedBarWidth = (pageWidth - MochySubPageMargin * 2).coerceAtLeast(MochyBackButtonSize)
-                            val collapsedBarX = (pageWidth - MochySubPageMargin - MochyBackButtonSize).coerceAtLeast(0.dp)
-                            val p = collapse.value
-                            val w = lerpDp(expandedBarWidth, MochyBackButtonSize, p).roundToPx().coerceAtLeast(0)
-                            val h = lerpDp(SearchBarHeight, MochyBackButtonSize, p).roundToPx().coerceAtLeast(0)
-                            val placeable = measurable.measure(Constraints.fixed(w, h))
-                            layout(w, h) {
-                                placeable.place(
-                                    lerpDp(MochySubPageMargin, collapsedBarX, p).roundToPx(),
-                                    lerpDp(expandedBarY, collapsedBarY, p).roundToPx(),
-                                )
-                            }
-                        }
-                        .graphicsLayer {
-                            shape = CircleShape
-                            clip = true
-                        }
-                        .background(if (iconTappable) MochySubColors.BackCircle else MochySubColors.GroupCard),
+                        .fillMaxWidth()
+                        .height(totalHeaderHeight)
+                        .padding(top = statusBarTop, start = MochySubPageMargin, end = MochySubPageMargin),
                 ) {
-                    if (!iconTappable && !searchOverlayVisible) {
-                        Box(
-                            modifier = Modifier
-                                .layout { measurable, constraints ->
-                                    val expandedPx = if (constraints.maxWidth > 0) {
-                                        val p = collapse.value
-                                        val backPx = MochyBackButtonSize.roundToPx()
-                                        if (p < 0.95f) {
-                                            ((constraints.maxWidth - backPx * p) / (1f - p)).toInt()
-                                                .coerceAtLeast(constraints.maxWidth)
-                                        } else {
-                                            constraints.maxWidth
-                                        }
-                                    } else {
-                                        constraints.maxWidth
-                                    }
-                                    val placeable = measurable.measure(
-                                        Constraints.fixed(expandedPx, SearchBarHeight.roundToPx()),
-                                    )
-                                    layout(constraints.maxWidth, constraints.maxHeight) {
-                                        placeable.place(0, (constraints.maxHeight - placeable.height) / 2)
-                                    }
+                    MochyLabBackButton(
+                        onBack = onBack,
+                        modifier = Modifier.padding(top = HeaderTopPadding),
+                    )
+
+                    Text(
+                        text = title,
+                        style = TextStyle(
+                            fontFamily = JioHotstarFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 32.sp,
+                            lineHeight = 36.sp,
+                            letterSpacing = (-0.035).em,
+                            color = Color.White,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .onSizeChanged { titleHeightPx = it.height }
+                            .graphicsLayer {
+                                val p = collapseProgress
+                                transformOrigin = TransformOrigin(0f, 0f)
+                                val s = lerpFloat(1f, CollapsedTitleScale, p)
+                                scaleX = s
+                                scaleY = s
+                                val collapsedTop = BackButtonCenterY.toPx() - (titleHeightPx * CollapsedTitleScale) / 2f
+                                translationX = lerpFloat(0f, CollapsedTitleX.toPx(), p)
+                                translationY = lerpFloat(ExpandedTitleTop.toPx(), collapsedTop, p)
+                                renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                    val blurPx = sin(p.coerceIn(0f, 1f) * PI.toFloat()) * TitleMorphMaxBlurPx
+                                    createDecalBlurEffect(blurPx)
+                                } else {
+                                    null
                                 }
-                                .graphicsLayer { alpha = (1f - collapse.value / 0.6f).coerceIn(0f, 1f) },
-                        ) {
-                            searchBar()
-                        }
-                    }
+                            },
+                    )
+                }
+
+                if (searchBar != null) {
+                    val haptics = LocalMochyHaptics.current
+                    val iconTappable by remember { derivedStateOf { collapse.value > 0.6f } }
+                    val expandedBarY = totalHeaderHeight
+                    val collapsedBarY = statusBarTop + HeaderTopPadding
 
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer { alpha = ((collapse.value - 0.45f) / 0.55f).coerceIn(0f, 1f) }
-                            .clip(CircleShape)
-                            .then(
-                                if (iconTappable) {
-                                    Modifier.clickable {
-                                        haptics.play(HapticCue.TAP)
-                                        searchOverlayVisible = !searchOverlayVisible
-                                    }
-                                } else {
-                                    Modifier
-                                },
-                            ),
-                        contentAlignment = Alignment.Center,
+                            .layout { measurable, constraints ->
+                                val pageWidth = constraints.maxWidth.toDp()
+                                val expandedBarWidth = (pageWidth - MochySubPageMargin * 2).coerceAtLeast(MochyBackButtonSize)
+                                val collapsedBarX = (pageWidth - MochySubPageMargin - MochyBackButtonSize).coerceAtLeast(0.dp)
+                                val p = collapse.value
+                                val w = lerpDp(expandedBarWidth, MochyBackButtonSize, p).roundToPx().coerceAtLeast(0)
+                                val h = lerpDp(SearchBarHeight, MochyBackButtonSize, p).roundToPx().coerceAtLeast(0)
+                                val placeable = measurable.measure(Constraints.fixed(w, h))
+                                layout(w, h) {
+                                    placeable.place(
+                                        lerpDp(MochySubPageMargin, collapsedBarX, p).roundToPx(),
+                                        lerpDp(expandedBarY, collapsedBarY, p).roundToPx(),
+                                    )
+                                }
+                            }
+                            .graphicsLayer {
+                                shape = CircleShape
+                                clip = true
+                            }
+                            .background(if (iconTappable) MochySubColors.BackCircle else MochySubColors.GroupCard),
                     ) {
-                        Icon(
-                            painter = painterResource(
-                                id = if (searchOverlayVisible) {
-                                    SettingsR.drawable.mochy10_close
-                                } else {
-                                    SettingsR.drawable.mochy10_search_outline
-                                },
+                        if (!iconTappable && !searchOverlayVisible) {
+                            Box(
+                                modifier = Modifier
+                                    .layout { measurable, constraints ->
+                                        val expandedPx = if (constraints.maxWidth > 0) {
+                                            val p = collapse.value
+                                            val backPx = MochyBackButtonSize.roundToPx()
+                                            if (p < 0.95f) {
+                                                ((constraints.maxWidth - backPx * p) / (1f - p)).toInt()
+                                                    .coerceAtLeast(constraints.maxWidth)
+                                            } else {
+                                                constraints.maxWidth
+                                            }
+                                        } else {
+                                            constraints.maxWidth
+                                        }
+                                        val placeable = measurable.measure(
+                                            Constraints.fixed(expandedPx, SearchBarHeight.roundToPx()),
+                                        )
+                                        layout(constraints.maxWidth, constraints.maxHeight) {
+                                            placeable.place(0, (constraints.maxHeight - placeable.height) / 2)
+                                        }
+                                    }
+                                    .graphicsLayer { alpha = (1f - collapse.value / 0.6f).coerceIn(0f, 1f) },
+                            ) {
+                                searchBar()
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = ((collapse.value - 0.45f) / 0.55f).coerceIn(0f, 1f) }
+                                .clip(CircleShape)
+                                .then(
+                                    if (iconTappable) {
+                                        Modifier.clickable {
+                                            haptics.play(HapticCue.TAP)
+                                            searchOverlayVisible = !searchOverlayVisible
+                                        }
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painter = painterResource(
+                                    id = if (searchOverlayVisible) {
+                                        SettingsR.drawable.mochy10_close
+                                    } else {
+                                        SettingsR.drawable.mochy10_search_outline
+                                    },
+                                ),
+                                contentDescription = if (searchOverlayVisible) "Hide search" else "Search",
+                                tint = Color.White,
+                                modifier = Modifier.size(if (searchOverlayVisible) 18.dp else 16.dp),
+                            )
+                        }
+                    }
+
+                    BackHandler(enabled = searchOverlayVisible) { searchOverlayVisible = false }
+
+                    AnimatedVisibility(
+                        visible = searchOverlayVisible,
+                        enter = fadeIn(tween(240, easing = OverlayEasing)) +
+                            slideInVertically(tween(240, easing = OverlayEasing)) { -it / 2 },
+                        exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { -it / 2 },
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(
+                                top = statusBarTop + HeaderTopPadding + MochyBackButtonSize + 10.dp,
+                                start = MochySubPageMargin,
+                                end = MochySubPageMargin,
                             ),
-                            contentDescription = if (searchOverlayVisible) "Hide search" else "Search",
-                            tint = Color.White,
-                            modifier = Modifier.size(if (searchOverlayVisible) 18.dp else 16.dp),
-                        )
+                    ) {
+                        searchBar()
                     }
                 }
-
-                BackHandler(enabled = searchOverlayVisible) { searchOverlayVisible = false }
-
-                AnimatedVisibility(
-                    visible = searchOverlayVisible,
-                    enter = fadeIn(tween(240, easing = OverlayEasing)) +
-                        slideInVertically(tween(240, easing = OverlayEasing)) { -it / 2 },
-                    exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { -it / 2 },
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(
-                            top = statusBarTop + HeaderTopPadding + MochyBackButtonSize + 10.dp,
-                            start = MochySubPageMargin,
-                            end = MochySubPageMargin,
-                        ),
-                ) {
-                    searchBar()
-                }
             }
+        }
+
+        // Subtle left-edge swipe-to-go-back zone (<= 28.dp) below the back button;
+        // does not add systemGestureExclusion so Android predictive back remains intact.
+        if (!searchOverlayVisible) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(top = statusBarTop + HeaderTopPadding + MochyBackButtonSize)
+                    .width(28.dp)
+                    .fillMaxHeight()
+                    .pointerInput(Unit) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { swipePastThreshold = false },
+                            onDragCancel = {
+                                swipePastThreshold = false
+                                scope.launch {
+                                    swipeOffsetX.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = spring(dampingRatio = 0.84f, stiffness = 420f),
+                                    )
+                                }
+                            },
+                            onDragEnd = {
+                                val minThresholdPx = with(density) { 88.dp.toPx() }
+                                val threshold = (pageWidthPx * 0.28f).coerceAtLeast(minThresholdPx)
+                                val shouldDismiss = pageWidthPx > 0f && swipeOffsetX.value >= threshold
+                                swipePastThreshold = false
+                                if (shouldDismiss) {
+                                    scaffoldHaptics.play(HapticCue.TAP)
+                                    scope.launch {
+                                        swipeOffsetX.animateTo(
+                                            targetValue = pageWidthPx,
+                                            animationSpec = tween(durationMillis = 170, easing = OverlayEasing),
+                                        )
+                                        currentOnBack()
+                                    }
+                                } else {
+                                    scope.launch {
+                                        swipeOffsetX.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(dampingRatio = 0.84f, stiffness = 420f),
+                                        )
+                                    }
+                                }
+                            },
+                        ) { change, dragAmount ->
+                            val next = (swipeOffsetX.value + dragAmount).coerceAtLeast(0f)
+                            if (next > 0f || swipeOffsetX.value > 0f) {
+                                change.consume()
+                                val minThresholdPx = with(density) { 88.dp.toPx() }
+                                val threshold = (pageWidthPx * 0.28f).coerceAtLeast(minThresholdPx)
+                                val crossed = next >= threshold
+                                if (crossed && !swipePastThreshold) {
+                                    swipePastThreshold = true
+                                    scaffoldHaptics.play(HapticCue.TICK)
+                                } else if (!crossed && swipePastThreshold) {
+                                    swipePastThreshold = false
+                                }
+                                scope.launch { swipeOffsetX.snapTo(next) }
+                            }
+                        }
+                    },
+            )
         }
     }
 }

@@ -5,7 +5,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import dev.roxy.kryptonplayer.feature.player.extensions.detectCustomHorizontalDragGestures
@@ -30,10 +33,36 @@ fun PlayerGestures(
 ) {
     val context = LocalContext.current
 
+    // Guarantee press-and-hold speed resets if controls lock, PiP starts, or screen disposes mid-hold
+    LaunchedEffect(
+        controlsVisibilityState.controlsLocked,
+        pictureInPictureState.isInPictureInPictureMode,
+    ) {
+        if (controlsVisibilityState.controlsLocked || pictureInPictureState.isInPictureInPictureMode) {
+            tapGestureState.handleOnLongPressRelease()
+        }
+    }
+    DisposableEffect(tapGestureState) {
+        onDispose { tapGestureState.handleOnLongPressRelease() }
+    }
+
     BoxWithConstraints {
         Box(
             modifier = modifier
                 .fillMaxSize()
+                // Non-consuming Final-pass watchdog: whenever zero fingers remain down,
+                // any active press-and-hold 2x speed is guaranteed to release (even if a drag
+                // or tap consumer canceled tryAwaitRelease() without firing onDragEnd).
+                .pointerInput(tapGestureState) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Final)
+                            if (tapGestureState.isLongPressGestureInAction && event.changes.none { it.pressed }) {
+                                tapGestureState.handleOnLongPressRelease()
+                            }
+                        }
+                    }
+                }
                 .pointerInput(pictureInPictureState.isInPictureInPictureMode) {
                     if (pictureInPictureState.isInPictureInPictureMode) return@pointerInput
 
@@ -55,7 +84,10 @@ fun PlayerGestures(
                         },
                         onPress = {
                             val released = tryAwaitRelease()
-                            if (released || !tapGestureState.isLongPressGestureInAction) {
+                            if (released) {
+                                // Only release immediately on a clean lift; if a horizontal drag consumed
+                                // the move while the finger is still down, speed-scrubbing keeps working
+                                // and the Final-pass watchdog / onDragEnd releases when the finger lifts.
                                 tapGestureState.handleOnLongPressRelease()
                             }
                         },

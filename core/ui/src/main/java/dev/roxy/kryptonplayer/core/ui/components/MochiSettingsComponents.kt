@@ -102,9 +102,9 @@ object MochiSettingsColors {
     val TextSecondary = Color(0xFF9499A7)
     val TextMuted = Color(0xFF6B707D)
     val AccentWhite = Color(0xFFF5F6FA)
-    val SwitchTrackOn = Color(0xFF7B808E)
-    val SwitchThumbOff = Color(0xFF8E93A0)
-    val SwitchBorderOff = Color(0xFF8E93A0).copy(alpha = 0.42f)
+    val SwitchTrackOn = Color(0xFF8E8E93)
+    val SwitchThumbOff = Color(0xFF8E8E93)
+    val SwitchBorderOff = Color(0xFF8E8E93).copy(alpha = 0.45f)
 }
 
 /**
@@ -174,7 +174,31 @@ fun Modifier.mochyHighlightTarget(
 }
 
 /**
- * Faithful Mochi Music 52x32dp capsule switch with matte obsidian contrast and spring travel.
+ * Exact Mochy Music v10.4.0 outlined yellow BETA capsule badge (`#F5E27A`, monospace `11.sp`).
+ */
+@Composable
+fun MochyBetaBadge(
+    modifier: Modifier = Modifier,
+    label: String = "BETA",
+    color: Color = Color(0xFFF5E27A),
+) {
+    Text(
+        text = label,
+        color = color,
+        fontSize = 11.sp,
+        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 1.sp,
+        maxLines = 1,
+        modifier = modifier
+            .border(1.dp, color.copy(alpha = 0.8f), CircleShape)
+            .padding(horizontal = 12.dp, vertical = 3.dp),
+    )
+}
+
+/**
+ * Exact Mochy Music v10.4.0 `AppSwitch` (`52×32.dp` capsule, `#8E8E93` track/thumb,
+ * solid white thumb when ON, transparent bordered track when OFF, `0.38f` disabled alpha).
  */
 @Composable
 fun MochiSwitch(
@@ -184,49 +208,40 @@ fun MochiSwitch(
     enabled: Boolean = true,
     onTrackColor: Color = MochiSettingsColors.SwitchTrackOn,
 ) {
-    val haptic = LocalHapticFeedback.current
+    val mochyHaptics = LocalMochyHaptics.current
     val interactionSource = remember { MutableInteractionSource() }
 
     val progress by animateFloatAsState(
         targetValue = if (checked) 1f else 0f,
-        animationSpec = spring(
-            dampingRatio = 0.78f,
-            stiffness = Spring.StiffnessMediumLow,
-        ),
+        animationSpec = tween(durationMillis = 150),
         label = "mochy_switch_progress",
     )
 
     val trackColor by animateColorAsState(
         targetValue = if (checked) onTrackColor else Color.Transparent,
-        animationSpec = tween(durationMillis = 180),
+        animationSpec = tween(durationMillis = 150),
         label = "mochy_switch_track",
     )
 
     val thumbColor by animateColorAsState(
         targetValue = if (checked) Color.White else MochiSettingsColors.SwitchThumbOff,
-        animationSpec = tween(durationMillis = 180),
+        animationSpec = tween(durationMillis = 150),
         label = "mochy_switch_thumb",
     )
 
     val borderColor by animateColorAsState(
-        targetValue = if (checked) onTrackColor else MochiSettingsColors.SwitchBorderOff,
-        animationSpec = tween(durationMillis = 180),
+        targetValue = if (!enabled && checked) Color.Transparent else MochiSettingsColors.SwitchBorderOff,
+        animationSpec = tween(durationMillis = 150),
         label = "mochy_switch_border",
-    )
-
-    val thumbSize by animateDpAsState(
-        targetValue = if (checked) 24.dp else 18.dp,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium),
-        label = "mochy_switch_thumb_size",
     )
 
     Box(
         modifier = modifier
-            .alpha(if (enabled) 1f else 0.45f)
-            .size(width = 52.dp, height = 30.dp)
+            .alpha(if (enabled) 1f else 0.38f)
+            .size(width = 52.dp, height = 32.dp)
             .clip(CircleShape)
             .background(trackColor)
-            .border(width = 1.4.dp, color = borderColor, shape = CircleShape)
+            .border(width = 1.dp, color = borderColor, shape = CircleShape)
             .semantics {
                 role = Role.Switch
                 toggleableState = ToggleableState(checked)
@@ -236,18 +251,19 @@ fun MochiSwitch(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onCheckedChange(!checked)
+                    val next = !checked
+                    mochyHaptics.play(if (next) HapticCue.TOGGLE_ON else HapticCue.TOGGLE_OFF)
+                    onCheckedChange(next)
                 },
             )
-            .padding(horizontal = 3.dp),
+            .padding(horizontal = 4.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
-        val travelDp = 22.dp * progress
+        val travelDp = 20.dp * progress
         Box(
             modifier = Modifier
-                .offset { IntOffset((travelDp.toPx() + (24.dp.toPx() - thumbSize.toPx()) / 2f).roundToInt(), 0) }
-                .size(thumbSize)
+                .offset { IntOffset(travelDp.toPx().roundToInt(), 0) }
+                .size(24.dp)
                 .clip(CircleShape)
                 .background(thumbColor),
         )

@@ -13,7 +13,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,27 +21,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -63,35 +55,44 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.roxy.kryptonplayer.core.ui.R
 import dev.roxy.kryptonplayer.core.ui.components.CancelButton
-import dev.roxy.kryptonplayer.core.ui.components.MochiCategoryHeroCard
-import dev.roxy.kryptonplayer.core.ui.components.MochiEffectCard
-import dev.roxy.kryptonplayer.core.ui.components.MochiPreviewFrame
-import dev.roxy.kryptonplayer.core.ui.components.MochiSectionLabel
-import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsCard
-import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsColors
-import dev.roxy.kryptonplayer.core.ui.components.MochiSliderCard
-import dev.roxy.kryptonplayer.core.ui.components.MochiSubScreenTopBar
 import dev.roxy.kryptonplayer.core.ui.components.MochiSwitch
 import dev.roxy.kryptonplayer.core.ui.components.NextDialog
 import dev.roxy.kryptonplayer.core.ui.components.RadioTextButton
 import dev.roxy.kryptonplayer.core.ui.components.mochyHighlightTarget
-import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
 import dev.roxy.kryptonplayer.core.ui.preview.DayNightPreview
 import dev.roxy.kryptonplayer.core.ui.theme.KryptonPlayerTheme
+import dev.roxy.kryptonplayer.feature.settings.R as SettingsR
 import dev.roxy.kryptonplayer.settings.composables.OptionsDialog
+import dev.roxy.kryptonplayer.settings.composables.settings.MochyBareSliderCard
+import dev.roxy.kryptonplayer.settings.composables.settings.MochyCustomiseCardHeight
+import dev.roxy.kryptonplayer.settings.composables.settings.MochyCustomiseCardTitle
+import dev.roxy.kryptonplayer.settings.composables.settings.MochyCustomisePreviewFrame
+import dev.roxy.kryptonplayer.settings.composables.settings.MochyCustomiseTextInset
+import dev.roxy.kryptonplayer.settings.composables.settings.MochySettingEntry
+import dev.roxy.kryptonplayer.settings.composables.settings.MochySettingsSection
+import dev.roxy.kryptonplayer.settings.composables.settings.MochySubColors
+import dev.roxy.kryptonplayer.settings.composables.settings.MochySubPageMargin
+import dev.roxy.kryptonplayer.settings.composables.settings.MochySubSettingsScaffold
+import dev.roxy.kryptonplayer.settings.composables.settings.mochyCaptionStyle
+import dev.roxy.kryptonplayer.settings.composables.settings.mochyCardLabelStyle
+import dev.roxy.kryptonplayer.settings.composables.settings.mochyCardValueStyle
+import dev.roxy.kryptonplayer.settings.composables.settings.mochySwitchEntry
+import dev.roxy.kryptonplayer.settings.composables.settings.mochyTextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -105,8 +106,11 @@ private data class LyricsModeOption(
 private val PreviewLyricsLines = listOf(
     "if i am a stone",
     "would you still love me?",
-    "of course, what do you mean my love",
+    "of course, what do you mean",
 )
+
+private val LabCardShape = RoundedCornerShape(22.dp)
+private val StylePreviewWidth = 148.dp
 
 @Composable
 fun LyricsPreferencesScreen(
@@ -132,7 +136,7 @@ private fun LyricsPreferencesContent(
     val modes = remember {
         listOf(
             LyricsModeOption("ENHANCED", "Live Karaoke", "Word-by-word glow & depth blur"),
-            LyricsModeOption("V2", "Synced Line-by-Line", "Smooth synced line progression"),
+            LyricsModeOption("V2", "Synced Line", "Smooth synced line progression"),
             LyricsModeOption("PLAIN", "Plain Text", "Calm static full-song lyrics"),
         )
     }
@@ -145,6 +149,7 @@ private fun LyricsPreferencesContent(
         pageCount = { modes.size },
     )
     val latestModeKey by rememberUpdatedState(prefs.lyricsMode)
+    val haptic = LocalHapticFeedback.current
 
     // Keep HorizontalPager synchronized when selection changes via tap or dialog.
     LaunchedEffect(selectedModeIndex) {
@@ -165,308 +170,312 @@ private fun LyricsPreferencesContent(
             }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MochiSettingsColors.Canvas),
+    MochySubSettingsScaffold(
+        title = "Lyrics",
+        onBack = onNavigateUp,
     ) {
-        MochiSubScreenTopBar(
-            title = "Lyrics",
-            subtitle = "Display style, glow focus & providers",
-            onNavigateUp = onNavigateUp,
+        Text(
+            text = "Display style, focus blur, typography, and online lyric providers.",
+            style = mochyTextStyle(14f, FontWeight.Medium, MochySubColors.Muted, -0.1f),
+            modifier = Modifier.padding(horizontal = 4.dp),
         )
 
-        Box(
+        Spacer(modifier = Modifier.height(20.dp))
+
+        // --- Section 1: Display Style Carousel ---
+        Column(
             modifier = Modifier
-                .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
-            contentAlignment = Alignment.TopCenter,
+                .mochyHighlightTarget("lyrics_style", cornerRadius = 22.dp),
         ) {
-            Column(
+            Row(
                 modifier = Modifier
-                    .widthIn(max = 620.dp)
                     .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(bottom = 32.dp),
+                    .padding(start = 4.dp, end = 2.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                val activeModeLabel = modes.getOrNull(selectedModeIndex)?.label ?: "Live Karaoke"
-                MochiCategoryHeroCard(
-                    lottieRes = R.raw.anim_lyrics_yin_yang,
-                    title = "Live Lyrics Studio",
-                    subtitle = "Synced karaoke glow, focus line blur & multi-provider lookup",
-                    badges = buildList {
-                        add(activeModeLabel)
-                        add("${prefs.lyricsTextSize}sp")
-                        if (prefs.lyricsLineBlur) add("Focus Blur")
-                    },
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
+                Text(
+                    text = "Display style",
+                    style = mochyTextStyle(17f, FontWeight.Bold),
                 )
-
-                // --- Section 1: Lyrics Mode Carousel ---
-                Column(
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .mochyHighlightTarget("lyrics_style", cornerRadius = 22.dp),
+                        .clip(CircleShape)
+                        .background(MochySubColors.GroupCard)
+                        .clickable {
+                            onEvent(LyricsPreferencesUiEvent.ShowDialog(LyricsPreferenceDialog.MODE))
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        MochiSectionLabel(text = "Display Style")
-                        Surface(
-                            modifier = Modifier.padding(top = 8.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            color = MochiSettingsColors.CardElevated,
-                            border = BorderStroke(0.65.dp, MochiSettingsColors.BorderSubtle),
-                            onClick = { onEvent(LyricsPreferencesUiEvent.ShowDialog(LyricsPreferenceDialog.MODE)) },
+                    Text(
+                        text = "Compare all",
+                        style = mochyTextStyle(11.5f, FontWeight.SemiBold, Color.White.copy(alpha = 0.85f), -0.1f),
+                    )
+                }
+            }
+
+            HorizontalPager(
+                state = pagerState,
+                contentPadding = PaddingValues(start = MochySubPageMargin, end = MochySubPageMargin + 18.dp),
+                pageSpacing = 14.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .bleedHorizontally(MochySubPageMargin),
+            ) { pageIndex ->
+                val mode = modes[pageIndex]
+                LyricsModeCarouselCard(
+                    mode = mode,
+                    isSelected = prefs.lyricsMode == mode.key,
+                    lineBlurEnabled = prefs.lyricsLineBlur,
+                    onSelect = {
+                        if (prefs.lyricsMode != mode.key) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onEvent(LyricsPreferencesUiEvent.UpdateLyricsMode(mode.key))
+                        }
+                    },
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "Swipe to browse · tap a style to apply",
+                    style = mochyCaptionStyle(),
+                    modifier = Modifier.padding(start = 2.dp),
+                )
+                LyricsCarouselPageIndicator(
+                    pageCount = modes.size,
+                    currentPage = pagerState.currentPage,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(26.dp))
+
+        // --- Section 2: Typography & Behavior ---
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .mochyHighlightTarget("lyrics_typography", cornerRadius = 22.dp),
+        ) {
+            Text(
+                text = "Typography & behavior",
+                style = mochyTextStyle(17f, FontWeight.Bold),
+                modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(MochyCustomiseCardHeight)
+                    .clip(LabCardShape)
+                    .background(MochySubColors.LabCard),
+            ) {
+                MochyCustomisePreviewFrame(
+                    modifier = Modifier.align(Alignment.BottomEnd),
+                    width = StylePreviewWidth,
+                    top = 56.dp,
+                ) {
+                    FocusLineBlurPreview(blurEnabled = prefs.lyricsLineBlur)
+                }
+                MochyCustomiseCardTitle(title = "Focus line blur")
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 16.dp, end = 18.dp),
+                ) {
+                    MochiSwitch(
+                        checked = prefs.lyricsLineBlur,
+                        onCheckedChange = { onEvent(LyricsPreferencesUiEvent.ToggleLyricsLineBlur) },
+                    )
+                }
+                Text(
+                    text = "Subtly blur inactive lines to keep the active lyric in focus",
+                    style = mochyCaptionStyle(),
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(
+                        start = MochyCustomiseTextInset,
+                        top = 58.dp,
+                        end = StylePreviewWidth + 28.dp,
+                    ),
+                )
+                Text(
+                    text = if (prefs.lyricsLineBlur) "On" else "Off",
+                    style = mochyCardValueStyle(),
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = MochyCustomiseTextInset, bottom = 22.dp),
+                )
+            }
+
+            Spacer(modifier = Modifier.height(11.dp))
+
+            MochyBareSliderCard(
+                title = "Text size",
+                valueText = "${prefs.lyricsTextSize}sp",
+                startLabel = "14sp",
+                endLabel = "36sp",
+                fraction = ((prefs.lyricsTextSize.toFloat().coerceIn(14f, 36f) - 14f) / 22f),
+                onFractionChange = { f ->
+                    val next = (14f + f * 22f).roundToInt().coerceIn(14, 36)
+                    onEvent(LyricsPreferencesUiEvent.UpdateLyricsTextSize(next))
+                },
+            )
+
+            Spacer(modifier = Modifier.height(11.dp))
+
+            MochyBareSliderCard(
+                title = "Line spacing",
+                valueText = String.format(Locale.US, "%.1fx", prefs.lyricsLineSpacing),
+                startLabel = "1.0x",
+                endLabel = "2.2x",
+                fraction = ((prefs.lyricsLineSpacing.coerceIn(1.0f, 2.2f) - 1.0f) / 1.2f),
+                onFractionChange = { f ->
+                    val raw = (1.0f + f * 1.2f).coerceIn(1.0f, 2.2f)
+                    val snapped = (raw * 10f).roundToInt() / 10f
+                    onEvent(LyricsPreferencesUiEvent.UpdateLyricsLineSpacing(snapped))
+                },
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            MochySettingsSection(
+                title = null,
+                items = listOf(
+                    mochySwitchEntry(
+                        key = "auto_scroll",
+                        title = "Auto Scroll",
+                        description = "Automatically keep current playing line centered",
+                        iconRes = SettingsR.drawable.mochy10_lyrics,
+                        checked = prefs.lyricsAutoScroll,
+                        onCheckedChange = { onEvent(LyricsPreferencesUiEvent.ToggleLyricsAutoScroll) },
+                    ),
+                    mochySwitchEntry(
+                        key = "click_to_seek",
+                        title = "Click to Seek",
+                        description = "Tap any lyric line to immediately jump player to that position",
+                        iconRes = SettingsR.drawable.mochy10_speed,
+                        checked = prefs.lyricsClickToSeek,
+                        onCheckedChange = { onEvent(LyricsPreferencesUiEvent.ToggleLyricsClickToSeek) },
+                    ),
+                    mochySwitchEntry(
+                        key = "romanize_lyrics",
+                        title = "Romanize Lyrics",
+                        description = "Show phonetic reading for Japanese, Korean, Chinese & Hindi songs",
+                        iconRes = SettingsR.drawable.mochy10_translate,
+                        checked = prefs.lyricsRomanize,
+                        onCheckedChange = { onEvent(LyricsPreferencesUiEvent.ToggleLyricsRomanize) },
+                    ),
+                ),
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // --- Section 3: Online Providers ---
+        MochySettingsSection(
+            title = "Online providers",
+            modifier = Modifier.mochyHighlightTarget("lyrics_providers", cornerRadius = 28.dp),
+            items = listOf(
+                mochySwitchEntry(
+                    key = "better_lyrics",
+                    title = "BetterLyrics (QQ / Kugou HD)",
+                    description = "High-precision word-by-word synced TTML karaoke lyrics",
+                    iconRes = SettingsR.drawable.mochy10_sparks,
+                    checked = prefs.enableBetterLyrics,
+                    onCheckedChange = { onEvent(LyricsPreferencesUiEvent.ToggleBetterLyrics) },
+                ),
+                mochySwitchEntry(
+                    key = "lrclib",
+                    title = "LRCLIB Provider",
+                    description = "Extensive open-source community synced lyrics library",
+                    iconRes = SettingsR.drawable.mochy10_download,
+                    checked = prefs.enableLrcLib,
+                    onCheckedChange = { onEvent(LyricsPreferencesUiEvent.ToggleLrcLib) },
+                ),
+                mochySwitchEntry(
+                    key = "kugou",
+                    title = "KuGou Music",
+                    description = "Massive Asian and international music synced lyrics catalog",
+                    iconRes = SettingsR.drawable.mochy10_lyrics,
+                    checked = prefs.enableKugou,
+                    onCheckedChange = { onEvent(LyricsPreferencesUiEvent.ToggleKuGou) },
+                ),
+                mochySwitchEntry(
+                    key = "paxsenix",
+                    title = "Paxsenix (Apple Music / Spotify)",
+                    description = "Direct Apple Music & Spotify synced lyrics mirror",
+                    iconRes = SettingsR.drawable.mochy10_tune,
+                    checked = prefs.enablePaxsenix,
+                    onCheckedChange = { onEvent(LyricsPreferencesUiEvent.TogglePaxsenix) },
+                ),
+                mochySwitchEntry(
+                    key = "netease",
+                    title = "NetEase Cloud Music",
+                    description = "Comprehensive Asian pop & international synced lyrics",
+                    iconRes = SettingsR.drawable.mochy10_cloud,
+                    checked = prefs.enableNetEase,
+                    onCheckedChange = { onEvent(LyricsPreferencesUiEvent.ToggleNetEase) },
+                ),
+            ),
+        )
+
+        // --- Section 4: Cache & Storage ---
+        MochySettingsSection(
+            title = "Cache & storage",
+            items = listOf(
+                MochySettingEntry(
+                    key = "clear_lyrics_cache",
+                    title = "Clear Lyrics Cache",
+                    description = if (uiState.cacheCount > 0) {
+                        "${uiState.cacheCount} cached lyrics stored · Tap to clear"
+                    } else {
+                        "Clear in-memory and temporary downloaded lyrics cache"
+                    },
+                    iconRes = SettingsR.drawable.mochy10_delete,
+                    onClick = {
+                        onEvent(LyricsPreferencesUiEvent.ShowDialog(LyricsPreferenceDialog.CLEAR_CACHE))
+                    },
+                    trailingContent = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(
-                                text = "Compare All",
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                ),
-                                color = MochiSettingsColors.TextSecondary,
-                            )
-                        }
-                    }
-
-                    HorizontalPager(
-                        state = pagerState,
-                        contentPadding = PaddingValues(horizontal = 24.dp),
-                        pageSpacing = 12.dp,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { pageIndex ->
-                        val mode = modes[pageIndex]
-                        LyricsModeCarouselCard(
-                            mode = mode,
-                            isSelected = prefs.lyricsMode == mode.key,
-                            lineBlurEnabled = prefs.lyricsLineBlur,
-                            onSelect = { onEvent(LyricsPreferencesUiEvent.UpdateLyricsMode(mode.key)) },
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    LyricsCarouselPageIndicator(
-                        pageCount = modes.size,
-                        currentPage = pagerState.currentPage,
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // --- Section 2: Typography & Behavior ---
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .mochyHighlightTarget("lyrics_typography", cornerRadius = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    MochiSectionLabel(text = "Typography & Behavior")
-
-                    MochiEffectCard(
-                        title = "Focus Line Blur",
-                        subtitle = "Subtly blur inactive lines for an atmospheric karaoke experience",
-                        badge = if (prefs.lyricsLineBlur) "Active" else null,
-                        enabled = prefs.lyricsLineBlur,
-                        onToggle = { onEvent(LyricsPreferencesUiEvent.ToggleLyricsLineBlur) },
-                        preview = {
-                            FocusLineBlurPreview(blurEnabled = prefs.lyricsLineBlur)
-                        },
-                    )
-
-                    MochiSliderCard(
-                        title = "Text Size",
-                        subtitle = "Adjust lyric typography scale in the player",
-                        valueText = "${prefs.lyricsTextSize}sp",
-                        value = prefs.lyricsTextSize.toFloat().coerceIn(14f, 36f),
-                        valueRange = 14f..36f,
-                        minLabel = "14sp",
-                        maxLabel = "36sp",
-                        onValueChange = {
-                            onEvent(LyricsPreferencesUiEvent.UpdateLyricsTextSize(it.roundToInt()))
-                        },
-                    )
-
-                    MochiSliderCard(
-                        title = "Line Spacing",
-                        subtitle = "Vertical breathing room between lyric lines",
-                        valueText = String.format(Locale.US, "%.1fx", prefs.lyricsLineSpacing),
-                        value = prefs.lyricsLineSpacing.coerceIn(1.0f, 2.2f),
-                        valueRange = 1.0f..2.2f,
-                        minLabel = "1.0x",
-                        maxLabel = "2.2x",
-                        onValueChange = {
-                            val snapped = (it * 10f).roundToInt() / 10f
-                            onEvent(LyricsPreferencesUiEvent.UpdateLyricsLineSpacing(snapped))
-                        },
-                    )
-
-                    MochiSettingsCard {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            MochiLyricsToggleRow(
-                                title = "Auto Scroll",
-                                subtitle = "Automatically keep current playing line centered",
-                                icon = NextIcons.Star,
-                                checked = prefs.lyricsAutoScroll,
-                                onToggle = { onEvent(LyricsPreferencesUiEvent.ToggleLyricsAutoScroll) },
-                            )
-                            HorizontalDivider(
-                                thickness = 0.6.dp,
-                                color = MochiSettingsColors.Divider,
-                            )
-                            MochiLyricsToggleRow(
-                                title = "Click to Seek",
-                                subtitle = "Tap any lyric line to immediately jump player to that position",
-                                icon = NextIcons.Speed,
-                                checked = prefs.lyricsClickToSeek,
-                                onToggle = { onEvent(LyricsPreferencesUiEvent.ToggleLyricsClickToSeek) },
-                            )
-                            HorizontalDivider(
-                                thickness = 0.6.dp,
-                                color = MochiSettingsColors.Divider,
-                            )
-                            MochiLyricsToggleRow(
-                                title = "Romanize Lyrics",
-                                subtitle = "Show phonetic reading for Japanese, Korean, Chinese & Hindi songs",
-                                icon = NextIcons.Language,
-                                checked = prefs.lyricsRomanize,
-                                onToggle = { onEvent(LyricsPreferencesUiEvent.ToggleLyricsRomanize) },
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // --- Section 3: Online Providers ---
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .mochyHighlightTarget("lyrics_providers", cornerRadius = 20.dp),
-                ) {
-                    MochiSectionLabel(text = "Online Lyrics Providers")
-
-                    MochiSettingsCard {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            MochiLyricsToggleRow(
-                                title = "BetterLyrics (QQ / Kugou HD)",
-                                subtitle = "High-precision word-by-word synced TTML karaoke lyrics",
-                                icon = NextIcons.Cloud,
-                                checked = prefs.enableBetterLyrics,
-                                onToggle = { onEvent(LyricsPreferencesUiEvent.ToggleBetterLyrics) },
-                            )
-                            HorizontalDivider(
-                                thickness = 0.6.dp,
-                                color = MochiSettingsColors.Divider,
-                            )
-                            MochiLyricsToggleRow(
-                                title = "LRCLIB Provider",
-                                subtitle = "Extensive open-source community synced lyrics library",
-                                icon = NextIcons.DownloadVector,
-                                checked = prefs.enableLrcLib,
-                                onToggle = { onEvent(LyricsPreferencesUiEvent.ToggleLrcLib) },
-                            )
-                            HorizontalDivider(
-                                thickness = 0.6.dp,
-                                color = MochiSettingsColors.Divider,
-                            )
-                            MochiLyricsToggleRow(
-                                title = "KuGou Music",
-                                subtitle = "Massive Asian and international music synced lyrics catalog",
-                                icon = NextIcons.Music,
-                                checked = prefs.enableKugou,
-                                onToggle = { onEvent(LyricsPreferencesUiEvent.ToggleKuGou) },
-                            )
-                            HorizontalDivider(
-                                thickness = 0.6.dp,
-                                color = MochiSettingsColors.Divider,
-                            )
-                            MochiLyricsToggleRow(
-                                title = "Paxsenix (Apple Music / Spotify)",
-                                subtitle = "Direct Apple Music & Spotify synced lyrics mirror",
-                                icon = NextIcons.Tune,
-                                checked = prefs.enablePaxsenix,
-                                onToggle = { onEvent(LyricsPreferencesUiEvent.TogglePaxsenix) },
-                            )
-                            HorizontalDivider(
-                                thickness = 0.6.dp,
-                                color = MochiSettingsColors.Divider,
-                            )
-                            MochiLyricsToggleRow(
-                                title = "NetEase Cloud Music",
-                                subtitle = "Comprehensive Asian pop & international synced lyrics",
-                                icon = NextIcons.History,
-                                checked = prefs.enableNetEase,
-                                onToggle = { onEvent(LyricsPreferencesUiEvent.ToggleNetEase) },
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // --- Section 4: Cache & Storage ---
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                ) {
-                    MochiSectionLabel(text = "Cache & Storage")
-
-                    MochiSettingsCard {
-                        LyricsRowLayout(
-                            title = "Clear Lyrics Cache",
-                            subtitle = if (uiState.cacheCount > 0) {
-                                "${uiState.cacheCount} cached lyrics stored · Tap to clear"
-                            } else {
-                                "Clear in-memory and temporary downloaded lyrics cache"
-                            },
-                            icon = NextIcons.Delete,
-                            onClick = {
-                                onEvent(LyricsPreferencesUiEvent.ShowDialog(LyricsPreferenceDialog.CLEAR_CACHE))
-                            },
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MochiSettingsColors.Row,
-                                border = BorderStroke(0.6.dp, MochiSettingsColors.BorderSubtle),
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(MochySubColors.SubPill)
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     text = if (uiState.cacheCount > 0) "${uiState.cacheCount}" else "Empty",
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
+                                    style = mochyTextStyle(
+                                        11f,
+                                        FontWeight.SemiBold,
+                                        if (uiState.cacheCount > 0) Color.White else MochySubColors.Muted,
+                                        0f,
                                     ),
-                                    color = if (uiState.cacheCount > 0) {
-                                        MochiSettingsColors.TextPrimary
-                                    } else {
-                                        MochiSettingsColors.TextMuted
-                                    },
                                 )
                             }
-
                             Icon(
-                                painter = painterResource(id = R.drawable.mochy_chevron_right),
+                                painter = painterResource(id = SettingsR.drawable.mochy10_navigate_next),
                                 contentDescription = null,
-                                tint = MochiSettingsColors.TextMuted,
-                                modifier = Modifier.size(16.dp),
+                                tint = Color.White.copy(alpha = 0.5f),
+                                modifier = Modifier.size(20.dp),
                             )
                         }
-                    }
-                }
-            }
-        }
+                    },
+                ),
+            ),
+        )
     }
 
     when (uiState.showDialog) {
@@ -513,7 +522,7 @@ private fun LyricsPreferencesContent(
                             onEvent(LyricsPreferencesUiEvent.ShowDialog(null))
                         },
                     ) {
-                        Text(text = "Clear", color = MaterialTheme.colorScheme.error)
+                        Text(text = "Clear", color = MochySubColors.Danger)
                     }
                 },
             )
@@ -523,10 +532,22 @@ private fun LyricsPreferencesContent(
     }
 }
 
-/**
- * Mochi Music carousel card showing the display mode title, selection state ring,
- * and an animated live miniature lyrics stage inside [MochiPreviewFrame].
- */
+private fun Modifier.bleedHorizontally(margin: Dp): Modifier = layout { measurable, constraints ->
+    val extra = (margin * 2).roundToPx()
+    val widened = if (constraints.hasBoundedWidth) {
+        constraints.copy(
+            minWidth = (constraints.minWidth + extra).coerceAtLeast(0),
+            maxWidth = constraints.maxWidth + extra,
+        )
+    } else {
+        constraints
+    }
+    val placeable = measurable.measure(widened)
+    layout(constraints.maxWidth.coerceAtLeast(0), placeable.height) {
+        placeable.place(-margin.roundToPx(), 0)
+    }
+}
+
 @Composable
 private fun LyricsModeCarouselCard(
     mode: LyricsModeOption,
@@ -534,112 +555,94 @@ private fun LyricsModeCarouselCard(
     lineBlurEnabled: Boolean,
     onSelect: () -> Unit,
 ) {
-    val borderColor by animateColorAsState(
-        targetValue = if (isSelected) Color.White else MochiSettingsColors.Border,
+    val ringColor by animateColorAsState(
+        targetValue = if (isSelected) Color.White.copy(alpha = 0.9f) else Color.Transparent,
         animationSpec = tween(durationMillis = 200),
-        label = "lyrics_card_border",
-    )
-    val containerColor by animateColorAsState(
-        targetValue = if (isSelected) MochiSettingsColors.CardElevated else MochiSettingsColors.Card,
-        animationSpec = tween(durationMillis = 200),
-        label = "lyrics_card_container",
-    )
-    val scale by animateFloatAsState(
-        targetValue = if (isSelected) 1f else 0.985f,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
-        label = "lyrics_card_scale",
+        label = "lyrics_card_ring",
     )
 
-    Surface(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            },
-        shape = RoundedCornerShape(22.dp),
-        color = containerColor,
-        border = BorderStroke(
-            width = if (isSelected) 2.dp else 0.75.dp,
-            color = borderColor,
-        ),
-        onClick = onSelect,
+            .height(MochyCustomiseCardHeight)
+            .clip(LabCardShape)
+            .background(MochySubColors.LabCard)
+            .border(width = 1.6.dp, color = ringColor, shape = LabCardShape)
+            .clickable(onClick = onSelect),
     ) {
+        MochyCustomisePreviewFrame(
+            modifier = Modifier.align(Alignment.BottomEnd),
+            width = StylePreviewWidth,
+            top = 22.dp,
+        ) {
+            LyricsModeAnimatedStage(
+                modeKey = mode.key,
+                lineBlurEnabled = lineBlurEnabled,
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(
+                    start = MochyCustomiseTextInset,
+                    top = MochyCustomiseTextInset,
+                    end = StylePreviewWidth + 24.dp,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (isSelected) {
+                Box(
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(Color.White),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(id = SettingsR.drawable.mochy10_check),
+                        contentDescription = null,
+                        tint = MochySubColors.IconInk,
+                        modifier = Modifier.size(11.dp),
+                    )
+                }
+            }
+            Text(
+                text = "Display style",
+                style = mochyCardLabelStyle(),
+                color = Color.White.copy(alpha = 0.65f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .align(Alignment.BottomStart)
+                .padding(
+                    start = MochyCustomiseTextInset,
+                    end = StylePreviewWidth + 24.dp,
+                    bottom = 22.dp,
+                ),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = mode.label,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        color = MochiSettingsColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = mode.description,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                        color = MochiSettingsColors.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                if (isSelected) {
-                    Box(
-                        modifier = Modifier
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .background(Color.White),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = NextIcons.Check,
-                            contentDescription = null,
-                            tint = MochiSettingsColors.Canvas,
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .border(1.2.dp, MochiSettingsColors.Border, CircleShape),
-                    )
-                }
-            }
-
-            MochiPreviewFrame(
-                cornerRadius = 14.dp,
-                showBottomFade = true,
-            ) {
-                LyricsModeAnimatedStage(
-                    modeKey = mode.key,
-                    lineBlurEnabled = lineBlurEnabled,
-                )
-            }
+            Text(
+                text = mode.label,
+                style = mochyCardValueStyle().copy(fontSize = 24.sp, lineHeight = 26.sp),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = mode.description,
+                style = mochyCaptionStyle(),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
 
-/**
- * Renders the animated miniature lyrics preview tailored for each mode (`ENHANCED`, `V2`, or `PLAIN`).
- */
 @Composable
 private fun LyricsModeAnimatedStage(
     modeKey: String,
@@ -661,9 +664,8 @@ private fun LyricsModeAnimatedStage(
 
     Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .height(126.dp)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .fillMaxSize()
+            .padding(horizontal = 12.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         when (modeKey) {
@@ -680,10 +682,6 @@ private fun LyricsModeAnimatedStage(
     }
 }
 
-/**
- * Live karaoke miniature preview: word-by-word white glow sweep on the active line
- * and subtle depth-of-field blur on inactive lines when [lineBlurEnabled] is true.
- */
 @Composable
 private fun EnhancedKaraokePreviewLines(
     activeLineIndex: Int,
@@ -692,7 +690,7 @@ private fun EnhancedKaraokePreviewLines(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         PreviewLyricsLines.forEachIndexed { index, line ->
@@ -738,22 +736,21 @@ private fun EnhancedKaraokePreviewLines(
                                 drawCircle(
                                     brush = Brush.radialGradient(
                                         colors = listOf(
-                                            Color.White.copy(alpha = 0.11f),
+                                            Color.White.copy(alpha = 0.12f),
                                             Color.Transparent,
                                         ),
                                         center = Offset(size.width / 2f, size.height / 2f),
-                                        radius = (size.width * 0.42f).coerceAtLeast(1f),
+                                        radius = (size.width * 0.45f).coerceAtLeast(1f),
                                     ),
                                 )
                             }
                         },
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 13.5.sp,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.1.sp,
                     ),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             } else {
@@ -769,10 +766,10 @@ private fun EnhancedKaraokePreviewLines(
                         .then(blurModifier),
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 12.sp,
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.Medium,
                     ),
-                    color = MochiSettingsColors.TextPrimary,
+                    color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -781,20 +778,17 @@ private fun EnhancedKaraokePreviewLines(
     }
 }
 
-/**
- * Synced line-by-line miniature preview: crisp line highlight stepping vertically without blur.
- */
 @Composable
 private fun SyncedLineByLinePreviewLines(activeLineIndex: Int) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         PreviewLyricsLines.forEachIndexed { index, line ->
             val isActive = index == activeLineIndex
             val textColor by animateColorAsState(
-                targetValue = if (isActive) Color.White else MochiSettingsColors.TextMuted,
+                targetValue = if (isActive) Color.White else MochySubColors.Muted,
                 animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
                 label = "synced_color_$index",
             )
@@ -813,28 +807,23 @@ private fun SyncedLineByLinePreviewLines(activeLineIndex: Int) {
                     },
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = if (isActive) 13.sp else 12.sp,
+                    fontSize = if (isActive) 11.5.sp else 10.5.sp,
                     fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
                 ),
                 color = textColor,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
     }
 }
 
-/**
- * Static calm full-lyrics miniature preview for Plain Text mode.
- */
 @Composable
 private fun PlainLyricsPreviewLines() {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Column(
             modifier = Modifier.weight(1f),
@@ -844,10 +833,10 @@ private fun PlainLyricsPreviewLines() {
                 Text(
                     text = line,
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 12.5.sp,
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.Normal,
                     ),
-                    color = MochiSettingsColors.TextPrimary.copy(alpha = 0.80f),
+                    color = Color.White.copy(alpha = 0.82f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -857,25 +846,21 @@ private fun PlainLyricsPreviewLines() {
         Box(
             modifier = Modifier
                 .width(3.dp)
-                .height(66.dp)
+                .height(64.dp)
                 .clip(CircleShape)
-                .background(MochiSettingsColors.Row),
+                .background(MochySubColors.Track),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(22.dp)
                     .clip(CircleShape)
-                    .background(MochiSettingsColors.TextMuted.copy(alpha = 0.65f)),
+                    .background(Color.White.copy(alpha = 0.65f)),
             )
         }
     }
 }
 
-/**
- * Builds an [androidx.compose.ui.text.AnnotatedString] that smoothly illuminates words
- * left-to-right across [line] according to [progress] (0f..1f).
- */
 private fun buildWordSweepAnnotatedString(
     line: String,
     progress: Float,
@@ -911,10 +896,6 @@ private fun buildWordSweepAnnotatedString(
     }
 }
 
-/**
- * Live 3-line miniature preview inside the Focus Line Blur [MochiEffectCard] where the center line
- * stays razor sharp while top and bottom neighbors softly blur/dim according to [blurEnabled].
- */
 @Composable
 private fun FocusLineBlurPreview(blurEnabled: Boolean) {
     val blurDp by animateDpAsState(
@@ -938,58 +919,54 @@ private fun FocusLineBlurPreview(blurEnabled: Boolean) {
         Modifier
     }
 
-    MochiPreviewFrame(
-        cornerRadius = 14.dp,
-        showBottomFade = true,
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 10.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            FocusPreviewNeighborLine(
-                text = PreviewLyricsLines[0],
-                alpha = neighborAlpha,
-                blurModifier = neighborBlurModifier,
-            )
+        FocusPreviewNeighborLine(
+            text = PreviewLyricsLines[0],
+            alpha = neighborAlpha,
+            blurModifier = neighborBlurModifier,
+        )
 
-            Text(
-                text = PreviewLyricsLines[1],
-                modifier = Modifier.drawBehind {
-                    if (size.width > 0f) {
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.09f),
-                                    Color.Transparent,
-                                ),
-                                center = Offset(size.width / 2f, size.height / 2f),
-                                radius = (size.width * 0.55f).coerceAtLeast(1f),
+        Text(
+            text = PreviewLyricsLines[1],
+            modifier = Modifier.drawBehind {
+                if (size.width > 0f) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.1f),
+                                Color.Transparent,
                             ),
-                        )
-                    }
-                },
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    shadow = Shadow(
-                        color = Color.White.copy(alpha = 0.35f),
-                        blurRadius = 10f,
-                    ),
+                            center = Offset(size.width / 2f, size.height / 2f),
+                            radius = (size.width * 0.55f).coerceAtLeast(1f),
+                        ),
+                    )
+                }
+            },
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                shadow = Shadow(
+                    color = Color.White.copy(alpha = 0.35f),
+                    blurRadius = 10f,
                 ),
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            ),
+            color = Color.White,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
 
-            FocusPreviewNeighborLine(
-                text = PreviewLyricsLines[2],
-                alpha = neighborAlpha,
-                blurModifier = neighborBlurModifier,
-            )
-        }
+        FocusPreviewNeighborLine(
+            text = PreviewLyricsLines[2],
+            alpha = neighborAlpha,
+            blurModifier = neighborBlurModifier,
+        )
     }
 }
 
@@ -1004,19 +981,17 @@ private fun FocusPreviewNeighborLine(
         modifier = Modifier
             .alpha(alpha)
             .then(blurModifier),
+        textAlign = TextAlign.Center,
         style = MaterialTheme.typography.bodySmall.copy(
-            fontSize = 12.sp,
+            fontSize = 10.sp,
             fontWeight = FontWeight.Medium,
         ),
-        color = MochiSettingsColors.TextPrimary,
+        color = Color.White,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )
 }
 
-/**
- * Compact capsule indicator beneath the lyrics style carousel.
- */
 @Composable
 private fun LyricsCarouselPageIndicator(
     pageCount: Int,
@@ -1025,13 +1000,13 @@ private fun LyricsCarouselPageIndicator(
 ) {
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         repeat(pageCount) { index ->
             val isCurrent = index == currentPage
             val width by animateDpAsState(
-                targetValue = if (isCurrent) 18.dp else 6.dp,
+                targetValue = if (isCurrent) 16.dp else 5.dp,
                 animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
                 label = "pager_dot_width_$index",
             )
@@ -1041,97 +1016,10 @@ private fun LyricsCarouselPageIndicator(
                     .width(width.coerceAtLeast(2.dp))
                     .clip(CircleShape)
                     .background(
-                        if (isCurrent) Color.White else MochiSettingsColors.TextMuted.copy(alpha = 0.45f),
+                        if (isCurrent) Color.White else MochySubColors.Muted.copy(alpha = 0.45f),
                     ),
             )
         }
-    }
-}
-
-/**
- * Shared matte obsidian row layout for toggles and action rows on the Lyrics screen.
- */
-@Composable
-private fun LyricsRowLayout(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    trailing: @Composable RowScope.() -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(MochiSettingsColors.IconBadge)
-                .border(0.65.dp, MochiSettingsColors.BorderSubtle, RoundedCornerShape(11.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MochiSettingsColors.TextPrimary,
-                modifier = Modifier.size(19.dp),
-            )
-        }
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = MochiSettingsColors.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                ),
-                color = MochiSettingsColors.TextSecondary,
-            )
-        }
-
-        trailing()
-    }
-}
-
-/**
- * Matte obsidian toggle row used inside grouped [MochiSettingsCard] sections on the Lyrics screen.
- */
-@Composable
-private fun MochiLyricsToggleRow(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    checked: Boolean,
-    onToggle: () -> Unit,
-) {
-    LyricsRowLayout(
-        title = title,
-        subtitle = subtitle,
-        icon = icon,
-        onClick = onToggle,
-    ) {
-        MochiSwitch(
-            checked = checked,
-            onCheckedChange = { onToggle() },
-        )
     }
 }
 

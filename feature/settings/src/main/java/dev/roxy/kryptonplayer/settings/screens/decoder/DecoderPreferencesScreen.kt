@@ -1,7 +1,6 @@
 package dev.roxy.kryptonplayer.settings.screens.decoder
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -11,7 +10,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,27 +19,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,46 +51,56 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.roxy.kryptonplayer.core.model.DecoderPriority
 import dev.roxy.kryptonplayer.core.ui.R
-import dev.roxy.kryptonplayer.core.ui.components.MochiCategoryHeroCard
-import dev.roxy.kryptonplayer.core.ui.components.MochiPreviewFrame
-import dev.roxy.kryptonplayer.core.ui.components.MochiSectionLabel
-import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsCard
-import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsColors
-import dev.roxy.kryptonplayer.core.ui.components.MochiSubScreenTopBar
 import dev.roxy.kryptonplayer.core.ui.components.RadioTextButton
 import dev.roxy.kryptonplayer.core.ui.components.mochyHighlightTarget
-import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
+import dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily
 import dev.roxy.kryptonplayer.core.ui.theme.KryptonPlayerTheme
+import dev.roxy.kryptonplayer.feature.settings.R as SettingsR
 import dev.roxy.kryptonplayer.settings.composables.OptionsDialog
+import dev.roxy.kryptonplayer.settings.composables.settings.MochyCustomiseSegmented
+import dev.roxy.kryptonplayer.settings.composables.settings.MochySettingEntry
+import dev.roxy.kryptonplayer.settings.composables.settings.MochySettingsSection
+import dev.roxy.kryptonplayer.settings.composables.settings.MochySubColors
+import dev.roxy.kryptonplayer.settings.composables.settings.MochySubSearchBar
+import dev.roxy.kryptonplayer.settings.composables.settings.MochySubSettingsScaffold
+import dev.roxy.kryptonplayer.settings.composables.settings.matchingQuery
 import dev.roxy.kryptonplayer.settings.extensions.name
 
 private data class DecoderOptionMeta(
+    val shortLabel: String,
     val subtitle: String,
     val badge: String,
     val primaryStage: String,
     val routeSummary: String,
+    val iconRes: Int,
 )
 
 private fun decoderMeta(priority: DecoderPriority): DecoderOptionMeta = when (priority) {
     DecoderPriority.PREFER_DEVICE -> DecoderOptionMeta(
+        shortLabel = "HW+",
         subtitle = "Uses MediaCodec hardware first, falls back to FFmpeg",
-        badge = "RECOMMENDED",
+        badge = "Recommended",
         primaryStage = "HW+ / MediaCodec",
-        routeSummary = "Route: MediaCodec HW+ -> FFmpeg SW fallback",
+        routeSummary = "Route: MediaCodec HW+ → FFmpeg SW fallback",
+        iconRes = SettingsR.drawable.mochy10_memory,
     )
 
     DecoderPriority.PREFER_APP -> DecoderOptionMeta(
+        shortLabel = "SW",
         subtitle = "Prioritizes bundled FFmpeg software for maximum format support",
-        badge = "SOFTWARE",
+        badge = "Software",
         primaryStage = "FFmpeg SW",
-        routeSummary = "Route: FFmpeg SW -> MediaCodec HW+ fallback",
+        routeSummary = "Route: FFmpeg SW → MediaCodec HW+ fallback",
+        iconRes = SettingsR.drawable.mochy10_slow_motion_video,
     )
 
     DecoderPriority.DEVICE_ONLY -> DecoderOptionMeta(
+        shortLabel = "HW Only",
         subtitle = "Enforces strict hardware acceleration for lowest battery draw",
-        badge = "STRICT HW",
+        badge = "Strict HW",
         primaryStage = "MediaCodec HW",
         routeSummary = "Route: Strict MediaCodec hardware pipeline",
+        iconRes = SettingsR.drawable.mochy10_lock,
     )
 }
 
@@ -117,7 +118,6 @@ fun DecoderPreferencesScreen(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DecoderPreferencesContent(
     uiState: DecoderPreferencesUiState,
@@ -126,47 +126,63 @@ private fun DecoderPreferencesContent(
 ) {
     val preferences = uiState.preferences
     val activePriorityLabel = preferences.decoderPriority.name()
+    val haptic = LocalHapticFeedback.current
+    var query by rememberSaveable { mutableStateOf("") }
 
-    Scaffold(
-        topBar = {
-            MochiSubScreenTopBar(
-                title = stringResource(id = R.string.decoder),
-                subtitle = "Video pipeline & codec fallback order",
-                onNavigateUp = onNavigateUp,
+    val priorityTitle = stringResource(id = R.string.decoder_priority)
+    val showPipelineCard = matchesQuery(
+        query,
+        priorityTitle,
+        activePriorityLabel,
+        "decoder priority pipeline codec mediacodec ffmpeg hardware software acceleration fallback",
+    )
+
+    val modeEntries = DecoderPriority.entries.map { priority ->
+        val meta = decoderMeta(priority)
+        val selected = priority == preferences.decoderPriority
+        MochySettingEntry(
+            key = priority.name,
+            title = priority.name(),
+            description = "${meta.badge} · ${meta.subtitle}",
+            iconRes = meta.iconRes,
+            keywords = "decoder priority codec ${meta.badge} ${meta.primaryStage} mediacodec ffmpeg hardware software",
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onEvent(DecoderPreferencesUiEvent.UpdateDecoderPriority(priority))
+            },
+            trailingContent = {
+                SelectionDot(selected = selected)
+            },
+        )
+    }.matchingQuery(query)
+
+    MochySubSettingsScaffold(
+        title = stringResource(id = R.string.decoder),
+        onBack = onNavigateUp,
+        searchBar = {
+            MochySubSearchBar(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = "Search decoder settings...",
             )
         },
-        containerColor = MochiSettingsColors.Canvas,
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(state = rememberScrollState())
-                .padding(innerPadding),
-            contentAlignment = Alignment.TopCenter,
-        ) {
+    ) {
+        if (!showPipelineCard && modeEntries.isEmpty()) {
+            Text(
+                text = "Nothing matches \"$query\"",
+                fontFamily = JioHotstarFontFamily,
+                fontSize = 15.sp,
+                color = Color.White.copy(alpha = 0.6f),
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
+            )
+        } else {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 620.dp)
-                    .padding(horizontal = 16.dp)
-                    .navigationBarsPadding(),
+                    .mochyHighlightTarget("decoder_priority", cornerRadius = 28.dp),
             ) {
-                Spacer(modifier = Modifier.height(14.dp))
-
-                MochiCategoryHeroCard(
-                    lottieRes = R.raw.mochy_anim_decoder_chip,
-                    title = "Hardware Acceleration",
-                    subtitle = "Video pipeline & codec fallback order",
-                    badges = listOf(activePriorityLabel),
-                    lottieSize = 44.dp,
-                    lottieSpeed = 0.7f,
-                )
-
-                MochiSectionLabel(text = stringResource(id = R.string.playback))
-                Column(
-                    modifier = Modifier.mochyHighlightTarget("decoder_priority", cornerRadius = 24.dp),
-                ) {
-                    DecoderPipelineStageCard(
+                if (showPipelineCard) {
+                    DecoderPipelinePreviewCard(
                         selectedPriority = preferences.decoderPriority,
                         activePriorityLabel = activePriorityLabel,
                         onSelectPriority = { priority ->
@@ -176,9 +192,15 @@ private fun DecoderPreferencesContent(
                             onEvent(DecoderPreferencesUiEvent.ShowDialog(DecoderPreferenceDialog.DecoderPriorityDialog))
                         },
                     )
+                    Spacer(modifier = Modifier.height(18.dp))
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                if (modeEntries.isNotEmpty()) {
+                    MochySettingsSection(
+                        title = stringResource(id = R.string.playback),
+                        items = modeEntries,
+                    )
+                }
             }
         }
     }
@@ -206,106 +228,91 @@ private fun DecoderPreferencesContent(
     }
 }
 
-/**
- * Interactive Decoder Pipeline Stage Card pairing an animated signal-flow preview
- * (`Container -> Demuxer -> Active Codec -> Surface`) with direct-tap Mochi priority rows.
- */
 @Composable
-private fun DecoderPipelineStageCard(
+private fun DecoderPipelinePreviewCard(
     selectedPriority: DecoderPriority,
     activePriorityLabel: String,
     onSelectPriority: (DecoderPriority) -> Unit,
     onOpenDialog: () -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
     val activeMeta = decoderMeta(selectedPriority)
+    val orderedPriorities = listOf(
+        DecoderPriority.PREFER_DEVICE,
+        DecoderPriority.PREFER_APP,
+        DecoderPriority.DEVICE_ONLY,
+    )
+    val selectedSegmentIndex = orderedPriorities.indexOf(selectedPriority).coerceAtLeast(0)
 
-    MochiSettingsCard {
-        Column(
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(MochySubColors.LabCard)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onOpenDialog)
+                .padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Header row opening the classic OptionsDialog selector on tap
-            Row(
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(onClick = onOpenDialog)
-                    .padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(MochySubColors.IconCircle),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MochiSettingsColors.IconBadge),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.mochy_ic_memory),
-                        contentDescription = null,
-                        tint = MochiSettingsColors.TextPrimary,
-                        modifier = Modifier.size(21.dp),
-                    )
-                }
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.decoder_priority),
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 15.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = MochiSettingsColors.TextPrimary,
-                    )
-                    Text(
-                        text = activePriorityLabel,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
-                        color = MochiSettingsColors.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
                 Icon(
-                    painter = painterResource(id = R.drawable.mochy_chevron_right),
+                    painter = painterResource(id = SettingsR.drawable.mochy10_memory),
                     contentDescription = null,
-                    tint = MochiSettingsColors.TextMuted,
+                    tint = MochySubColors.IconInk,
                     modifier = Modifier.size(16.dp),
                 )
             }
 
-            // Live animated decoder pipeline stage frame
-            DecoderPipelinePreviewStage(meta = activeMeta)
-
-            HorizontalDivider(
-                thickness = 0.6.dp,
-                color = MochiSettingsColors.Divider,
-            )
-
-            // Direct-tap selectable Mochi priority cards for all DecoderPriority entries
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                DecoderPriority.entries.forEach { priority ->
-                    val optionMeta = decoderMeta(priority)
-                    DecoderPriorityOptionCard(
-                        title = priority.name(),
-                        subtitle = optionMeta.subtitle,
-                        badge = optionMeta.badge,
-                        selected = priority == selectedPriority,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSelectPriority(priority)
-                        },
-                    )
-                }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.decoder_priority),
+                    fontFamily = JioHotstarFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                    color = MochySubColors.Ink,
+                )
+                Text(
+                    text = activePriorityLabel,
+                    fontFamily = JioHotstarFontFamily,
+                    fontSize = 12.sp,
+                    color = MochySubColors.Muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
+
+            Icon(
+                painter = painterResource(id = SettingsR.drawable.mochy10_navigate_next),
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.5f),
+                modifier = Modifier.size(20.dp),
+            )
         }
+
+        DecoderPipelinePreviewStage(meta = activeMeta)
+
+        MochyCustomiseSegmented(
+            options = orderedPriorities.map { decoderMeta(it).shortLabel },
+            selectedIndex = selectedSegmentIndex,
+            onSelect = { index ->
+                onSelectPriority(orderedPriorities[index])
+            },
+        )
     }
 }
 
@@ -322,93 +329,88 @@ private fun DecoderPipelinePreviewStage(meta: DecoderOptionMeta) {
         label = "decoder_flow_progress",
     )
 
-    MochiPreviewFrame(cornerRadius = 14.dp) {
-        Column(
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(15.dp))
+            .background(MochySubColors.FrameFill)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(vertical = 4.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth(0.86f)
+                    .height(14.dp),
+            ) {
+                val y = size.height / 2f
+                drawLine(
+                    color = Color.White.copy(alpha = 0.16f),
+                    start = Offset(0f, y),
+                    end = Offset(size.width, y),
+                    strokeWidth = 1.4.dp.toPx(),
+                )
+                val packetX = size.width * flowProgress
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.24f),
+                    radius = 6.dp.toPx(),
+                    center = Offset(packetX, y),
+                )
+                drawCircle(
+                    color = Color.White,
+                    radius = 2.6.dp.toPx(),
+                    center = Offset(packetX, y),
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PipelineNodePill(label = "Container", active = false)
+                PipelineNodePill(label = "Demuxer", active = false)
+                AnimatedContent(
+                    targetState = meta.primaryStage,
+                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                    label = "decoder_stage_pill",
+                    modifier = Modifier.weight(1f, fill = false),
+                ) { stageLabel ->
+                    PipelineNodePill(label = stageLabel, active = true)
+                }
+                PipelineNodePill(label = "Surface", active = false)
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(MochySubColors.LabCard.copy(alpha = 0.72f))
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                // Animated signal path behind stage pills
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth(0.86f)
-                        .height(14.dp),
-                ) {
-                    val y = size.height / 2f
-                    drawLine(
-                        color = Color.White.copy(alpha = 0.14f),
-                        start = Offset(0f, y),
-                        end = Offset(size.width, y),
-                        strokeWidth = 1.4.dp.toPx(),
-                    )
-                    val packetX = size.width * flowProgress
-                    drawCircle(
-                        color = Color.White.copy(alpha = 0.25f),
-                        radius = 6.dp.toPx(),
-                        center = Offset(packetX, y),
-                    )
-                    drawCircle(
-                        color = Color.White,
-                        radius = 2.6.dp.toPx(),
-                        center = Offset(packetX, y),
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PipelineNodePill(label = "Container", active = false)
-                    PipelineNodePill(label = "Demuxer", active = false)
-                    AnimatedContent(
-                        targetState = meta.primaryStage,
-                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
-                        label = "decoder_stage_pill",
-                        modifier = Modifier.weight(1f, fill = false),
-                    ) { stageLabel ->
-                        PipelineNodePill(label = stageLabel, active = true)
-                    }
-                    PipelineNodePill(label = "Surface", active = false)
-                }
-            }
-
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(9.dp),
-                color = MochiSettingsColors.Card.copy(alpha = 0.85f),
-                border = BorderStroke(0.6.dp, MochiSettingsColors.BorderSubtle),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(MochiSettingsColors.AccentWhite),
-                    )
-                    Text(
-                        text = meta.routeSummary,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Medium,
-                        ),
-                        color = MochiSettingsColors.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(Color.White),
+            )
+            Text(
+                text = meta.routeSummary,
+                fontFamily = JioHotstarFontFamily,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = Color.White.copy(alpha = 0.76f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -418,22 +420,18 @@ private fun PipelineNodePill(
     label: String,
     active: Boolean,
 ) {
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = if (active) MochiSettingsColors.AccentWhite else MochiSettingsColors.CardElevated,
-        border = BorderStroke(
-            width = if (active) 0.dp else 0.7.dp,
-            color = if (active) Color.Transparent else MochiSettingsColors.Border,
-        ),
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (active) Color.White else MochySubColors.LabRow)
+            .padding(horizontal = 7.dp, vertical = 4.dp),
     ) {
         Text(
             text = label,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 9.sp,
-                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-            ),
-            color = if (active) MochiSettingsColors.Canvas else MochiSettingsColors.TextPrimary,
+            fontFamily = JioHotstarFontFamily,
+            fontSize = 9.sp,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+            color = if (active) MochySubColors.Canvas else MochySubColors.Ink,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -441,111 +439,38 @@ private fun PipelineNodePill(
 }
 
 @Composable
-private fun DecoderPriorityOptionCard(
-    title: String,
-    subtitle: String,
-    badge: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) Color.White else MochiSettingsColors.BorderSubtle,
-        animationSpec = tween(durationMillis = 180),
-        label = "decoder_opt_border",
-    )
-    val containerColor by animateColorAsState(
-        targetValue = if (selected) MochiSettingsColors.CardElevated else MochiSettingsColors.Stage,
-        animationSpec = tween(durationMillis = 180),
-        label = "decoder_opt_bg",
-    )
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = containerColor,
-        border = BorderStroke(
-            width = if (selected) 1.5.dp else 0.75.dp,
-            color = borderColor,
-        ),
-        onClick = onClick,
-    ) {
-        Row(
+private fun SelectionDot(selected: Boolean) {
+    if (selected) {
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                .size(20.dp)
+                .clip(CircleShape)
+                .background(Color.White),
+            contentAlignment = Alignment.Center,
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = MochiSettingsColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(5.dp),
-                        color = MochiSettingsColors.Row,
-                        border = BorderStroke(0.5.dp, MochiSettingsColors.BorderSubtle),
-                    ) {
-                        Text(
-                            text = badge,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 8.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 0.3.sp,
-                            ),
-                            color = if (selected) MochiSettingsColors.TextPrimary else MochiSettingsColors.TextMuted,
-                        )
-                    }
-                }
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                    ),
-                    color = MochiSettingsColors.TextSecondary,
-                )
-            }
-
-            if (selected) {
-                Box(
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .background(MochiSettingsColors.AccentWhite),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = NextIcons.Check,
-                        contentDescription = null,
-                        tint = MochiSettingsColors.Canvas,
-                        modifier = Modifier.size(13.dp),
-                    )
-                }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .border(1.2.dp, MochiSettingsColors.Border, CircleShape),
-                )
-            }
+            Icon(
+                painter = painterResource(id = SettingsR.drawable.mochy10_check),
+                contentDescription = null,
+                tint = MochySubColors.Canvas,
+                modifier = Modifier.size(13.dp),
+            )
         }
+    } else {
+        Box(
+            modifier = Modifier
+                .size(20.dp)
+                .clip(CircleShape)
+                .border(1.4.dp, Color.White.copy(alpha = 0.28f), CircleShape),
+        )
     }
+}
+
+private fun matchesQuery(query: String, vararg fields: String): Boolean {
+    if (query.isBlank()) return true
+    val terms = query.trim().lowercase().split(' ').filter { it.isNotBlank() }
+    if (terms.isEmpty()) return true
+    val haystack = fields.joinToString(" ").lowercase()
+    return terms.all { it in haystack }
 }
 
 @PreviewLightDark
