@@ -373,7 +373,7 @@ License    : GNU Affero General Public License v3.0
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **23** | **10** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[1](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 22, 2026 • 08:21 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 22, 2026 • 08:57 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -384,11 +384,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`7881f6d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/7881f6deee2f9763ca9c62f58b06f338fde0ba82) | feat: restore Network Stream, Mochy MiniPlayer, Settings UI & Pages (... | `@RoxyBasicNeedBot` | Dec 22, 2026 |
+| [`124724d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/124724dc05796ba22d31966e5063aa364b14b5cc) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 22, 2026 |
 | [`8ef0039`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8ef0039fad5af44984ef9d16cb4d062a76f88fab) | docs(readme): restore latest README.md, assets, and update_readme.py... | `@RoxyBasicNeedBot` | Dec 22, 2026 |
 | [`0bcc0fc`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/0bcc0fc9087fd484d6c6066c36f2cd858c917aad) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 22, 2026 |
 | [`35735c3`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/35735c3aebf2c55a94991218f21590c8bd560851) | revert: restore main to 620025d (v0.16.119) | `@RoxyBasicNeedBot` | Dec 22, 2026 |
-| [`c564cb5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c564cb53db2ef997045fa55339259bb016ef6e3c) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 22, 2026 |
-| [`155d998`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/155d99806bc9bf3cb1a36f585b3955c7a3d39c17) | fix(tdlib,reels,mpv): revert d312ca6 Telegram/PlaybackSession edits a... | `@RoxyBasicNeedBot` | Dec 22, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
