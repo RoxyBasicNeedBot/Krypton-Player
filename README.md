@@ -311,13 +311,13 @@ License    : GNU Affero General Public License v3.0
 
 | ⭐ Stars | 🍴 Forks | 📥 Total Downloads | 👀 Watchers | 🏷️ Latest Release | 🐛 Open Issues |
 | :---: | :---: | :---: | :---: | :---: | :---: |
-| **21** | **10** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
+| **23** | **10** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[1](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
 <p>
-  <b>🏆 Next Star Milestone:</b> `█████████████████░░░` **84%** (21 / 25 ⭐)
+  <b>🏆 Next Star Milestone:</b> `██████████████████░░` **92%** (23 / 25 ⭐)
 </p>
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 19, 2026 • 17:01 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 22, 2026 • 08:17 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -328,11 +328,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
-| [`e89123f`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/e89123f3b221086410a98c41a154dd713ca2421a) | feat(settings,player): remove rotating icons, match Mochi card layout... | `@RoxyBasicNeedBot` | Dec 19, 2026 |
-| [`0d11249`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/0d1124993ad3a98d68a6e813719b2fd8252ff637) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 19, 2026 |
-| [`09e8df9`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/09e8df9e8de13e1b330fa848b01677e7497552d8) | feat(settings): match Mochy Music v10.4 haptics, press glow, transiti... | `@RoxyBasicNeedBot` | Dec 19, 2026 |
-| [`616e9b5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/616e9b5f33a47b3cf07ff38d000542457a95f366) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 19, 2026 |
-| [`d63ae86`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/d63ae86eefebef2102285bdc575cd857339fb994) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 19, 2026 |
+| [`35735c3`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/35735c3aebf2c55a94991218f21590c8bd560851) | revert: restore main to 620025d (v0.16.119) | `@RoxyBasicNeedBot` | Dec 22, 2026 |
+| [`c564cb5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c564cb53db2ef997045fa55339259bb016ef6e3c) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 22, 2026 |
+| [`155d998`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/155d99806bc9bf3cb1a36f585b3955c7a3d39c17) | fix(tdlib,reels,mpv): revert d312ca6 Telegram/PlaybackSession edits a... | `@RoxyBasicNeedBot` | Dec 22, 2026 |
+| [`ecb3f9f`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/ecb3f9fb5580dd9f65da76131d39a89199d46c8b) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 22, 2026 |
+| [`922de26`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/922de2679113b9eb37cc57bbf176236237c4c6cc) | fix(ui): import VelocityTracker.addPointerInputChange extension in Mo... | `@RoxyBasicNeedBot` | Dec 22, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
@@ -346,7 +346,7 @@ License    : GNU Affero General Public License v3.0
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>119 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>134 commits</sub></td>
   </tr>
 </table>
 </div>
