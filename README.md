@@ -373,7 +373,7 @@ License    : GNU Affero General Public License v3.0
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **23** | **10** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 22, 2026 • 04:50 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 22, 2026 • 04:53 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -384,11 +384,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`3327414`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/3327414ed9a439e5d5ed48b6794faf15deef368a) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 22, 2026 |
 | [`a885bc3`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a885bc327769c9a9eb99c8558134d56f71563745) | fix(extractor,player,ui): align Streamtape/DoodStream with ResolveURL... | `@RoxyBasicNeedBot` | Dec 22, 2026 |
 | [`c2bffab`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c2bffab556a2e4cd543e201215beded0242ee3d6) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 21, 2026 |
 | [`67af37c`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/67af37c6f9c1a1889f63c94804fae289fbf60753) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 21, 2026 |
 | [`43522a7`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/43522a77b19da1abe882b767280756d0cc14ed80) | docs(readme,pages): add Android Stable notice, real animated Telegram... | `@RoxyBasicNeedBot` | Dec 21, 2026 |
-| [`0c927ba`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/0c927ba7c25eea77dda3db07eda2e0502e5c239b) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 21, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
