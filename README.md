@@ -477,9 +477,9 @@ License    : GNU Affero General Public License v3.0
 
 | ⭐ Stars | 🍴 Forks | 📥 Total Downloads | 👀 Watchers | 🏷️ Latest Release | 🐛 Open Issues |
 | :---: | :---: | :---: | :---: | :---: | :---: |
-| **24** | **12** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[1](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
+| **24** | **12** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 22, 2026 • 16:39 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 22, 2026 • 18:16 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -490,11 +490,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`c7eae32`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c7eae328b23d0238c09f527620bb40bb91792916) | fix(contributors,ui,downloader): Mochi contributors UI with disk/ETag... | `@RoxyBasicNeedBot` | Dec 22, 2026 |
+| [`b163c50`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/b163c500bf2f92273bf5f2f305c523091ba0483c) | Merge pull request #24 from Zwitter01/main | `@RoxyBasicNeedBot` | Dec 22, 2026 |
+| [`e8d3975`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/e8d397571676c4e71f06e7b6eba5122edb4eb181) | docs(readme): align app showcase grids uniformly for clearer previews | `@Zwitter01` | Dec 22, 2026 |
+| [`447d555`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/447d555562ef76dc1e203d419ad42d50c8ed8056) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 22, 2026 |
 | [`2d4795d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/2d4795dcab0a0969dab05fcf6cbd12f056cbfcde) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 22, 2026 |
-| [`8cf54fc`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8cf54fccb3173e98f85cf7a90ee7ee8b24f6a6dd) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 22, 2026 |
-| [`bff75f5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/bff75f5859b1649fb6f181193f1e165fae4b567e) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 22, 2026 |
-| [`f809825`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/f809825a6134b356cd9e8279364f654a1b924e45) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 22, 2026 |
-| [`7881f6d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/7881f6deee2f9763ca9c62f58b06f338fde0ba82) | feat: restore Network Stream, Mochy MiniPlayer, Settings UI & Pages (... | `@RoxyBasicNeedBot` | Dec 22, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
@@ -508,7 +508,8 @@ License    : GNU Affero General Public License v3.0
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>137 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>138 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/Zwitter01"><img src="https://avatars.githubusercontent.com/u/190810210?v=4&s=96" width="56" height="56" alt="Zwitter01" /><br /><sub><b>@Zwitter01</b></sub></a><br /><sub>1 commits</sub></td>
   </tr>
 </table>
 </div>
