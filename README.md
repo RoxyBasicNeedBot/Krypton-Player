@@ -106,66 +106,68 @@ License    : GNU Affero General Public License v3.0
 
 <div align="center">
 
-<table border="0" cellspacing="6" cellpadding="0">
+<p><sub><b>Core Experience &amp; Navigation</b></sub></p>
+
+<table>
   <tr>
-    <td width="25%" align="center" valign="top">
-      <img src="assets/screenshots/showcase/shot_01.jpg" width="100%" alt="Home and Continue Watching" /><br />
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_01.jpg" width="190" alt="Home and Continue Watching" /><br />
       <sub><b>Home &amp; Capsule Dock</b></sub>
     </td>
-    <td width="25%" align="center" valign="top">
-      <img src="assets/screenshots/showcase/shot_02.jpg" width="100%" alt="Network Stream Hub" /><br />
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_02.jpg" width="190" alt="Network Stream Hub" /><br />
       <sub><b>Network Stream</b></sub>
     </td>
-    <td width="25%" align="center" valign="top">
-      <img src="assets/screenshots/showcase/shot_03.jpg" width="100%" alt="Telegram Cloud Cinema" /><br />
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_03.jpg" width="190" alt="Telegram Cloud Cinema" /><br />
       <sub><b>Telegram Cloud</b></sub>
     </td>
-    <td width="25%" align="center" valign="top">
-      <img src="assets/screenshots/showcase/shot_07.jpg" width="100%" alt="Explore Movies and TV" /><br />
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_07.jpg" width="190" alt="Explore Movies and TV" /><br />
       <sub><b>Explore &amp; Trending</b></sub>
     </td>
   </tr>
   <tr>
-    <td width="25%" align="center" valign="top">
-      <img src="assets/screenshots/showcase/shot_11.jpg" width="100%" alt="Cinematic Title Details" /><br />
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_11.jpg" width="190" alt="Cinematic Title Details" /><br />
       <sub><b>Title Details</b></sub>
     </td>
-    <td width="25%" align="center" valign="top">
-      <img src="assets/screenshots/showcase/shot_14.jpg" width="100%" alt="Krypton Hub" /><br />
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_14.jpg" width="190" alt="Krypton Hub" /><br />
       <sub><b>Krypton Hub</b></sub>
     </td>
-    <td width="25%" align="center" valign="top">
-      <img src="assets/screenshots/showcase/shot_15.jpg" width="100%" alt="Watching Stats" /><br />
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_15.jpg" width="190" alt="Watching Stats" /><br />
       <sub><b>Watching Stats</b></sub>
     </td>
-    <td width="25%" align="center" valign="top">
-      <img src="assets/screenshots/showcase/shot_17.jpg" width="100%" alt="App Settings Grid" /><br />
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_17.jpg" width="190" alt="App Settings Grid" /><br />
       <sub><b>App Settings Grid</b></sub>
     </td>
   </tr>
 </table>
 
-<br />
+<p><sub><b>Widescreen Player &amp; Creator Tools</b></sub></p>
 
-<table border="0" cellspacing="6" cellpadding="0">
+<table>
   <tr>
-    <td width="50%" align="center" valign="top">
-      <img src="assets/screenshots/showcase/shot_30.jpg" width="100%" alt="Amazon X-Ray Cinema" /><br />
-      <sub><b>Amazon X-Ray Cinema (Cast, Characters &amp; Soundtrack)</b></sub>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_30.jpg" width="400" alt="Amazon X-Ray Cinema" /><br />
+      <sub><b>Amazon X-Ray Cinema</b><br />Cast, Characters &amp; Soundtrack</sub>
     </td>
-    <td width="50%" align="center" valign="top">
-      <img src="assets/screenshots/showcase/shot_27.jpg" width="100%" alt="Ringtone and Audio Extractor" /><br />
-      <sub><b>Ringtone &amp; Audio Extractor (15s / 30s / 45s / 60s HQ)</b></sub>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_27.jpg" width="400" alt="Ringtone and Audio Extractor" /><br />
+      <sub><b>Ringtone &amp; Audio Extractor</b><br />15s / 30s / 45s / 60s HQ</sub>
     </td>
   </tr>
   <tr>
-    <td width="50%" align="center" valign="top">
-      <img src="assets/screenshots/showcase/shot_28.jpg" width="100%" alt="1-Tap Status and Reel Maker" /><br />
-      <sub><b>1-Tap Status &amp; Reel Maker (5s / 10s / 15s / 30s)</b></sub>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_28.jpg" width="400" alt="1-Tap Status and Reel Maker" /><br />
+      <sub><b>1-Tap Status &amp; Reel Maker</b><br />5s / 10s / 15s / 30s</sub>
     </td>
-    <td width="50%" align="center" valign="top">
-      <img src="assets/screenshots/showcase/shot_26.jpg" width="100%" alt="Play on PC USB Cinema" /><br />
-      <sub><b>Play on PC &bull; USB Cinema (VLC &amp; Browser LAN Stream)</b></sub>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_26.jpg" width="400" alt="Play on PC USB Cinema" /><br />
+      <sub><b>Play on PC &bull; USB Cinema</b><br />VLC &amp; Browser LAN Stream</sub>
     </td>
   </tr>
 </table>
@@ -175,71 +177,175 @@ License    : GNU Affero General Public License v3.0
 ### <img src="assets/stickers/znv_sparkles.gif" width="24" align="center" alt="" /> Telegram Channels, Library, Search, Folder View &amp; Vertical Reels
 
 <div align="center">
-  <table border="0" cellspacing="6" cellpadding="0">
-    <tr>
-      <td width="20%" align="center" valign="top"><img src="assets/screenshots/showcase/shot_04.jpg" width="100%" alt="Telegram Channels" /><br /><sub><b>Telegram Channels</b></sub></td>
-      <td width="20%" align="center" valign="top"><img src="assets/screenshots/showcase/shot_05.jpg" width="100%" alt="Telegram Library" /><br /><sub><b>Telegram Library</b></sub></td>
-      <td width="20%" align="center" valign="top"><img src="assets/screenshots/showcase/shot_06.jpg" width="100%" alt="Local Video Search" /><br /><sub><b>Local Video Search</b></sub></td>
-      <td width="20%" align="center" valign="top"><img src="assets/screenshots/showcase/shot_24.jpg" width="100%" alt="Folder Detail View" /><br /><sub><b>Folder Detail View</b></sub></td>
-      <td width="20%" align="center" valign="top"><img src="assets/screenshots/showcase/shot_25.jpg" width="100%" alt="Vertical Reels Mode" /><br /><sub><b>Vertical Reels Mode</b></sub></td>
-    </tr>
-  </table>
+
+<table>
+  <tr>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_04.jpg" width="190" alt="Telegram Channels" /><br />
+      <sub><b>Telegram Channels</b></sub>
+    </td>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_05.jpg" width="190" alt="Telegram Library" /><br />
+      <sub><b>Telegram Library</b></sub>
+    </td>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_06.jpg" width="190" alt="Local Video Search" /><br />
+      <sub><b>Local Video Search</b></sub>
+    </td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_24.jpg" width="190" alt="Folder Detail View" /><br />
+      <sub><b>Folder Detail View</b></sub>
+    </td>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_25.jpg" width="190" alt="Vertical Reels Mode" /><br />
+      <sub><b>Vertical Reels Mode</b></sub>
+    </td>
+  </tr>
+</table>
+
 </div>
 
 ### <img src="assets/stickers/duck_champion.gif" width="24" align="center" alt="" /> Highlights Feed, Reader, Best Of Rankings, Posters &amp; Cast Profiles
 
 <div align="center">
-  <table border="0" cellspacing="6" cellpadding="0">
-    <tr>
-      <td width="20%" align="center" valign="top"><img src="assets/screenshots/showcase/shot_08.jpg" width="100%" alt="Highlights Feed" /><br /><sub><b>Highlights Feed</b></sub></td>
-      <td width="20%" align="center" valign="top"><img src="assets/screenshots/showcase/shot_09.jpg" width="100%" alt="Highlight Reader" /><br /><sub><b>Highlight Reader</b></sub></td>
-      <td width="20%" align="center" valign="top"><img src="assets/screenshots/showcase/shot_10.jpg" width="100%" alt="Best Of Ranked Picks" /><br /><sub><b>Best Of Ranked Picks</b></sub></td>
-      <td width="20%" align="center" valign="top"><img src="assets/screenshots/showcase/shot_12.jpg" width="100%" alt="Posters and Backdrops Gallery" /><br /><sub><b>Posters and Backdrops Gallery</b></sub></td>
-      <td width="20%" align="center" valign="top"><img src="assets/screenshots/showcase/shot_13.jpg" width="100%" alt="Cast and Crew Profile" /><br /><sub><b>Cast and Crew Profile</b></sub></td>
-    </tr>
-  </table>
+
+<table>
+  <tr>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_08.jpg" width="190" alt="Highlights Feed" /><br />
+      <sub><b>Highlights Feed</b></sub>
+    </td>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_09.jpg" width="190" alt="Highlight Reader" /><br />
+      <sub><b>Highlight Reader</b></sub>
+    </td>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_10.jpg" width="190" alt="Best Of Ranked Picks" /><br />
+      <sub><b>Best Of Ranked Picks</b></sub>
+    </td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_12.jpg" width="190" alt="Posters and Backdrops Gallery" /><br />
+      <sub><b>Posters &amp; Backdrops</b></sub>
+    </td>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_13.jpg" width="190" alt="Cast and Crew Profile" /><br />
+      <sub><b>Cast &amp; Crew Profile</b></sub>
+    </td>
+  </tr>
+</table>
+
 </div>
 
 ### <img src="assets/stickers/znv_chart.gif" width="24" align="center" alt="" /> Hub Cards, Full Settings, Storage, Live Lyrics Studio, Cinema Pass &amp; Random Plays
 
 <div align="center">
-  <table border="0" cellspacing="6" cellpadding="0">
-    <tr>
-      <td width="25%" align="center" valign="top"><img src="assets/screenshots/showcase/shot_16.jpg" width="100%" alt="Hub Quick Cards" /><br /><sub><b>Hub Quick Cards</b></sub></td>
-      <td width="25%" align="center" valign="top"><img src="assets/screenshots/showcase/shot_18.jpg" width="100%" alt="App Settings Categories" /><br /><sub><b>App Settings Categories</b></sub></td>
-      <td width="25%" align="center" valign="top"><img src="assets/screenshots/showcase/shot_19.jpg" width="100%" alt="App Settings Data and About" /><br /><sub><b>App Settings Data and About</b></sub></td>
-      <td width="25%" align="center" valign="top"><img src="assets/screenshots/showcase/shot_20.jpg" width="100%" alt="Data and Storage Manager" /><br /><sub><b>Data and Storage Manager</b></sub></td>
-    </tr>
-  </table>
-  <table border="0" cellspacing="6" cellpadding="0">
-    <tr>
-      <td width="33%" align="center" valign="top"><img src="assets/screenshots/showcase/shot_21.jpg" width="100%" alt="Live Lyrics Studio" /><br /><sub><b>Live Lyrics Studio</b></sub></td>
-      <td width="33%" align="center" valign="top"><img src="assets/screenshots/showcase/shot_22.jpg" width="100%" alt="Krypton Cinema Pass" /><br /><sub><b>Krypton Cinema Pass</b></sub></td>
-      <td width="33%" align="center" valign="top"><img src="assets/screenshots/showcase/shot_23.jpg" width="100%" alt="Random Plays" /><br /><sub><b>Random Plays</b></sub></td>
-    </tr>
-  </table>
+
+<table>
+  <tr>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_16.jpg" width="190" alt="Hub Quick Cards" /><br />
+      <sub><b>Hub Quick Cards</b></sub>
+    </td>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_18.jpg" width="190" alt="App Settings Categories" /><br />
+      <sub><b>App Settings Categories</b></sub>
+    </td>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_19.jpg" width="190" alt="App Settings Data and About" /><br />
+      <sub><b>App Settings &amp; About</b></sub>
+    </td>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_20.jpg" width="190" alt="Data and Storage Manager" /><br />
+      <sub><b>Data &amp; Storage Manager</b></sub>
+    </td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_21.jpg" width="190" alt="Live Lyrics Studio" /><br />
+      <sub><b>Live Lyrics Studio</b></sub>
+    </td>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_22.jpg" width="190" alt="Krypton Cinema Pass" /><br />
+      <sub><b>Krypton Cinema Pass</b></sub>
+    </td>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_23.jpg" width="190" alt="Random Plays" /><br />
+      <sub><b>Random Plays</b></sub>
+    </td>
+  </tr>
+</table>
+
 </div>
 
 ### <img src="assets/stickers/znv_bolt.gif" width="24" align="center" alt="" /> Shazam, Lyrics Overlay, Player Menus, Subtitles, Hold Acceleration &amp; Gestures
 
 <div align="center">
-  <table border="0" cellspacing="6" cellpadding="0">
-    <tr>
-      <td width="33%" align="center" valign="top"><img src="assets/screenshots/showcase/shot_29.jpg" width="100%" alt="Shazam and Soundtracks" /><br /><sub><b>Shazam and Soundtracks</b></sub></td>
-      <td width="33%" align="center" valign="top"><img src="assets/screenshots/showcase/shot_31.jpg" width="100%" alt="Live Synced Lyrics Overlay" /><br /><sub><b>Live Synced Lyrics Overlay</b></sub></td>
-      <td width="33%" align="center" valign="top"><img src="assets/screenshots/showcase/shot_32.jpg" width="100%" alt="Player Settings and Options" /><br /><sub><b>Player Settings and Options</b></sub></td>
-    </tr>
-    <tr>
-      <td width="33%" align="center" valign="top"><img src="assets/screenshots/showcase/shot_33.jpg" width="100%" alt="Subtitle Settings" /><br /><sub><b>Subtitle Settings</b></sub></td>
-      <td width="33%" align="center" valign="top"><img src="assets/screenshots/showcase/shot_34.jpg" width="100%" alt="Double-Tap Seek Gesture" /><br /><sub><b>Double-Tap Seek Gesture</b></sub></td>
-      <td width="33%" align="center" valign="top"><img src="assets/screenshots/showcase/shot_35.jpg" width="100%" alt="Player Audio Output Controls" /><br /><sub><b>Player Audio Output Controls</b></sub></td>
-    </tr>
-    <tr>
-      <td width="33%" align="center" valign="top"><img src="assets/screenshots/showcase/shot_36.jpg" width="100%" alt="Press and Hold Acceleration" /><br /><sub><b>Press and Hold Acceleration</b></sub></td>
-      <td width="33%" align="center" valign="top"><img src="assets/screenshots/showcase/shot_37.jpg" width="100%" alt="Brightness Gesture HUD" /><br /><sub><b>Brightness Gesture HUD</b></sub></td>
-      <td width="33%" align="center" valign="top"><img src="assets/screenshots/showcase/shot_38.jpg" width="100%" alt="Volume Gesture HUD" /><br /><sub><b>Volume Gesture HUD</b></sub></td>
-    </tr>
-  </table>
+
+<table>
+  <tr>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_29.jpg" width="400" alt="Shazam and Soundtracks" /><br />
+      <sub><b>Shazam &amp; Soundtracks</b></sub>
+    </td>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_31.jpg" width="400" alt="Live Synced Lyrics Overlay" /><br />
+      <sub><b>Live Synced Lyrics Overlay</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_32.jpg" width="400" alt="Player Settings and Options" /><br />
+      <sub><b>Player Settings &amp; Options</b></sub>
+    </td>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_33.jpg" width="400" alt="Subtitle Settings" /><br />
+      <sub><b>Subtitle Settings</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_34.jpg" width="400" alt="Double-Tap Seek Gesture" /><br />
+      <sub><b>Double-Tap Seek Gesture</b></sub>
+    </td>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_35.jpg" width="400" alt="Player Audio Output Controls" /><br />
+      <sub><b>Player Audio Output Controls</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_36.jpg" width="400" alt="Press and Hold Acceleration" /><br />
+      <sub><b>Press &amp; Hold Acceleration</b></sub>
+    </td>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_37.jpg" width="400" alt="Brightness Gesture HUD" /><br />
+      <sub><b>Brightness Gesture HUD</b></sub>
+    </td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/showcase/shot_38.jpg" width="400" alt="Volume Gesture HUD" /><br />
+      <sub><b>Volume Gesture HUD</b></sub>
+    </td>
+  </tr>
+</table>
+
 </div>
 
 ---
