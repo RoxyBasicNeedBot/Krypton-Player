@@ -340,10 +340,10 @@ fun UpdateBottomSheet(
                         Spacer(modifier = Modifier.height(22.dp))
 
                         val etaText = if (isDownloading) formatUpdateEta(bytesDownloaded, totalBytes, downloadSpeed) else ""
-                        val speedText = if (isDownloading) formatUpdateSpeed(downloadSpeed) else ""
+                        val speedText = if (isDownloading) formatMochyUpdateSpeed(downloadSpeed) else ""
                         val subTelemetry = when {
                             isDownloading -> listOfNotNull(
-                                if (totalBytes > 0L) "${formatUpdateBytes(bytesDownloaded)} / ${formatUpdateBytes(totalBytes)}" else if (bytesDownloaded > 0L) formatUpdateBytes(bytesDownloaded) else null,
+                                if (totalBytes > 0L) "${formatMochyUpdateBytes(bytesDownloaded)} / ${formatMochyUpdateBytes(totalBytes)}" else if (bytesDownloaded > 0L) formatMochyUpdateBytes(bytesDownloaded) else null,
                                 speedText.takeIf { it.isNotBlank() },
                                 etaText.takeIf { it.isNotBlank() },
                             ).joinToString(" · ").takeIf { it.isNotBlank() }
@@ -431,18 +431,21 @@ fun UpdateBottomSheet(
 fun CleanMarkdownText(
     markdown: String,
     modifier: Modifier = Modifier,
+    accentColor: Color = Color.White,
     textColor: Color = MochyUpdateColors.SoftText,
+    onImageClick: ((String) -> Unit)? = null,
 ) {
     ChangelogMarkdown(
         markdown = markdown,
         modifier = modifier,
         color = textColor,
         strongColor = Color.White,
-        linkColor = Color.White,
+        linkColor = accentColor,
         codeBackground = Color.White.copy(alpha = 0.08f),
         codeTextColor = Color.White.copy(alpha = 0.92f),
         fontSize = 12.5.sp,
         lineHeight = 18.sp,
         emptyText = "No changelog provided for this release.",
+        onImageClick = onImageClick,
     )
 }

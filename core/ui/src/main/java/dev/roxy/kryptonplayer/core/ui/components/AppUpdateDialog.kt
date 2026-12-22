@@ -43,7 +43,7 @@ import dev.roxy.kryptonplayer.core.data.update.ApkAsset
 import dev.roxy.kryptonplayer.core.data.update.GitHubCommitInfo
 import dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily
 
-private fun formatApkSize(bytes: Long): String = formatUpdateBytes(bytes)
+private fun formatApkSize(bytes: Long): String = formatMochyUpdateBytes(bytes)
 
 /**
  * Monochrome obsidian update dialog preserving the public [AppUpdateDialog] contract,

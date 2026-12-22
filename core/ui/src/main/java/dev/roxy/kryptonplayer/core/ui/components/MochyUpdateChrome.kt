@@ -125,7 +125,7 @@ private fun createDecalRingBlur(radiusPx: Float): RenderEffect? {
 internal fun shortUpdateVersion(raw: String): String =
     raw.trim().removePrefix("v").removePrefix("V").substringBefore(' ').ifBlank { raw.trim() }
 
-internal fun formatUpdateBytes(bytes: Long): String {
+internal fun formatMochyUpdateBytes(bytes: Long): String {
     if (bytes <= 0L) return "—"
     val kb = bytes / 1024.0
     val mb = kb / 1024.0
@@ -138,8 +138,8 @@ internal fun formatUpdateBytes(bytes: Long): String {
     }
 }
 
-internal fun formatUpdateSpeed(bytesPerSec: Long): String =
-    if (bytesPerSec <= 0L) "" else "${formatUpdateBytes(bytesPerSec)}/s"
+internal fun formatMochyUpdateSpeed(bytesPerSec: Long): String =
+    if (bytesPerSec <= 0L) "" else "${formatMochyUpdateBytes(bytesPerSec)}/s"
 
 internal fun formatUpdateEta(downloaded: Long, total: Long, speedBytesPerSec: Long): String {
     if (total <= 0L || speedBytesPerSec <= 0L || downloaded >= total) return ""
@@ -382,7 +382,7 @@ internal fun MochyUpdateTargetCard(
                     append(packageName)
                     if (fileSizeBytes > 0L) {
                         append(" · ")
-                        append(formatUpdateBytes(fileSizeBytes))
+                        append(formatMochyUpdateBytes(fileSizeBytes))
                     }
                 },
                 fontFamily = JioHotstarFontFamily,

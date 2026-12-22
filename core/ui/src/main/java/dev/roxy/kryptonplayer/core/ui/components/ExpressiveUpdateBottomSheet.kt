@@ -297,10 +297,10 @@ fun ExpressiveUpdateBottomSheet(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     val etaText = if (isDownloading) formatUpdateEta(bytesDownloaded, totalBytes, downloadSpeed) else ""
-                    val speedText = if (isDownloading) formatUpdateSpeed(downloadSpeed) else ""
+                    val speedText = if (isDownloading) formatMochyUpdateSpeed(downloadSpeed) else ""
                     val subTelemetry = when {
                         isDownloading -> listOfNotNull(
-                            if (totalBytes > 0L) "${formatUpdateBytes(bytesDownloaded)} / ${formatUpdateBytes(totalBytes)}" else if (bytesDownloaded > 0L) formatUpdateBytes(bytesDownloaded) else null,
+                            if (totalBytes > 0L) "${formatMochyUpdateBytes(bytesDownloaded)} / ${formatMochyUpdateBytes(totalBytes)}" else if (bytesDownloaded > 0L) formatMochyUpdateBytes(bytesDownloaded) else null,
                             speedText.takeIf { it.isNotBlank() },
                             etaText.takeIf { it.isNotBlank() },
                         ).joinToString(" · ").takeIf { it.isNotBlank() }

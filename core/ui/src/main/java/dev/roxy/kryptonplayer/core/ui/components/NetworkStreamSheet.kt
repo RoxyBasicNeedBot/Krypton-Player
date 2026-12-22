@@ -34,6 +34,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -1611,6 +1612,61 @@ fun MochyNetworkStreamSheet(
                     }
                 }
             }
+
+            // Left-edge swipe-to-go-back gesture with live translation, fade & API 31+ DECAL blur
+            if (menuEntry == null && pendingDownload == null && !showClearConfirm) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(top = statusBarTop + 62.dp)
+                        .width(28.dp)
+                        .fillMaxHeight()
+                        .pointerInput(windowSize.width, activeTab) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { passedSwipeThreshold = false },
+                                onDragEnd = {
+                                    val w = windowSize.width.toFloat().coerceAtLeast(1f)
+                                    val threshold = maxOf(w * 0.28f, minSwipePx)
+                                    if (swipeOffsetX.value >= threshold) {
+                                        scope.launch {
+                                            haptics.play(HapticCue.TAP)
+                                            if (activeTab != NetworkStreamTab.STREAM) {
+                                                swipeOffsetX.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 460f))
+                                                activeTab = NetworkStreamTab.STREAM
+                                            } else {
+                                                swipeOffsetX.animateTo(w, tween(160, easing = FastOutLinearInEasing))
+                                                dismissWithMorph()
+                                            }
+                                        }
+                                    } else {
+                                        scope.launch {
+                                            swipeOffsetX.animateTo(0f, spring(dampingRatio = 0.84f, stiffness = 420f))
+                                        }
+                                    }
+                                },
+                                onDragCancel = {
+                                    scope.launch {
+                                        swipeOffsetX.animateTo(0f, spring(dampingRatio = 0.84f, stiffness = 420f))
+                                    }
+                                },
+                                onHorizontalDrag = { change, dragAmount ->
+                                    val next = (swipeOffsetX.value + dragAmount).coerceAtLeast(0f)
+                                    if (next > 0f || dragAmount > 0f) {
+                                        change.consume()
+                                        val w = windowSize.width.toFloat().coerceAtLeast(1f)
+                                        val threshold = maxOf(w * 0.28f, minSwipePx)
+                                        val crossed = next >= threshold
+                                        if (crossed != passedSwipeThreshold) {
+                                            passedSwipeThreshold = crossed
+                                            haptics.play(HapticCue.TICK)
+                                        }
+                                        scope.launch { swipeOffsetX.snapTo(next) }
+                                    }
+                                },
+                            )
+                        },
+                )
+            }
         }
     }
 
@@ -1807,61 +1863,6 @@ fun MochyNetworkStreamSheet(
                         }
                     }
                 }
-            }
-
-            // Left-edge swipe-to-go-back gesture with live translation, fade & API 31+ DECAL blur
-            if (menuEntry == null && pendingDownload == null && !showClearConfirm) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(top = statusBarTop + 62.dp)
-                        .width(28.dp)
-                        .fillMaxHeight()
-                        .pointerInput(windowSize.width, activeTab) {
-                            androidx.compose.foundation.gestures.detectHorizontalDragGestures(
-                                onDragStart = { passedSwipeThreshold = false },
-                                onDragEnd = {
-                                    val w = windowSize.width.toFloat().coerceAtLeast(1f)
-                                    val threshold = maxOf(w * 0.28f, minSwipePx)
-                                    if (swipeOffsetX.value >= threshold) {
-                                        scope.launch {
-                                            haptics.play(HapticCue.TAP)
-                                            if (activeTab != NetworkStreamTab.STREAM) {
-                                                swipeOffsetX.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 460f))
-                                                activeTab = NetworkStreamTab.STREAM
-                                            } else {
-                                                swipeOffsetX.animateTo(w, tween(160, easing = FastOutLinearInEasing))
-                                                dismissWithMorph()
-                                            }
-                                        }
-                                    } else {
-                                        scope.launch {
-                                            swipeOffsetX.animateTo(0f, spring(dampingRatio = 0.84f, stiffness = 420f))
-                                        }
-                                    }
-                                },
-                                onDragCancel = {
-                                    scope.launch {
-                                        swipeOffsetX.animateTo(0f, spring(dampingRatio = 0.84f, stiffness = 420f))
-                                    }
-                                },
-                                onHorizontalDrag = { change, dragAmount ->
-                                    val next = (swipeOffsetX.value + dragAmount).coerceAtLeast(0f)
-                                    if (next > 0f || dragAmount > 0f) {
-                                        change.consume()
-                                        val w = windowSize.width.toFloat().coerceAtLeast(1f)
-                                        val threshold = maxOf(w * 0.28f, minSwipePx)
-                                        val crossed = next >= threshold
-                                        if (crossed != passedSwipeThreshold) {
-                                            passedSwipeThreshold = crossed
-                                            haptics.play(HapticCue.TICK)
-                                        }
-                                        scope.launch { swipeOffsetX.snapTo(next) }
-                                    }
-                                },
-                            )
-                        },
-                )
             }
         }
     }

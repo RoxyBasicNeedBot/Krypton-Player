@@ -2,6 +2,7 @@ package dev.roxy.kryptonplayer.core.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -408,6 +409,7 @@ fun ChangelogMarkdown(
     fontSize: TextUnit = 13.sp,
     lineHeight: TextUnit = 19.sp,
     emptyText: String = "No changelog provided for this release.",
+    onImageClick: ((String) -> Unit)? = null,
 ) {
     val blocks = remember(markdown) { parseBlocks(markdown.trim()) }
 
@@ -564,14 +566,18 @@ fun ChangelogMarkdown(
                 }
 
                 is MdBlock.Image -> {
+                    val imageModifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .let { mod ->
+                            if (onImageClick != null) mod.clickable { onImageClick(block.url) } else mod
+                        }
                     AsyncImage(
                         model = block.url,
                         contentDescription = block.alt.ifBlank { null },
                         contentScale = ContentScale.FillWidth,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 6.dp)
-                            .clip(RoundedCornerShape(14.dp)),
+                        modifier = imageModifier,
                     )
                 }
 
