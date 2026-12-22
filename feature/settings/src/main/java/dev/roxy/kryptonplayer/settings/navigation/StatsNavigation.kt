@@ -3,6 +3,7 @@ package dev.roxy.kryptonplayer.settings.navigation
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavOptions
+import androidx.navigation.compose.composable
 import androidx.navigation.navOptions
 
 const val statsPreferencesNavigationRoute = "stats_preferences_route"
@@ -12,7 +13,7 @@ fun NavController.navigateToStats(navOptions: NavOptions? = navOptions { launchS
 }
 
 fun NavGraphBuilder.statsScreen(onNavigateUp: () -> Unit) {
-    settingsGridComposable(route = statsPreferencesNavigationRoute) {
+    composable(route = statsPreferencesNavigationRoute) {
         // We will create and bind StatsScreen here
         dev.roxy.kryptonplayer.settings.screens.stats.StatsScreen(onNavigateUp = onNavigateUp)
     }

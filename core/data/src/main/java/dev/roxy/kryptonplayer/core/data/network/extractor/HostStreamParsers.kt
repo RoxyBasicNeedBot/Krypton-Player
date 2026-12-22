@@ -46,20 +46,7 @@ object HostStreamParsers {
     )
 
     private val DOOD_PASS_MD5_REGEX = Regex("""(/pass_md5/[^'"\s<]+)""")
-    private val DOOD_MAKE_PLAY_SUFFIX_REGEX = Regex(
-        """makePlay[\s\S]*?return[^;]*?['"](\?token=[^'"]+)['"]""",
-        RegexOption.IGNORE_CASE,
-    )
-    private val DOOD_USES_SECONDS_REGEX = Regex("""(?:Date\.now\(\)|getTime\(\))\s*/\s*1000""")
     private val DOOD_TOKEN_REGEX = Regex("""[?&]token=([^&'"\s]+)""")
-    private val DOOD_REMOTE_TRACK_REGEX = Regex(
-        """dsplayer\.addRemoteTextTrack\(\s*\{\s*src\s*:\s*['"]([^'"]+)['"]\s*,\s*label\s*:\s*['"]([^'"]*)['"]\s*,\s*kind\s*:\s*['"]captions['"]""",
-        RegexOption.IGNORE_CASE,
-    )
-    private val HTML_TRACK_TAG_REGEX = Regex("""<track\b([^>]+)>""", RegexOption.IGNORE_CASE)
-    private val TRACK_SRC_ATTR_REGEX = Regex("""\bsrc\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
-    private val TRACK_LABEL_ATTR_REGEX = Regex("""\blabel\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
-    private val TRACK_KIND_ATTR_REGEX = Regex("""\bkind\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
     private val MIXDROP_WURL_REGEX = Regex(
         """(?:MDCore\.wurl|wurl|vurl)\s*=\s*["']((?:https?:)?//[^"']+)["']""",
         RegexOption.IGNORE_CASE,
@@ -250,45 +237,17 @@ object HostStreamParsers {
     fun parseDoodStreamMetadata(embedUrl: String, html: String): DoodIntermediate? {
         val passMatch = DOOD_PASS_MD5_REGEX.find(html) ?: return null
         val passPath = passMatch.groupValues[1]
-        val passMd5Url = resolveRelativeOrProtocolUrl(embedUrl, passPath)
-        val rawQuerySuffix = DOOD_MAKE_PLAY_SUFFIX_REGEX.find(html)
-            ?.groupValues?.getOrNull(1)
-            ?.replace("&amp;", "&")
-        val token = rawQuerySuffix?.let { DOOD_TOKEN_REGEX.find(it)?.groupValues?.getOrNull(1) }
-            ?: DOOD_TOKEN_REGEX.find(html)?.groupValues?.getOrNull(1)
+        val origin = StreamHostDetector.extractOrigin(embedUrl)
+        val passMd5Url = if (passPath.startsWith("http")) passPath else "$origin$passPath"
+        val token = DOOD_TOKEN_REGEX.find(html)?.groupValues?.getOrNull(1)
             ?: passPath.substringAfterLast('/').takeIf { it.isNotBlank() }
             ?: return null
-        val allowPrivate = !StreamSecurityGuard.isPublicOriginUrl(embedUrl)
-        val subtitles = DOOD_REMOTE_TRACK_REGEX.findAll(html).mapNotNull { match ->
-            val label = match.groupValues[2].trim()
-            if (label.length <= 1) return@mapNotNull null
-            val subUrl = resolveRelativeOrProtocolUrl(embedUrl, JsUnpacker.cleanExtractedUrl(match.groupValues[1]))
-            if (!subUrl.startsWith("http") ||
-                !StreamSecurityGuard.isSafeExtractedStreamUrl(subUrl, allowPrivateNetwork = allowPrivate)
-            ) {
-                return@mapNotNull null
-            }
-            ResolvedSubtitleTrack(url = subUrl, label = label)
-        }.distinctBy { it.url }.toList()
-        val qualityLabel = Regex("""\b(\d{3,4}[pP])\b""")
-            .find(JsUnpacker.extractHtmlTitle(html).orEmpty())
-            ?.groupValues?.getOrNull(1)
-            ?.lowercase()
         return DoodIntermediate(
             passMd5Url = passMd5Url,
             token = token,
-            iframeUrl = IFRAME_SRC_REGEX.findAll(html)
-                .map { resolveRelativeOrProtocolUrl(embedUrl, JsUnpacker.cleanExtractedUrl(it.groupValues[1])) }
-                .firstOrNull { src ->
-                    src.startsWith("http") &&
-                        AD_OR_ASSET_FRAGMENTS.none { it in src.lowercase() } &&
-                        !StreamSecurityGuard.inspectRequestUrl(src, blockPrivateNetwork = !allowPrivate).isBlocked &&
-                        src != embedUrl
-                },
-            usesSecondsExpiry = DOOD_USES_SECONDS_REGEX.containsMatchIn(html),
-            rawQuerySuffix = rawQuerySuffix,
-            subtitles = subtitles,
-            qualityLabel = qualityLabel,
+            iframeUrl = IFRAME_SRC_REGEX.find(html)
+                ?.groupValues?.getOrNull(1)
+                ?.let { resolveRelativeOrProtocolUrl(embedUrl, it) },
         )
     }
 
@@ -297,58 +256,10 @@ object HostStreamParsers {
         token: String,
         randomSuffix: String,
         expiryMs: Long,
-        rawQuerySuffix: String? = null,
     ): String? {
         val prefix = passMd5Prefix.trim()
-        if (!prefix.startsWith("http") || prefix.any { it.isWhitespace() }) return null
-        // ResolveURL doodstream.py: Cloudflare R2 / S3 pre-signed URLs must be returned verbatim.
-        if ("cloudflarestorage." in prefix.lowercase()) {
-            return prefix
-        }
-        val effectiveSuffix = rawQuerySuffix?.trim()?.takeIf { it.startsWith("?") }
-        if (effectiveSuffix != null) {
-            return when {
-                effectiveSuffix.endsWith("expiry=", ignoreCase = true) -> "$prefix$randomSuffix$effectiveSuffix$expiryMs"
-                "expiry=" in effectiveSuffix.lowercase() -> {
-                    val refreshed = Regex("""expiry=[^&]*""", RegexOption.IGNORE_CASE)
-                        .replace(effectiveSuffix, "expiry=$expiryMs")
-                    "$prefix$randomSuffix$refreshed"
-                }
-                else -> "$prefix$randomSuffix$effectiveSuffix&expiry=$expiryMs"
-            }
-        }
-        val cleanToken = token.trim()
-        return when {
-            cleanToken.startsWith("?token=", ignoreCase = true) && cleanToken.endsWith("expiry=", ignoreCase = true) ->
-                "$prefix$randomSuffix$cleanToken$expiryMs"
-            cleanToken.startsWith("?token=", ignoreCase = true) && "expiry=" in cleanToken.lowercase() -> {
-                val refreshed = Regex("""expiry=[^&]*""", RegexOption.IGNORE_CASE)
-                    .replace(cleanToken, "expiry=$expiryMs")
-                "$prefix$randomSuffix$refreshed"
-            }
-            cleanToken.startsWith("?token=", ignoreCase = true) ->
-                "$prefix$randomSuffix$cleanToken&expiry=$expiryMs"
-            else -> "$prefix$randomSuffix?token=$cleanToken&expiry=$expiryMs"
-        }
-    }
-
-    fun extractHtmlCaptionTracks(pageUrl: String, html: String): List<ResolvedSubtitleTrack> {
-        val allowPrivate = !StreamSecurityGuard.isPublicOriginUrl(pageUrl)
-        return HTML_TRACK_TAG_REGEX.findAll(html).mapNotNull { match ->
-            val attrs = match.groupValues[1]
-            val kind = TRACK_KIND_ATTR_REGEX.find(attrs)?.groupValues?.getOrNull(1)?.lowercase()
-            if (kind != null && kind != "captions" && kind != "subtitles") return@mapNotNull null
-            val rawSrc = TRACK_SRC_ATTR_REGEX.find(attrs)?.groupValues?.getOrNull(1) ?: return@mapNotNull null
-            val subUrl = resolveRelativeOrProtocolUrl(pageUrl, JsUnpacker.cleanExtractedUrl(rawSrc))
-            if (!subUrl.startsWith("http") ||
-                !StreamSecurityGuard.isSafeExtractedStreamUrl(subUrl, allowPrivateNetwork = allowPrivate)
-            ) {
-                return@mapNotNull null
-            }
-            val label = TRACK_LABEL_ATTR_REGEX.find(attrs)?.groupValues?.getOrNull(1)?.trim()
-                ?.takeIf { it.isNotBlank() } ?: "Subtitle"
-            ResolvedSubtitleTrack(url = subUrl, label = label)
-        }.distinctBy { it.url }.toList()
+        if (!prefix.startsWith("http")) return null
+        return "$prefix$randomSuffix?token=$token&expiry=$expiryMs"
     }
 
     fun parseMixDropHtml(pageUrl: String, html: String, headers: Map<String, String>): List<ResolvedStreamSource> {
@@ -684,10 +595,6 @@ object HostStreamParsers {
         val passMd5Url: String,
         val token: String,
         val iframeUrl: String?,
-        val usesSecondsExpiry: Boolean = false,
-        val rawQuerySuffix: String? = null,
-        val subtitles: List<ResolvedSubtitleTrack> = emptyList(),
-        val qualityLabel: String? = null,
     )
 
     data class VidaraParsed(

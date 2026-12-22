@@ -1,9 +1,7 @@
 package dev.roxy.kryptonplayer.settings.screens.subtitle
 
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.provider.Settings
-import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -229,30 +227,7 @@ private fun SubtitlePreferencesContent(
                             icon = NextIcons.Caption,
                             isChecked = prefs.useSystemCaptionStyle,
                             onChecked = { onEvent(SubtitlePreferencesUiEvent.ToggleUseSystemCaptionStyle) },
-                            onClick = {
-                                val intents = listOf(
-                                    Intent(Settings.ACTION_CAPTIONING_SETTINGS),
-                                    Intent(Settings.ACTION_SETTINGS),
-                                )
-                                var opened = false
-                                for (intent in intents) {
-                                    try {
-                                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        context.startActivity(intent)
-                                        opened = true
-                                        break
-                                    } catch (_: ActivityNotFoundException) {
-                                    } catch (_: SecurityException) {
-                                    }
-                                }
-                                if (!opened) {
-                                    Toast.makeText(
-                                        context,
-                                        "Unable to open caption settings on this device.",
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                }
-                            },
+                            onClick = { context.startActivity(Intent(Settings.ACTION_CAPTIONING_SETTINGS)) },
                             isFirstItem = true,
                         )
                         ClickablePreferenceItem(

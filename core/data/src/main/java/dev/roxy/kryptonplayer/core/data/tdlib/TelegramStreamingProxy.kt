@@ -18,7 +18,6 @@ import java.io.InputStream
 import java.net.URLEncoder
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -44,7 +43,6 @@ class TelegramStreamingProxy @Inject constructor(
         val token: String,
         val originalUri: Uri,
         val headers: Map<String, String>,
-        val isolated: Boolean = false,
         val probeLock: Any = Any(),
         @Volatile var sessionId: String = "none",
         @Volatile var cachedProbe: SmartTelegramStreamResolver.ProbedSource? = null,
@@ -93,23 +91,17 @@ class TelegramStreamingProxy @Inject constructor(
             raw.contains("scdn.st")
     }
 
-    fun registerUri(
-        uri: Uri,
-        headers: Map<String, String> = emptyMap(),
-        isolated: Boolean = false,
-    ): String {
+    fun registerUri(uri: Uri, headers: Map<String, String> = emptyMap()): String {
         if (!shouldProxy(uri)) {
             return uri.toString()
         }
         val port = ensureStarted()
         val activeSession = tdlibManager.getActiveSessionId()
         val uriKey = "${activeSession}|${uri}|${headers.entries.sortedBy { it.key }.joinToString()}"
-        if (!isolated) {
-            val existingToken = tokenByUriKey[uriKey]
-            if (existingToken != null && entriesByToken.containsKey(existingToken)) {
-                val fileName = extractSafeName(uri)
-                return "http://127.0.0.1:$port/stream/$existingToken/$fileName"
-            }
+        val existingToken = tokenByUriKey[uriKey]
+        if (existingToken != null && entriesByToken.containsKey(existingToken)) {
+            val fileName = extractSafeName(uri)
+            return "http://127.0.0.1:$port/stream/$existingToken/$fileName"
         }
 
         val token = generateToken()
@@ -117,13 +109,10 @@ class TelegramStreamingProxy @Inject constructor(
             token = token,
             originalUri = uri,
             headers = headers,
-            isolated = isolated,
             sessionId = activeSession,
         )
         entriesByToken[token] = entry
-        if (!isolated) {
-            tokenByUriKey[uriKey] = token
-        }
+        tokenByUriKey[uriKey] = token
         val fileName = extractSafeName(uri)
         return "http://127.0.0.1:$port/stream/$token/$fileName"
     }
@@ -165,19 +154,14 @@ class TelegramStreamingProxy @Inject constructor(
         if (segments.size >= 2 && segments[0] == "stream") {
             val token = segments[1]
             val removed = entriesByToken.remove(token) ?: return
-            if (!removed.isolated) {
-                val uriKey = "${removed.sessionId}|${removed.originalUri}|${removed.headers.entries.sortedBy { it.key }.joinToString()}"
-                tokenByUriKey.remove(uriKey, token)
-            }
+            val uriKey = "${removed.sessionId}|${removed.originalUri}|${removed.headers.entries.sortedBy { it.key }.joinToString()}"
+            tokenByUriKey.remove(uriKey, token)
             removed.activeClosables.forEach { closable ->
                 runCatching { closable.close() }
             }
             removed.activeClosables.clear()
             removed.cachedProbe?.tdlibFileId?.let { fileId ->
-                val stillReferenced = entriesByToken.values.any { it.cachedProbe?.tdlibFileId == fileId }
-                if (!stillReferenced) {
-                    tdlibManager.cancelStreamingDownload(fileId, 1500L)
-                }
+                tdlibManager.cancelStreamingDownload(fileId, 1500L)
             }
         }
     }
@@ -276,23 +260,10 @@ class TelegramStreamingProxy @Inject constructor(
                             addHeader("Content-Range", "bytes */$totalSize")
                         }
                     val opened = openTrackedStream(entry, meta, range.start, range.endInclusive, probed)
-                    val actualTotal = if (opened.totalSize > 0L) opened.totalSize else totalSize
-                    if (opened.totalSize > 0L && opened.totalSize != totalSize) {
-                        entry.cachedProbe = (entry.cachedProbe ?: probed).copy(totalSize = opened.totalSize)
-                    }
-                    val actualEnd = if (actualTotal > 0L) {
-                        range.endInclusive.coerceAtMost(actualTotal - 1L).coerceAtLeast(range.start)
-                    } else {
-                        range.endInclusive
-                    }
-                    val len = if (opened.contentLength > 0L) {
-                        opened.contentLength
-                    } else {
-                        (actualEnd - range.start + 1L).coerceAtLeast(0L)
-                    }
+                    val len = if (opened.contentLength > 0L) opened.contentLength else range.length
                     return newFixedLengthResponse(Response.Status.PARTIAL_CONTENT, opened.mimeType, opened.inputStream, len).apply {
                         addHeader("Accept-Ranges", "bytes")
-                        addHeader("Content-Range", "bytes ${range.start}-$actualEnd/$actualTotal")
+                        addHeader("Content-Range", "bytes ${range.start}-${range.endInclusive}/$totalSize")
                         addHeader("Connection", "close")
                     }
                 } else {
@@ -306,11 +277,10 @@ class TelegramStreamingProxy @Inject constructor(
                     if (opened.totalSize > 0L) {
                         entry.cachedProbe = (entry.cachedProbe ?: probed).copy(totalSize = opened.totalSize)
                     }
-                    val status = if (opened.totalSize > 0L || start > 0L) Response.Status.PARTIAL_CONTENT else Response.Status.OK
                     val response = if (opened.contentLength > 0L) {
-                        newFixedLengthResponse(status, opened.mimeType, opened.inputStream, opened.contentLength)
+                        newFixedLengthResponse(Response.Status.PARTIAL_CONTENT, opened.mimeType, opened.inputStream, opened.contentLength)
                     } else {
-                        newChunkedResponse(status, opened.mimeType, opened.inputStream)
+                        newChunkedResponse(Response.Status.PARTIAL_CONTENT, opened.mimeType, opened.inputStream)
                     }
                     return response.apply {
                         addHeader("Accept-Ranges", "bytes")
@@ -378,67 +348,11 @@ class TelegramStreamingProxy @Inject constructor(
         if (!entriesByToken.containsKey(entry.token)) {
             runCatching { delegate.close() }
         }
-        val loggedReadError = AtomicBoolean(false)
-        val streamClosed = AtomicBoolean(false)
-        val expectedLen = result.contentLength
         val wrapped = object : InputStream() {
-            @Volatile
-            private var bytesSent = 0L
-
-            private fun recordReadFailure(err: Throwable) {
-                if (streamClosed.get() || !entriesByToken.containsKey(entry.token)) return
-                if (loggedReadError.compareAndSet(false, true)) {
-                    val msg = err.message ?: err.javaClass.simpleName
-                    MediaDiagnosticsTracker.recordTdlibEvent(
-                        "ERROR",
-                        TAG,
-                        "Stream read aborted at pos=${start + bytesSent}/$expectedLen (isolated=${entry.isolated}): $msg",
-                    )
-                    Log.w(TAG, "Stream read aborted for ${entry.originalUri} at pos=${start + bytesSent}/$expectedLen: $msg")
-                }
-            }
-
-            private fun recordPrematureStop(readResult: Int) {
-                if (streamClosed.get() || !entriesByToken.containsKey(entry.token)) return
-                if (expectedLen > 0L && bytesSent < expectedLen && loggedReadError.compareAndSet(false, true)) {
-                    MediaDiagnosticsTracker.recordTdlibEvent(
-                        "ERROR",
-                        TAG,
-                        "Stream ended early: read=$readResult sent=$bytesSent/$expectedLen start=$start total=${result.totalSize} isolated=${entry.isolated}",
-                    )
-                    Log.w(TAG, "Stream ended early for ${entry.originalUri}: read=$readResult sent=$bytesSent/$expectedLen start=$start")
-                }
-            }
-
-            override fun read(): Int = try {
-                val n = delegate.read()
-                if (n >= 0) {
-                    bytesSent += 1L
-                } else {
-                    recordPrematureStop(n)
-                }
-                n
-            } catch (t: Throwable) {
-                recordReadFailure(t)
-                throw t
-            }
-
-            override fun read(b: ByteArray, off: Int, len: Int): Int = try {
-                val n = delegate.read(b, off, len)
-                if (n > 0) {
-                    bytesSent += n.toLong()
-                } else if (len > 0) {
-                    recordPrematureStop(n)
-                }
-                n
-            } catch (t: Throwable) {
-                recordReadFailure(t)
-                throw t
-            }
-
+            override fun read(): Int = delegate.read()
+            override fun read(b: ByteArray, off: Int, len: Int): Int = delegate.read(b, off, len)
             override fun available(): Int = delegate.available()
             override fun close() {
-                streamClosed.set(true)
                 entry.activeClosables.remove(delegate)
                 created.forEach { entry.activeClosables.remove(it) }
                 runCatching { delegate.close() }

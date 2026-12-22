@@ -133,8 +133,7 @@ def sync_snap_direct_link(content: str, releases: list[dict[str, Any]]) -> str:
     replacement = (
         '<!-- BOT:SNAP_LINK:START -->'
         f'<a href="{snap_url}">'
-        '<img src="assets/icons/dark/linux_terminal.webp" width="52" height="52" alt="Linux Snap" /><br /><br />'
-        '<img src="https://img.shields.io/badge/Linux-Snap%20(Beta)-C2410C?style=for-the-badge&logo=snapcraft&logoColor=FA6340&labelColor=09090B" height="30" alt="Download Linux Snap (Beta)" />'
+        '<img src="assets/animations/m3-dl-snap.svg" width="236" alt="Download Linux Snap (.snap)" />'
         "</a>"
         "<!-- BOT:SNAP_LINK:END -->"
     )
@@ -174,6 +173,8 @@ def build_stats_block(repo_data: dict[str, Any], releases: list[dict[str, Any]])
         for asset in rel.get("assets", []):
             total_downloads += int(asset.get("download_count", 0))
 
+    goal = next_milestone(stars)
+    bar = progress_bar(stars, goal)
     synced_at = datetime.now(timezone.utc).strftime("%b %d, %Y • %H:%M UTC")
 
     return f"""<div align="center">
@@ -181,6 +182,10 @@ def build_stats_block(repo_data: dict[str, Any], releases: list[dict[str, Any]])
 | ⭐ Stars | 🍴 Forks | 📥 Total Downloads | 👀 Watchers | 🏷️ Latest Release | 🐛 Open Issues |
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **{fmt_num(stars)}** | **{fmt_num(forks)}** | **{fmt_num(total_downloads)}** | **{fmt_num(watchers)}** | **[{latest_tag}]({latest_url})** | **[{fmt_num(open_issues)}](https://github.com/{REPO}/issues)** |
+
+<p>
+  <b>🏆 Next Star Milestone:</b> {bar}
+</p>
 
 <sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: {synced_at}</i></sub>
 

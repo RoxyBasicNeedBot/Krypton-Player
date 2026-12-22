@@ -18,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import dagger.hilt.android.AndroidEntryPoint
 import dev.roxy.kryptonplayer.core.common.extensions.isTelevisionDevice
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackController
-import dev.roxy.kryptonplayer.core.common.playback.PlaybackLoopMode
 import dev.roxy.kryptonplayer.core.ui.theme.KryptonPlayerTheme
 import dev.roxy.kryptonplayer.feature.player.model.ReelItem
 import kotlinx.serialization.json.Json
@@ -48,9 +47,6 @@ class ReelsActivity : ComponentActivity() {
     @Inject
     lateinit var telegramLikedRepository: dev.roxy.kryptonplayer.core.data.repository.TelegramLikedRepository
 
-    private var previousLoopMode: PlaybackLoopMode? = null
-    private var reelsStoppedForExit: Boolean = false
-
     companion object {
         var playlist: List<ReelItem> = emptyList()
         var playlistKey: String = ""
@@ -58,10 +54,6 @@ class ReelsActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        if (savedInstanceState == null) {
-            previousLoopMode = playbackController.state.value.repeatMode
-        }
 
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -125,34 +117,11 @@ class ReelsActivity : ComponentActivity() {
         }
     }
 
-    override fun finish() {
-        // Stop and clear Reels session before MainActivity resumes so no MiniPlayer pops up.
-        restoreAndStopReels()
-        super.finish()
-    }
-
-    override fun onStop() {
-        if (isFinishing && !isChangingConfigurations) {
-            restoreAndStopReels()
-        }
-        super.onStop()
-    }
-
     override fun onDestroy() {
         super.onDestroy()
-        if (isFinishing && !isChangingConfigurations) {
-            restoreAndStopReels()
+        if (isFinishing) {
             Companion.playlist = emptyList()
             Companion.playlistKey = ""
         }
-    }
-
-    private fun restoreAndStopReels() {
-        if (reelsStoppedForExit) return
-        reelsStoppedForExit = true
-        previousLoopMode?.let { mode ->
-            runCatching { playbackController.setRepeatMode(mode) }
-        }
-        runCatching { playbackController.stop(clearPlaylist = true) }
     }
 }

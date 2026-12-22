@@ -18,9 +18,5 @@
             android:name=".server.UsbCinemaService"
             android:foregroundServiceType="dataSync"
             android:exported="false" />
-        <service
-            android:name=".network.extractor.NetworkStreamDownloadService"
-            android:foregroundServiceType="dataSync"
-            android:exported="false" />
     </application>
 </manifest>

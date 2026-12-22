@@ -23,7 +23,7 @@ fun NavGraphBuilder.aboutPreferencesScreen(
     onLibrariesClick: () -> Unit,
     onNavigateUp: () -> Unit,
 ) {
-    settingsGridComposable(route = aboutPreferencesNavigationRoute) {
+    composable(route = aboutPreferencesNavigationRoute) {
         AboutPreferencesScreen(
             onLibrariesClick = onLibrariesClick,
             onNavigateUp = onNavigateUp,

@@ -3,6 +3,7 @@ package dev.roxy.kryptonplayer.settings.navigation
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavOptions
+import androidx.navigation.compose.composable
 import androidx.navigation.navOptions
 import dev.roxy.kryptonplayer.settings.screens.discord.DiscordPreferencesScreen
 
@@ -17,7 +18,7 @@ fun NavController.navigateToDiscordPreferences(
 fun NavGraphBuilder.discordPreferencesScreen(
     onNavigateUp: () -> Unit,
 ) {
-    settingsGridComposable(route = discordPreferencesNavigationRoute) {
+    composable(route = discordPreferencesNavigationRoute) {
         DiscordPreferencesScreen(
             onNavigateUp = onNavigateUp,
         )

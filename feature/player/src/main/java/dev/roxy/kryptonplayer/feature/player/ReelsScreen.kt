@@ -8,7 +8,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 
-import androidx.activity.compose.BackHandler
 import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
@@ -50,7 +49,6 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -157,32 +155,21 @@ fun ReelsScreen(
     val playerPrefs by (preferencesRepository?.playerPreferences?.collectAsState()
         ?: remember { mutableStateOf(dev.roxy.kryptonplayer.core.model.PlayerPreferences()) })
 
-    val saveCurrentProgress: () -> Unit = {
-        if (playlistKey.isNotEmpty() && !isDialogActive) {
-            val currentPos = playbackController.state.value.currentPositionMs
-            if (currentPos > 0L) {
-                sharedPrefs.edit()
-                    .putInt(savedIndexKey, pagerState.currentPage)
-                    .putLong(savedPositionKey, currentPos)
-                    .apply()
-            }
-        }
-    }
-
-    BackHandler {
-        saveCurrentProgress()
-        onBackClick()
-    }
-
     DisposableEffect(playbackController) {
         val previousLoop = playbackController.state.value.repeatMode
         playbackController.setRepeatMode(PlaybackLoopMode.ONE)
         onDispose {
-            saveCurrentProgress()
-            if (playbackController.state.value.playlist.isNotEmpty() || !playbackController.state.value.isIdle) {
-                playbackController.setRepeatMode(previousLoop)
-                playbackController.stop(clearPlaylist = true)
+            if (playlistKey.isNotEmpty() && !isDialogActive) {
+                val currentPos = playbackController.state.value.currentPositionMs
+                if (currentPos > 0L) {
+                    sharedPrefs.edit()
+                        .putInt(savedIndexKey, pagerState.currentPage)
+                        .putLong(savedPositionKey, currentPos)
+                        .apply()
+                }
             }
+            playbackController.setRepeatMode(previousLoop)
+            playbackController.stop(clearPlaylist = true)
         }
     }
 
@@ -235,7 +222,6 @@ fun ReelsScreen(
     val isBuffering = playerState.isBuffering || playerState.isLoading
     var isSeeking by remember { mutableStateOf(false) }
     var seekProgress by remember { mutableStateOf(0f) }
-    var retryTrigger by remember { mutableStateOf(0) }
 
     // Monitor progress and save history periodically (handling both videos and photos)
     LaunchedEffect(playbackController, isPlaying, pagerState.currentPage, currentPlaylist, isDialogActive, isSeeking) {
@@ -283,15 +269,12 @@ fun ReelsScreen(
 
     // Load active video when page changes
     val activeMediaItem = currentPlaylist.getOrNull(pagerState.currentPage)
-    LaunchedEffect(pagerState.currentPage, activeMediaItem?.uri, activeMediaItem?.isImage, isDialogActive, retryTrigger) {
+    LaunchedEffect(pagerState.currentPage, activeMediaItem?.uri, activeMediaItem?.isImage, isDialogActive) {
         if (isDialogActive) {
             playbackController.pause()
             return@LaunchedEffect
         }
         val activeItem = activeMediaItem
-        currentProgress = 0f
-        currentPositionText = "00:00"
-        durationText = if (activeItem != null && !activeItem.isImage) formatTime(activeItem.duration) else "00:05"
         if (activeItem != null && !activeItem.isImage) {
             val rawUri = activeItem.uri
             val resolvedUri = when {
@@ -306,8 +289,6 @@ fun ReelsScreen(
                         mediaId = rawUri,
                         uri = resolvedUri,
                         title = activeItem.title,
-                        artworkUri = activeItem.thumbnailUri?.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() },
-                        durationMs = activeItem.duration.coerceAtLeast(0L),
                     ),
                 ),
                 startIndex = 0,
@@ -461,9 +442,6 @@ fun ReelsScreen(
                         },
                     )
 
-                    val activeError = playerState.error?.takeIf {
-                        item != null && playerState.currentItem?.mediaId == item.uri
-                    }
                     // Loading indicator when buffering (keep transparent over active MPVView)
                     if (isBuffering) {
                         CircularProgressIndicator(
@@ -472,53 +450,6 @@ fun ReelsScreen(
                                 .size(48.dp),
                             color = Color.White
                         )
-                    } else if (activeError != null) {
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .padding(horizontal = 32.dp)
-                                .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(16.dp))
-                                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
-                                .padding(horizontal = 20.dp, vertical = 16.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Text(
-                                text = "Couldn't load video",
-                                color = Color.White,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = activeError.message,
-                                color = Color.White.copy(alpha = 0.72f),
-                                fontSize = 12.sp,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(Color.White)
-                                    .clickable { retryTrigger++ }
-                                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Refresh,
-                                    contentDescription = "Retry",
-                                    tint = Color.Black,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Text(
-                                    text = "Retry",
-                                    color = Color.Black,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        }
                     }
                 } else {
                     // Show thumbnail/placeholder for inactive pages
@@ -586,10 +517,7 @@ fun ReelsScreen(
             ) {
                 // Back Button
                 IconButton(
-                    onClick = {
-                        saveCurrentProgress()
-                        onBackClick()
-                    },
+                    onClick = onBackClick,
                     colors = IconButtonDefaults.iconButtonColors(
                         containerColor = Color.Black.copy(alpha = 0.4f)
                     )
@@ -860,12 +788,8 @@ fun ReelsScreen(
                     }
                 }
 
-                // Download Button (Only for remote Telegram Cloud / Channel items, not local/offline files)
-                if (currentItem != null &&
-                    currentItem.source != "local" &&
-                    !currentItem.uri.startsWith("file://") &&
-                    !currentItem.uri.startsWith("/")
-                ) {
+                // Download Button (Only for Telegram Cloud / Telegram Channels, not local)
+                if (currentItem != null && currentItem.source != "local") {
                     IconButton(
                         onClick = {
                             val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
@@ -900,7 +824,7 @@ fun ReelsScreen(
                         Icon(
                             imageVector = Icons.Default.Download,
                             contentDescription = if (currentItem.isImage) "Download Image" else "Download Video",
-                            tint = MaterialTheme.colorScheme.onPrimary,
+                            tint = Color.White,
                             modifier = Modifier.size(20.dp)
                         )
                     }

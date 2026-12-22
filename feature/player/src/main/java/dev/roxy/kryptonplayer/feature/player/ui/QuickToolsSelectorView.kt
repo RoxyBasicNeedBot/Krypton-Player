@@ -318,8 +318,6 @@ fun BoxScope.QuickToolsSelectorView(
                         // Player Appearance Tab
                         PlayerAppearanceTab(
                             appPreferences = appPreferences,
-                            playerPreferences = playerPreferences,
-                            onUpdatePlayerPreferences = onUpdatePlayerPreferences,
                             showRemainingTime = showRemainingTime,
                             onToggleRemainingTime = { showRemainingTime = it },
                             showBatteryClockOverlay = showBatteryClockOverlay,
@@ -834,8 +832,6 @@ private fun LayoutOrientationTab(
 @Composable
 private fun PlayerAppearanceTab(
     appPreferences: ApplicationPreferences,
-    playerPreferences: PlayerPreferences,
-    onUpdatePlayerPreferences: ((PlayerPreferences) -> PlayerPreferences) -> Unit,
     showRemainingTime: Boolean,
     onToggleRemainingTime: (Boolean) -> Unit,
     showBatteryClockOverlay: Boolean,
@@ -900,16 +896,6 @@ private fun PlayerAppearanceTab(
                 subtitle = "Show previous/next video and chapter buttons in bottom bar",
                 checked = showNextPrevButtons,
                 onCheckedChange = onToggleNextPrevButtons
-            )
-
-            SheetDivider()
-
-            SheetToggleRow(
-                icon = Icons.Rounded.Speed,
-                title = "Buffer & Speed Indicator",
-                subtitle = if (playerPreferences.showBufferSpeed) "Active • Live Mbps speed & cache seconds" else "Show live download speed (Mbps) and cache beside Pause",
-                checked = playerPreferences.showBufferSpeed,
-                onCheckedChange = { onUpdatePlayerPreferences { pref -> pref.copy(showBufferSpeed = it) } }
             )
 
             SheetDivider()

@@ -3,6 +3,7 @@ package dev.roxy.kryptonplayer.settings.navigation
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavOptions
+import androidx.navigation.compose.composable
 import androidx.navigation.navOptions
 import dev.roxy.kryptonplayer.settings.screens.decoder.DecoderPreferencesScreen
 
@@ -13,7 +14,7 @@ fun NavController.navigateToDecoderPreferences(navOptions: NavOptions? = navOpti
 }
 
 fun NavGraphBuilder.decoderPreferencesScreen(onNavigateUp: () -> Unit) {
-    settingsGridComposable(route = decoderPreferencesNavigationRoute) {
+    composable(route = decoderPreferencesNavigationRoute) {
         DecoderPreferencesScreen(onNavigateUp = onNavigateUp)
     }
 }

@@ -1,12 +1,8 @@
 package dev.roxy.kryptonplayer.feature.videopicker.navigation
 
 import android.net.Uri
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.lifecycle.SavedStateHandle
 import androidx.navigation.NavController
-import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavOptions
 import androidx.navigation.compose.composable
@@ -43,22 +39,7 @@ fun NavGraphBuilder.mediaPickerScreen(
     onTelegramClick: () -> Unit,
     onReelsClick: (videos: List<dev.roxy.kryptonplayer.core.model.Video>, startIndex: Int, playlistKey: String) -> Unit,
 ) {
-    composable<MediaPickerRoute>(
-        exitTransition = {
-            if (targetState.destination.hasRoute<TelegramCloudRoute>()) {
-                fadeOut(tween(180))
-            } else {
-                null
-            }
-        },
-        popEnterTransition = {
-            if (initialState.destination.hasRoute<TelegramCloudRoute>()) {
-                fadeIn(tween(190))
-            } else {
-                null
-            }
-        },
-    ) {
+    composable<MediaPickerRoute> {
         MediaPickerRoute(
             onPlayVideo = onPlayVideo,
             onPlayVideos = onPlayVideos,

@@ -69,23 +69,7 @@ import dev.roxy.kryptonplayer.core.ui.components.HapticCue
 import dev.roxy.kryptonplayer.core.ui.components.LocalMochyHaptics
 import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsColors
 import dev.roxy.kryptonplayer.core.ui.components.RoundedHighlight
-import dev.roxy.kryptonplayer.core.ui.components.SettingsGridTransition
-import dev.roxy.kryptonplayer.core.ui.components.containerTransformSource
 import dev.roxy.kryptonplayer.feature.settings.R as SettingsR
-import dev.roxy.kryptonplayer.settings.navigation.aboutPreferencesNavigationRoute
-import dev.roxy.kryptonplayer.settings.navigation.appearancePreferencesNavigationRoute
-import dev.roxy.kryptonplayer.settings.navigation.audioPreferencesNavigationRoute
-import dev.roxy.kryptonplayer.settings.navigation.backupRestorePreferencesNavigationRoute
-import dev.roxy.kryptonplayer.settings.navigation.decoderPreferencesNavigationRoute
-import dev.roxy.kryptonplayer.settings.navigation.discordPreferencesNavigationRoute
-import dev.roxy.kryptonplayer.settings.navigation.generalPreferencesNavigationRoute
-import dev.roxy.kryptonplayer.settings.navigation.gesturePreferencesNavigationRoute
-import dev.roxy.kryptonplayer.settings.navigation.lyricsPreferencesNavigationRoute
-import dev.roxy.kryptonplayer.settings.navigation.mediaLibraryPreferencesNavigationRoute
-import dev.roxy.kryptonplayer.settings.navigation.playerPreferencesNavigationRoute
-import dev.roxy.kryptonplayer.settings.navigation.statsPreferencesNavigationRoute
-import dev.roxy.kryptonplayer.settings.navigation.storagePreferencesNavigationRoute
-import dev.roxy.kryptonplayer.settings.navigation.subtitlePreferencesNavigationRoute
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -393,7 +377,6 @@ private fun GridRecommendationsCard(
                         indication = remember { RoundedHighlight(cornerRadius = 14.dp) },
                         onClick = {
                             haptics.play(HapticCue.TAP)
-                            SettingsGridTransition.clearPending()
                             recommendation.onClick()
                         },
                     )
@@ -461,24 +444,6 @@ private fun GridRecommendationsCard(
     }
 }
 
-private fun settingsRouteForItemId(id: String): String? = when (id) {
-    "appearance" -> appearancePreferencesNavigationRoute
-    "media_library" -> mediaLibraryPreferencesNavigationRoute
-    "player" -> playerPreferencesNavigationRoute
-    "gestures" -> gesturePreferencesNavigationRoute
-    "decoder" -> decoderPreferencesNavigationRoute
-    "audio" -> audioPreferencesNavigationRoute
-    "subtitle" -> subtitlePreferencesNavigationRoute
-    "lyrics" -> lyricsPreferencesNavigationRoute
-    "general" -> generalPreferencesNavigationRoute
-    "stats" -> statsPreferencesNavigationRoute
-    "backup_restore" -> backupRestorePreferencesNavigationRoute
-    "storage" -> storagePreferencesNavigationRoute
-    "discord" -> discordPreferencesNavigationRoute
-    "about" -> aboutPreferencesNavigationRoute
-    else -> null
-}
-
 @Composable
 internal fun KryptonSettingsGridCard(
     item: KryptonSettingsItem,
@@ -487,8 +452,6 @@ internal fun KryptonSettingsGridCard(
     val haptics = LocalMochyHaptics.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val route = remember(item.id) { settingsRouteForItemId(item.id) }
-    val transformKey = remember(route) { route?.let(SettingsGridTransition::cardTransformKey) }
 
     val pressScale by animateFloatAsState(
         targetValue = if (isPressed) 0.968f else 1f,
@@ -504,16 +467,6 @@ internal fun KryptonSettingsGridCard(
     Box(
         modifier = modifier
             .height(SettingsCardHeight)
-            .then(
-                if (transformKey != null) {
-                    Modifier.containerTransformSource(
-                        key = transformKey,
-                        cornerRadius = SettingsGridCardCornerRadius,
-                    )
-                } else {
-                    Modifier
-                },
-            )
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
@@ -536,11 +489,6 @@ internal fun KryptonSettingsGridCard(
                 indication = remember { RoundedHighlight(cornerRadius = SettingsGridCardCornerRadius) },
                 onClick = {
                     haptics.play(HapticCue.TAP)
-                    if (route != null) {
-                        SettingsGridTransition.arm(route)
-                    } else {
-                        SettingsGridTransition.clearPending()
-                    }
                     item.onClick()
                 },
             )

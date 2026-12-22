@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -42,7 +43,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -54,9 +58,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
-import dev.roxy.kryptonplayer.core.ui.components.HapticCue
-import dev.roxy.kryptonplayer.core.ui.components.LocalMochyHaptics
+import com.kyant.backdrop.effects.colorControls
+import com.kyant.backdrop.effects.vibrancy
 import dev.roxy.kryptonplayer.core.ui.components.MochiTokens
+import dev.roxy.kryptonplayer.core.ui.components.press3D
 import dev.roxy.kryptonplayer.core.ui.components.pressBounce
 import dev.roxy.kryptonplayer.core.ui.components.tvFocusable
 import dev.roxy.kryptonplayer.core.ui.liquidglass.PlatformBackdrop
@@ -73,9 +78,14 @@ private val SubNavHeight = 46.dp
 private val SubNavShape = RoundedCornerShape(23.dp)
 private val SubNavHighlightInset = 4.dp
 private val SubNavHighlightGap = 4.dp
-private val SubNavLeadSpring = spring<Float>(dampingRatio = 0.86f, stiffness = 740f)
-private val SubNavTrailSpring = spring<Float>(dampingRatio = 0.86f, stiffness = 390f)
+private val SubNavLeadSpring = spring<Float>(dampingRatio = 0.84f, stiffness = 680f)
+private val SubNavTrailSpring = spring<Float>(dampingRatio = 0.84f, stiffness = 340f)
 private val SubNavChromeBase = Color(0xFF101114)
+private val SubNavShadow = Shadow(
+    radius = 8.dp,
+    color = Color.Black.copy(alpha = 0.28f),
+    spread = 1.dp,
+)
 
 /**
  * Centered curved frosted sub-navigation pill floating directly above [MochyNavigationDock]
@@ -89,7 +99,7 @@ fun ExploreHighlightsSubNavBar(
     modifier: Modifier = Modifier,
     backdrop: PlatformBackdrop? = null,
 ) {
-    val haptics = LocalMochyHaptics.current
+    val haptic = LocalHapticFeedback.current
     val selectedIndex = when (selectedMode) {
         ExploreSubMode.EXPLORE -> 0
         ExploreSubMode.HIGHLIGHTS -> 1
@@ -105,11 +115,17 @@ fun ExploreHighlightsSubNavBar(
             innerShadow = null,
             effects = {
                 runCatching {
-                    blur(14.dp.toPx())
+                    vibrancy()
+                    colorControls(
+                        brightness = -0.02f,
+                        contrast = 1.02f,
+                        saturation = 1.0f,
+                    )
+                    blur(22.dp.toPx())
                 }
             },
             onDrawSurface = {
-                drawRect(SubNavChromeBase.copy(alpha = 0.86f))
+                drawRect(SubNavChromeBase.copy(alpha = 0.84f))
             },
         )
     } else {
@@ -126,13 +142,15 @@ fun ExploreHighlightsSubNavBar(
             modifier = Modifier
                 .widthIn(min = 290.dp, max = 356.dp)
                 .height(SubNavHeight)
+                .press3D(maxTilt = 3.5f, pressedScale = 0.975f)
+                .dropShadow(SubNavShape, SubNavShadow)
                 .clip(SubNavShape)
                 .then(pillGlassModifier)
                 .border(
                     width = 0.85.dp,
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.22f),
+                            Color.White.copy(alpha = 0.24f),
                             Color.White.copy(alpha = 0.08f),
                         ),
                     ),
@@ -152,7 +170,7 @@ fun ExploreHighlightsSubNavBar(
                     litIcon = Icons.Rounded.Explore,
                     isSelected = selectedIndex == 0,
                     onClick = {
-                        haptics.play(HapticCue.TICK)
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onModeSelected(ExploreSubMode.EXPLORE)
                     },
                 )
@@ -163,7 +181,7 @@ fun ExploreHighlightsSubNavBar(
                     litIcon = HighlightIcons.HighlightsTwinFilled,
                     isSelected = selectedIndex == 1,
                     onClick = {
-                        haptics.play(HapticCue.TICK)
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onModeSelected(ExploreSubMode.HIGHLIGHTS)
                     },
                 )
@@ -174,7 +192,7 @@ fun ExploreHighlightsSubNavBar(
                     litIcon = HighlightIcons.BestOfTrophyFilled,
                     isSelected = selectedIndex == 2,
                     onClick = {
-                        haptics.play(HapticCue.TICK)
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onModeSelected(ExploreSubMode.BEST_OF)
                     },
                 )

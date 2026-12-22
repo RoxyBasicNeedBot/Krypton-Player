@@ -17,8 +17,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -30,7 +28,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -82,9 +79,6 @@ import dev.roxy.kryptonplayer.core.ui.components.AppPermissionBottomSheet
 import dev.roxy.kryptonplayer.core.ui.components.AppPermissionType
 import dev.roxy.kryptonplayer.core.ui.components.AppUpdateSheet
 import dev.roxy.kryptonplayer.core.ui.components.LocalMochyHaptics
-import dev.roxy.kryptonplayer.core.ui.components.LocalSharedTransitionScope
-import dev.roxy.kryptonplayer.core.ui.components.MochyBottomBlurScrim
-import dev.roxy.kryptonplayer.core.ui.components.MochyNavigationDock
 import dev.roxy.kryptonplayer.core.ui.components.WhatsNewUpdateOverlay
 import dev.roxy.kryptonplayer.core.ui.components.rememberMochyHaptics
 import dev.roxy.kryptonplayer.core.ui.theme.KryptonPlayerTheme
@@ -172,7 +166,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    @OptIn(ExperimentalPermissionsApi::class, ExperimentalSharedTransitionApi::class)
+    @OptIn(ExperimentalPermissionsApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         mediaService.initialize(this@MainActivity)
@@ -556,26 +550,22 @@ class MainActivity : ComponentActivity() {
                             },
                         ) {
                             Box(modifier = Modifier.fillMaxSize()) {
-                            SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
-                                CompositionLocalProvider(LocalSharedTransitionScope provides this) {
-                                    NavHost(
-                                        navController = mainNavController,
-                                        startDestination = MediaRootRoute,
-                                        // Exact Mochy Music v10.4.0 transitions shared across the whole NavHost
-                                        // (required in Navigation 2.9 so child screens inside SettingsNavGraph
-                                        // actually play open/back parallax & recede springs).
-                                        enterTransition = { MochyNavTransitions.forwardEnter() },
-                                        exitTransition = { MochyNavTransitions.forwardExit() },
-                                        popEnterTransition = { MochyNavTransitions.popEnter() },
-                                        popExitTransition = { MochyNavTransitions.popExit() },
-                                    ) {
-                                        mediaNavGraph(
-                                            context = this@MainActivity,
-                                            navController = mainNavController,
-                                        )
-                                        settingsNavGraph(navController = mainNavController)
-                                    }
-                                }
+                            NavHost(
+                                navController = mainNavController,
+                                startDestination = MediaRootRoute,
+                                // Exact Mochy Music v10.4.0 transitions shared across the whole NavHost
+                                // (required in Navigation 2.9 so child screens inside SettingsNavGraph
+                                // actually play open/back parallax & recede springs).
+                                enterTransition = { MochyNavTransitions.forwardEnter() },
+                                exitTransition = { MochyNavTransitions.forwardExit() },
+                                popEnterTransition = { MochyNavTransitions.popEnter() },
+                                popExitTransition = { MochyNavTransitions.popExit() },
+                            ) {
+                                mediaNavGraph(
+                                    context = this@MainActivity,
+                                    navController = mainNavController,
+                                )
+                                settingsNavGraph(navController = mainNavController)
                             }
 
                             val playbackState by playbackController.state.collectAsStateWithLifecycle()
@@ -595,19 +585,13 @@ class MainActivity : ComponentActivity() {
                             val isSearchRoute = currentRoute?.contains("SearchRoute", ignoreCase = true) == true
                             val isImageGallery = currentRoute?.contains("ImageGalleryRoute", ignoreCase = true) == true
                             val isMediaPickerRoute = currentRoute == null || currentRoute.contains("MediaPickerRoute", ignoreCase = true)
-                            val rawFolderId = currentBackStackEntry?.arguments?.getString("folderId")
-                            val isMediaPickerFolderDetail = isMediaPickerRoute &&
-                                !rawFolderId.isNullOrBlank() &&
-                                rawFolderId != "null"
                             val isExploreSubNavVisible by MiniPlayerHostState.isExploreSubNavVisible.collectAsStateWithLifecycle()
                             val isMediaPickerBottomNavHidden by MiniPlayerHostState.isMediaPickerBottomNavHidden.collectAsStateWithLifecycle()
-                            val activeMainTab by MediaPickerTabController.activeTab.collectAsStateWithLifecycle()
-                            val isSettingsHubVisible by MediaPickerTabController.isSettingsHubVisible.collectAsStateWithLifecycle()
 
                             val isBottomNavVisible = when {
-                                isTelegramCloud || isSearchRoute || isImageGallery || isMediaPickerFolderDetail -> false
+                                isTelegramCloud || isSearchRoute || isImageGallery -> false
                                 isMediaPickerRoute -> !isMediaPickerBottomNavHidden
-                                isSettingsRoot -> isSettingsHubVisible
+                                isSettingsRoot -> true
                                 currentRoute != null -> (
                                     !currentRoute.contains("Preferences", ignoreCase = true) &&
                                         !currentRoute.contains("Stats", ignoreCase = true) &&
@@ -618,15 +602,6 @@ class MainActivity : ComponentActivity() {
                                         !currentRoute.contains("palette_picker", ignoreCase = true)
                                     )
                                 else -> true
-                            }
-                            val selectedDockIndex = if (isSettingsRoot) {
-                                3
-                            } else {
-                                when (activeMainTab) {
-                                    MainTargetTab.HOME -> 0
-                                    MainTargetTab.SEARCH -> 1
-                                    MainTargetTab.EXPLORE -> 2
-                                }
                             }
                             val targetMiniPlayerBottomPadding = when {
                                 isBottomNavVisible && isMediaPickerRoute && isExploreSubNavVisible -> 142.dp
@@ -641,62 +616,6 @@ class MainActivity : ComponentActivity() {
                                 ),
                                 label = "miniPlayerBottomPadding",
                             )
-
-                            val navigateToMainTab: (MainTargetTab) -> Unit = { target ->
-                                MediaPickerTabController.openTab(target, snap = !isMediaPickerRoute)
-                                if (!isMediaPickerRoute) {
-                                    if (!mainNavController.popBackStack(SETTINGS_ROUTE, inclusive = true)) {
-                                        if (!mainNavController.popBackStack(settingsNavigationRoute, inclusive = true)) {
-                                            mainNavController.navigateUp()
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Single persistent floating navigation dock shared across Home/Search/Explore/Krypton Hub
-                            // so tab switching never mounts duplicate GPU-blurred docks or slides the bar itself.
-                            AnimatedVisibility(
-                                visible = isBottomNavVisible,
-                                enter = slideInVertically(
-                                    initialOffsetY = { it / 2 },
-                                    animationSpec = spring(
-                                        dampingRatio = 0.86f,
-                                        stiffness = 520f,
-                                    ),
-                                ) + fadeIn(animationSpec = tween(durationMillis = 160)),
-                                exit = slideOutVertically(
-                                    targetOffsetY = { it / 2 },
-                                    animationSpec = tween(durationMillis = 140),
-                                ) + fadeOut(animationSpec = tween(durationMillis = 130)),
-                                modifier = Modifier.align(Alignment.BottomCenter),
-                            ) {
-                                Box(modifier = Modifier.fillMaxWidth()) {
-                                    MochyBottomBlurScrim(
-                                        modifier = Modifier.align(Alignment.BottomCenter),
-                                    )
-                                    MochyNavigationDock(
-                                        selectedTabIndex = selectedDockIndex,
-                                        onTabSelected = { index ->
-                                            when (index) {
-                                                0 -> navigateToMainTab(MainTargetTab.HOME)
-                                                1 -> navigateToMainTab(MainTargetTab.SEARCH)
-                                                2 -> navigateToMainTab(MainTargetTab.EXPLORE)
-                                                3 -> {
-                                                    if (!isSettingsRoot) {
-                                                        mainNavController.navigateToSettings()
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        onSearchDoubleTap = {
-                                            navigateToMainTab(MainTargetTab.SEARCH)
-                                            MediaPickerTabController.requestSearchFocus()
-                                        },
-                                        backdrop = null,
-                                        modifier = Modifier.align(Alignment.BottomCenter),
-                                    )
-                                }
-                            }
 
                             AnimatedVisibility(
                                 visible = isMiniPlayerActive && displayPlaybackState != null,

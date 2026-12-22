@@ -2,7 +2,6 @@ package dev.roxy.kryptonplayer.core.data.network.extractor
 
 import com.google.gson.JsonObject
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.Cookie
 import okhttp3.CookieJar
@@ -41,14 +40,9 @@ class NetworkStreamHostResolver private constructor(
         noRedirectClient = testClient.newBuilder().followRedirects(false).build(),
     )
 
-    suspend fun resolve(
-        rawUrl: String,
-        customHeaders: Map<String, String> = emptyMap(),
-        autoResolveHosters: Boolean = true,
-    ): ResolvedStreamResult = withContext(Dispatchers.IO) {
+    suspend fun resolve(rawUrl: String): ResolvedStreamResult = withContext(Dispatchers.IO) {
         val normalized = StreamHostDetector.normalizeUrl(rawUrl)
         val kind = StreamHostDetector.detectHostKind(normalized)
-        val safeCustomHeaders = sanitizeCustomHeaders(customHeaders)
         val allowPrivateInput = !StreamSecurityGuard.isPublicOriginUrl(normalized)
         val sessionCookieJar = createEphemeralCookieJar()
         val scopedHttp = httpClient.newBuilder().cookieJar(sessionCookieJar).build()
@@ -64,15 +58,6 @@ class NetworkStreamHostResolver private constructor(
                     hostDisplayName = kind.displayName,
                     needsBrowserSniff = false,
                     diagnosticMessage = gate.reason ?: "Blocked unsafe URL",
-                )
-            }
-            if (!autoResolveHosters && kind != StreamHostKind.GENERIC_WEB) {
-                return@withContext ResolvedStreamResult(
-                    originalUrl = normalized,
-                    hostKind = kind,
-                    hostDisplayName = kind.displayName,
-                    needsBrowserSniff = false,
-                    diagnosticMessage = "Auto-resolve hosters is disabled in Engine settings — enable it or paste a direct stream URL",
                 )
             }
         } else {
@@ -93,7 +78,6 @@ class NetworkStreamHostResolver private constructor(
                 qualityLabel = "Direct",
                 isHls = ".m3u8" in normalized.lowercase(),
                 isDash = ".mpd" in normalized.lowercase(),
-                headers = safeCustomHeaders,
             )
             if (!isRemoteHttp) {
                 return@withContext ResolvedStreamResult(
@@ -128,7 +112,7 @@ class NetworkStreamHostResolver private constructor(
 
         // First probe unknown generic web URLs via Content-Type in case the link is a redirect to .mp4 / .m3u8
         if (kind == StreamHostKind.GENERIC_WEB) {
-            when (val probe = probeDirectContentType(normalized, scopedHttp, allowPrivateInput, safeCustomHeaders)) {
+            when (val probe = probeDirectContentType(normalized, scopedHttp, allowPrivateInput)) {
                 is DirectProbeOutcome.Blocked -> {
                     return@withContext ResolvedStreamResult(
                         originalUrl = normalized,
@@ -165,51 +149,17 @@ class NetworkStreamHostResolver private constructor(
             StreamHostKind.MEDIAFIRE -> resolveMediaFire(normalized, scopedHttp)
             StreamHostKind.VIDOZA -> resolveEmbedHost(normalized, StreamHostKind.VIDOZA, scopedHttp, allowPrivateInput)
             StreamHostKind.MP4UPLOAD -> resolveMp4Upload(normalized, scopedHttp, allowPrivateInput)
-            StreamHostKind.GOOGLE_DRIVE -> resolveGoogleDrive(normalized, scopedHttp, allowPrivateInput)
-            StreamHostKind.DROPBOX -> resolveDropbox(normalized)
-            StreamHostKind.ARCHIVE_ORG -> resolveArchiveOrg(normalized, scopedHttp, allowPrivateInput)
-            StreamHostKind.OKRU -> resolveOkRu(normalized, scopedHttp, allowPrivateInput)
-            StreamHostKind.VK -> resolveVk(normalized, scopedHttp, allowPrivateInput)
-            StreamHostKind.MAILRU -> resolveMailRu(normalized, scopedHttp, allowPrivateInput)
-            StreamHostKind.VIDMOLY -> resolveEmbedHost(normalized, StreamHostKind.VIDMOLY, scopedHttp, allowPrivateInput)
-            StreamHostKind.UQLOAD -> resolveUqload(normalized, scopedHttp, allowPrivateInput)
-            StreamHostKind.SENDVID -> resolveSendvid(normalized, scopedHttp, allowPrivateInput)
-            StreamHostKind.YOURUPLOAD -> resolveYourUpload(normalized, scopedHttp, allowPrivateInput)
-            StreamHostKind.FIRELOAD -> resolveFireload(normalized, scopedHttp, scopedNoRedirect, allowPrivateInput)
-            StreamHostKind.HEXLOAD -> resolveHexload(normalized, scopedHttp, allowPrivateInput)
-            StreamHostKind.ONECLOUDFILE -> resolveOneCloudFile(normalized, scopedHttp, allowPrivateInput)
-            StreamHostKind.RPMSTREAM -> resolveRpmStream(normalized, scopedHttp, allowPrivateInput)
-            StreamHostKind.SAVEFILES -> resolveSavefiles(normalized, scopedHttp, allowPrivateInput)
-            StreamHostKind.VIMEOS -> resolveVimeos(normalized, scopedHttp, allowPrivateInput)
-            StreamHostKind.INSTAGRAM -> resolveInstagram(normalized, scopedHttp, allowPrivateInput)
-            StreamHostKind.TIKTOK -> resolveTikTok(normalized, scopedHttp, allowPrivateInput)
-            StreamHostKind.TWITTER -> resolveTwitter(normalized, scopedHttp, allowPrivateInput)
-            StreamHostKind.FACEBOOK -> resolveFacebook(normalized, scopedHttp, scopedNoRedirect, allowPrivateInput)
-            StreamHostKind.REDDIT -> resolveReddit(normalized, scopedHttp, allowPrivateInput)
-            StreamHostKind.DAILYMOTION -> resolveDailymotion(normalized, scopedHttp, allowPrivateInput)
-            StreamHostKind.VIMEO -> resolveVimeo(normalized, scopedHttp, allowPrivateInput)
-            StreamHostKind.BILIBILI -> resolveBilibili(normalized, scopedHttp, allowPrivateInput)
-            StreamHostKind.TWITCH -> resolveTwitch(normalized, scopedHttp, allowPrivateInput)
-            StreamHostKind.STREAMABLE -> resolveStreamable(normalized, scopedHttp, allowPrivateInput)
             StreamHostKind.GENERIC_WEB -> resolveGenericWeb(normalized, scopedHttp, allowPrivateInput)
             StreamHostKind.DIRECT -> ResolvedStreamResult(normalized, StreamHostKind.DIRECT, kind.displayName)
         }
 
-        val headerMergedSources = if (safeCustomHeaders.isEmpty()) {
-            rawResult.sources
-        } else {
-            rawResult.sources.map { src ->
-                src.copy(headers = mergeCustomHeaders(src.headers, safeCustomHeaders))
-            }
-        }
-
         // Final security + 64-byte magic header + M3U8 manifest validation across every resolved source
         val (safeSources, blockedReason) = verifyAndFilterSourcesInternal(
-            sources = headerMergedSources,
+            sources = rawResult.sources,
             client = scopedHttp,
             allowPrivateNetwork = allowPrivateInput,
         )
-        if (headerMergedSources.isNotEmpty() && safeSources.isEmpty()) {
+        if (rawResult.sources.isNotEmpty() && safeSources.isEmpty()) {
             return@withContext rawResult.copy(
                 sources = emptyList(),
                 needsBrowserSniff = false,
@@ -271,10 +221,8 @@ class NetworkStreamHostResolver private constructor(
         // CloudStream LuluStream.kt: try direct POST /dl (`op=embed`) first if we have a file_code
         val origin = StreamHostDetector.extractOrigin(url)
         val fileCode = Regex("""/(?:e|d|f|v)/([A-Za-z0-9]+)""").find(url)?.groupValues?.getOrNull(1)
-            ?: Regex("""/(?:embed-)?([A-Za-z0-9]+)(?:\.html)?$""")
-                .find(url.substringBefore("?").substringBefore("#").trimEnd('/'))
-                ?.groupValues?.getOrNull(1)
-                ?.takeIf { it.isNotBlank() && it.length >= 4 && !it.contains('.') }
+            ?: url.substringBefore("?").substringBefore("#").trimEnd('/').substringAfterLast("/")
+                .takeIf { it.isNotBlank() && !it.contains('.') }
         if (origin.isNotBlank() && fileCode != null) {
             val dlResp = postForm(
                 url = "$origin/dl",
@@ -369,9 +317,8 @@ class NetworkStreamHostResolver private constructor(
             }
 
             if (bundle.xfsFormParams.isNotEmpty()) {
-                val dlOrigin = StreamHostDetector.extractOrigin(resp.finalUrl)
-                val dlUrl = if (dlOrigin.isNotBlank()) "$dlOrigin/dl" else null
-                val dlResp = dlUrl?.let { postForm(it, bundle.xfsFormParams, buildHtmlHeaders(resp.finalUrl), scopedHttp, allowPrivate) }
+                val dlUrl = "${StreamHostDetector.extractOrigin(resp.finalUrl)}/dl"
+                val dlResp = postForm(dlUrl, bundle.xfsFormParams, buildHtmlHeaders(resp.finalUrl), scopedHttp, allowPrivate)
                 if (dlResp != null && dlResp.body.isNotBlank()) {
                     val dlBundle = HostStreamParsers.parseStandardPackedOrEmbedHtml(
                         pageUrl = dlResp.finalUrl,
@@ -415,28 +362,19 @@ class NetworkStreamHostResolver private constructor(
         scopedNoRedirect: OkHttpClient,
         allowPrivate: Boolean,
     ): ResolvedStreamResult {
-        val origin = StreamHostDetector.extractOrigin(url).ifBlank { "https://streamtape.com" }
-        val mediaId = Regex("""/(?:e|v)/([0-9A-Za-z]+)""").find(url)?.groupValues?.getOrNull(1)
-        // Prefer /e/{id} first (matching ResolveURL streamtape.py), then /v/{id} and original URL.
         val normalizedCandidates = buildList {
-            if (mediaId != null) {
-                add("$origin/e/$mediaId")
-                add("$origin/v/$mediaId")
-            } else {
-                add(rewritePathPrefix(url, listOf("/v/"), "/e/"))
-                add(rewritePathPrefix(url, listOf("/e/"), "/v/"))
-            }
-            add(url)
-        }.distinct()
+            val asVideo = url.replace("/e/", "/v/")
+            val asEmbed = url.replace("/v/", "/e/")
+            add(asVideo)
+            if (asEmbed != asVideo) add(asEmbed)
+        }
 
         var lastTitle: String? = null
         var lastThumb: String? = null
         var cloudflareBlocked = false
 
         for (candidate in normalizedCandidates) {
-            val candidateOrigin = StreamHostDetector.extractOrigin(candidate).ifBlank { origin }
-            val pageHeaders = buildHtmlHeaders(candidate, refererOverride = "$candidateOrigin/")
-            val resp = fetchPage(candidate, pageHeaders, scopedHttp, allowPrivate) ?: continue
+            val resp = fetchPage(candidate, buildHtmlHeaders(candidate), scopedHttp, allowPrivate) ?: continue
             if (JsUnpacker.looksLikeCloudflareChallenge(resp.code, resp.body)) {
                 cloudflareBlocked = true
                 continue
@@ -444,14 +382,9 @@ class NetworkStreamHostResolver private constructor(
             lastTitle = lastTitle ?: JsUnpacker.extractHtmlTitle(resp.body)
             lastThumb = lastThumb ?: JsUnpacker.extractHtmlPoster(resp.body)
 
-            val finalOrigin = StreamHostDetector.extractOrigin(resp.finalUrl).ifBlank { candidateOrigin }
-            val rawTokenUrl = JsUnpacker.extractStreamtapeUrl(resp.body, pageOrigin = finalOrigin) ?: continue
-            val playHeaders = mapOf(
-                "User-Agent" to CHROME_UA,
-                "Referer" to resp.finalUrl,
-            )
+            val rawTokenUrl = JsUnpacker.extractStreamtapeUrl(resp.body) ?: continue
+            val playHeaders = buildPlaybackHeaders(resp.finalUrl)
             val finalCdnUrl = resolveRedirectLocation(rawTokenUrl, playHeaders, scopedNoRedirect, allowPrivate) ?: rawTokenUrl
-            val subtitles = HostStreamParsers.extractHtmlCaptionTracks(resp.finalUrl, resp.body)
 
             return ResolvedStreamResult(
                 originalUrl = url,
@@ -468,7 +401,6 @@ class NetworkStreamHostResolver private constructor(
                         headers = playHeaders,
                     ),
                 ),
-                subtitles = subtitles,
             )
         }
 
@@ -492,147 +424,76 @@ class NetworkStreamHostResolver private constructor(
         scopedHttp: OkHttpClient,
         allowPrivate: Boolean,
     ): ResolvedStreamResult {
-        val mediaId = Regex("""/(?:d|e|f)/([0-9A-Za-z]+)""").find(url)?.groupValues?.getOrNull(1)
-            ?: url.substringBefore("?").substringBefore("#").trimEnd('/').substringAfterLast("/")
-                .takeIf { it.isNotBlank() && it.all(Char::isLetterOrDigit) }
-        val inputHost = StreamHostDetector.extractHost(url)
-        val canonicalHosts = listOf("playmogo.com", "myvidplay.com", "doodstream.com")
-        // Try the supplied URL first (preserving working mirrors), then ResolveURL/MoonGetter live canonical hosts.
-        val entryCandidates = buildList {
-            add(rewritePathPrefix(url, listOf("/f/"), "/e/"))
-            if (mediaId != null) {
-                for (host in canonicalHosts) {
-                    if (!host.equals(inputHost, ignoreCase = true)) {
-                        val pathPrefix = if (host == "playmogo.com") "/d/" else "/e/"
-                        add("https://$host$pathPrefix$mediaId")
-                    }
-                }
-            }
-        }.distinct()
-
-        var lastTitle: String? = null
-        var lastThumb: String? = null
-        var cloudflareBlocked = false
-        var lastStatus: Int? = null
-
-        for (candidate in entryCandidates) {
-            val candidateOrigin = StreamHostDetector.extractOrigin(candidate)
-            val entryHeaders = buildHtmlHeaders(
-                candidate,
-                refererOverride = if (candidateOrigin.isNotBlank()) "$candidateOrigin/" else candidate,
-            )
-            val resp = fetchPage(candidate, entryHeaders, scopedHttp, allowPrivate) ?: continue
-            lastStatus = resp.code
-            if (JsUnpacker.looksLikeCloudflareChallenge(resp.code, resp.body)) {
-                cloudflareBlocked = true
-                continue
-            }
-            if (resp.code !in 200..299 || resp.body.isBlank()) continue
-
-            lastTitle = lastTitle ?: JsUnpacker.extractHtmlTitle(resp.body)
-            lastThumb = lastThumb ?: JsUnpacker.extractHtmlPoster(resp.body)
-
-            var effectiveRefererUrl = resp.finalUrl
-            var intermediate = HostStreamParsers.parseDoodStreamMetadata(resp.finalUrl, resp.body)
-
-            if (intermediate == null) {
-                val redirectedOrigin = StreamHostDetector.extractOrigin(resp.finalUrl)
-                val followUpUrls = buildList {
-                    Regex("""<iframe[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
-                        .findAll(resp.body)
-                        .map { HostStreamParsers.resolveRelativeOrProtocolUrl(resp.finalUrl, JsUnpacker.cleanExtractedUrl(it.groupValues[1])) }
-                        .filter { src ->
-                            src.startsWith("http") &&
-                                src != resp.finalUrl &&
-                                !StreamSecurityGuard.inspectRequestUrl(src, blockPrivateNetwork = !allowPrivate).isBlocked
-                        }
-                        .take(2)
-                        .forEach(::add)
-                    if ("/d/" in resp.finalUrl) {
-                        add(rewritePathPrefix(resp.finalUrl, listOf("/d/"), "/e/"))
-                    } else if (mediaId != null && redirectedOrigin.isNotBlank()) {
-                        val embedVariant = "$redirectedOrigin/e/$mediaId"
-                        if (embedVariant != resp.finalUrl) add(embedVariant)
-                    }
-                }.distinct()
-
-                for (followUrl in followUpUrls) {
-                    val followResp = fetchPage(followUrl, buildHtmlHeaders(resp.finalUrl), scopedHttp, allowPrivate) ?: continue
-                    lastStatus = followResp.code
-                    if (JsUnpacker.looksLikeCloudflareChallenge(followResp.code, followResp.body)) {
-                        cloudflareBlocked = true
-                        continue
-                    }
-                    if (followResp.code !in 200..299 || followResp.body.isBlank()) continue
-                    lastTitle = lastTitle ?: JsUnpacker.extractHtmlTitle(followResp.body)
-                    lastThumb = lastThumb ?: JsUnpacker.extractHtmlPoster(followResp.body)
-                    val parsed = HostStreamParsers.parseDoodStreamMetadata(followResp.finalUrl, followResp.body)
-                    if (parsed != null) {
-                        effectiveRefererUrl = followResp.finalUrl
-                        intermediate = parsed
-                        break
-                    }
-                }
-            }
-
-            if (intermediate == null) continue
-
-            val passHeaders = buildHtmlHeaders(effectiveRefererUrl) + ("X-Requested-With" to "XMLHttpRequest")
-            val passResp = fetchPage(intermediate.passMd5Url, passHeaders, scopedHttp, allowPrivate) ?: continue
-            lastStatus = passResp.code
-            if (JsUnpacker.looksLikeCloudflareChallenge(passResp.code, passResp.body)) {
-                cloudflareBlocked = true
-                continue
-            }
-            if (passResp.code !in 200..299) continue
-
-            val nowMs = System.currentTimeMillis()
-            val expiryValue = if (intermediate.usesSecondsExpiry) nowMs / 1000L else nowMs
-            val finalUrl = HostStreamParsers.buildDoodFinalUrl(
-                passMd5Prefix = passResp.body,
-                token = intermediate.token,
-                randomSuffix = randomAlphaNum(10),
-                expiryMs = expiryValue,
-                rawQuerySuffix = intermediate.rawQuerySuffix,
-            ) ?: continue
-
-            val titleQuality = Regex("""\b(\d{3,4}[pP])\b""")
-                .find(lastTitle.orEmpty())
-                ?.groupValues?.getOrNull(1)
-                ?.lowercase()
-            val resolvedQuality = intermediate.qualityLabel ?: titleQuality
-            val quality = resolvedQuality ?: "HD MP4"
+        val embedCandidate = rewritePathPrefix(url, listOf("/d/", "/f/"), "/e/")
+        val resp = fetchPage(embedCandidate, buildHtmlHeaders(embedCandidate), scopedHttp, allowPrivate)
+        if (resp == null || JsUnpacker.looksLikeCloudflareChallenge(resp.code, resp.body)) {
             return ResolvedStreamResult(
                 originalUrl = url,
                 hostKind = StreamHostKind.DOODSTREAM,
                 hostDisplayName = StreamHostKind.DOODSTREAM.displayName,
-                title = lastTitle,
-                thumbnailUrl = lastThumb,
-                sources = listOf(
-                    ResolvedStreamSource(
-                        url = finalUrl,
-                        label = "DoodStream • ${if (resolvedQuality != null) "$resolvedQuality MP4" else "Direct MP4"}",
-                        qualityLabel = quality,
-                        isHls = ".m3u8" in finalUrl.lowercase(),
-                        headers = buildPlaybackHeaders(effectiveRefererUrl),
-                    ),
-                ),
-                subtitles = intermediate.subtitles,
+                needsBrowserSniff = false,
+                diagnosticMessage = "DoodStream blocked direct HTTP access (Cloudflare challenge) — try a mirror link",
             )
+        }
+
+        val title = JsUnpacker.extractHtmlTitle(resp.body)
+        val thumb = JsUnpacker.extractHtmlPoster(resp.body)
+        val headers = buildHtmlHeaders(resp.finalUrl)
+
+        var intermediate = HostStreamParsers.parseDoodStreamMetadata(resp.finalUrl, resp.body)
+        var effectiveRefererUrl = resp.finalUrl
+
+        if (intermediate == null) {
+            val iframeUrl = Regex("""<iframe[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+                .find(resp.body)?.groupValues?.getOrNull(1)
+                ?.let { HostStreamParsers.resolveRelativeOrProtocolUrl(resp.finalUrl, it) }
+            if (iframeUrl != null) {
+                val iframeResp = fetchPage(iframeUrl, headers, scopedHttp, allowPrivate)
+                if (iframeResp != null) {
+                    effectiveRefererUrl = iframeResp.finalUrl
+                    intermediate = HostStreamParsers.parseDoodStreamMetadata(iframeResp.finalUrl, iframeResp.body)
+                }
+            }
+        }
+
+        if (intermediate != null) {
+            val passResp = fetchPage(intermediate.passMd5Url, buildHtmlHeaders(effectiveRefererUrl), scopedHttp, allowPrivate)
+            if (passResp != null && passResp.code in 200..299) {
+                val finalUrl = HostStreamParsers.buildDoodFinalUrl(
+                    passMd5Prefix = passResp.body,
+                    token = intermediate.token,
+                    randomSuffix = randomAlphaNum(10),
+                    expiryMs = System.currentTimeMillis(),
+                )
+                if (finalUrl != null) {
+                    return ResolvedStreamResult(
+                        originalUrl = url,
+                        hostKind = StreamHostKind.DOODSTREAM,
+                        hostDisplayName = StreamHostKind.DOODSTREAM.displayName,
+                        title = title,
+                        thumbnailUrl = thumb,
+                        sources = listOf(
+                            ResolvedStreamSource(
+                                url = finalUrl,
+                                label = "DoodStream • Direct MP4",
+                                qualityLabel = "HD MP4",
+                                isHls = ".m3u8" in finalUrl.lowercase(),
+                                headers = buildPlaybackHeaders(effectiveRefererUrl),
+                            ),
+                        ),
+                    )
+                }
+            }
         }
 
         return ResolvedStreamResult(
             originalUrl = url,
             hostKind = StreamHostKind.DOODSTREAM,
             hostDisplayName = StreamHostKind.DOODSTREAM.displayName,
-            title = lastTitle,
-            thumbnailUrl = lastThumb,
+            title = title,
+            thumbnailUrl = thumb,
             needsBrowserSniff = false,
-            diagnosticMessage = when {
-                cloudflareBlocked -> "DoodStream blocked direct HTTP access (Cloudflare challenge on mirrors) — try a different mirror link"
-                lastStatus != null -> "Could not extract DoodStream pass_md5 link (HTTP $lastStatus) — file may be removed or changed"
-                else -> "Could not reach DoodStream mirrors — check connection or try a different link"
-            },
+            diagnosticMessage = "Could not extract DoodStream pass_md5 link — try a mirror or check if removed",
         )
     }
 
@@ -741,49 +602,6 @@ class NetworkStreamHostResolver private constructor(
 
         val title = JsUnpacker.extractHtmlTitle(resp.body)
         val thumb = JsUnpacker.extractHtmlPoster(resp.body)
-
-        // ResolveURL filemoon.org: direct data-hls-url attribute (no CAPTCHA/PoW)
-        val directDataHls = Regex("""data-hls-url=["'](https?://[^"']+)["']""", RegexOption.IGNORE_CASE)
-            .find(resp.body)?.groupValues?.getOrNull(1)
-            ?.replace("&amp;", "&")
-        if (!directDataHls.isNullOrBlank()) {
-            val fmOrigin = StreamHostDetector.extractOrigin(resp.finalUrl)
-            val dataHlsHeaders = buildMap {
-                put("User-Agent", FIREFOX_137_UA)
-                put("Referer", if (fmOrigin.isNotBlank()) "$fmOrigin/" else resp.finalUrl)
-                if (fmOrigin.isNotBlank()) put("Origin", fmOrigin)
-            }
-            return ResolvedStreamResult(
-                originalUrl = url,
-                hostKind = StreamHostKind.FILEMOON,
-                hostDisplayName = StreamHostKind.FILEMOON.displayName,
-                title = title,
-                thumbnailUrl = thumb,
-                sources = listOf(
-                    ResolvedStreamSource(
-                        url = directDataHls,
-                        label = "FileMoon • HLS",
-                        qualityLabel = "HLS",
-                        isHls = true,
-                        headers = dataHlsHeaders,
-                    ),
-                ),
-            )
-        }
-
-        // Detect Byse Frontend SPA (CAPTCHA / PoW gated) without bypassing any challenge
-        if (resp.body.contains("Byse Frontend", ignoreCase = true) && resp.body.contains("id=\"root\"")) {
-            return ResolvedStreamResult(
-                originalUrl = url,
-                hostKind = StreamHostKind.FILEMOON,
-                hostDisplayName = StreamHostKind.FILEMOON.displayName,
-                title = title,
-                thumbnailUrl = thumb,
-                needsBrowserSniff = false,
-                diagnosticMessage = "FileMoon (Byse) requires CAPTCHA/PoW verification — try a mirror link or filemoon.org",
-            )
-        }
-
         val initialBundle = HostStreamParsers.parseStandardPackedOrEmbedHtml(
             pageUrl = resp.finalUrl,
             html = resp.body,
@@ -859,12 +677,6 @@ class NetworkStreamHostResolver private constructor(
                     "/f/" in url && origin.isNotBlank() -> "$origin/${url.substringAfter("/f/")}"
                     "/e/" in url && origin.isNotBlank() -> "$origin/${url.substringAfter("/e/")}"
                     else -> url
-                }
-                StreamHostKind.VIDMOLY -> if ("/embed-" in url) {
-                    url
-                } else {
-                    val id = Regex("""/(?:w/)?([A-Za-z0-9]+)(?:\.html)?$""").find(url.substringBefore('?'))?.groupValues?.getOrNull(1)
-                    if (id != null && origin.isNotBlank()) "$origin/embed-$id.html" else url
                 }
                 else -> url
             }
@@ -1048,902 +860,6 @@ class NetworkStreamHostResolver private constructor(
         )
     }
 
-    // ---------- MoonGetter (Apache-2.0) & Cloud Extractors ----------
-
-    private fun resolveGoogleDrive(
-        url: String,
-        scopedHttp: OkHttpClient,
-        allowPrivate: Boolean,
-    ): ResolvedStreamResult {
-        val fileId = MoonGetterParsers.extractGoogleDriveFileId(url)
-            ?: return ResolvedStreamResult(
-                originalUrl = url,
-                hostKind = StreamHostKind.GOOGLE_DRIVE,
-                hostDisplayName = StreamHostKind.GOOGLE_DRIVE.displayName,
-                diagnosticMessage = "Invalid Google Drive file URL — expected /file/d/{id} or ?id={id}",
-            )
-        val initialUrl = MoonGetterParsers.googleDriveDownloadUrl(fileId)
-        val resp = fetchPage(
-            url = initialUrl,
-            headers = mapOf("User-Agent" to CHROME_UA, "Range" to "bytes=0-65535"),
-            scopedHttp = scopedHttp,
-            allowPrivate = allowPrivate,
-        )
-        val directUrl = when {
-            resp == null -> initialUrl
-            resp.code == 206 -> initialUrl
-            resp.contentType.startsWith("video/", true) || resp.contentType.startsWith("application/octet-stream", true) -> initialUrl
-            else -> MoonGetterParsers.parseGoogleDriveConfirmUrl(resp.body) ?: initialUrl
-        }
-        return ResolvedStreamResult(
-            originalUrl = url,
-            hostKind = StreamHostKind.GOOGLE_DRIVE,
-            hostDisplayName = StreamHostKind.GOOGLE_DRIVE.displayName,
-            sources = listOf(
-                ResolvedStreamSource(
-                    url = directUrl,
-                    label = "Google Drive Direct",
-                    qualityLabel = "Direct",
-                    headers = mapOf("User-Agent" to CHROME_UA),
-                ),
-            ),
-        )
-    }
-
-    private fun resolveDropbox(url: String): ResolvedStreamResult {
-        val directUrl = MoonGetterParsers.buildDropboxDirectUrl(url)
-            ?: return ResolvedStreamResult(
-                originalUrl = url,
-                hostKind = StreamHostKind.DROPBOX,
-                hostDisplayName = StreamHostKind.DROPBOX.displayName,
-                diagnosticMessage = "Invalid Dropbox share link",
-            )
-        return ResolvedStreamResult(
-            originalUrl = url,
-            hostKind = StreamHostKind.DROPBOX,
-            hostDisplayName = StreamHostKind.DROPBOX.displayName,
-            sources = listOf(
-                ResolvedStreamSource(
-                    url = directUrl,
-                    label = "Dropbox Direct",
-                    qualityLabel = "Direct",
-                    headers = mapOf("User-Agent" to CHROME_UA),
-                ),
-            ),
-        )
-    }
-
-    private fun resolveArchiveOrg(
-        url: String,
-        scopedHttp: OkHttpClient,
-        allowPrivate: Boolean,
-    ): ResolvedStreamResult {
-        val id = MoonGetterParsers.extractArchiveOrgIdentifier(url)
-            ?: return ResolvedStreamResult(
-                originalUrl = url,
-                hostKind = StreamHostKind.ARCHIVE_ORG,
-                hostDisplayName = StreamHostKind.ARCHIVE_ORG.displayName,
-                diagnosticMessage = "Could not find Archive.org item identifier",
-            )
-        val resp = fetchPage(
-            url = "https://archive.org/metadata/$id",
-            headers = mapOf("User-Agent" to CHROME_UA, "Accept" to "application/json"),
-            scopedHttp = scopedHttp,
-            allowPrivate = allowPrivate,
-        )
-        if (resp == null || resp.code !in 200..299) {
-            return ResolvedStreamResult(
-                originalUrl = url,
-                hostKind = StreamHostKind.ARCHIVE_ORG,
-                hostDisplayName = StreamHostKind.ARCHIVE_ORG.displayName,
-                diagnosticMessage = "Archive.org metadata unavailable",
-            )
-        }
-        val (title, sources) = MoonGetterParsers.parseArchiveOrgMetadata(
-            identifier = id,
-            jsonBody = resp.body,
-            headers = mapOf("User-Agent" to CHROME_UA),
-        )
-        return ResolvedStreamResult(
-            originalUrl = url,
-            hostKind = StreamHostKind.ARCHIVE_ORG,
-            hostDisplayName = StreamHostKind.ARCHIVE_ORG.displayName,
-            title = title,
-            sources = sources,
-            diagnosticMessage = if (sources.isEmpty()) "No playable MP4/MKV/WebM files in this Archive.org item" else null,
-        )
-    }
-
-    private fun resolveOkRu(
-        url: String,
-        scopedHttp: OkHttpClient,
-        allowPrivate: Boolean,
-    ): ResolvedStreamResult {
-        val embedUrl = MoonGetterParsers.normalizeOkRuEmbedUrl(url)
-        val resp = fetchPage(
-            url = embedUrl,
-            headers = mapOf(
-                "User-Agent" to MoonGetterParsers.OKRU_MOBILE_UA,
-                "Accept" to "text/html,application/xhtml+xml",
-            ),
-            scopedHttp = scopedHttp,
-            allowPrivate = allowPrivate,
-        )
-        val sources = if (resp != null && resp.code in 200..299) {
-            MoonGetterParsers.parseOkRuHtml(resp.body, mapOf("User-Agent" to MoonGetterParsers.OKRU_MOBILE_UA))
-        } else {
-            emptyList()
-        }
-        return ResolvedStreamResult(
-            originalUrl = url,
-            hostKind = StreamHostKind.OKRU,
-            hostDisplayName = StreamHostKind.OKRU.displayName,
-            title = resp?.body?.let { JsUnpacker.extractHtmlTitle(it) },
-            thumbnailUrl = resp?.body?.let { JsUnpacker.extractHtmlPoster(it) },
-            sources = sources,
-            diagnosticMessage = if (sources.isEmpty()) "OK.ru did not return playable sources (private or removed video)" else null,
-        )
-    }
-
-    private fun resolveVk(
-        url: String,
-        scopedHttp: OkHttpClient,
-        allowPrivate: Boolean,
-    ): ResolvedStreamResult {
-        val embedUrl = MoonGetterParsers.normalizeVkEmbedUrl(url)
-        val reqHeaders = mapOf(
-            "User-Agent" to CHROME_UA,
-            "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-            "Origin" to "https://vk.com",
-            "Referer" to "https://vk.com/",
-        )
-        val resp = fetchPage(embedUrl, reqHeaders, scopedHttp, allowPrivate)
-        val playHeaders = mapOf(
-            "User-Agent" to CHROME_UA,
-            "Origin" to "https://vk.com",
-            "Referer" to "https://vk.com/",
-        )
-        val sources = if (resp != null && resp.code in 200..299) {
-            MoonGetterParsers.parseVkHtml(resp.body, playHeaders)
-        } else {
-            emptyList()
-        }
-        return ResolvedStreamResult(
-            originalUrl = url,
-            hostKind = StreamHostKind.VK,
-            hostDisplayName = StreamHostKind.VK.displayName,
-            title = resp?.body?.let { JsUnpacker.extractHtmlTitle(it) },
-            sources = sources,
-            diagnosticMessage = if (sources.isEmpty()) "VK Video did not expose playable streams (login-gated or removed)" else null,
-        )
-    }
-
-    private fun resolveMailRu(
-        url: String,
-        scopedHttp: OkHttpClient,
-        allowPrivate: Boolean,
-    ): ResolvedStreamResult {
-        val embed = url.substringBefore('#')
-        val id = MoonGetterParsers.extractMailRuEmbedId(embed)
-            ?: return ResolvedStreamResult(
-                originalUrl = url,
-                hostKind = StreamHostKind.MAILRU,
-                hostDisplayName = StreamHostKind.MAILRU.displayName,
-                diagnosticMessage = "Invalid Mail.ru embed URL — expected my.mail.ru/video/embed/{id}",
-            )
-        val reqHeaders = mapOf(
-            "User-Agent" to CHROME_UA,
-            "Referer" to embed,
-            "Origin" to "https://my.mail.ru",
-        )
-        val page = fetchPage(embed, reqHeaders, scopedHttp, allowPrivate)
-            ?: return ResolvedStreamResult(url, StreamHostKind.MAILRU, StreamHostKind.MAILRU.displayName, diagnosticMessage = "Mail.ru embed fetch failed")
-        val metadataUrl = MoonGetterParsers.extractMailRuMetadataUrl(page.body, id)
-            ?: return ResolvedStreamResult(url, StreamHostKind.MAILRU, StreamHostKind.MAILRU.displayName, diagnosticMessage = "Mail.ru metadata endpoint not found")
-        val metaResp = fetchPage(metadataUrl, reqHeaders, scopedHttp, allowPrivate)
-            ?: return ResolvedStreamResult(url, StreamHostKind.MAILRU, StreamHostKind.MAILRU.displayName, diagnosticMessage = "Mail.ru metadata fetch failed")
-        val videoKey = MoonGetterParsers.extractNamedCookie(metaResp.setCookies, "video_key")
-        val mediaHeaders = buildMap {
-            put("User-Agent", CHROME_UA)
-            put("Referer", embed)
-            put("Origin", "https://my.mail.ru")
-            if (videoKey != null) put("Cookie", videoKey)
-        }
-        val sources = MoonGetterParsers.parseMailRuMetadata(metaResp.body, id, mediaHeaders)
-        return ResolvedStreamResult(
-            originalUrl = url,
-            hostKind = StreamHostKind.MAILRU,
-            hostDisplayName = StreamHostKind.MAILRU.displayName,
-            sources = sources,
-            diagnosticMessage = if (sources.isEmpty()) "Mail.ru metadata contained no playable sources" else null,
-        )
-    }
-
-    private fun resolveUqload(
-        url: String,
-        scopedHttp: OkHttpClient,
-        allowPrivate: Boolean,
-    ): ResolvedStreamResult {
-        val embedUrl = MoonGetterParsers.normalizeUqloadEmbedUrl(url)
-        val resp = fetchPage(embedUrl, buildHtmlHeaders(embedUrl), scopedHttp, allowPrivate)
-            ?: return ResolvedStreamResult(url, StreamHostKind.UQLOAD, StreamHostKind.UQLOAD.displayName, diagnosticMessage = "Uqload fetch failed")
-        val playHeaders = buildPlaybackHeaders(resp.finalUrl)
-        val sources = MoonGetterParsers.parseUqloadHtml(resp.finalUrl, resp.body, playHeaders)
-        return ResolvedStreamResult(
-            originalUrl = url,
-            hostKind = StreamHostKind.UQLOAD,
-            hostDisplayName = StreamHostKind.UQLOAD.displayName,
-            title = JsUnpacker.extractHtmlTitle(resp.body),
-            thumbnailUrl = JsUnpacker.extractHtmlPoster(resp.body),
-            sources = sources,
-            diagnosticMessage = if (sources.isEmpty()) "Uqload did not expose playable sources" else null,
-        )
-    }
-
-    private fun resolveSendvid(
-        url: String,
-        scopedHttp: OkHttpClient,
-        allowPrivate: Boolean,
-    ): ResolvedStreamResult {
-        val resp = fetchPage(url, buildHtmlHeaders(url), scopedHttp, allowPrivate)
-            ?: return ResolvedStreamResult(url, StreamHostKind.SENDVID, StreamHostKind.SENDVID.displayName, diagnosticMessage = "Sendvid fetch failed")
-        val sources = MoonGetterParsers.parseSendvidHtml(resp.finalUrl, resp.body, buildPlaybackHeaders(resp.finalUrl))
-        return ResolvedStreamResult(
-            originalUrl = url,
-            hostKind = StreamHostKind.SENDVID,
-            hostDisplayName = StreamHostKind.SENDVID.displayName,
-            title = JsUnpacker.extractHtmlTitle(resp.body),
-            thumbnailUrl = JsUnpacker.extractHtmlPoster(resp.body),
-            sources = sources,
-            diagnosticMessage = if (sources.isEmpty()) "Sendvid did not expose a direct video URL" else null,
-        )
-    }
-
-    private fun resolveYourUpload(
-        url: String,
-        scopedHttp: OkHttpClient,
-        allowPrivate: Boolean,
-    ): ResolvedStreamResult {
-        val embedUrl = rewritePathPrefix(url, listOf("/watch/"), "/embed/")
-        val resp = fetchPage(embedUrl, buildHtmlHeaders(embedUrl), scopedHttp, allowPrivate)
-            ?: return ResolvedStreamResult(url, StreamHostKind.YOURUPLOAD, StreamHostKind.YOURUPLOAD.displayName, diagnosticMessage = "YourUpload fetch failed")
-        val headers = mapOf("User-Agent" to CHROME_UA, "Referer" to "https://www.yourupload.com/")
-        val sources = MoonGetterParsers.parseYourUploadHtml(resp.finalUrl, resp.body, headers)
-        return ResolvedStreamResult(
-            originalUrl = url,
-            hostKind = StreamHostKind.YOURUPLOAD,
-            hostDisplayName = StreamHostKind.YOURUPLOAD.displayName,
-            title = JsUnpacker.extractHtmlTitle(resp.body),
-            sources = sources,
-            diagnosticMessage = if (sources.isEmpty()) "YourUpload did not expose a playable video file" else null,
-        )
-    }
-
-    private suspend fun resolveFireload(
-        url: String,
-        scopedHttp: OkHttpClient,
-        scopedNoRedirect: OkHttpClient,
-        allowPrivate: Boolean,
-    ): ResolvedStreamResult {
-        val id = MoonGetterParsers.extractFireloadFileId(url)
-            ?: return ResolvedStreamResult(url, StreamHostKind.FIRELOAD, StreamHostKind.FIRELOAD.displayName, diagnosticMessage = "Invalid Fireload file URL")
-        val page = fetchPage(url, buildHtmlHeaders(url), scopedHttp, allowPrivate)
-            ?: return ResolvedStreamResult(url, StreamHostKind.FIRELOAD, StreamHostKind.FIRELOAD.displayName, diagnosticMessage = "Fireload fetch failed")
-        val ticket = MoonGetterParsers.parseFireloadTicket(page.body, id)
-            ?: return ResolvedStreamResult(url, StreamHostKind.FIRELOAD, StreamHostKind.FIRELOAD.displayName, diagnosticMessage = "Fireload download ticket not found")
-        if (ticket.waitSeconds > 15L) {
-            return ResolvedStreamResult(url, StreamHostKind.FIRELOAD, StreamHostKind.FIRELOAD.displayName, diagnosticMessage = "Fireload requested a ${ticket.waitSeconds}s wait — try again later")
-        }
-        if (ticket.waitSeconds > 0L) delay(ticket.waitSeconds * 1000L)
-        val cookie = MoonGetterParsers.extractNamedCookie(page.setCookies, "filehosting")
-        val playHeaders = buildPlaybackHeaders(page.finalUrl)
-        val ticketHeaders = if (cookie != null) playHeaders + ("Cookie" to cookie) else playHeaders
-        val redirected = resolveRedirectLocation(ticket.url, ticketHeaders, scopedNoRedirect, allowPrivate)
-        val sourceUrl = redirected?.takeIf { MoonGetterParsers.isValidFireloadMediaUrl(it, id) }
-            ?: return ResolvedStreamResult(url, StreamHostKind.FIRELOAD, StreamHostKind.FIRELOAD.displayName, diagnosticMessage = "Fireload ticket did not resolve to a valid media server")
-        return ResolvedStreamResult(
-            originalUrl = url,
-            hostKind = StreamHostKind.FIRELOAD,
-            hostDisplayName = StreamHostKind.FIRELOAD.displayName,
-            sources = listOf(
-                ResolvedStreamSource(
-                    url = sourceUrl,
-                    label = "Fireload Direct",
-                    qualityLabel = "Direct",
-                    headers = playHeaders,
-                ),
-            ),
-        )
-    }
-
-    private fun resolveHexload(
-        url: String,
-        scopedHttp: OkHttpClient,
-        allowPrivate: Boolean,
-    ): ResolvedStreamResult {
-        val normalized = url.replace("hexupload.net", "hexload.com").replace("hexupload.com", "hexload.com")
-        val page = fetchPage(normalized, buildHtmlHeaders(normalized), scopedHttp, allowPrivate)
-            ?: return ResolvedStreamResult(url, StreamHostKind.HEXLOAD, StreamHostKind.HEXLOAD.displayName, diagnosticMessage = "Hexload fetch failed")
-        val formData = MoonGetterParsers.parseHexloadFormData(page.body)
-        if (formData.isEmpty()) {
-            return ResolvedStreamResult(url, StreamHostKind.HEXLOAD, StreamHostKind.HEXLOAD.displayName, diagnosticMessage = "Hexload form data not found")
-        }
-        val origin = StreamHostDetector.extractOrigin(page.finalUrl).ifBlank { "https://hexload.com" }
-        val apiResp = postForm(
-            url = "$origin/download",
-            params = formData,
-            headers = buildPlaybackHeaders(page.finalUrl),
-            scopedHttp = scopedHttp,
-            allowPrivate = allowPrivate,
-        )
-        val streamUrl = apiResp?.body?.let { MoonGetterParsers.parseHexloadResponseUrl(it) }
-            ?: return ResolvedStreamResult(url, StreamHostKind.HEXLOAD, StreamHostKind.HEXLOAD.displayName, diagnosticMessage = "Hexload did not return a playable URL")
-        return ResolvedStreamResult(
-            originalUrl = url,
-            hostKind = StreamHostKind.HEXLOAD,
-            hostDisplayName = StreamHostKind.HEXLOAD.displayName,
-            sources = listOf(
-                ResolvedStreamSource(
-                    url = streamUrl,
-                    label = "Hexload Direct",
-                    qualityLabel = "Direct",
-                    headers = buildPlaybackHeaders(page.finalUrl),
-                ),
-            ),
-        )
-    }
-
-    private fun resolveOneCloudFile(
-        url: String,
-        scopedHttp: OkHttpClient,
-        allowPrivate: Boolean,
-    ): ResolvedStreamResult {
-        val page = fetchPage(url, buildHtmlHeaders(url), scopedHttp, allowPrivate)
-            ?: return ResolvedStreamResult(url, StreamHostKind.ONECLOUDFILE, StreamHostKind.ONECLOUDFILE.displayName, diagnosticMessage = "1CloudFile fetch failed")
-        val sourceUrl = MoonGetterParsers.parseOneCloudFileSource(page.body)
-            ?: return ResolvedStreamResult(url, StreamHostKind.ONECLOUDFILE, StreamHostKind.ONECLOUDFILE.displayName, diagnosticMessage = "1CloudFile direct video link not found")
-        return ResolvedStreamResult(
-            originalUrl = url,
-            hostKind = StreamHostKind.ONECLOUDFILE,
-            hostDisplayName = StreamHostKind.ONECLOUDFILE.displayName,
-            sources = listOf(
-                ResolvedStreamSource(
-                    url = sourceUrl,
-                    label = "1CloudFile Direct",
-                    qualityLabel = "Direct",
-                    headers = mapOf(
-                        "User-Agent" to CHROME_UA,
-                        "Referer" to page.finalUrl,
-                        "Origin" to "https://1cloudfile.com",
-                    ),
-                ),
-            ),
-        )
-    }
-
-    private fun resolveRpmStream(
-        url: String,
-        scopedHttp: OkHttpClient,
-        allowPrivate: Boolean,
-    ): ResolvedStreamResult {
-        val link = MoonGetterParsers.parseRpmLink(url)
-            ?: return ResolvedStreamResult(url, StreamHostKind.RPMSTREAM, StreamHostKind.RPMSTREAM.displayName, diagnosticMessage = "Invalid RPMStream embed URL")
-        val playHeaders = mapOf(
-            "User-Agent" to CHROME_UA,
-            "Referer" to "${link.origin}/",
-            "Origin" to link.origin,
-        )
-        val resp = fetchPage(
-            url = "${link.origin}/api/v1/video?id=${link.id}&w=1920&h=1080&r=",
-            headers = playHeaders,
-            scopedHttp = scopedHttp,
-            allowPrivate = allowPrivate,
-        ) ?: return ResolvedStreamResult(url, StreamHostKind.RPMSTREAM, StreamHostKind.RPMSTREAM.displayName, diagnosticMessage = "RPMStream API fetch failed")
-        val payload = MoonGetterParsers.decryptRpmPayload(resp.body)
-            ?: return ResolvedStreamResult(url, StreamHostKind.RPMSTREAM, StreamHostKind.RPMSTREAM.displayName, diagnosticMessage = "RPMStream response could not be decrypted")
-        val hlsUrl = MoonGetterParsers.extractRpmNativeHlsUrl(payload, link)
-            ?: return ResolvedStreamResult(url, StreamHostKind.RPMSTREAM, StreamHostKind.RPMSTREAM.displayName, diagnosticMessage = "RPMStream did not provide a native HLS stream")
-        return ResolvedStreamResult(
-            originalUrl = url,
-            hostKind = StreamHostKind.RPMSTREAM,
-            hostDisplayName = StreamHostKind.RPMSTREAM.displayName,
-            sources = listOf(
-                ResolvedStreamSource(
-                    url = hlsUrl,
-                    label = "RPMStream HLS",
-                    qualityLabel = "HLS",
-                    isHls = true,
-                    headers = playHeaders,
-                ),
-            ),
-        )
-    }
-
-    private fun resolveSavefiles(
-        url: String,
-        scopedHttp: OkHttpClient,
-        allowPrivate: Boolean,
-    ): ResolvedStreamResult {
-        val code = MoonGetterParsers.parseSavefilesEmbedCode(url)
-            ?: return ResolvedStreamResult(url, StreamHostKind.SAVEFILES, StreamHostKind.SAVEFILES.displayName, diagnosticMessage = "Invalid Savefiles embed code")
-        val origin = StreamHostDetector.extractOrigin(url).ifBlank { "https://savefiles.com" }
-        val resp = postForm(
-            url = "$origin/dl",
-            params = mapOf("op" to "embed", "file_code" to code, "auto" to "1", "referer" to ""),
-            headers = mapOf(
-                "User-Agent" to CHROME_UA,
-                "Accept" to "text/html",
-                "Origin" to origin,
-                "Referer" to url,
-            ),
-            scopedHttp = scopedHttp,
-            allowPrivate = allowPrivate,
-        ) ?: return ResolvedStreamResult(url, StreamHostKind.SAVEFILES, StreamHostKind.SAVEFILES.displayName, diagnosticMessage = "Savefiles embed request failed")
-        if (JsUnpacker.looksLikeCloudflareChallenge(resp.code, resp.body)) {
-            return ResolvedStreamResult(url, StreamHostKind.SAVEFILES, StreamHostKind.SAVEFILES.displayName, diagnosticMessage = "Savefiles blocked direct HTTP access (Cloudflare challenge)")
-        }
-        val sourceUrl = MoonGetterParsers.parseSavefilesSource(resp.body)
-            ?: return ResolvedStreamResult(url, StreamHostKind.SAVEFILES, StreamHostKind.SAVEFILES.displayName, diagnosticMessage = "Savefiles returned no playable source")
-        val isHls = ".m3u8" in sourceUrl.lowercase()
-        return ResolvedStreamResult(
-            originalUrl = url,
-            hostKind = StreamHostKind.SAVEFILES,
-            hostDisplayName = StreamHostKind.SAVEFILES.displayName,
-            sources = listOf(
-                ResolvedStreamSource(
-                    url = sourceUrl,
-                    label = if (isHls) "Savefiles HLS" else "Savefiles MP4",
-                    qualityLabel = if (isHls) "HLS" else "MP4",
-                    isHls = isHls,
-                    headers = buildPlaybackHeaders(resp.finalUrl),
-                ),
-            ),
-        )
-    }
-
-    private fun resolveVimeos(
-        url: String,
-        scopedHttp: OkHttpClient,
-        allowPrivate: Boolean,
-    ): ResolvedStreamResult {
-        val resp = fetchPage(url, buildHtmlHeaders(url), scopedHttp, allowPrivate)
-            ?: return ResolvedStreamResult(url, StreamHostKind.VIMEOS, StreamHostKind.VIMEOS.displayName, diagnosticMessage = "Vimeos fetch failed")
-        val hlsUrl = MoonGetterParsers.parseVimeosHlsUrl(resp.body)
-            ?: return ResolvedStreamResult(url, StreamHostKind.VIMEOS, StreamHostKind.VIMEOS.displayName, diagnosticMessage = "Vimeos did not expose an HLS stream")
-        return ResolvedStreamResult(
-            originalUrl = url,
-            hostKind = StreamHostKind.VIMEOS,
-            hostDisplayName = StreamHostKind.VIMEOS.displayName,
-            title = JsUnpacker.extractHtmlTitle(resp.body),
-            sources = listOf(
-                ResolvedStreamSource(
-                    url = hlsUrl,
-                    label = "Vimeos HLS",
-                    qualityLabel = "HLS",
-                    isHls = true,
-                    headers = buildPlaybackHeaders(resp.finalUrl),
-                ),
-            ),
-        )
-    }
-
-    // ---------- Direct Per-Site Social & Creator Extractors ----------
-
-    private fun resolveTwitter(
-        url: String,
-        scopedHttp: OkHttpClient,
-        allowPrivate: Boolean,
-    ): ResolvedStreamResult {
-        val status = SocialStreamParsers.extractTwitterStatus(url)
-            ?: return ResolvedStreamResult(url, StreamHostKind.TWITTER, StreamHostKind.TWITTER.displayName, diagnosticMessage = "Invalid X / Twitter status URL")
-        // 1) BetterTwitFix (api.vxtwitter.com) — live-verified HTTP 200 with app User-Agent
-        val vxResp = fetchPage(
-            url = "https://api.vxtwitter.com/${status.user}/status/${status.statusId}",
-            headers = mapOf("User-Agent" to SocialStreamParsers.KRYPTON_API_UA, "Accept" to "application/json"),
-            scopedHttp = scopedHttp,
-            allowPrivate = allowPrivate,
-        )
-        if (vxResp != null && vxResp.code in 200..299) {
-            val vxRes = SocialStreamParsers.parseVxTwitterJson(vxResp.body, url)
-            if (vxRes.isResolved) return vxRes
-        }
-        // 2) FixTweet (api.fxtwitter.com) fallback
-        val fxResp = fetchPage(
-            url = "https://api.fxtwitter.com/${status.user}/status/${status.statusId}",
-            headers = mapOf("User-Agent" to SocialStreamParsers.KRYPTON_API_UA, "Accept" to "application/json"),
-            scopedHttp = scopedHttp,
-            allowPrivate = allowPrivate,
-        )
-        if (fxResp != null && fxResp.code in 200..299) {
-            val fxRes = SocialStreamParsers.parseFxTwitterJson(fxResp.body, url)
-            if (fxRes.isResolved) return fxRes
-        }
-        // 3) MoonGetter twdown.net fallback
-        val twResp = postForm(
-            url = "https://twdown.net/download.php",
-            params = mapOf("URL" to url),
-            headers = mapOf("User-Agent" to CHROME_UA, "Referer" to "https://twdown.net/", "Origin" to "https://twdown.net"),
-            scopedHttp = scopedHttp,
-            allowPrivate = allowPrivate,
-        )
-        if (twResp != null && twResp.code in 200..299) {
-            val twRes = SocialStreamParsers.parseTwDownHtml(twResp.body, url)
-            if (twRes.isResolved) return twRes
-        }
-        return ResolvedStreamResult(
-            originalUrl = url,
-            hostKind = StreamHostKind.TWITTER,
-            hostDisplayName = StreamHostKind.TWITTER.displayName,
-            diagnosticMessage = "Could not extract video from this X / Twitter post (post may be private or contain no video)",
-        )
-    }
-
-    private fun resolveTikTok(
-        url: String,
-        scopedHttp: OkHttpClient,
-        allowPrivate: Boolean,
-    ): ResolvedStreamResult {
-        val canonicalUrl = if ("vm.tiktok.com" in url.lowercase() || "vt.tiktok.com" in url.lowercase() || "tiktok.com/t/" in url.lowercase()) {
-            fetchPage(url, buildHtmlHeaders(url), scopedHttp, allowPrivate)?.finalUrl ?: url
-        } else url
-        val encoded = java.net.URLEncoder.encode(canonicalUrl, Charsets.UTF_8.name())
-        // 1) TikWM API (mexxz-01/TikTokDownloader-Android) — live-verified HTTP 200
-        val tikWmResp = fetchPage(
-            url = "https://www.tikwm.com/api/?url=$encoded&hd=1",
-            headers = mapOf("User-Agent" to CHROME_UA, "Accept" to "application/json"),
-            scopedHttp = scopedHttp,
-            allowPrivate = allowPrivate,
-        )
-        if (tikWmResp != null && tikWmResp.code in 200..299) {
-            val res = SocialStreamParsers.parseTikWmJson(tikWmResp.body, url)
-            if (res.isResolved) return res
-        }
-        // 2) SSSTik fallback (universalDownloader/tiktokService.js)
-        val sssResp = postForm(
-            url = "https://ssstik.io/abc?url=dl",
-            params = mapOf("id" to canonicalUrl, "locale" to "en", "tt" to "dHl6Ylg4"),
-            headers = mapOf(
-                "User-Agent" to CHROME_UA,
-                "Accept" to "*/*",
-                "Referer" to "https://ssstik.io/en-1",
-                "Origin" to "https://ssstik.io",
-                "hx-request" to "true",
-                "hx-target" to "target",
-                "hx-trigger" to "_gcaptcha_pt",
-            ),
-            scopedHttp = scopedHttp,
-            allowPrivate = allowPrivate,
-        )
-        if (sssResp != null && sssResp.code in 200..299) {
-            val res = SocialStreamParsers.parseSssTikHtml(sssResp.body, url)
-            if (res.isResolved) return res
-        }
-        return ResolvedStreamResult(
-            originalUrl = url,
-            hostKind = StreamHostKind.TIKTOK,
-            hostDisplayName = StreamHostKind.TIKTOK.displayName,
-            diagnosticMessage = "Could not extract video from this TikTok link",
-        )
-    }
-
-    private fun resolveFacebook(
-        url: String,
-        scopedHttp: OkHttpClient,
-        scopedNoRedirect: OkHttpClient,
-        allowPrivate: Boolean,
-    ): ResolvedStreamResult {
-        var resolvedUrl = url
-        var videoId = SocialStreamParsers.extractFacebookVideoId(url)
-        if (videoId == null && ("fb.watch" in url.lowercase() || "/share/" in url.lowercase() || "fb.com/" in url.lowercase())) {
-            val redirected = resolveRedirectLocation(url, mapOf("User-Agent" to CHROME_UA), scopedNoRedirect, allowPrivate)
-                ?: fetchPage(url, buildHtmlHeaders(url), scopedHttp, allowPrivate)?.finalUrl
-            if (!redirected.isNullOrBlank()) {
-                resolvedUrl = redirected
-                videoId = SocialStreamParsers.extractFacebookVideoId(redirected)
-            }
-        }
-        val fbHeaders = mapOf("User-Agent" to CHROME_UA, "Referer" to "https://www.facebook.com/", "Origin" to "https://www.facebook.com")
-        // 1) ResolveURL embed flow (Gujal00/ResolveURL facebook.py)
-        if (videoId != null) {
-            val embedResp = fetchPage(
-                url = "https://www.facebook.com/video/embed?video_id=$videoId",
-                headers = fbHeaders,
-                scopedHttp = scopedHttp,
-                allowPrivate = allowPrivate,
-            )
-            if (embedResp != null && embedResp.code in 200..299) {
-                val res = SocialStreamParsers.parseFacebookEmbedHtml(embedResp.body, url, fbHeaders)
-                if (res.isResolved) return res
-            }
-        }
-        // 2) MoonGetter fdown.net fallback
-        val fdownResp = postForm(
-            url = "https://fdown.net/download.php",
-            params = mapOf("URLz" to resolvedUrl),
-            headers = mapOf("User-Agent" to CHROME_UA, "Referer" to "https://fdown.net/", "Origin" to "https://fdown.net"),
-            scopedHttp = scopedHttp,
-            allowPrivate = allowPrivate,
-        )
-        if (fdownResp != null && fdownResp.code in 200..299) {
-            val res = SocialStreamParsers.parseFDownHtml(fdownResp.body, url)
-            if (res.isResolved) return res
-        }
-        return ResolvedStreamResult(
-            originalUrl = url,
-            hostKind = StreamHostKind.FACEBOOK,
-            hostDisplayName = StreamHostKind.FACEBOOK.displayName,
-            diagnosticMessage = "Could not extract video from this Facebook URL (video may be private)",
-        )
-    }
-
-    private fun resolveDailymotion(
-        url: String,
-        scopedHttp: OkHttpClient,
-        allowPrivate: Boolean,
-    ): ResolvedStreamResult {
-        val id = SocialStreamParsers.extractDailymotionVideoId(url)
-            ?: return ResolvedStreamResult(url, StreamHostKind.DAILYMOTION, StreamHostKind.DAILYMOTION.displayName, diagnosticMessage = "Invalid Dailymotion video URL")
-        val dmHeaders = mapOf(
-            "User-Agent" to CHROME_UA,
-            "Origin" to "https://www.dailymotion.com",
-            "Referer" to "https://www.dailymotion.com/",
-        )
-        val resp = fetchPage(
-            url = "https://www.dailymotion.com/player/metadata/video/$id",
-            headers = dmHeaders + ("Accept" to "application/json"),
-            scopedHttp = scopedHttp,
-            allowPrivate = allowPrivate,
-        ) ?: return ResolvedStreamResult(url, StreamHostKind.DAILYMOTION, StreamHostKind.DAILYMOTION.displayName, diagnosticMessage = "Dailymotion metadata fetch failed")
-        return SocialStreamParsers.parseDailymotionMetadataJson(resp.body, url, dmHeaders)
-    }
-
-    private fun resolveVimeo(
-        url: String,
-        scopedHttp: OkHttpClient,
-        allowPrivate: Boolean,
-    ): ResolvedStreamResult {
-        val target = SocialStreamParsers.extractVimeoTarget(url)
-            ?: return ResolvedStreamResult(url, StreamHostKind.VIMEO, StreamHostKind.VIMEO.displayName, diagnosticMessage = "Invalid Vimeo video URL")
-        val vmHeaders = mapOf(
-            "User-Agent" to CHROME_UA,
-            "Referer" to "https://vimeo.com/",
-            "Origin" to "https://vimeo.com",
-        )
-        val hashQuery = target.unlistedHash?.let { "?h=$it" }.orEmpty()
-        // 1) Direct player config JSON endpoint
-        val cfgResp = fetchPage(
-            url = "https://player.vimeo.com/video/${target.id}/config$hashQuery",
-            headers = vmHeaders + ("Accept" to "application/json"),
-            scopedHttp = scopedHttp,
-            allowPrivate = allowPrivate,
-        )
-        if (cfgResp != null && cfgResp.code in 200..299) {
-            val res = SocialStreamParsers.parseVimeoConfigJson(cfgResp.body, url, vmHeaders)
-            if (res.isResolved) return res
-        }
-        // 2) ResolveURL HTML window.playerConfig fallback
-        val htmlResp = fetchPage(
-            url = "https://player.vimeo.com/video/${target.id}$hashQuery",
-            headers = vmHeaders,
-            scopedHttp = scopedHttp,
-            allowPrivate = allowPrivate,
-        )
-        val cfgJson = htmlResp?.body?.let { SocialStreamParsers.extractVimeoPlayerConfigJson(it) }
-        if (cfgJson != null) {
-            val res = SocialStreamParsers.parseVimeoConfigJson(cfgJson, url, vmHeaders)
-            if (res.isResolved) return res
-        }
-        return ResolvedStreamResult(
-            originalUrl = url,
-            hostKind = StreamHostKind.VIMEO,
-            hostDisplayName = StreamHostKind.VIMEO.displayName,
-            diagnosticMessage = "Could not extract Vimeo stream (video may be private or password-protected)",
-        )
-    }
-
-    private fun resolveTwitch(
-        url: String,
-        scopedHttp: OkHttpClient,
-        allowPrivate: Boolean,
-    ): ResolvedStreamResult {
-        val target = SocialStreamParsers.parseTwitchTarget(url)
-            ?: return ResolvedStreamResult(url, StreamHostKind.TWITCH, StreamHostKind.TWITCH.displayName, diagnosticMessage = "Invalid Twitch channel, VOD, or clip URL")
-        val gqlHeaders = mapOf(
-            "User-Agent" to CHROME_UA,
-            "Client-ID" to SocialStreamParsers.TWITCH_PUBLIC_CLIENT_ID,
-            "Accept" to "application/json",
-            "Content-Type" to "application/json",
-        )
-        if (target is SocialStreamParsers.TwitchTarget.Clip) {
-            val resp = postJson(
-                url = "https://gql.twitch.tv/gql",
-                jsonBody = SocialStreamParsers.buildTwitchClipRequestJson(target.slug),
-                headers = gqlHeaders,
-                scopedHttp = scopedHttp,
-                allowPrivate = allowPrivate,
-            ) ?: return ResolvedStreamResult(url, StreamHostKind.TWITCH, StreamHostKind.TWITCH.displayName, diagnosticMessage = "Twitch GQL clip request failed")
-            return SocialStreamParsers.parseTwitchClipJson(resp.body, url)
-        }
-        val resp = postJson(
-            url = "https://gql.twitch.tv/gql",
-            jsonBody = SocialStreamParsers.buildTwitchTokenRequestJson(target),
-            headers = gqlHeaders,
-            scopedHttp = scopedHttp,
-            allowPrivate = allowPrivate,
-        ) ?: return ResolvedStreamResult(url, StreamHostKind.TWITCH, StreamHostKind.TWITCH.displayName, diagnosticMessage = "Twitch GQL token request failed")
-        val hlsUrl = SocialStreamParsers.parseTwitchPlaybackTokenUrl(resp.body, target)
-            ?: return ResolvedStreamResult(url, StreamHostKind.TWITCH, StreamHostKind.TWITCH.displayName, diagnosticMessage = "Twitch playback token unavailable")
-        val label = when (target) {
-            is SocialStreamParsers.TwitchTarget.Live -> "Twitch Live (${target.channel})"
-            is SocialStreamParsers.TwitchTarget.Vod -> "Twitch VOD (${target.vodId})"
-            is SocialStreamParsers.TwitchTarget.Clip -> "Twitch Clip"
-        }
-        return ResolvedStreamResult(
-            originalUrl = url,
-            hostKind = StreamHostKind.TWITCH,
-            hostDisplayName = StreamHostKind.TWITCH.displayName,
-            title = label,
-            sources = listOf(
-                ResolvedStreamSource(
-                    url = hlsUrl,
-                    label = label,
-                    qualityLabel = "HLS",
-                    isHls = true,
-                    headers = mapOf("User-Agent" to CHROME_UA, "Referer" to "https://www.twitch.tv/"),
-                ),
-            ),
-        )
-    }
-
-    private fun resolveBilibili(
-        url: String,
-        scopedHttp: OkHttpClient,
-        allowPrivate: Boolean,
-    ): ResolvedStreamResult {
-        val canonical = if ("b23.tv" in url.lowercase()) {
-            fetchPage(url, buildHtmlHeaders(url), scopedHttp, allowPrivate)?.finalUrl ?: url
-        } else url
-        val vid = SocialStreamParsers.extractBilibiliId(canonical)
-            ?: return ResolvedStreamResult(url, StreamHostKind.BILIBILI, StreamHostKind.BILIBILI.displayName, diagnosticMessage = "Invalid Bilibili video URL")
-        val idParam = if (vid.bvid != null) "bvid=${vid.bvid}" else "aid=${vid.aid}"
-        val biliHeaders = mapOf(
-            "User-Agent" to CHROME_UA,
-            "Referer" to "https://www.bilibili.com/",
-            "Origin" to "https://www.bilibili.com",
-        )
-        val pageListResp = fetchPage(
-            url = "https://api.bilibili.com/x/player/pagelist?$idParam",
-            headers = biliHeaders + ("Accept" to "application/json"),
-            scopedHttp = scopedHttp,
-            allowPrivate = allowPrivate,
-        ) ?: return ResolvedStreamResult(url, StreamHostKind.BILIBILI, StreamHostKind.BILIBILI.displayName, diagnosticMessage = "Bilibili pagelist fetch failed")
-        val (cid, partTitle) = SocialStreamParsers.parseBilibiliPagelistJson(pageListResp.body)
-            ?: return ResolvedStreamResult(url, StreamHostKind.BILIBILI, StreamHostKind.BILIBILI.displayName, diagnosticMessage = "Bilibili video cid not found")
-        val playResp = fetchPage(
-            url = "https://api.bilibili.com/x/player/playurl?$idParam&cid=$cid&qn=64&fnval=1&platform=html5&high_quality=1",
-            headers = biliHeaders + ("Accept" to "application/json"),
-            scopedHttp = scopedHttp,
-            allowPrivate = allowPrivate,
-        ) ?: return ResolvedStreamResult(url, StreamHostKind.BILIBILI, StreamHostKind.BILIBILI.displayName, diagnosticMessage = "Bilibili playurl fetch failed")
-        return SocialStreamParsers.parseBilibiliPlayUrlJson(playResp.body, partTitle, url, biliHeaders)
-    }
-
-    private fun resolveReddit(
-        url: String,
-        scopedHttp: OkHttpClient,
-        allowPrivate: Boolean,
-    ): ResolvedStreamResult {
-        val canonical = if ("redd.it/" in url.lowercase() || "/s/" in url.lowercase()) {
-            fetchPage(url, mapOf("User-Agent" to CHROME_UA), scopedHttp, allowPrivate)?.finalUrl ?: url
-        } else url
-        // 1) Reddit native .json (www -> old fallback) for muxed HLS / fallback_url
-        val jsonUrl = SocialStreamParsers.buildRedditJsonUrl(canonical)
-        if (jsonUrl != null) {
-            val candidates = listOf(jsonUrl, jsonUrl.replace("://www.reddit.com", "://old.reddit.com").replace("://reddit.com", "://old.reddit.com")).distinct()
-            for (u in candidates) {
-                val resp = fetchPage(
-                    url = u,
-                    headers = mapOf("User-Agent" to SocialStreamParsers.KRYPTON_API_UA, "Accept" to "application/json"),
-                    scopedHttp = scopedHttp,
-                    allowPrivate = allowPrivate,
-                )
-                if (resp != null && resp.code in 200..299 && resp.body.trimStart().let { it.startsWith("[") || it.startsWith("{") }) {
-                    val res = SocialStreamParsers.parseRedditJson(resp.body, url)
-                    if (res.isResolved) return res
-                }
-            }
-        }
-        // 2) RapidSave fallback (universalDownloader/redditService.js) — live-verified HTTP 200
-        val enc = java.net.URLEncoder.encode(canonical, Charsets.UTF_8.name())
-        val rapidResp = fetchPage(
-            url = "https://rapidsave.com/info?url=$enc",
-            headers = mapOf("User-Agent" to CHROME_UA, "Referer" to "https://rapidsave.com/"),
-            scopedHttp = scopedHttp,
-            allowPrivate = allowPrivate,
-        )
-        if (rapidResp != null && rapidResp.code in 200..299) {
-            val res = SocialStreamParsers.parseRapidSaveHtml(rapidResp.body, url)
-            if (res.isResolved) return res
-        }
-        return ResolvedStreamResult(
-            originalUrl = url,
-            hostKind = StreamHostKind.REDDIT,
-            hostDisplayName = StreamHostKind.REDDIT.displayName,
-            diagnosticMessage = "Could not extract video from this Reddit post",
-        )
-    }
-
-    private fun resolveInstagram(
-        url: String,
-        scopedHttp: OkHttpClient,
-        allowPrivate: Boolean,
-    ): ResolvedStreamResult {
-        val code = SocialStreamParsers.extractInstagramShortcode(url)
-            ?: return ResolvedStreamResult(url, StreamHostKind.INSTAGRAM, StreamHostKind.INSTAGRAM.displayName, diagnosticMessage = "Invalid Instagram Reel/Post URL")
-        val embedUrls = listOf(
-            "https://www.instagram.com/reel/$code/embed/captioned/",
-            "https://www.instagram.com/p/$code/embed/captioned/",
-            "https://www.instagram.com/reel/$code/",
-        )
-        for (target in embedUrls) {
-            val resp = fetchPage(
-                url = target,
-                headers = mapOf("User-Agent" to CHROME_UA, "Accept" to "text/html,application/xhtml+xml"),
-                scopedHttp = scopedHttp,
-                allowPrivate = allowPrivate,
-            )
-            if (resp != null && resp.code in 200..299) {
-                val res = SocialStreamParsers.parseInstagramHtml(resp.body, url)
-                if (res.isResolved) return res
-            }
-        }
-        return ResolvedStreamResult(
-            originalUrl = url,
-            hostKind = StreamHostKind.INSTAGRAM,
-            hostDisplayName = StreamHostKind.INSTAGRAM.displayName,
-            diagnosticMessage = "Instagram blocked unauthenticated access or post contains no video",
-        )
-    }
-
-    private fun resolveStreamable(
-        url: String,
-        scopedHttp: OkHttpClient,
-        allowPrivate: Boolean,
-    ): ResolvedStreamResult {
-        val id = SocialStreamParsers.extractStreamableId(url)
-            ?: return ResolvedStreamResult(url, StreamHostKind.STREAMABLE, StreamHostKind.STREAMABLE.displayName, diagnosticMessage = "Invalid Streamable URL")
-        val stHeaders = mapOf("User-Agent" to CHROME_UA, "Referer" to "https://streamable.com/")
-        // 1) Public JSON API
-        val apiResp = fetchPage(
-            url = "https://api.streamable.com/videos/$id",
-            headers = stHeaders + ("Accept" to "application/json"),
-            scopedHttp = scopedHttp,
-            allowPrivate = allowPrivate,
-        )
-        if (apiResp != null && apiResp.code in 200..299) {
-            val res = SocialStreamParsers.parseStreamableJson(apiResp.body, url, stHeaders)
-            if (res.isResolved) return res
-        }
-        // 2) ResolveURL HTML videoObject fallback
-        val htmlResp = fetchPage(
-            url = "https://streamable.com/s/$id",
-            headers = stHeaders,
-            scopedHttp = scopedHttp,
-            allowPrivate = allowPrivate,
-        )
-        val jsonText = htmlResp?.body?.let { SocialStreamParsers.extractStreamableVideoObjectJson(it) }
-        if (jsonText != null) {
-            val res = SocialStreamParsers.parseStreamableJson(jsonText, url, stHeaders)
-            if (res.isResolved) return res
-        }
-        return ResolvedStreamResult(
-            originalUrl = url,
-            hostKind = StreamHostKind.STREAMABLE,
-            hostDisplayName = StreamHostKind.STREAMABLE.displayName,
-            diagnosticMessage = "Could not reach Streamable or video was removed",
-        )
-    }
-
     private fun resolvePixeldrain(
         url: String,
         scopedHttp: OkHttpClient,
@@ -2016,9 +932,8 @@ class NetworkStreamHostResolver private constructor(
                             val item = files.optJSONObject(i) ?: continue
                             val id = item.optString("id")
                             val name = item.optString("name").ifBlank { "File ${i + 1}" }
-                            val mime = item.optString("mime_type").lowercase()
-                            val isSafeListItem = !StreamSecurityGuard.isDangerousPayloadResponse(mime, name, name)
-                            if (isSafeListItem && id.isNotBlank() && (mime.startsWith("video") || mime.isBlank())) {
+                            val mime = item.optString("mime_type")
+                            if (id.isNotBlank() && (mime.startsWith("video") || mime.isBlank())) {
                                 sources.add(
                                     ResolvedStreamSource(
                                         url = "$baseOrigin/api/file/$id?download",
@@ -2321,15 +1236,15 @@ class NetworkStreamHostResolver private constructor(
         url: String,
         scopedHttp: OkHttpClient,
         allowPrivate: Boolean,
-        customHeaders: Map<String, String> = emptyMap(),
     ): DirectProbeOutcome {
         if (StreamSecurityGuard.inspectRequestUrl(url, blockPrivateNetwork = !allowPrivate).isBlocked) {
             return DirectProbeOutcome.Blocked("Blocked unsafe or restricted URL")
         }
-        val requestHeaders = mergeCustomHeaders(mapOf("User-Agent" to CHROME_UA), customHeaders)
-        val reqBuilder = Request.Builder().url(url).head()
-        requestHeaders.forEach { (k, v) -> reqBuilder.header(k, v) }
-        val req = reqBuilder.build()
+        val req = Request.Builder()
+            .url(url)
+            .head()
+            .header("User-Agent", CHROME_UA)
+            .build()
         val resp = runCatching { scopedHttp.newCall(req).execute() }.getOrNull() ?: return DirectProbeOutcome.NotDirectMedia
         resp.use {
             val ct = it.header("Content-Type")?.lowercase().orEmpty()
@@ -2357,48 +1272,10 @@ class NetworkStreamHostResolver private constructor(
                     qualityLabel = if (isHls) "HLS" else "Direct",
                     isHls = isHls,
                     isDash = isDash,
-                    headers = requestHeaders,
+                    headers = mapOf("User-Agent" to CHROME_UA),
                 ),
             )
         }
-    }
-
-    private fun sanitizeCustomHeaders(raw: Map<String, String>): Map<String, String> {
-        if (raw.isEmpty()) return emptyMap()
-        val allowed = setOf("referer", "referrer", "user-agent", "origin", "cookie")
-        val result = linkedMapOf<String, String>()
-        raw.forEach { (rawKey, rawVal) ->
-            val keyLower = rawKey.trim().lowercase()
-            if (keyLower in allowed) {
-                val cleanVal = rawVal.replace("\r", "").replace("\n", "").trim()
-                if (cleanVal.isNotEmpty()) {
-                    val canonicalKey = when (keyLower) {
-                        "referer", "referrer" -> "Referer"
-                        "user-agent" -> "User-Agent"
-                        "origin" -> "Origin"
-                        "cookie" -> "Cookie"
-                        else -> rawKey.trim()
-                    }
-                    result[canonicalKey] = cleanVal
-                }
-            }
-        }
-        return result
-    }
-
-    private fun mergeCustomHeaders(
-        base: Map<String, String>,
-        overrides: Map<String, String>,
-    ): Map<String, String> {
-        if (overrides.isEmpty()) return base
-        val merged = linkedMapOf<String, String>()
-        base.forEach { (k, v) -> merged[k] = v }
-        overrides.forEach { (overrideKey, overrideVal) ->
-            val existingKeys = merged.keys.filter { it.equals(overrideKey, ignoreCase = true) }
-            existingKeys.forEach { merged.remove(it) }
-            merged[overrideKey] = overrideVal
-        }
-        return merged
     }
 
     private fun fetchPage(
@@ -2426,8 +1303,6 @@ class NetworkStreamHostResolver private constructor(
                     code = resp.code,
                     finalUrl = finalUrl,
                     body = readBoundedBody(resp.body),
-                    setCookies = resp.headers("Set-Cookie"),
-                    contentType = resp.header("Content-Type").orEmpty(),
                 )
             }
         }.getOrNull()
@@ -2458,8 +1333,6 @@ class NetworkStreamHostResolver private constructor(
                     code = resp.code,
                     finalUrl = finalUrl,
                     body = readBoundedBody(resp.body),
-                    setCookies = resp.headers("Set-Cookie"),
-                    contentType = resp.header("Content-Type").orEmpty(),
                 )
             }
         }.getOrNull()
@@ -2492,8 +1365,6 @@ class NetworkStreamHostResolver private constructor(
                     code = resp.code,
                     finalUrl = finalUrl,
                     body = readBoundedBody(resp.body),
-                    setCookies = resp.headers("Set-Cookie"),
-                    contentType = resp.header("Content-Type").orEmpty(),
                 )
             }
         }.getOrNull()
@@ -2551,14 +1422,13 @@ class NetworkStreamHostResolver private constructor(
         }.getOrDefault("")
     }
 
-    private fun buildHtmlHeaders(pageUrl: String, refererOverride: String? = null): Map<String, String> {
-        val referer = refererOverride?.takeIf { it.isNotBlank() } ?: pageUrl
-        val origin = StreamHostDetector.extractOrigin(referer)
+    private fun buildHtmlHeaders(pageUrl: String): Map<String, String> {
+        val origin = StreamHostDetector.extractOrigin(pageUrl)
         return buildMap {
             put("User-Agent", CHROME_UA)
             put("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
             put("Accept-Language", "en-US,en;q=0.9")
-            put("Referer", referer)
+            put("Referer", pageUrl)
             if (origin.isNotBlank()) put("Origin", origin)
         }
     }
@@ -2592,8 +1462,6 @@ class NetworkStreamHostResolver private constructor(
         val code: Int,
         val finalUrl: String,
         val body: String,
-        val setCookies: List<String> = emptyList(),
-        val contentType: String = "",
     )
 
     companion object {

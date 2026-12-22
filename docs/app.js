@@ -8,93 +8,47 @@
   const TOUR_SLIDES = [
     {
       tabIdx: 0,
-      img: "./assets/screenshots/showcase/shot_01.jpg",
-      miniTitle: "Home & Continue Watching",
-      miniSub: "AMOLED Library • Quick Resume",
-      descTitle: "Home & Continue Watching",
-      descText: "Pure Black AMOLED library with instant resume, folder organization, and floating frosted capsule navigation.",
-      progress: "28%",
+      img: "./assets/screenshots/gestures.webp",
+      miniTitle: "Starry Night • 4K HDR MV",
+      miniSub: "Swipe HUD & 2.0x Boost",
+      descTitle: "Swipe HUD & 2.0x Turbo Boost",
+      descText: "Pure AMOLED vertical brightness & volume gestures, double-tap seek, and instant press-and-hold 2.0x playback acceleration.",
+      progress: "42%",
     },
     {
       tabIdx: 1,
-      img: "./assets/screenshots/showcase/shot_07.jpg",
+      img: "./assets/screenshots/explore.webp",
       miniTitle: "Explore • TMDB Discovery",
-      miniSub: "Movies, TV, Highlights & Best Of",
-      descTitle: "Explore Movies, TV & Anime",
-      descText: "Curated movies, series, Highlights reader, Best Of picks, cast profiles, trailers, and full artwork galleries.",
-      progress: "56%",
+      miniSub: "Trending Movies & Anime",
+      descTitle: "Netflix-Meets-TMDb Explore Hub",
+      descText: "Curated movies, shows, anime, unified cast bios, trailers, ratings, and persistent floating mini-player controls.",
+      progress: "66%",
     },
     {
       tabIdx: 2,
-      img: "./assets/screenshots/showcase/shot_03.jpg",
+      img: "./assets/screenshots/telegram-cloud.webp",
       miniTitle: "Telegram Cloud • MTProto",
       miniSub: "Direct Zero-Storage Stream",
       descTitle: "Telegram Cloud Cinema",
-      descText: "Stream full movies, channels, saved libraries, and vertical Reels straight via Native TDLib MTProto 2.0.",
-      progress: "82%",
+      descText: "Play full movies, episodes, and continuous vertical channel Reels straight via Native TDLib MTProto 2.0.",
+      progress: "84%",
     },
     {
       tabIdx: 3,
-      img: "./assets/screenshots/showcase/shot_14.jpg",
-      miniTitle: "Krypton Hub & Watching Stats",
-      miniSub: "Settings Grid • Cinema Pass",
-      descTitle: "Krypton Hub & Analytics",
-      descText: "Unified settings hub, watching stats, data/storage manager, Live Lyrics Studio, and Cinema Pass.",
-      progress: "100%",
+      img: "./assets/screenshots/power-tools.webp",
+      miniTitle: "Power Tools • Lyrics & X-Ray",
+      miniSub: "Shazam ID • Clip Maker",
+      descTitle: "Creative Power Tools & Synced Lyrics",
+      descText: "Real-time floating karaoke .lrc overlay, Amazon X-Ray trivia, Shazam song detection, 10s lossless clips & MP3 ringtones.",
+      progress: "94%",
     },
   ];
 
-  const GALLERY_SHOTS = [
-    { src: "./assets/screenshots/showcase/shot_01.jpg", title: "Home & Continue Watching", cat: "cloud", orient: "port" },
-    { src: "./assets/screenshots/showcase/shot_02.jpg", title: "Network Stream Hub (40 Providers)", cat: "cloud", orient: "port" },
-    { src: "./assets/screenshots/showcase/shot_03.jpg", title: "Telegram Cloud Cinema", cat: "cloud", orient: "port" },
-    { src: "./assets/screenshots/showcase/shot_04.jpg", title: "Telegram Channels", cat: "cloud", orient: "port" },
-    { src: "./assets/screenshots/showcase/shot_05.jpg", title: "Telegram Library", cat: "cloud", orient: "port" },
-    { src: "./assets/screenshots/showcase/shot_06.jpg", title: "Local Video Search", cat: "cloud", orient: "port" },
-    { src: "./assets/screenshots/showcase/shot_24.jpg", title: "Folder Detail View", cat: "cloud", orient: "port" },
-    { src: "./assets/screenshots/showcase/shot_25.jpg", title: "Vertical Reels Mode", cat: "cloud", orient: "port" },
-
-    { src: "./assets/screenshots/showcase/shot_07.jpg", title: "Explore Movies & TV", cat: "explore", orient: "port" },
-    { src: "./assets/screenshots/showcase/shot_08.jpg", title: "Highlights Feed", cat: "explore", orient: "port" },
-    { src: "./assets/screenshots/showcase/shot_09.jpg", title: "Highlight Article Reader", cat: "explore", orient: "port" },
-    { src: "./assets/screenshots/showcase/shot_10.jpg", title: "Best Of Ranked Picks", cat: "explore", orient: "port" },
-    { src: "./assets/screenshots/showcase/shot_11.jpg", title: "Cinematic Title Details", cat: "explore", orient: "port" },
-    { src: "./assets/screenshots/showcase/shot_12.jpg", title: "Posters & Backdrops Gallery", cat: "explore", orient: "port" },
-    { src: "./assets/screenshots/showcase/shot_13.jpg", title: "Cast & Crew Profile", cat: "explore", orient: "port" },
-
-    { src: "./assets/screenshots/showcase/shot_14.jpg", title: "Krypton Hub", cat: "hub", orient: "port" },
-    { src: "./assets/screenshots/showcase/shot_15.jpg", title: "Watching Stats", cat: "hub", orient: "port" },
-    { src: "./assets/screenshots/showcase/shot_16.jpg", title: "Hub Quick Cards & Community", cat: "hub", orient: "port" },
-    { src: "./assets/screenshots/showcase/shot_17.jpg", title: "App Settings Grid", cat: "hub", orient: "port" },
-    { src: "./assets/screenshots/showcase/shot_18.jpg", title: "Audio / RPC / Party Settings", cat: "hub", orient: "port" },
-    { src: "./assets/screenshots/showcase/shot_19.jpg", title: "Data / Backup / About", cat: "hub", orient: "port" },
-    { src: "./assets/screenshots/showcase/shot_20.jpg", title: "Data & Storage Manager", cat: "hub", orient: "port" },
-    { src: "./assets/screenshots/showcase/shot_21.jpg", title: "Live Lyrics Studio", cat: "hub", orient: "port" },
-    { src: "./assets/screenshots/showcase/shot_22.jpg", title: "Krypton Cinema Pass", cat: "hub", orient: "port" },
-    { src: "./assets/screenshots/showcase/shot_23.jpg", title: "Random Plays", cat: "hub", orient: "port" },
-
-    { src: "./assets/screenshots/showcase/shot_26.jpg", title: "Play on PC (USB Cinema)", cat: "player", orient: "land" },
-    { src: "./assets/screenshots/showcase/shot_27.jpg", title: "Ringtone & Audio Extractor", cat: "player", orient: "land" },
-    { src: "./assets/screenshots/showcase/shot_28.jpg", title: "1-Tap Status & Reel Maker", cat: "player", orient: "land" },
-    { src: "./assets/screenshots/showcase/shot_29.jpg", title: "Shazam & Soundtracks", cat: "player", orient: "land" },
-    { src: "./assets/screenshots/showcase/shot_30.jpg", title: "Amazon X-Ray Cinema", cat: "player", orient: "land" },
-    { src: "./assets/screenshots/showcase/shot_31.jpg", title: "Live Synced Lyrics Overlay", cat: "player", orient: "land" },
-    { src: "./assets/screenshots/showcase/shot_32.jpg", title: "Player Quick Menu", cat: "player", orient: "land" },
-    { src: "./assets/screenshots/showcase/shot_33.jpg", title: "Subtitle Settings", cat: "player", orient: "land" },
-    { src: "./assets/screenshots/showcase/shot_34.jpg", title: "Double-Tap Seek Gesture", cat: "player", orient: "land" },
-    { src: "./assets/screenshots/showcase/shot_35.jpg", title: "Player Audio Output HUD", cat: "player", orient: "land" },
-    { src: "./assets/screenshots/showcase/shot_36.jpg", title: "Press & Hold Acceleration", cat: "player", orient: "land" },
-    { src: "./assets/screenshots/showcase/shot_37.jpg", title: "Brightness Gesture HUD", cat: "player", orient: "land" },
-    { src: "./assets/screenshots/showcase/shot_38.jpg", title: "Volume Gesture HUD", cat: "player", orient: "land" },
-  ];
-
   const state = {
-    stats: { stars: 23, forks: 10, watchers: 5, total_downloads: 0, latest_tag: "v0.16.119" },
+    stats: { stars: 17, forks: 10, watchers: 5, total_downloads: 0, latest_tag: "v0.16.88" },
     releases: [],
     selectedTag: "",
     platformFilter: "all",
-    galleryCategory: "all",
-    lightboxIdx: -1,
     visitorOS: detectVisitorOS(),
     tourIdx: 0,
     tourAuto: null,
@@ -344,7 +298,7 @@
   function renderAll() {
     const latest = state.releases.find((r) => !r.prerelease) || state.releases[0] || null;
     const selected = getSelectedRelease();
-    const tag = (latest && latest.tag_name) || state.stats.latest_tag || "v0.16.119";
+    const tag = (latest && latest.tag_name) || state.stats.latest_tag || "v0.16.88";
 
     document.getElementById("navVersionBadge").textContent = tag;
     document.getElementById("heroStatTag").textContent = `${tag} Latest`;
@@ -725,72 +679,10 @@
     }
   }
 
-  function renderGallery() {
-    const grid = document.getElementById("galleryGrid");
-    if (!grid) return;
-    grid.innerHTML = "";
-    const filtered = state.galleryCategory === "all"
-      ? GALLERY_SHOTS
-      : GALLERY_SHOTS.filter((s) => s.cat === state.galleryCategory);
-    for (const shot of filtered) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = `gallery-card ${shot.orient} press`;
-      btn.setAttribute("aria-label", `Preview ${shot.title}`);
-      const img = document.createElement("img");
-      img.src = shot.src;
-      img.alt = shot.title;
-      img.loading = "lazy";
-      const cap = document.createElement("span");
-      cap.className = "gallery-cap";
-      cap.textContent = shot.title;
-      btn.append(img, cap);
-      btn.addEventListener("click", () => openLightbox(shot.src, shot.title));
-      grid.appendChild(btn);
-    }
-  }
-
-  function initGallery() {
-    renderGallery();
-    document.querySelectorAll("[data-gallery-cat]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll("[data-gallery-cat]").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        state.galleryCategory = btn.getAttribute("data-gallery-cat") || "all";
-        renderGallery();
-      });
-    });
-  }
-
   function openLightbox(src, title) {
-    const idx = GALLERY_SHOTS.findIndex((s) => s.src === src);
-    state.lightboxIdx = idx;
-    const imgEl = document.getElementById("lightboxImg");
-    imgEl.src = src;
-    imgEl.alt = title || "Screen Preview";
+    document.getElementById("lightboxImg").src = src;
     document.getElementById("lightboxTitle").textContent = title || "Screen Preview";
-    const counter = document.getElementById("lightboxCounter");
-    const prevBtn = document.getElementById("lightboxPrevBtn");
-    const nextBtn = document.getElementById("lightboxNextBtn");
-    if (counter && prevBtn && nextBtn) {
-      if (idx >= 0) {
-        counter.textContent = `${idx + 1} / ${GALLERY_SHOTS.length}`;
-        prevBtn.style.display = "";
-        nextBtn.style.display = "";
-      } else {
-        counter.textContent = "";
-        prevBtn.style.display = "none";
-        nextBtn.style.display = "none";
-      }
-    }
     document.getElementById("lightboxModal").classList.add("open");
-  }
-
-  function stepLightbox(delta) {
-    if (state.lightboxIdx < 0) return;
-    const nextIdx = (state.lightboxIdx + delta + GALLERY_SHOTS.length) % GALLERY_SHOTS.length;
-    const shot = GALLERY_SHOTS[nextIdx];
-    openLightbox(shot.src, shot.title);
   }
 
   function initModalsAndDownloads() {
@@ -820,8 +712,6 @@
     document.querySelectorAll("[data-shot]").forEach((btn) => {
       btn.addEventListener("click", () => openLightbox(btn.getAttribute("data-shot"), btn.getAttribute("data-title")));
     });
-    document.getElementById("lightboxPrevBtn").addEventListener("click", () => stepLightbox(-1));
-    document.getElementById("lightboxNextBtn").addEventListener("click", () => stepLightbox(1));
     document.getElementById("closeLightboxBtn").addEventListener("click", () => lightbox.classList.remove("open"));
     lightbox.addEventListener("click", (e) => {
       if (e.target === lightbox) lightbox.classList.remove("open");
@@ -831,16 +721,12 @@
       if (e.key === "Escape") {
         qrModal.classList.remove("open");
         lightbox.classList.remove("open");
-      } else if (lightbox.classList.contains("open") && e.key === "ArrowLeft") {
-        stepLightbox(-1);
-      } else if (lightbox.classList.contains("open") && e.key === "ArrowRight") {
-        stepLightbox(1);
       }
     });
 
-    document.querySelectorAll(".tab-btn[data-platform]").forEach((btn) => {
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        document.querySelectorAll(".tab-btn[data-platform]").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
         state.platformFilter = btn.getAttribute("data-platform") || "all";
         renderAll();
@@ -857,7 +743,6 @@
 
   document.addEventListener("DOMContentLoaded", async () => {
     initTour();
-    initGallery();
     initFaqAndScrollers();
     initModalsAndDownloads();
     await loadSnapshotFirst();

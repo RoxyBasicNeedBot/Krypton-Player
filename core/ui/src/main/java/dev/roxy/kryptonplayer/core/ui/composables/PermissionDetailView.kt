@@ -1,12 +1,9 @@
 package dev.roxy.kryptonplayer.core.ui.composables
 
 import android.Manifest
-import android.content.ActivityNotFoundException
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -55,36 +52,16 @@ fun PermissionDetailView(
         )
         Spacer(modifier = Modifier.height(10.dp))
         Button(
-            onClick = { openAppDetailsSettingsSafely(context) },
+            onClick = {
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.parse("package:" + context.packageName)
+                    context.startActivity(this)
+                }
+            },
         ) {
             Text(text = stringResource(R.string.open_settings))
         }
     }
-}
-
-private fun openAppDetailsSettingsSafely(context: Context) {
-    val intents = listOf(
-        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-            data = Uri.fromParts("package", context.packageName, null)
-        },
-        Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS),
-        Intent(Settings.ACTION_APPLICATION_SETTINGS),
-        Intent(Settings.ACTION_SETTINGS),
-    )
-    for (intent in intents) {
-        try {
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
-            return
-        } catch (_: ActivityNotFoundException) {
-        } catch (_: SecurityException) {
-        }
-    }
-    Toast.makeText(
-        context,
-        "Unable to open system settings on this device.",
-        Toast.LENGTH_SHORT,
-    ).show()
 }
 
 @DayNightPreview

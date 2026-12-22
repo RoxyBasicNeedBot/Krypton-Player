@@ -37,7 +37,7 @@ class MpvFrameExtractor @Inject constructor(
         val maxDim = max(width, height).coerceIn(64, 1280)
         val posSec = (positionMs.coerceAtLeast(0L) / 1000.0)
         val shouldProxy = telegramStreamingProxy.shouldProxy(uri)
-        val proxyUrl = if (shouldProxy) telegramStreamingProxy.registerUri(uri, isolated = true) else null
+        val proxyUrl = if (shouldProxy) telegramStreamingProxy.registerUri(uri) else null
         try {
             val targetPath = proxyUrl ?: resolvePathForThumbnailer(uri) ?: return@withContext null
             extractWithMpvOrRetriever(targetPath, uri, posSec, positionMs, maxDim)
