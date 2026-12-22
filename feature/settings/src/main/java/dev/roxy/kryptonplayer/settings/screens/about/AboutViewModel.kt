@@ -1,9 +1,11 @@
 package dev.roxy.kryptonplayer.settings.screens.about
 
+import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.roxy.kryptonplayer.core.data.update.ApkAsset
 import dev.roxy.kryptonplayer.core.data.update.AppUpdateInfo
 import dev.roxy.kryptonplayer.core.data.update.AppUpdateManager
@@ -11,6 +13,7 @@ import dev.roxy.kryptonplayer.core.data.update.GitHubCommitInfo
 import dev.roxy.kryptonplayer.core.data.update.UpdateState
 import dev.roxy.kryptonplayer.core.data.update.WhatsNewPayload
 import dev.roxy.kryptonplayer.settings.contributors.ContributorUiModel
+import dev.roxy.kryptonplayer.settings.contributors.ContributorsSnapshot
 import dev.roxy.kryptonplayer.settings.contributors.GitHubContributorsRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +25,7 @@ import javax.inject.Inject
 @HiltViewModel
 open class AboutViewModel @Inject constructor(
     private val appUpdateManager: AppUpdateManager,
+    @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
     val updateState: StateFlow<UpdateState> = appUpdateManager.updateState
     val changelogReleases: StateFlow<List<AppUpdateInfo>> = appUpdateManager.changelogReleases
@@ -33,6 +37,8 @@ open class AboutViewModel @Inject constructor(
     private val _isLoadingCommits = MutableStateFlow(false)
     val isLoadingCommits: StateFlow<Boolean> = _isLoadingCommits.asStateFlow()
 
+    val contributorsSnapshot: StateFlow<ContributorsSnapshot> = GitHubContributorsRepository.snapshotFlow
+
     private val _contributors = MutableStateFlow(GitHubContributorsRepository.getCachedContributors())
     val contributors: StateFlow<List<ContributorUiModel>> = _contributors.asStateFlow()
 
@@ -40,9 +46,16 @@ open class AboutViewModel @Inject constructor(
     val isLoadingContributors: StateFlow<Boolean> = _isLoadingContributors.asStateFlow()
 
     init {
+        GitHubContributorsRepository.initCache(appContext)
+        _contributors.value = GitHubContributorsRepository.getCachedSnapshot(appContext).contributors
+        viewModelScope.launch {
+            GitHubContributorsRepository.snapshotFlow.collect { snapshot ->
+                _contributors.value = snapshot.contributors
+            }
+        }
         loadChangelog(forceRefresh = false)
         loadCommits(forceRefresh = false)
-        loadContributors(forceRefresh = false)
+        loadContributors(forceRefresh = GitHubContributorsRepository.isCacheStale())
     }
 
     fun loadChangelog(forceRefresh: Boolean = false) {
@@ -77,7 +90,11 @@ open class AboutViewModel @Inject constructor(
         viewModelScope.launch {
             _isLoadingContributors.value = true
             try {
-                _contributors.value = GitHubContributorsRepository.fetchContributors(forceRefresh)
+                val snapshot = GitHubContributorsRepository.refreshSnapshot(
+                    context = appContext,
+                    forceRefresh = forceRefresh,
+                )
+                _contributors.value = snapshot.contributors
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

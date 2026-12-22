@@ -498,9 +498,27 @@ fun MochyNetworkStreamSheet(
     onPlayStream: (String) -> Unit,
     initialUrl: String = "",
     onPlayResolvedStream: ((NetworkStreamPlayPayload) -> Unit)? = null,
+    onProfileClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val appContext = remember(context) { context.applicationContext }
+    val profilePrefs = remember(appContext) {
+        appContext.getSharedPreferences("krypton_profile_prefs", Context.MODE_PRIVATE)
+    }
+    var profilePicUri by remember(profilePrefs) {
+        mutableStateOf(profilePrefs.getString("profile_pic_uri", null))
+    }
+    DisposableEffect(profilePrefs) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
+            if (key == "profile_pic_uri") {
+                profilePicUri = prefs.getString("profile_pic_uri", null)
+            }
+        }
+        profilePrefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose {
+            profilePrefs.unregisterOnSharedPreferenceChangeListener(listener)
+        }
+    }
     val scope = rememberCoroutineScope()
     val resolver = remember { NetworkStreamHostResolver.shared }
     val downloads by NetworkStreamDownloader.downloads.collectAsState()
@@ -1070,10 +1088,19 @@ fun MochyNetworkStreamSheet(
                                         activeDownloads = activeDownloads,
                                         activePlayingUri = activePlayingUri,
                                         isCurrentlyPlaying = playbackSnapshot.isPlaying,
+                                        profilePicUri = profilePicUri,
                                         urlFocusRequester = urlFocusRequester,
                                         onBack = {
                                             haptics.play(HapticCue.TAP)
                                             dismissWithMorph()
+                                        },
+                                        onProfileClick = {
+                                            haptics.play(HapticCue.TAP)
+                                            if (onProfileClick != null) {
+                                                onProfileClick()
+                                            } else {
+                                                dismissWithMorph()
+                                            }
                                         },
                                         onOpenHeadersTab = {
                                             haptics.play(HapticCue.TICK)
@@ -1764,8 +1791,10 @@ private fun StreamHomeTab(
     activeDownloads: List<NetworkDownloadItem>,
     activePlayingUri: String?,
     isCurrentlyPlaying: Boolean,
+    profilePicUri: String?,
     urlFocusRequester: FocusRequester,
     onBack: () -> Unit,
+    onProfileClick: () -> Unit,
     onOpenHeadersTab: () -> Unit,
     onOpenLibraryTab: () -> Unit,
     onSelectProtocolBadge: (String) -> Unit,
@@ -1909,6 +1938,11 @@ private fun StreamHomeTab(
                             icon = Icons.Rounded.Tune,
                             contentDescription = "Stream Engine and Headers",
                             onClick = onOpenHeadersTab,
+                        )
+
+                        NetworkStreamProfileAvatar(
+                            profilePicUri = profilePicUri,
+                            onClick = onProfileClick,
                         )
                     }
                 }
@@ -4183,6 +4217,56 @@ private fun GlassCircleButton(
             tint = Color.White.copy(alpha = 0.92f),
             modifier = Modifier.size(20.dp),
         )
+    }
+}
+
+@Composable
+private fun NetworkStreamProfileAvatar(
+    profilePicUri: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    Box(
+        modifier = modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(NS_CONTROL_GLASS)
+            .border(0.5.dp, NS_BORDER, CircleShape)
+            .bouncyPress(0.92f)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = remember { RoundedHighlight(20.dp) },
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!profilePicUri.isNullOrBlank()) {
+            val model = if (profilePicUri.contains("://")) profilePicUri else "file://$profilePicUri"
+            val request = remember(model, context) {
+                ImageRequest.Builder(context)
+                    .data(model)
+                    .crossfade(true)
+                    .build()
+            }
+            AsyncImage(
+                model = request,
+                placeholder = painterResource(id = CoreUiR.drawable.person),
+                error = painterResource(id = CoreUiR.drawable.person),
+                contentDescription = "Profile",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape),
+            )
+        } else {
+            Icon(
+                painter = painterResource(id = CoreUiR.drawable.person),
+                contentDescription = "Profile",
+                tint = Color.White.copy(alpha = 0.92f),
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 

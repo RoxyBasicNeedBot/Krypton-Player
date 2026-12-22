@@ -11,6 +11,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -18,8 +21,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -27,10 +34,12 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.RandomAccessFile
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 enum class NetworkDownloadDestination(val label: String) {
     IN_APP_CACHE("In-App"),
@@ -88,7 +97,12 @@ object NetworkStreamDownloader {
     private const val KEY_IN_APP_SOURCES = "in_app_sources"
     private const val KEY_TASKS_META = "download_tasks_meta"
     private const val MAX_HLS_SEGMENTS = 2_500
-    private const val BUFFER_BYTES = 64 * 1024
+    private const val BUFFER_BYTES = 256 * 1024
+    private const val MIN_PARALLEL_BYTES = 8L * 1024L * 1024L
+    private const val PARALLEL_CONNECTIONS_DEFAULT = 4
+    private const val PARALLEL_CONNECTIONS_THROTTLED = 8
+    private const val MAX_CHUNK_RETRIES = 6
+    private const val PROGRESS_TICK_MS = 350L
     private const val MAX_STALL_RETRIES = 6
     private const val MAX_TOTAL_RESUMES = 24
     private const val MAX_HLS_SEGMENT_RETRIES = 3
@@ -96,12 +110,33 @@ object NetworkStreamDownloader {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val metaLock = Any()
+    private val chunkLock = Any()
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
+        .dispatcher(
+            Dispatcher().apply {
+                maxRequests = 32
+                maxRequestsPerHost = 12
+            },
+        )
+        .connectionPool(ConnectionPool(12, 5, TimeUnit.MINUTES))
         .connectTimeout(25, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .followRedirects(true)
         .followSslRedirects(true)
+        .build()
+
+    // Dedicated HTTP/1.1 client so concurrent Range workers open distinct TCP sockets instead of
+    // coalescing onto one HTTP/2 stream when a CDN (e.g. tapecontent.net) throttles per connection.
+    private val parallelHttpClient: OkHttpClient = httpClient.newBuilder()
+        .protocols(listOf(Protocol.HTTP_1_1))
+        .dispatcher(
+            Dispatcher().apply {
+                maxRequests = 32
+                maxRequestsPerHost = 16
+            },
+        )
+        .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
         .build()
 
     private val _downloads = MutableStateFlow<List<NetworkDownloadItem>>(emptyList())
@@ -139,6 +174,26 @@ object NetworkStreamDownloader {
 
     private fun getTempPartFile(context: Context, fileName: String): File =
         File(getInAppCacheDir(context).apply { mkdirs() }, "$fileName.part")
+
+    private fun getChunkMetaFile(context: Context, fileName: String): File =
+        File(getInAppCacheDir(context).apply { mkdirs() }, "$fileName.part.chunks.json")
+
+    private fun getActualDownloadedBytes(context: Context, fileName: String, fallback: Long = 0L): Long {
+        val metaFile = getChunkMetaFile(context, fileName)
+        if (metaFile.isFile) {
+            val loaded = readChunkMeta(metaFile)
+            if (loaded != null) {
+                return loaded.second.sumOf { (it.current - it.start).coerceAtLeast(0L) }
+            }
+        }
+        val partFile = getTempPartFile(context, fileName)
+        return if (partFile.isFile) partFile.length() else fallback
+    }
+
+    private fun deletePartFiles(context: Context, fileName: String) {
+        runCatching { getTempPartFile(context, fileName).delete() }
+        runCatching { getChunkMetaFile(context, fileName).delete() }
+    }
 
     fun formatFileSize(bytes: Long): String {
         if (bytes < 0L) return "0 B"
@@ -253,7 +308,7 @@ object NetworkStreamDownloader {
                 .orEmpty()
 
             val persistedTasks = readTasksMeta(appContext).map { task ->
-                val partLen = getTempPartFile(appContext, task.fileName).let { if (it.isFile) it.length() else 0L }
+                val partLen = getActualDownloadedBytes(appContext, task.fileName, fallback = 0L)
                 val normalizedStatus = if (task.status == NetworkDownloadStatus.DOWNLOADING) {
                     NetworkDownloadStatus.PAUSED
                 } else {
@@ -329,7 +384,7 @@ object NetworkStreamDownloader {
         }
         droppedItems.forEach { old ->
             activeJobs.remove(old.id)?.cancel()
-            runCatching { getTempPartFile(appContext, old.fileName).delete() }
+            deletePartFiles(appContext, old.fileName)
         }
         saveTasksMeta(appContext, force = true)
         launchDownloadJob(appContext, initialItem)
@@ -343,12 +398,13 @@ object NetworkStreamDownloader {
         pausedIds.add(id)
         cancelledIds.remove(id)
         activeJobs.remove(id)?.cancel()
-        val partLen = getTempPartFile(appContext, existing.fileName).let { if (it.isFile) it.length() else existing.downloadedBytes }
+        val hasChunks = getChunkMetaFile(appContext, existing.fileName).isFile
+        val partLen = getActualDownloadedBytes(appContext, existing.fileName, fallback = existing.downloadedBytes)
         updateItem(id) {
             it.copy(
                 status = NetworkDownloadStatus.PAUSED,
                 speedBytesPerSec = 0L,
-                downloadedBytes = maxOf(it.downloadedBytes, partLen),
+                downloadedBytes = if (hasChunks) partLen else maxOf(it.downloadedBytes, partLen),
             )
         }
         saveTasksMeta(appContext, force = true)
@@ -369,8 +425,7 @@ object NetworkStreamDownloader {
 
         pausedIds.remove(id)
         cancelledIds.remove(id)
-        val partFile = getTempPartFile(appContext, existing.fileName)
-        val partBytes = if (partFile.isFile) partFile.length() else 0L
+        val partBytes = getActualDownloadedBytes(appContext, existing.fileName, fallback = 0L)
         val resumed = existing.copy(
             status = NetworkDownloadStatus.DOWNLOADING,
             speedBytesPerSec = 0L,
@@ -396,7 +451,7 @@ object NetworkStreamDownloader {
         cancelledIds.add(id)
         activeJobs.remove(id)?.cancel()
         if (context != null && existing != null) {
-            runCatching { getTempPartFile(context.applicationContext, existing.fileName).delete() }
+            deletePartFiles(context.applicationContext, existing.fileName)
         }
         updateItem(id) {
             if (it.status == NetworkDownloadStatus.DOWNLOADING || it.status == NetworkDownloadStatus.PAUSED) {
@@ -430,7 +485,7 @@ object NetworkStreamDownloader {
         }
         inAppPageUrls.remove(item.fileName)
         scope.launch {
-            runCatching { getTempPartFile(appContext, item.fileName).delete() }
+            deletePartFiles(appContext, item.fileName)
             if (item.destination == NetworkDownloadDestination.IN_APP_CACHE) {
                 removeInAppSourceMeta(appContext, item.fileName)
             }
@@ -548,17 +603,18 @@ object NetworkStreamDownloader {
                 }
             } catch (_: CancellationException) {
                 if (pausedIds.remove(id)) {
-                    val partLen = getTempPartFile(appContext, item.fileName).let { if (it.isFile) it.length() else 0L }
+                    val hasChunks = getChunkMetaFile(appContext, item.fileName).isFile
+                    val partLen = getActualDownloadedBytes(appContext, item.fileName, fallback = 0L)
                     updateItem(id) {
                         it.copy(
                             status = NetworkDownloadStatus.PAUSED,
                             speedBytesPerSec = 0L,
-                            downloadedBytes = maxOf(it.downloadedBytes, partLen),
+                            downloadedBytes = if (hasChunks) partLen else maxOf(it.downloadedBytes, partLen),
                         )
                     }
                 } else {
                     cancelledIds.remove(id)
-                    runCatching { getTempPartFile(appContext, item.fileName).delete() }
+                    deletePartFiles(appContext, item.fileName)
                     updateItem(id) {
                         it.copy(
                             status = NetworkDownloadStatus.CANCELLED,
@@ -592,6 +648,371 @@ object NetworkStreamDownloader {
 
     private class HttpAuthExpiredException(message: String) : IllegalStateException(message)
 
+    private class ConcurrencyRejectedException(message: String) : IOException(message)
+
+    private data class ChunkProgress(
+        val start: Long,
+        val end: Long,
+        @Volatile var current: Long,
+    )
+
+    private suspend fun tryDownloadParallelRanges(
+        context: Context,
+        id: String,
+        source: ResolvedStreamSource,
+        fileName: String,
+        mimeType: String,
+        destination: NetworkDownloadDestination,
+        allowPrivate: Boolean,
+        headerVariants: List<Map<String, String>>,
+    ): String? {
+        val tempFile = getTempPartFile(context, fileName)
+        val chunkMetaFile = getChunkMetaFile(context, fileName)
+        val existingChunkState = if (chunkMetaFile.isFile) readChunkMeta(chunkMetaFile) else null
+
+        val savedTotal: Long
+        var chunks: List<ChunkProgress>
+        var effectiveUrl = source.url
+        var activeVariantIdx = 0
+        var workerCountUsed = 0
+
+        if (existingChunkState != null && tempFile.isFile && tempFile.length() == existingChunkState.first) {
+            savedTotal = existingChunkState.first
+            chunks = existingChunkState.second
+            workerCountUsed = chunks.size
+        } else {
+            if (existingChunkState != null) {
+                runCatching { chunkMetaFile.delete() }
+            }
+            // Respect existing non-parallel partial downloads by falling through to single-stream resume.
+            if (tempFile.isFile && tempFile.length() > 0L) return null
+
+            var probeTotal = -1L
+            var supportsRange = false
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val headers = headerVariants[activeVariantIdx.coerceIn(0, headerVariants.lastIndex)]
+                val probeReq = Request.Builder()
+                    .url(source.url)
+                    .get()
+                    .apply { headers.forEach { (k, v) -> header(k, v) } }
+                    .header("Range", "bytes=0-1023")
+                    .build()
+
+                val outcome = try {
+                    httpClient.newCall(probeReq).execute().use { resp ->
+                        if (resp.code == 401 || resp.code == 403) {
+                            if (activeVariantIdx < headerVariants.lastIndex) {
+                                activeVariantIdx++
+                                return@use "retry_variant"
+                            }
+                            throw HttpAuthExpiredException("Server returned HTTP ${resp.code} (link may have expired — tap Retry)")
+                        }
+                        if (resp.code != 206) {
+                            return@use "no_range"
+                        }
+                        val finalUrl = resp.request.url.toString()
+                        val ct = resp.header("Content-Type")
+                        val cd = resp.header("Content-Disposition")
+                        if (StreamSecurityGuard.inspectRequestUrl(finalUrl, blockPrivateNetwork = !allowPrivate).isBlocked ||
+                            StreamSecurityGuard.isDangerousPayloadResponse(ct, cd, finalUrl)
+                        ) {
+                            throw SecurityException("Blocked unsafe or non-video response")
+                        }
+                        val cr = resp.header("Content-Range") ?: return@use "no_range"
+                        val totalFromRange = cr.substringAfter('/', "").toLongOrNull() ?: return@use "no_range"
+                        val body = resp.body ?: return@use "no_range"
+                        val probeBytes = body.bytes()
+                        if (probeBytes.isNotEmpty()) {
+                            val verdict = StreamMediaVerifier.inspectMagicHeader(
+                                prefix = probeBytes.copyOf(minOf(probeBytes.size, 512)),
+                                contentType = ct,
+                                url = finalUrl,
+                                allowPrivateNetwork = allowPrivate,
+                            )
+                            if (verdict is MagicHeaderVerdict.Blocked) {
+                                throw SecurityException(verdict.reason)
+                            }
+                        }
+                        effectiveUrl = finalUrl
+                        probeTotal = totalFromRange
+                        supportsRange = totalFromRange >= MIN_PARALLEL_BYTES
+                        "ok"
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: SecurityException) {
+                    throw e
+                } catch (e: HttpAuthExpiredException) {
+                    throw e
+                } catch (_: IOException) {
+                    return null
+                }
+
+                if (outcome == "retry_variant") continue
+                break
+            }
+
+            if (!supportsRange || probeTotal < MIN_PARALLEL_BYTES) return null
+
+            val lowerUrl = effectiveUrl.lowercase()
+            val isPerConnThrottledCdn = "tapecontent" in lowerUrl ||
+                "streamtape" in lowerUrl ||
+                "scdn.st" in lowerUrl ||
+                "stape." in lowerUrl ||
+                "strtape" in lowerUrl
+            val workerCount = if (isPerConnThrottledCdn) PARALLEL_CONNECTIONS_THROTTLED else PARALLEL_CONNECTIONS_DEFAULT
+            workerCountUsed = workerCount
+            val baseChunkSize = probeTotal / workerCount
+            val builtChunks = ArrayList<ChunkProgress>(workerCount)
+            var cursor = 0L
+            for (i in 0 until workerCount) {
+                val end = if (i == workerCount - 1) probeTotal - 1L else (cursor + baseChunkSize - 1L)
+                builtChunks.add(ChunkProgress(start = cursor, end = end, current = cursor))
+                cursor = end + 1L
+            }
+            tempFile.parentFile?.mkdirs()
+            RandomAccessFile(tempFile, "rw").use { it.setLength(probeTotal) }
+            savedTotal = probeTotal
+            chunks = builtChunks
+            saveChunkMeta(chunkMetaFile, savedTotal, chunks)
+        }
+
+        val workerSource = if (effectiveUrl != source.url) source.copy(url = effectiveUrl) else source
+        val activeHeaders = headerVariants[activeVariantIdx.coerceIn(0, headerVariants.lastIndex)]
+        val initialDone = chunks.sumOf { (it.current - it.start).coerceAtLeast(0L) }
+        val totalDownloaded = AtomicLong(initialDone)
+        val bytesSinceTick = AtomicLong(0L)
+        var completed = false
+
+        try {
+            var attemptChunks = chunks
+            var allowStepDown = workerCountUsed > PARALLEL_CONNECTIONS_DEFAULT
+            while (true) {
+                try {
+                    coroutineScope {
+                        val ticker = launch {
+                            var lastTickMs = System.currentTimeMillis()
+                            var smoothedSpeed = 0L
+                            while (isActive) {
+                                delay(PROGRESS_TICK_MS)
+                                val now = System.currentTimeMillis()
+                                val elapsedSec = ((now - lastTickMs).coerceAtLeast(1L)) / 1000.0
+                                val chunkBytes = bytesSinceTick.getAndSet(0L)
+                                lastTickMs = now
+                                val instantSpeed = (chunkBytes / elapsedSec).toLong()
+                                smoothedSpeed = if (smoothedSpeed == 0L) instantSpeed else (instantSpeed * 0.65 + smoothedSpeed * 0.35).toLong()
+                                val done = totalDownloaded.get().coerceAtMost(savedTotal)
+                                updateItem(id) {
+                                    it.copy(
+                                        downloadedBytes = done,
+                                        totalBytes = savedTotal,
+                                        speedBytesPerSec = smoothedSpeed,
+                                    )
+                                }
+                                saveChunkMeta(chunkMetaFile, savedTotal, attemptChunks)
+                                saveTasksMeta(context)
+                            }
+                        }
+
+                        try {
+                            attemptChunks.filter { it.current <= it.end }.map { chunk ->
+                                async(Dispatchers.IO) {
+                                    downloadChunkWorker(
+                                        source = workerSource,
+                                        tempFile = tempFile,
+                                        headers = activeHeaders,
+                                        chunk = chunk,
+                                        allowPrivate = allowPrivate,
+                                        totalDownloaded = totalDownloaded,
+                                        bytesSinceTick = bytesSinceTick,
+                                    )
+                                }
+                            }.awaitAll()
+                        } finally {
+                            ticker.cancel()
+                        }
+                    }
+                    chunks = attemptChunks
+                    break
+                } catch (_: ConcurrencyRejectedException) {
+                    if (allowStepDown) {
+                        allowStepDown = false
+                        // Step down cleanly from 8 to 4 fresh HTTP/1.1 sockets before falling back to single stream.
+                        val fallbackWorkers = PARALLEL_CONNECTIONS_DEFAULT
+                        val baseChunkSize = savedTotal / fallbackWorkers
+                        val rebuilt = ArrayList<ChunkProgress>(fallbackWorkers)
+                        var cursor = 0L
+                        for (i in 0 until fallbackWorkers) {
+                            val end = if (i == fallbackWorkers - 1) savedTotal - 1L else (cursor + baseChunkSize - 1L)
+                            rebuilt.add(ChunkProgress(start = cursor, end = end, current = cursor))
+                            cursor = end + 1L
+                        }
+                        attemptChunks = rebuilt
+                        chunks = rebuilt
+                        totalDownloaded.set(0L)
+                        bytesSinceTick.set(0L)
+                        saveChunkMeta(chunkMetaFile, savedTotal, rebuilt)
+                        continue
+                    }
+                    // Host rejected parallel Range sockets — fall back cleanly to 1 connection.
+                    deletePartFiles(context, fileName)
+                    return null
+                }
+            }
+
+            if (chunks.any { it.current <= it.end }) {
+                throw IOException("Incomplete parallel download")
+            }
+            completed = true
+            runCatching { chunkMetaFile.delete() }
+            val finalDone = totalDownloaded.get().coerceAtMost(savedTotal)
+            updateItem(id) {
+                it.copy(downloadedBytes = finalDone, totalBytes = savedTotal)
+            }
+            return finalizeToDestination(context, tempFile, fileName, mimeType, destination)
+        } finally {
+            if (!completed && !cancelledIds.contains(id)) {
+                saveChunkMeta(chunkMetaFile, savedTotal, chunks)
+            }
+        }
+    }
+
+    private suspend fun downloadChunkWorker(
+        source: ResolvedStreamSource,
+        tempFile: File,
+        headers: Map<String, String>,
+        chunk: ChunkProgress,
+        allowPrivate: Boolean,
+        totalDownloaded: AtomicLong,
+        bytesSinceTick: AtomicLong,
+    ) {
+        var retries = 0
+        while (chunk.current <= chunk.end) {
+            currentCoroutineContext().ensureActive()
+            val req = Request.Builder()
+                .url(source.url)
+                .get()
+                .apply { headers.forEach { (k, v) -> header(k, v) } }
+                .header("Range", "bytes=${chunk.current}-${chunk.end}")
+                .build()
+
+            var bytesThisTry = 0L
+            try {
+                parallelHttpClient.newCall(req).execute().use { resp ->
+                    if (resp.code == 403 || resp.code == 429 || resp.code == 503 || resp.code == 200) {
+                        throw ConcurrencyRejectedException("Parallel Range rejected (HTTP ${resp.code})")
+                    }
+                    if (resp.code == 408 || resp.code in 500..599) {
+                        throw IOException("Chunk HTTP ${resp.code}")
+                    }
+                    if (resp.code != 206) {
+                        throw IOException("Unexpected chunk HTTP ${resp.code}")
+                    }
+                    val finalUrl = resp.request.url.toString()
+                    val ct = resp.header("Content-Type")
+                    val cd = resp.header("Content-Disposition")
+                    if (StreamSecurityGuard.inspectRequestUrl(finalUrl, blockPrivateNetwork = !allowPrivate).isBlocked ||
+                        StreamSecurityGuard.isDangerousPayloadResponse(ct, cd, finalUrl)
+                    ) {
+                        throw SecurityException("Blocked unsafe or non-video response")
+                    }
+                    val body = resp.body ?: throw IOException("Empty chunk body")
+                    RandomAccessFile(tempFile, "rw").use { raf ->
+                        raf.seek(chunk.current)
+                        body.byteStream().use { input ->
+                            val buffer = ByteArray(BUFFER_BYTES)
+                            while (chunk.current <= chunk.end) {
+                                currentCoroutineContext().ensureActive()
+                                val remaining = (chunk.end - chunk.current + 1L)
+                                val toRead = minOf(buffer.size.toLong(), remaining).toInt()
+                                val read = input.read(buffer, 0, toRead)
+                                if (read <= 0) break
+                                raf.write(buffer, 0, read)
+                                chunk.current += read
+                                bytesThisTry += read
+                                totalDownloaded.addAndGet(read.toLong())
+                                bytesSinceTick.addAndGet(read.toLong())
+                            }
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SecurityException) {
+                throw e
+            } catch (e: ConcurrencyRejectedException) {
+                throw e
+            } catch (e: IOException) {
+                if (bytesThisTry > 0L) {
+                    retries = 0
+                    delay(450L)
+                } else if (retries < MAX_CHUNK_RETRIES) {
+                    retries++
+                    delay(minOf(4_000L, 650L * retries))
+                } else {
+                    throw e
+                }
+                continue
+            }
+
+            if (chunk.current <= chunk.end) {
+                if (bytesThisTry > 0L) {
+                    retries = 0
+                    delay(350L)
+                } else if (retries < MAX_CHUNK_RETRIES) {
+                    retries++
+                    delay(minOf(4_000L, 650L * retries))
+                } else {
+                    throw IOException("Chunk stalled at ${chunk.current}/${chunk.end}")
+                }
+            }
+        }
+    }
+
+    private fun saveChunkMeta(file: File, totalBytes: Long, chunks: List<ChunkProgress>) = synchronized(chunkLock) {
+        runCatching {
+            val arr = JSONArray()
+            chunks.forEach { c ->
+                arr.put(
+                    JSONObject().apply {
+                        put("start", c.start)
+                        put("end", c.end)
+                        put("current", c.current)
+                    },
+                )
+            }
+            val root = JSONObject().apply {
+                put("totalBytes", totalBytes)
+                put("chunks", arr)
+            }
+            file.parentFile?.mkdirs()
+            file.writeText(root.toString())
+        }
+    }
+
+    private fun readChunkMeta(file: File): Pair<Long, List<ChunkProgress>>? = synchronized(chunkLock) {
+        runCatching {
+            val root = JSONObject(file.readText())
+            val total = root.optLong("totalBytes", -1L)
+            val arr = root.optJSONArray("chunks") ?: return null
+            if (total < MIN_PARALLEL_BYTES || arr.length() == 0) return null
+            val list = ArrayList<ChunkProgress>(arr.length())
+            var expectedStart = 0L
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: return null
+                val start = obj.optLong("start", -1L)
+                val end = obj.optLong("end", -1L)
+                val current = obj.optLong("current", -1L)
+                if (start != expectedStart || end < start || current < start || current > end + 1L) return null
+                list.add(ChunkProgress(start = start, end = end, current = current))
+                expectedStart = end + 1L
+            }
+            if (expectedStart != total) return null
+            total to list
+        }.getOrNull()
+    }
+
     private suspend fun downloadProgressive(
         context: Context,
         id: String,
@@ -601,8 +1022,19 @@ object NetworkStreamDownloader {
         destination: NetworkDownloadDestination,
         allowPrivate: Boolean,
     ): String {
-        val tempFile = getTempPartFile(context, fileName)
         val headerVariants = buildDownloadHeaderVariants(source.headers, source.url)
+        tryDownloadParallelRanges(
+            context = context,
+            id = id,
+            source = source,
+            fileName = fileName,
+            mimeType = mimeType,
+            destination = destination,
+            allowPrivate = allowPrivate,
+            headerVariants = headerVariants,
+        )?.let { return it }
+
+        val tempFile = getTempPartFile(context, fileName)
         var variantIndex = 0
         var downloaded = if (tempFile.isFile) tempFile.length() else 0L
         var total = -1L
@@ -611,12 +1043,14 @@ object NetworkStreamDownloader {
         var totalResumes = 0
         var lastTickMs = System.currentTimeMillis()
         var bytesSinceTick = 0L
+        var smoothedSpeed = 0L
         var outStream: FileOutputStream? = null
 
         fun openOrResetStream(append: Boolean): FileOutputStream {
             runCatching { outStream?.close() }
             if (!append) {
                 runCatching { tempFile.delete() }
+                runCatching { getChunkMetaFile(context, fileName).delete() }
                 downloaded = 0L
                 checkedMagic = false
             }
@@ -733,16 +1167,17 @@ object NetworkStreamDownloader {
                                 bytesSinceTick += read
 
                                 val now = System.currentTimeMillis()
-                                if (now - lastTickMs >= 250L || (total > 0L && downloaded >= total)) {
+                                if (now - lastTickMs >= PROGRESS_TICK_MS || (total > 0L && downloaded >= total)) {
                                     val elapsedSec = ((now - lastTickMs).coerceAtLeast(1L)) / 1000.0
-                                    val speed = (bytesSinceTick / elapsedSec).toLong()
+                                    val instantSpeed = (bytesSinceTick / elapsedSec).toLong()
+                                    smoothedSpeed = if (smoothedSpeed == 0L) instantSpeed else (instantSpeed * 0.65 + smoothedSpeed * 0.35).toLong()
                                     lastTickMs = now
                                     bytesSinceTick = 0L
                                     updateItem(id) {
                                         it.copy(
                                             downloadedBytes = downloaded,
                                             totalBytes = total,
-                                            speedBytesPerSec = speed,
+                                            speedBytesPerSec = smoothedSpeed,
                                         )
                                     }
                                     saveTasksMeta(context)

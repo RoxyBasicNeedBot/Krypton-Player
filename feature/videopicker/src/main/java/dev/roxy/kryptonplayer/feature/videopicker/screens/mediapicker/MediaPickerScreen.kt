@@ -1855,6 +1855,10 @@ internal fun MediaPickerScreen(
         NetworkUrlDialog(
             onDismiss = { showUrlDialog = false },
             onDone = { onPlayVideo(it.trim().toUri()) },
+            onProfileClick = {
+                showUrlDialog = false
+                onSettingsClick()
+            },
         )
     }
 
@@ -2236,10 +2240,12 @@ private fun DeleteConfirmationDialog(
 private fun NetworkUrlDialog(
     onDismiss: () -> Unit,
     onDone: (String) -> Unit,
+    onProfileClick: (() -> Unit)? = null,
 ) {
     MochyNetworkStreamSheet(
         onDismiss = onDismiss,
         onPlayStream = onDone,
+        onProfileClick = onProfileClick,
     )
 }
 

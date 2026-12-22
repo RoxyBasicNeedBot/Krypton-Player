@@ -95,6 +95,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -157,6 +158,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.airbnb.lottie.compose.LottieConstants
 import dev.roxy.kryptonplayer.core.data.update.AppUpdateInfo
 import dev.roxy.kryptonplayer.core.data.update.UpdateState
@@ -186,7 +189,9 @@ import dev.roxy.kryptonplayer.feature.settings.R as SettingsR
 import dev.roxy.kryptonplayer.settings.HubUserStatsSummary
 import dev.roxy.kryptonplayer.settings.Setting
 import dev.roxy.kryptonplayer.settings.contributors.ContributorUiModel
+import dev.roxy.kryptonplayer.settings.contributors.ContributorsSnapshot
 import dev.roxy.kryptonplayer.settings.contributors.GitHubContributorsRepository
+import dev.roxy.kryptonplayer.settings.contributors.MochyContributorsSheetBody
 import dev.roxy.kryptonplayer.settings.navigation.aboutPreferencesNavigationRoute
 import dev.roxy.kryptonplayer.settings.navigation.appearancePreferencesNavigationRoute
 import dev.roxy.kryptonplayer.settings.navigation.audioPreferencesNavigationRoute
@@ -308,13 +313,18 @@ fun MochyHubContent(
     var showEditProfileDialog by rememberSaveable { mutableStateOf(false) }
     var showContributorsSheet by rememberSaveable { mutableStateOf(false) }
     var showSupportSheet by rememberSaveable { mutableStateOf(false) }
-    var contributors by remember { mutableStateOf(GitHubContributorsRepository.getCachedContributors()) }
-    var isLoadingContributors by remember { mutableStateOf(contributors.isEmpty()) }
+    val contributorsSnapshot by GitHubContributorsRepository.snapshotFlow.collectAsState()
+    val contributors = contributorsSnapshot.contributors
+    var isLoadingContributors by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        if (contributors.isEmpty()) isLoadingContributors = true
-        contributors = GitHubContributorsRepository.fetchContributors(forceRefresh = false)
-        isLoadingContributors = false
+        GitHubContributorsRepository.initCache(context)
+        isLoadingContributors = GitHubContributorsRepository.isCacheStale()
+        try {
+            GitHubContributorsRepository.refreshSnapshot(context = context, forceRefresh = false)
+        } finally {
+            isLoadingContributors = false
+        }
     }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -365,6 +375,14 @@ fun MochyHubContent(
 
     if (showContributorsSheet) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        LaunchedEffect(Unit) {
+            isLoadingContributors = true
+            try {
+                GitHubContributorsRepository.refreshSnapshot(context = context, forceRefresh = true)
+            } finally {
+                isLoadingContributors = false
+            }
+        }
         ModalBottomSheet(
             onDismissRequest = { showContributorsSheet = false },
             sheetState = sheetState,
@@ -373,13 +391,16 @@ fun MochyHubContent(
         ) {
             HubContributorsBottomSheetContent(
                 developerName = developerName,
-                contributors = contributors,
+                snapshot = contributorsSnapshot,
                 isLoadingContributors = isLoadingContributors,
                 onRefreshContributors = {
                     scope.launch {
                         isLoadingContributors = true
-                        contributors = GitHubContributorsRepository.fetchContributors(forceRefresh = true)
-                        isLoadingContributors = false
+                        try {
+                            GitHubContributorsRepository.refreshSnapshot(context = context, forceRefresh = true)
+                        } finally {
+                            isLoadingContributors = false
+                        }
                     }
                 },
                 onOpenAbout = {
@@ -1460,22 +1481,24 @@ private fun KryptonProfileIdCardFront(
                                 modifier = Modifier.size(unit * 42f),
                             )
                         }
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(unit * 2f)
-                                .size(unit * 24f)
-                                .clip(CircleShape)
-                                .background(Color.White)
-                                .border(1.5.dp, MochyV10Tokens.IdCardSurface, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painter = painterResource(id = SettingsR.drawable.mochy10_add),
-                                contentDescription = "Change Profile Photo",
-                                tint = Color.Black,
-                                modifier = Modifier.size(unit * 13f),
-                            )
+                        if (profilePicUri.isNullOrBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(unit * 2f)
+                                    .size(unit * 24f)
+                                    .clip(CircleShape)
+                                    .background(Color.White)
+                                    .border(1.5.dp, MochyV10Tokens.IdCardSurface, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = SettingsR.drawable.mochy10_add),
+                                    contentDescription = "Add Profile Photo",
+                                    tint = Color.Black,
+                                    modifier = Modifier.size(unit * 13f),
+                                )
+                            }
                         }
                     }
 
@@ -2335,19 +2358,14 @@ private fun HubDeveloperFanCard(
         animationSpec = spring(dampingRatio = 0.55f, stiffness = 420f),
         label = "dev_card_spread",
     )
+    val context = LocalContext.current
     val avatars = remember(contributors) {
         if (contributors.isNotEmpty()) {
-            contributors.take(4)
+            contributors
+                .sortedWith(compareByDescending<ContributorUiModel> { it.isLeadDev }.thenByDescending { it.contributions })
+                .take(4)
         } else {
-            listOf(
-                ContributorUiModel(
-                    login = "RoxyBasicNeedBot",
-                    avatarUrl = "https://github.com/RoxyBasicNeedBot.png?size=160",
-                    profileUrl = "https://github.com/RoxyBasicNeedBot",
-                    contributions = 1,
-                    isLeadDev = true,
-                ),
-            )
+            GitHubContributorsRepository.fallbackContributors()
         }
     }
     val face = 30.dp
@@ -2385,8 +2403,21 @@ private fun HubDeveloperFanCard(
                         .border(1.5.dp, MochyV10Tokens.PageCard, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
+                    val initial = contributor.login.firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+                    Text(
+                        text = initial,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White.copy(alpha = 0.78f),
+                    )
+                    val request = remember(contributor.avatarUrl, context) {
+                        ImageRequest.Builder(context)
+                            .data(contributor.avatarUrl)
+                            .crossfade(true)
+                            .build()
+                    }
                     AsyncImage(
-                        model = contributor.avatarUrl,
+                        model = request,
                         placeholder = if (contributor.isLeadDev) painterResource(id = R.drawable.dev_profile) else null,
                         error = if (contributor.isLeadDev) painterResource(id = R.drawable.dev_profile) else null,
                         contentDescription = contributor.login,
@@ -3157,7 +3188,7 @@ private fun HubEditProfileDialog(
 @Composable
 private fun HubContributorsBottomSheetContent(
     developerName: String,
-    contributors: List<ContributorUiModel>,
+    snapshot: ContributorsSnapshot,
     isLoadingContributors: Boolean,
     onRefreshContributors: () -> Unit,
     onOpenAbout: () -> Unit,
@@ -3165,504 +3196,19 @@ private fun HubContributorsBottomSheetContent(
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
-    var selectedLogin by rememberSaveable { mutableStateOf<String?>(null) }
-    val leadContributor = remember(contributors) {
-        contributors.firstOrNull { it.isLeadDev }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .fillMaxHeight(0.86f)
-            .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MochiSettingsColors.Stage,
-                    border = BorderStroke(0.75.dp, MochyV10Tokens.Border),
-                    modifier = Modifier.size(42.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        LottieStickerImage(
-                            resId = R.raw.github,
-                            size = 26.dp,
-                            iterations = LottieConstants.IterateForever,
-                            speed = 0.85f,
-                            contentDescription = null,
-                        )
-                    }
-                }
-                Column {
-                    Text(
-                        text = "Lead Dev & Contributors",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                    )
-                    Text(
-                        text = "Live GitHub contributors & open-source craft",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.70f),
-                    )
-                }
-            }
-
-            IconButton(
-                onClick = onRefreshContributors,
-                enabled = !isLoadingContributors,
-                modifier = Modifier.testTag("hub_sheet_refresh_contributors"),
-            ) {
-                if (isLoadingContributors) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = Color.White,
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "Refresh Contributors",
-                        tint = Color.White.copy(alpha = 0.85f),
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-        }
-
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(bottom = 4.dp),
-        ) {
-            item(key = "sheet_lead_spotlight") {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MochyV10Tokens.PageCard,
-                    border = BorderStroke(0.75.dp, MochyV10Tokens.Border),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        AsyncImage(
-                            model = leadContributor?.avatarUrl
-                                ?: "https://github.com/RoxyBasicNeedBot.png?size=160",
-                            placeholder = painterResource(id = R.drawable.dev_profile),
-                            error = painterResource(id = R.drawable.dev_profile),
-                            contentDescription = developerName,
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(CircleShape)
-                                .border(0.75.dp, MochyV10Tokens.Border, CircleShape),
-                            contentScale = ContentScale.Crop,
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Text(
-                                    text = developerName,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MochiSettingsColors.TextPrimary,
-                                )
-                                LottieStickerImage(
-                                    resId = R.raw.anim_verified_badge,
-                                    size = 16.dp,
-                                    iterations = LottieConstants.IterateForever,
-                                    speed = 0.85f,
-                                    contentDescription = "Verified",
-                                )
-                                HubMetaPill(text = "CREATOR & LEAD")
-                            }
-                            Text(
-                                text = "@RoxyBasicNeedBot • Core Engine, AMOLED UI, Telegram Cloud & libmpv Architecture",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MochiSettingsColors.TextSecondary,
-                            )
-                            if (leadContributor != null) {
-                                val count = leadContributor.contributions
-                                HubMetaPill(
-                                    text = if (count == 1) "1 commit" else "$count commits",
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            item(key = "sheet_contributors_header") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 2.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = "Our Contributors",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                    )
-                    if (contributors.isNotEmpty()) {
-                        HubMetaPill(text = "${contributors.size} ranked")
-                    }
-                }
-            }
-
-            if (isLoadingContributors && contributors.isEmpty()) {
-                item(key = "sheet_contributors_loading") {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MochyV10Tokens.PageCard,
-                        border = BorderStroke(0.75.dp, MochyV10Tokens.Border),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = MochiSettingsColors.AccentWhite,
-                            )
-                            Text(
-                                text = "Loading contributors from GitHub…",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MochiSettingsColors.TextSecondary,
-                            )
-                        }
-                    }
-                }
-            } else {
-                itemsIndexed(
-                    items = contributors,
-                    key = { _, contributor -> contributor.login },
-                ) { index, contributor ->
-                    val rank = index + 1
-                    val isSelected = selectedLogin == contributor.login
-                    HubExpandableContributorCard(
-                        rank = rank,
-                        contributor = contributor,
-                        isExpanded = isSelected,
-                        onToggleExpand = {
-                            selectedLogin = if (isSelected) null else contributor.login
-                        },
-                        onOpenProfileExplicit = {
-                            openHubUrlSafely(uriHandler, contributor.profileUrl, context)
-                        },
-                    )
-                }
-            }
-
-            item(key = "sheet_open_source_foundations") {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MochyV10Tokens.PageCard,
-                    border = BorderStroke(0.75.dp, MochyV10Tokens.Border),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                painter = painterResource(id = SettingsR.drawable.mochy10_license),
-                                contentDescription = null,
-                                tint = MochiSettingsColors.TextPrimary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = "Open-Source Foundations",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MochiSettingsColors.TextPrimary,
-                            )
-                        }
-                        ContributorCreditRow(
-                            name = "Mochy Music v10.4.0 (GPL-3.0)",
-                            role = "Hub layout, ID card, dot-grid header & vector icons by realidkroo/Mochy-Music",
-                        )
-                        ContributorCreditRow(
-                            name = "libmpv & mpvRx Engine",
-                            role = "Hardware/Vulkan 4K HDR pipeline, GLSL shaders & libass subtitles",
-                        )
-                        ContributorCreditRow(
-                            name = "FFmpeg & Next Player UI",
-                            role = "Multi-format software/hardware decoding & Compose player shell",
-                        )
-                        ContributorCreditRow(
-                            name = "TDLib (Telegram Database Library)",
-                            role = "Zero-lag Telegram Cloud streaming & Watch Party sync",
-                        )
-                        ContributorCreditRow(
-                            name = "Jetpack Compose & Liquid Glass",
-                            role = "Pure AMOLED obsidian UI & real-time GPU backdrop blur",
-                        )
-                    }
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 2.dp, bottom = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            OutlinedButton(
-                onClick = onOpenAbout,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(0.75.dp, MochyV10Tokens.Border),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MochiSettingsColors.TextPrimary),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(44.dp),
-            ) {
-                Text(
-                    text = "About & Licenses",
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Button(
-                onClick = onClose,
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.White,
-                    contentColor = Color.Black,
-                ),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(44.dp),
-            ) {
-                Text("Done", fontWeight = FontWeight.Bold)
-            }
-        }
-    }
-}
-
-@Composable
-private fun HubExpandableContributorCard(
-    rank: Int,
-    contributor: ContributorUiModel,
-    isExpanded: Boolean,
-    onToggleExpand: () -> Unit,
-    onOpenProfileExplicit: () -> Unit,
-) {
-    val commitText = if (contributor.contributions == 1) {
-        "1 commit"
-    } else {
-        "${contributor.contributions} commits"
-    }
-
-    Surface(
-        onClick = onToggleExpand,
-        shape = RoundedCornerShape(18.dp),
-        color = if (isExpanded) MochiSettingsColors.CardElevated else MochyV10Tokens.PageCard,
-        border = BorderStroke(
-            width = 0.75.dp,
-            color = if (isExpanded) Color(0xFF3E4250) else MochyV10Tokens.Border,
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("hub_sheet_contributor_${contributor.login}"),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                HubContributorAvatar(
-                    contributor = contributor,
-                    sizeDp = 42,
-                )
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = "@${contributor.login}",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        if (contributor.isLeadDev) {
-                            HubMetaPill(text = "Lead")
-                        }
-                    }
-                    HubMetaPill(text = "#$rank · $commitText")
-                }
-
-                Icon(
-                    imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = if (isExpanded) "Collapse details" else "Expand details",
-                    tint = Color.White.copy(alpha = 0.72f),
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-
-            AnimatedVisibility(
-                visible = isExpanded,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    HorizontalDivider(
-                        thickness = 0.6.dp,
-                        color = MochiSettingsColors.Divider,
-                    )
-                    Text(
-                        text = if (contributor.isLeadDev) {
-                            "Lead Developer & Core Architect — Ranked #$rank on RoxyBasicNeedBot/Krypton-Player with $commitText."
-                        } else {
-                            "Open-Source Community Contributor — Ranked #$rank on RoxyBasicNeedBot/Krypton-Player with $commitText."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MochiSettingsColors.TextSecondary,
-                    )
-                    OutlinedButton(
-                        onClick = onOpenProfileExplicit,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(0.75.dp, MochyV10Tokens.Border),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MochiSettingsColors.TextPrimary),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(40.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.OpenInBrowser,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Open GitHub Profile",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HubContributorAvatar(
-    contributor: ContributorUiModel,
-    sizeDp: Int,
-) {
-    val initial = contributor.login.firstOrNull()?.uppercaseChar()?.toString() ?: "?"
-    Box(
-        modifier = Modifier
-            .size(sizeDp.dp)
-            .clip(CircleShape)
-            .background(MochiSettingsColors.IconBadge)
-            .border(0.75.dp, MochyV10Tokens.Border, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = initial,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = Color.White.copy(alpha = 0.80f),
-        )
-        AsyncImage(
-            model = contributor.avatarUrl,
-            placeholder = if (contributor.isLeadDev) painterResource(id = R.drawable.dev_profile) else null,
-            error = if (contributor.isLeadDev) painterResource(id = R.drawable.dev_profile) else null,
-            contentDescription = "@${contributor.login}",
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop,
-        )
-    }
-}
-
-@Composable
-private fun HubMetaPill(text: String) {
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = MochiSettingsColors.Row,
-        border = BorderStroke(0.6.dp, MochyV10Tokens.Border),
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = MochiSettingsColors.TextPrimary.copy(alpha = 0.88f),
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp),
-        )
-    }
-}
-
-@Composable
-private fun ContributorCreditRow(
-    name: String,
-    role: String,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            text = name,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = Color.White,
-        )
-        Text(
-            text = role,
-            style = MaterialTheme.typography.bodySmall,
-            color = Color.White.copy(alpha = 0.68f),
-        )
-    }
+    MochyContributorsSheetBody(
+        developerName = developerName,
+        snapshot = snapshot,
+        isLoading = isLoadingContributors,
+        onRefresh = onRefreshContributors,
+        onOpenUrl = { url -> openHubUrlSafely(uriHandler, url, context) },
+        onClose = onClose,
+        refreshTestTag = "hub_sheet_refresh_contributors",
+        contributorTagPrefix = "hub_sheet_contributor",
+        secondaryActionLabel = "About & Licenses",
+        onSecondaryAction = onOpenAbout,
+        includeCreditsSection = true,
+    )
 }
 
 private fun openHubUrlSafely(

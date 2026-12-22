@@ -155,6 +155,13 @@ import dev.roxy.kryptonplayer.core.ui.liquidglass.rememberBackdrop
 import dev.roxy.kryptonplayer.core.ui.preview.DayNightPreview
 import dev.roxy.kryptonplayer.core.ui.theme.KryptonPlayerTheme
 import dev.roxy.kryptonplayer.settings.contributors.ContributorUiModel
+import dev.roxy.kryptonplayer.settings.contributors.ContributorsSnapshot
+import dev.roxy.kryptonplayer.settings.contributors.MochyAboutGroupedCard
+import dev.roxy.kryptonplayer.settings.contributors.MochyAboutPersonRow
+import dev.roxy.kryptonplayer.settings.contributors.MochyAboutSectionHeader
+import dev.roxy.kryptonplayer.settings.contributors.MochyContributorsSheetBody
+import dev.roxy.kryptonplayer.settings.contributors.formatContributorCommitCount
+import dev.roxy.kryptonplayer.settings.contributors.formatContributorsStatusSubtitle
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -200,7 +207,8 @@ fun AboutScreen(
     val isLoadingChangelog by viewModel.isLoadingChangelog.collectAsStateWithLifecycle()
     val gitHubCommits by viewModel.gitHubCommits.collectAsStateWithLifecycle()
     val isLoadingCommits by viewModel.isLoadingCommits.collectAsStateWithLifecycle()
-    val contributors by viewModel.contributors.collectAsStateWithLifecycle()
+    val contributorsSnapshot by viewModel.contributorsSnapshot.collectAsStateWithLifecycle()
+    val contributors = contributorsSnapshot.contributors
     val isLoadingContributors by viewModel.isLoadingContributors.collectAsStateWithLifecycle()
 
     var showUpdateDialog by remember { mutableStateOf(false) }
@@ -461,9 +469,13 @@ fun AboutScreen(
         }
     }
 
-    // Community Contributors Modal Bottom Sheet
+    // Community Contributors Modal Bottom Sheet (Mochi v10.4.0 AboutSheet layout)
     if (showContributorsSheet) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val developerName = stringResource(id = R.string.app_developer)
+        LaunchedEffect(Unit) {
+            viewModel.loadContributors(forceRefresh = true)
+        }
         ModalBottomSheet(
             onDismissRequest = { showContributorsSheet = false },
             sheetState = sheetState,
@@ -471,7 +483,8 @@ fun AboutScreen(
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         ) {
             AboutContributorsSheetContent(
-                contributors = contributors,
+                developerName = developerName,
+                snapshot = contributorsSnapshot,
                 isLoading = isLoadingContributors,
                 onRefresh = { viewModel.loadContributors(forceRefresh = true) },
                 onClose = {
@@ -656,17 +669,17 @@ fun AboutScreen(
                             )
 
                             AboutContributorsExpandableCard(
-                                contributors = contributors,
+                                developerName = stringResource(id = R.string.app_developer),
+                                snapshot = contributorsSnapshot,
                                 isLoading = isLoadingContributors,
                                 expanded = contributorsExpanded,
                                 onToggleExpand = {
                                     val next = !contributorsExpanded
                                     contributorsExpanded = next
-                                    if (next) viewModel.loadContributors(forceRefresh = false)
+                                    if (next) viewModel.loadContributors(forceRefresh = true)
                                 },
                                 onRefresh = { viewModel.loadContributors(forceRefresh = true) },
                                 onOpenAllSheet = {
-                                    viewModel.loadContributors(forceRefresh = false)
                                     showContributorsSheet = true
                                 },
                                 onOpenProfile = { url -> uriHandler.openUriOrToast(url, context) },
@@ -1092,7 +1105,8 @@ private fun AboutIdentityCard(
 
 @Composable
 private fun AboutContributorsExpandableCard(
-    contributors: List<ContributorUiModel>,
+    developerName: String,
+    snapshot: ContributorsSnapshot,
     isLoading: Boolean,
     expanded: Boolean,
     onToggleExpand: () -> Unit,
@@ -1100,12 +1114,25 @@ private fun AboutContributorsExpandableCard(
     onOpenAllSheet: () -> Unit,
     onOpenProfile: (String) -> Unit,
 ) {
-    val stackAvatars = remember(contributors) {
-        contributors.take(5).map { it.login to it.avatarUrl }
+    val contributors = snapshot.contributors
+    val orderedContributors = remember(contributors) {
+        contributors.sortedWith(
+            compareByDescending<ContributorUiModel> { it.isLeadDev }
+                .thenByDescending { it.contributions },
+        )
     }
-    val visibleContributors = remember(contributors) {
-        contributors.take(INLINE_CONTRIBUTORS_LIMIT)
+    val stackAvatars = remember(orderedContributors) {
+        orderedContributors.take(5).map { it.login to it.avatarUrl }
     }
+    val leadContributor = remember(orderedContributors) {
+        orderedContributors.firstOrNull { it.isLeadDev }
+    }
+    val otherContributors = remember(orderedContributors, leadContributor) {
+        orderedContributors
+            .filterNot { leadContributor != null && it.login.equals(leadContributor.login, ignoreCase = true) }
+            .take(INLINE_CONTRIBUTORS_LIMIT)
+    }
+    val statusText = formatContributorsStatusSubtitle(snapshot = snapshot, isLoading = isLoading)
 
     MochiSettingsCard(
         containerColor = MochiSettingsColors.Card,
@@ -1123,12 +1150,8 @@ private fun AboutContributorsExpandableCard(
             } else {
                 MochyAvatarStackRow(
                     avatars = stackAvatars,
-                    title = "Community Contributors",
-                    subtitle = if (expanded) {
-                        "Live commits from GitHub · Tap to collapse"
-                    } else {
-                        "Tap to expand live GitHub contributors"
-                    },
+                    title = "Lead dev & contributors",
+                    subtitle = if (expanded) statusText else "Tap to view live GitHub contributors",
                     countBadge = if (contributors.isNotEmpty()) "${contributors.size}" else null,
                     trailingIcon = if (expanded) {
                         Icons.Rounded.KeyboardArrowUp
@@ -1147,147 +1170,135 @@ private fun AboutContributorsExpandableCard(
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (isLoading && visibleContributors.isEmpty()) {
-                        repeat(3) { MochySkeletonRow(height = 50.dp) }
-                    } else if (visibleContributors.isEmpty()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 6.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = "Unable to reach GitHub right now.",
-                                fontSize = 12.5.sp,
-                                color = MochiSettingsColors.TextSecondary,
-                            )
-                            TextButton(onClick = onRefresh) {
-                                Text("Retry", color = MochiSettingsColors.TextPrimary, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    } else {
-                        visibleContributors.forEachIndexed { index, contributor ->
-                            val rank = index + 1
-                            val commitLabel = if (contributor.contributions == 1) {
-                                "1 commit"
+                    if (leadContributor != null) {
+                        MochyAboutSectionHeader(title = "Meet the lead dev")
+                        MochyAboutGroupedCard {
+                            val leadCommits = if (leadContributor.contributions > 0) {
+                                " · ${formatContributorCommitCount(leadContributor.contributions)}"
                             } else {
-                                "${contributor.contributions} commits"
+                                ""
                             }
-                            val rowInteraction = remember { MutableInteractionSource() }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier
-                                    .mochyItemPress(rowInteraction, pressedScale = 0.98f)
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(MochiSettingsColors.Stage.copy(alpha = 0.72f))
-                                    .border(0.6.dp, MochiSettingsColors.BorderSubtle, RoundedCornerShape(16.dp))
-                                    .clickable(
-                                        interactionSource = rowInteraction,
-                                        indication = null,
-                                        onClick = { onOpenProfile(contributor.profileUrl) },
-                                    )
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                            ) {
-                                MochyPersonAvatar(
-                                    name = contributor.login,
-                                    avatarUrl = contributor.avatarUrl,
-                                    size = 38.dp,
-                                    fallbackRes = if (contributor.isLeadDev) R.drawable.dev_profile else null,
-                                )
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                            MochyAboutPersonRow(
+                                name = developerName,
+                                subtitle = "@${leadContributor.login}$leadCommits",
+                                avatarUrl = leadContributor.avatarUrl,
+                                fallbackRes = R.drawable.dev_profile,
+                                verifiedBadge = true,
+                                showArrow = true,
+                                onClick = { onOpenProfile(leadContributor.profileUrl) },
+                            )
+                        }
+                    }
+
+                    MochyAboutSectionHeader(title = "Cool contributors")
+                    MochyAboutGroupedCard {
+                        when {
+                            isLoading && otherContributors.isEmpty() -> {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        Text(
-                                            text = "@${contributor.login}",
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MochiSettingsColors.TextPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false),
-                                        )
-                                        if (contributor.isLeadDev) {
-                                            AboutMetadataBadge(text = "Lead")
-                                        }
-                                    }
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = Color.White,
+                                    )
                                     Text(
-                                        text = "#$rank · $commitLabel",
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MochiSettingsColors.TextSecondary,
+                                        text = "Checking GitHub for contributors…",
+                                        fontSize = 12.5.sp,
+                                        color = Color.White.copy(alpha = 0.65f),
                                     )
                                 }
-                                Icon(
-                                    imageVector = Icons.Rounded.OpenInBrowser,
-                                    contentDescription = "Open GitHub profile",
-                                    tint = MochiSettingsColors.TextMuted,
-                                    modifier = Modifier.size(16.dp),
-                                )
+                            }
+                            otherContributors.isNotEmpty() -> {
+                                otherContributors.forEach { contributor ->
+                                    MochyAboutPersonRow(
+                                        name = contributor.login,
+                                        subtitle = formatContributorCommitCount(contributor.contributions),
+                                        avatarUrl = contributor.avatarUrl,
+                                        showArrow = false,
+                                        onClick = { onOpenProfile(contributor.profileUrl) },
+                                    )
+                                }
+                            }
+                            else -> {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = snapshot.errorMessage ?: "No other contributors loaded yet.",
+                                        fontSize = 12.5.sp,
+                                        color = Color.White.copy(alpha = 0.65f),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    TextButton(onClick = onRefresh) {
+                                        Text("Retry", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
                             }
                         }
+                    }
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedButton(
+                            onClick = onOpenAllSheet,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = MochiSettingsColors.TextPrimary,
+                            ),
+                            modifier = Modifier.weight(1f),
                         ) {
-                            OutlinedButton(
-                                onClick = onOpenAllSheet,
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    contentColor = MochiSettingsColors.TextPrimary,
-                                ),
-                                modifier = Modifier.weight(1f),
+                            Text(
+                                text = if (orderedContributors.size > INLINE_CONTRIBUTORS_LIMIT) {
+                                    "View All ${orderedContributors.size} Contributors"
+                                } else {
+                                    "Open Contributors Sheet"
+                                },
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MochiSettingsColors.Row,
+                            border = BorderStroke(0.75.dp, MochiSettingsColors.BorderSubtle),
+                        ) {
+                            IconButton(
+                                onClick = onRefresh,
+                                enabled = !isLoading,
+                                modifier = Modifier.size(40.dp),
                             ) {
-                                Text(
-                                    text = if (contributors.size > INLINE_CONTRIBUTORS_LIMIT) {
-                                        "View All ${contributors.size} Contributors"
-                                    } else {
-                                        "Open Contributors Sheet"
-                                    },
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MochiSettingsColors.Row,
-                                border = BorderStroke(0.75.dp, MochiSettingsColors.BorderSubtle),
-                            ) {
-                                IconButton(
-                                    onClick = onRefresh,
-                                    enabled = !isLoading,
-                                    modifier = Modifier.size(40.dp),
-                                ) {
-                                    if (isLoading) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(16.dp),
-                                            strokeWidth = 2.dp,
-                                            color = MochiSettingsColors.AccentWhite,
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Refresh,
-                                            contentDescription = "Refresh contributors",
-                                            tint = MochiSettingsColors.TextSecondary,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
+                                if (isLoading) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MochiSettingsColors.AccentWhite,
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Refresh,
+                                        contentDescription = "Refresh contributors",
+                                        tint = MochiSettingsColors.TextSecondary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
                                 }
                             }
                         }
@@ -2275,289 +2286,25 @@ private fun ChangelogSheetContent(
 
 @Composable
 private fun AboutContributorsSheetContent(
-    contributors: List<ContributorUiModel>,
+    developerName: String,
+    snapshot: ContributorsSnapshot,
     isLoading: Boolean,
     onRefresh: () -> Unit,
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
-    var selectedLogin by rememberSaveable { mutableStateOf<String?>(null) }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .fillMaxHeight(0.85f)
-            .navigationBarsPadding()
-            .padding(horizontal = 20.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MochiSettingsColors.Stage,
-                    border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        LottieStickerImage(
-                            resId = R.raw.github,
-                            size = 26.dp,
-                            iterations = LottieConstants.IterateForever,
-                            speed = 0.85f,
-                            contentDescription = null,
-                        )
-                    }
-                }
-                Column {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = "Community Contributors",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MochiSettingsColors.TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        if (contributors.isNotEmpty()) {
-                            AboutMetadataBadge(text = "${contributors.size}")
-                        }
-                    }
-                    Text(
-                        text = "RoxyBasicNeedBot/Krypton-Player",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MochiSettingsColors.TextSecondary,
-                    )
-                }
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = onRefresh,
-                    enabled = !isLoading,
-                    modifier = Modifier.testTag("about_contributors_refresh"),
-                ) {
-                    if (isLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = MochiSettingsColors.AccentWhite,
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Refresh contributors",
-                            tint = MochiSettingsColors.TextSecondary,
-                        )
-                    }
-                }
-                IconButton(onClick = onClose) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_close),
-                        contentDescription = "Close",
-                        tint = MochiSettingsColors.TextSecondary,
-                    )
-                }
-            }
-        }
-
-        HorizontalDivider(
-            thickness = 0.6.dp,
-            color = MochiSettingsColors.Divider,
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        if (isLoading && contributors.isEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                CircularProgressIndicator(color = MochiSettingsColors.AccentWhite)
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = "Fetching contributors from GitHub…",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MochiSettingsColors.TextSecondary,
-                )
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 24.dp),
-            ) {
-                itemsIndexed(
-                    items = contributors,
-                    key = { _, contributor -> contributor.login },
-                ) { index, contributor ->
-                    val rank = index + 1
-                    val isSelected = selectedLogin == contributor.login
-                    val commitLabel = if (contributor.contributions == 1) {
-                        "1 commit"
-                    } else {
-                        "${contributor.contributions} commits"
-                    }
-
-                    Surface(
-                        onClick = {
-                            selectedLogin = if (isSelected) null else contributor.login
-                        },
-                        shape = RoundedCornerShape(18.dp),
-                        color = if (isSelected) MochiSettingsColors.CardElevated else MochiSettingsColors.Card,
-                        border = BorderStroke(
-                            width = 0.75.dp,
-                            color = if (isSelected) Color(0xFF3E4250) else MochiSettingsColors.Border,
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("about_contributor_${contributor.login}"),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                AboutContributorAvatar(contributor = contributor)
-
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        Text(
-                                            text = "@${contributor.login}",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MochiSettingsColors.TextPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false),
-                                        )
-                                        if (contributor.isLeadDev) {
-                                            AboutMetadataBadge(text = "Lead")
-                                        }
-                                    }
-                                    AboutMetadataBadge(text = "#$rank · $commitLabel")
-                                }
-
-                                Icon(
-                                    imageVector = if (isSelected) {
-                                        Icons.Rounded.KeyboardArrowUp
-                                    } else {
-                                        Icons.Rounded.KeyboardArrowDown
-                                    },
-                                    contentDescription = if (isSelected) "Collapse details" else "Expand details",
-                                    tint = MochiSettingsColors.TextSecondary,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-
-                            AnimatedVisibility(
-                                visible = isSelected,
-                                enter = expandVertically() + fadeIn(),
-                                exit = shrinkVertically() + fadeOut(),
-                            ) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    HorizontalDivider(
-                                        thickness = 0.6.dp,
-                                        color = MochiSettingsColors.Divider,
-                                    )
-                                    Text(
-                                        text = if (contributor.isLeadDev) {
-                                            "Lead Developer & Maintainer — Ranked #$rank on RoxyBasicNeedBot/Krypton-Player with $commitLabel."
-                                        } else {
-                                            "Community Contributor — Ranked #$rank on RoxyBasicNeedBot/Krypton-Player with $commitLabel."
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MochiSettingsColors.TextSecondary,
-                                    )
-                                    OutlinedButton(
-                                        onClick = {
-                                            uriHandler.openUriOrToast(contributor.profileUrl, context)
-                                        },
-                                        shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
-                                        colors = ButtonDefaults.outlinedButtonColors(
-                                            contentColor = MochiSettingsColors.TextPrimary,
-                                        ),
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.OpenInBrowser,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Open GitHub Profile")
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AboutContributorAvatar(contributor: ContributorUiModel) {
-    val initial = contributor.login.firstOrNull()?.uppercaseChar()?.toString() ?: "?"
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .background(MochiSettingsColors.IconBadge)
-            .border(0.75.dp, MochiSettingsColors.Border, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = initial,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
-            color = MochiSettingsColors.TextSecondary,
-        )
-        AsyncImage(
-            model = contributor.avatarUrl,
-            placeholder = if (contributor.isLeadDev) painterResource(id = R.drawable.dev_profile) else null,
-            error = if (contributor.isLeadDev) painterResource(id = R.drawable.dev_profile) else null,
-            contentDescription = "@${contributor.login}",
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop,
-        )
-    }
+    MochyContributorsSheetBody(
+        developerName = developerName,
+        snapshot = snapshot,
+        isLoading = isLoading,
+        onRefresh = onRefresh,
+        onOpenUrl = { url -> uriHandler.openUriOrToast(url, context) },
+        onClose = onClose,
+        refreshTestTag = "about_contributors_refresh",
+        contributorTagPrefix = "about_contributor",
+        includeCreditsSection = true,
+    )
 }
 
 internal fun UriHandler.openUriOrToast(uri: String, context: Context) {
