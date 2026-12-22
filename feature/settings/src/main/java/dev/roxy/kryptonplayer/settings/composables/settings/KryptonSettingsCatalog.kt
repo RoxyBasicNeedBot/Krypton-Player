@@ -825,10 +825,10 @@ internal fun buildSubSettingsCatalog(onItemClick: (Setting) -> Unit): List<Krypt
             animation = SettingsIconAnimation.SLIDE_UP,
         ),
         sub(
-            title = "Open Source Licenses & Mochi Credits",
-            subtitle = "GPL-3.0 notices, Mochy Music attribution & libraries",
+            title = "Open Source Licenses & Credits",
+            subtitle = "GPL-3.0 notices, attribution & libraries",
             categoryLabel = "About",
-            keywords = "license licenses gpl open source credits mochy mochi music github roxy contributors",
+            keywords = "license licenses gpl open source credits github roxy contributors",
             setting = Setting.ABOUT,
             highlightKey = "about_licenses",
             iconRes = SettingsR.drawable.mochy10_license,

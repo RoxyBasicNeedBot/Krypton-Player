@@ -1,10 +1,16 @@
+/*
+ * Data & Storage screen ported and adapted from
+ * Mochy Music v10.4.0 (commit 5812043e), GPL-3.0:
+ *   https://github.com/realidkroo/Mochy-Music
+ *   - ui/screens/settings/storage/StorageScreen.kt
+ *   - ui/screens/settings/storage/StorageParts.kt
+ *
+ * Licensed under the GNU General Public License v3.0 (GPL-3.0).
+ */
 package dev.roxy.kryptonplayer.settings.screens.general
 
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,34 +18,22 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -54,12 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -71,21 +60,29 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.roxy.kryptonplayer.core.data.cache.TelegramCacheManager
 import dev.roxy.kryptonplayer.core.data.repository.PreferencesRepository
 import dev.roxy.kryptonplayer.core.model.PlayerPreferences
-import dev.roxy.kryptonplayer.core.ui.R
-import dev.roxy.kryptonplayer.core.ui.components.MochiCategoryHeroCard
-import dev.roxy.kryptonplayer.core.ui.components.MochiSectionLabel
-import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsCard
 import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsColors
-import dev.roxy.kryptonplayer.core.ui.components.MochiSubScreenTopBar
-import dev.roxy.kryptonplayer.core.ui.components.MochiSwitch
 import dev.roxy.kryptonplayer.core.ui.components.mochyHighlightTarget
-import dev.roxy.kryptonplayer.core.ui.theme.PlayerSliderColors
+import dev.roxy.kryptonplayer.feature.settings.R as SettingsR
+import dev.roxy.kryptonplayer.settings.composables.settings.MochyBarPart
+import dev.roxy.kryptonplayer.settings.composables.settings.MochyLegendRow
+import dev.roxy.kryptonplayer.settings.composables.settings.MochyLegendSwatch
+import dev.roxy.kryptonplayer.settings.composables.settings.MochySettingsSection
+import dev.roxy.kryptonplayer.settings.composables.settings.MochyStepSlider
+import dev.roxy.kryptonplayer.settings.composables.settings.MochyStorageActionButton
+import dev.roxy.kryptonplayer.settings.composables.settings.MochyStorageCard
+import dev.roxy.kryptonplayer.settings.composables.settings.MochySubColors
+import dev.roxy.kryptonplayer.settings.composables.settings.MochySubSettingsScaffold
+import dev.roxy.kryptonplayer.settings.composables.settings.MochyUsageBar
+import dev.roxy.kryptonplayer.settings.composables.settings.formatMochyBytes
+import dev.roxy.kryptonplayer.settings.composables.settings.formatMochyPercent
+import dev.roxy.kryptonplayer.settings.composables.settings.mochySwitchEntry
+import dev.roxy.kryptonplayer.settings.composables.settings.mochyTextStyle
+import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import javax.inject.Inject
 
 @HiltViewModel
 class StorageSettingsViewModel @Inject constructor(
@@ -97,7 +94,7 @@ class StorageSettingsViewModel @Inject constructor(
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = PlayerPreferences()
+            initialValue = PlayerPreferences(),
         )
 
     fun updateKeepMediaIndex(index: Int) {
@@ -177,11 +174,13 @@ class StorageSettingsViewModel @Inject constructor(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+private val KeepMediaLabels = listOf("3 days", "1 week", "1 month", "Forever")
+private val MaxCacheLabels = listOf("2 GB", "5 GB", "10 GB", "50 GB", "No limit")
+
 @Composable
 fun StorageSettingsScreen(
     onNavigateUp: () -> Unit,
-    viewModel: StorageSettingsViewModel = hiltViewModel()
+    viewModel: StorageSettingsViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -193,237 +192,258 @@ fun StorageSettingsScreen(
     var totalCacheSize by remember { mutableLongStateOf(0L) }
     var deviceFreeSpace by remember { mutableLongStateOf(0L) }
     var deviceTotalSpace by remember { mutableLongStateOf(0L) }
-
+    var measured by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
     var showClearBottomSheet by remember { mutableStateOf(false) }
 
     fun refreshSizes() {
         coroutineScope.launch(Dispatchers.IO) {
-            videosCacheSize = viewModel.getVideosCacheSize()
-            thumbnailsCacheSize = viewModel.getThumbnailsCacheSize()
-            metadataCacheSize = viewModel.getMetadataCacheSize()
-            totalCacheSize = viewModel.getTotalCacheSize()
-            deviceFreeSpace = viewModel.getDeviceFreeSpace()
-            deviceTotalSpace = viewModel.getDeviceTotalSpace()
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        refreshSizes()
-    }
-
-    val keepMediaLabels = listOf("3 days", "1 week", "1 month", "Forever")
-    val maxCacheLabels = listOf("2 GB", "5 GB", "10 GB", "50 GB", "No limit")
-
-    Scaffold(
-        topBar = {
-            MochiSubScreenTopBar(
-                title = "Data and Storage",
-                onNavigateUp = onNavigateUp,
-            )
-        },
-        containerColor = MochiSettingsColors.Canvas,
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(innerPadding),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 620.dp)
-                    .padding(horizontal = 16.dp),
-            ) {
-                Spacer(modifier = Modifier.height(14.dp))
-
-                val cacheStatusBadge = if (totalCacheSize > 0L) formatBytes(totalCacheSize) else "Clean"
-                val keepLabel = keepMediaLabels.getOrElse(preferences.keepMediaIndex) { "Forever" }
-                val quotaLabel = maxCacheLabels.getOrElse(preferences.maxCacheSizeIndex) { "No limit" }
-
-                MochiCategoryHeroCard(
-                    lottieRes = R.raw.mochy_anim_storage_pulse,
-                    title = "Storage & Cache",
-                    subtitle = "Telegram media quota, offline files & auto-clean",
-                    badges = listOf(cacheStatusBadge, keepLabel, quotaLabel),
-                    lottieSize = 44.dp,
-                    lottieSpeed = 0.7f,
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // ==================== 1. STORAGE DIAGRAM CARD ====================
-                MochiSettingsCard(cornerRadius = 24.dp) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MochiSettingsColors.IconBadge,
-                                    border = BorderStroke(0.6.dp, MochiSettingsColors.BorderSubtle),
-                                    modifier = Modifier.size(32.dp),
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            painter = painterResource(id = R.drawable.mochy_ic_sdcard),
-                                            contentDescription = null,
-                                            tint = MochiSettingsColors.TextPrimary,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = "Storage Usage",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MochiSettingsColors.TextPrimary,
-                                )
-                            }
-
-                            if (deviceFreeSpace > 0L) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = MochiSettingsColors.Row,
-                                    border = BorderStroke(0.6.dp, MochiSettingsColors.BorderSubtle),
-                                ) {
-                                    Text(
-                                        text = "${formatBytes(deviceFreeSpace)} free",
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MochiSettingsColors.TextSecondary,
-                                    )
-                                }
-                            }
-                        }
-
-                        StorageDonutDiagram(
-                            videosBytes = videosCacheSize,
-                            thumbnailsBytes = thumbnailsCacheSize,
-                            metadataBytes = metadataCacheSize,
-                            totalCacheBytes = totalCacheSize,
-                            freeBytes = deviceFreeSpace,
-                            totalDeviceBytes = deviceTotalSpace,
-                            modifier = Modifier.size(160.dp),
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                        ) {
-                            StorageLegendItem(color = Color(0xFF2481CC), label = "Videos", size = formatBytes(videosCacheSize))
-                            StorageLegendItem(color = Color(0xFF4BB34B), label = "Photos", size = formatBytes(thumbnailsCacheSize))
-                            StorageLegendItem(color = Color(0xFFFFA000), label = "Metadata", size = formatBytes(metadataCacheSize))
-                        }
-
-                        Button(
-                            onClick = { showClearBottomSheet = true },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(0.75.dp, MochiSettingsColors.Border),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (totalCacheSize > 0) MochiSettingsColors.Row else MochiSettingsColors.Stage,
-                                contentColor = if (totalCacheSize > 0) MochiSettingsColors.TextPrimary else MochiSettingsColors.TextMuted,
-                            ),
-                            contentPadding = PaddingValues(vertical = 12.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.DeleteSweep,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (totalCacheSize > 0) "Clear Cache (${formatBytes(totalCacheSize)})" else "Cache is Empty",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                }
-
-                // ==================== 2. TELEGRAM CACHE & AUTO-DELETE LIMITS ====================
-                MochiSectionLabel(text = "Telegram Cache & Auto-Delete")
-                MochiSettingsCard(
-                    modifier = Modifier.mochyHighlightTarget("storage_cache", cornerRadius = 20.dp),
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        StorageLimitSliderBlock(
-                            title = "Keep Media",
-                            selectedLabel = keepMediaLabels.getOrElse(preferences.keepMediaIndex) { "Forever" },
-                            value = preferences.keepMediaIndex.toFloat(),
-                            valueRange = 0f..3f,
-                            steps = 2,
-                            labels = keepMediaLabels,
-                            description = "Photos, videos and other files from cloud chats that you have not accessed during this period will be removed from this device to save disk space.",
-                            onValueChange = { viewModel.updateKeepMediaIndex(it.toInt()) },
-                        )
-
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 18.dp),
-                            thickness = 0.6.dp,
-                            color = MochiSettingsColors.Divider,
-                        )
-
-                        StorageLimitSliderBlock(
-                            title = "Maximum Cache Size",
-                            selectedLabel = maxCacheLabels.getOrElse(preferences.maxCacheSizeIndex) { "No limit" },
-                            value = preferences.maxCacheSizeIndex.toFloat(),
-                            valueRange = 0f..4f,
-                            steps = 3,
-                            labels = maxCacheLabels,
-                            description = "If your cache size exceeds this limit, the oldest unused media will be removed from the device automatically.",
-                            onValueChange = { viewModel.updateMaxCacheSizeIndex(it.toInt()) },
-                        )
-                    }
-                }
-
-                // ==================== 3. SAVE TO GALLERY ====================
-                MochiSectionLabel(text = "Save to Gallery")
-                MochiSettingsCard {
-                    Column {
-                        MochiStorageSwitchRow(
-                            icon = Icons.Default.Movie,
-                            title = "Save Videos to Gallery",
-                            subtitle = "Automatically copy downloaded videos to Movies/KryptonPlayer",
-                            checked = preferences.autoSaveVideosToGallery,
-                            onCheckedChange = { viewModel.updateAutoSaveVideos(it) },
-                        )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            thickness = 0.6.dp,
-                            color = MochiSettingsColors.Divider,
-                        )
-                        MochiStorageSwitchRow(
-                            icon = Icons.Default.PhotoLibrary,
-                            title = "Save Photos to Gallery",
-                            subtitle = "Automatically copy downloaded photos to Pictures/KryptonPlayer",
-                            checked = preferences.autoSavePhotosToGallery,
-                            onCheckedChange = { viewModel.updateAutoSavePhotos(it) },
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(24.dp))
+            val videos = viewModel.getVideosCacheSize()
+            val thumbs = viewModel.getThumbnailsCacheSize()
+            val meta = viewModel.getMetadataCacheSize()
+            val total = viewModel.getTotalCacheSize()
+            val free = viewModel.getDeviceFreeSpace()
+            val devTotal = viewModel.getDeviceTotalSpace()
+            withContext(Dispatchers.Main) {
+                videosCacheSize = videos
+                thumbnailsCacheSize = thumbs
+                metadataCacheSize = meta
+                totalCacheSize = total
+                deviceFreeSpace = free
+                deviceTotalSpace = devTotal
+                measured = true
             }
         }
     }
 
-    // ==================== CLEAR CACHE BOTTOM SHEET ====================
+    LaunchedEffect(Unit) { refreshSizes() }
+
+    val othersUsed = (deviceTotalSpace - deviceFreeSpace - totalCacheSize).coerceAtLeast(0L)
+    val headlineText = when {
+        !measured -> "Measuring storage..."
+        totalCacheSize <= 0L -> "Krypton cache is clean"
+        else -> "Krypton uses ${formatMochyPercent(totalCacheSize, deviceTotalSpace)} (${formatMochyBytes(totalCacheSize)})"
+    }
+
+    val nearlyFull = deviceTotalSpace > 0L && deviceFreeSpace * 10L < deviceTotalSpace
+    val hintText = listOfNotNull(
+        if (nearlyFull) "Device storage is running low." else null,
+        if (videosCacheSize > 50_000_000L) "Clearing videos cache frees ${formatMochyBytes(videosCacheSize)} immediately." else null,
+    ).joinToString(" ")
+
+    MochySubSettingsScaffold(
+        title = "Data and Storage",
+        onBack = onNavigateUp,
+    ) {
+        // 1. Overall Device Storage Card (exact Mochy Music v10.4.0 layout)
+        MochyStorageCard {
+            Text(
+                text = "Overall",
+                style = mochyTextStyle(17f, FontWeight.Bold),
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            MochyUsageBar(
+                parts = listOf(
+                    MochyBarPart(MochySubColors.Green, totalCacheSize),
+                    MochyBarPart(MochySubColors.OthersGrey, othersUsed),
+                ),
+                total = deviceTotalSpace,
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                MochyLegendSwatch(MochySubColors.Green)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Krypton",
+                    style = mochyTextStyle(15.5f, FontWeight.SemiBold),
+                )
+                Spacer(modifier = Modifier.width(16.dp))
+                MochyLegendSwatch(MochySubColors.OthersGrey)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Others",
+                    style = mochyTextStyle(15.5f, FontWeight.SemiBold),
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f),
+                )
+                if (measured && deviceFreeSpace > 0L) {
+                    Text(
+                        text = "${formatMochyBytes(deviceFreeSpace)} free",
+                        style = mochyTextStyle(12f, FontWeight.Medium, MochySubColors.Muted, 0f),
+                    )
+                }
+            }
+        }
+
+        // 2. Breakdown Card
+        Spacer(modifier = Modifier.height(22.dp))
+        Text(
+            text = headlineText,
+            style = mochyTextStyle(17f, FontWeight.SemiBold),
+            modifier = Modifier.padding(horizontal = 2.dp),
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+        MochyStorageCard {
+            Text(
+                text = "Breakdown",
+                style = mochyTextStyle(17f, FontWeight.Bold),
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            MochyUsageBar(
+                parts = listOf(
+                    MochyBarPart(MochySubColors.Green, videosCacheSize),
+                    MochyBarPart(MochySubColors.CoversYellow, thumbnailsCacheSize),
+                    MochyBarPart(MochySubColors.AppDataBlue, metadataCacheSize),
+                ),
+                total = totalCacheSize,
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                MochyLegendRow(MochySubColors.Green, "Videos cache", if (measured) formatMochyBytes(videosCacheSize) else null)
+                MochyLegendRow(MochySubColors.CoversYellow, "Thumbnails & photos", if (measured) formatMochyBytes(thumbnailsCacheSize) else null)
+                MochyLegendRow(MochySubColors.AppDataBlue, "Metadata & posts", if (measured) formatMochyBytes(metadataCacheSize) else null)
+            }
+        }
+
+        // 3. Cache Limit & Cleanup (exact Mochy step sliders + pill action buttons)
+        Spacer(modifier = Modifier.height(26.dp))
+        Text(
+            text = "Cache & cleanup",
+            style = mochyTextStyle(17f, FontWeight.SemiBold),
+            modifier = Modifier.padding(horizontal = 2.dp),
+        )
+        if (hintText.isNotBlank()) {
+            Text(
+                text = hintText,
+                style = mochyTextStyle(13f, FontWeight.Medium, MochySubColors.Muted, -0.1f),
+                modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 6.dp),
+            )
+        }
+        Spacer(modifier = Modifier.height(14.dp))
+
+        MochyStorageCard(
+            modifier = Modifier.mochyHighlightTarget("storage_cache", cornerRadius = 24.dp),
+        ) {
+            StorageStepControl(
+                iconRes = SettingsR.drawable.mochy10_cached,
+                title = "Maximum cache size",
+                labels = MaxCacheLabels,
+                selectedIndex = preferences.maxCacheSizeIndex,
+                onIndexChange = viewModel::updateMaxCacheSizeIndex,
+            )
+            Spacer(modifier = Modifier.height(18.dp))
+            HorizontalDivider(thickness = 0.6.dp, color = Color.White.copy(alpha = 0.08f))
+            Spacer(modifier = Modifier.height(18.dp))
+            StorageStepControl(
+                iconRes = SettingsR.drawable.mochy10_history,
+                title = "Keep unused media",
+                labels = KeepMediaLabels,
+                selectedIndex = preferences.keepMediaIndex,
+                onIndexChange = viewModel::updateKeepMediaIndex,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            MochyStorageActionButton(
+                label = "Clear videos cache",
+                detail = if (videosCacheSize > 0L) formatMochyBytes(videosCacheSize) else "Nothing cached",
+                danger = true,
+                enabled = !busy && videosCacheSize > 0L,
+                onClick = {
+                    busy = true
+                    viewModel.clearVideosCache {
+                        busy = false
+                        Toast.makeText(context, "Videos cache cleared", Toast.LENGTH_SHORT).show()
+                        refreshSizes()
+                    }
+                },
+            )
+            MochyStorageActionButton(
+                label = "Clear thumbnails cache",
+                detail = if (thumbnailsCacheSize > 0L) formatMochyBytes(thumbnailsCacheSize) else "Nothing cached",
+                danger = true,
+                enabled = !busy && thumbnailsCacheSize > 0L,
+                onClick = {
+                    busy = true
+                    viewModel.clearThumbnailsCache {
+                        busy = false
+                        Toast.makeText(context, "Thumbnails cache cleared", Toast.LENGTH_SHORT).show()
+                        refreshSizes()
+                    }
+                },
+            )
+            MochyStorageActionButton(
+                label = "Clear all cache",
+                detail = if (totalCacheSize > 0L) formatMochyBytes(totalCacheSize) else "Cache is empty",
+                danger = true,
+                enabled = !busy && totalCacheSize > 0L,
+                onClick = {
+                    busy = true
+                    viewModel.clearAllCache {
+                        busy = false
+                        Toast.makeText(context, "All cache cleared", Toast.LENGTH_SHORT).show()
+                        refreshSizes()
+                    }
+                },
+            )
+            MochyStorageActionButton(
+                label = "Manage cache items",
+                enabled = !busy,
+                onClick = { showClearBottomSheet = true },
+            )
+        }
+
+        // 4. Save to Gallery & Auto-download (exact Mochy grouped rows)
+        Spacer(modifier = Modifier.height(26.dp))
+        MochySettingsSection(
+            title = "Save to gallery",
+            items = listOf(
+                mochySwitchEntry(
+                    key = "Save videos",
+                    title = "Save videos to gallery",
+                    description = "Copy downloaded videos into Movies/KryptonPlayer",
+                    iconRes = SettingsR.drawable.mochy10_sd_card,
+                    checked = preferences.autoSaveVideosToGallery,
+                    onCheckedChange = viewModel::updateAutoSaveVideos,
+                ),
+                mochySwitchEntry(
+                    key = "Save photos",
+                    title = "Save photos to gallery",
+                    description = "Copy downloaded photos into Pictures/KryptonPlayer",
+                    iconRes = SettingsR.drawable.mochy10_insert_photo,
+                    checked = preferences.autoSavePhotosToGallery,
+                    onCheckedChange = viewModel::updateAutoSavePhotos,
+                ),
+            ),
+        )
+
+        MochySettingsSection(
+            title = "Automatic downloads",
+            items = listOf(
+                mochySwitchEntry(
+                    key = "Wi-Fi auto download",
+                    title = "When connected to Wi-Fi",
+                    description = "Pre-fetch media metadata and previews on Wi-Fi",
+                    iconRes = SettingsR.drawable.mochy10_download,
+                    checked = preferences.autoDownloadWifi,
+                    onCheckedChange = viewModel::updateAutoDownloadWifi,
+                ),
+                mochySwitchEntry(
+                    key = "Mobile data auto download",
+                    title = "When using mobile data",
+                    description = "Allow automatic pre-fetching over cellular networks",
+                    iconRes = SettingsR.drawable.mochy10_smartphone,
+                    checked = preferences.autoDownloadMobileData,
+                    onCheckedChange = viewModel::updateAutoDownloadMobile,
+                ),
+            ),
+        )
+    }
+
     if (showClearBottomSheet) {
         ClearCacheBottomSheet(
             videosSize = videosCacheSize,
@@ -436,7 +456,7 @@ fun StorageSettingsScreen(
                     if (clearPhotos) viewModel.clearThumbnailsCache {}
                     if (clearMetadata) viewModel.clearAllCache {}
                     withContext(Dispatchers.Main) {
-                        Toast.makeText(context, "Selected Cache Cleared", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Selected cache cleared", Toast.LENGTH_SHORT).show()
                         refreshSizes()
                         showClearBottomSheet = false
                     }
@@ -446,249 +466,63 @@ fun StorageSettingsScreen(
     }
 }
 
-/**
- * Reusable obsidian slider block for discrete Telegram storage retention and cache quota controls.
- */
 @Composable
-private fun StorageLimitSliderBlock(
+private fun StorageStepControl(
+    iconRes: Int,
     title: String,
-    selectedLabel: String,
-    value: Float,
-    valueRange: ClosedFloatingPointRange<Float>,
-    steps: Int,
     labels: List<String>,
-    description: String,
-    onValueChange: (Float) -> Unit,
+    selectedIndex: Int,
+    onIndexChange: (Int) -> Unit,
 ) {
-    Column(
-        modifier = Modifier.padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    val safeIndex = selectedIndex.coerceIn(0, labels.lastIndex)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFDADADA)),
+            ) {
+                Icon(
+                    painter = painterResource(id = iconRes),
+                    contentDescription = null,
+                    tint = MochySubColors.GroupCard,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MochiSettingsColors.TextPrimary,
+                style = mochyTextStyle(15f, FontWeight.SemiBold),
+                modifier = Modifier.weight(1f),
             )
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = MochiSettingsColors.Row,
-                border = BorderStroke(0.6.dp, MochiSettingsColors.BorderSubtle),
-            ) {
-                Text(
-                    text = selectedLabel,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = MochiSettingsColors.TextPrimary,
-                )
-            }
+            Text(
+                text = labels[safeIndex],
+                style = mochyTextStyle(15f, FontWeight.Bold),
+            )
         }
-
-        Slider(
-            value = value,
-            onValueChange = onValueChange,
-            valueRange = valueRange,
-            steps = steps,
-            colors = PlayerSliderColors.standardSliderColors(MochiSettingsColors.AccentWhite),
+        Spacer(modifier = Modifier.height(12.dp))
+        MochyStepSlider(
+            stepCount = labels.size,
+            selectedIndex = safeIndex,
+            onIndexChange = onIndexChange,
         )
-
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp, start = 4.dp, end = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            labels.forEach { label ->
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MochiSettingsColors.TextMuted,
-                )
-            }
-        }
-
-        Text(
-            text = description,
-            style = MaterialTheme.typography.bodySmall,
-            color = MochiSettingsColors.TextSecondary,
-        )
-    }
-}
-
-@Composable
-private fun StorageDonutDiagram(
-    videosBytes: Long,
-    thumbnailsBytes: Long,
-    metadataBytes: Long,
-    totalCacheBytes: Long,
-    @Suppress("UNUSED_PARAMETER") freeBytes: Long,
-    totalDeviceBytes: Long,
-    modifier: Modifier = Modifier,
-) {
-    val total = if (totalDeviceBytes > 0) totalDeviceBytes.toFloat() else 1f
-    val videoPercent = (videosBytes.toFloat() / total).coerceIn(0.01f, 0.4f)
-    val thumbPercent = (thumbnailsBytes.toFloat() / total).coerceIn(0.01f, 0.2f)
-    val metaPercent = (metadataBytes.toFloat() / total).coerceIn(0.005f, 0.1f)
-
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.fillMaxSize().padding(8.dp)) {
-            val strokeWidth = 24f
-            val diameter = size.minDimension - strokeWidth
-            val arcSize = Size(diameter, diameter)
-            val topLeft = Offset(strokeWidth / 2, strokeWidth / 2)
-
-            drawArc(
-                color = Color.White.copy(alpha = 0.08f),
-                startAngle = 0f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-            )
-
-            if (totalCacheBytes > 0) {
-                var currentAngle = -90f
-
-                val sweepVideo = 360f * (videoPercent / (videoPercent + thumbPercent + metaPercent)).coerceIn(0.1f, 0.7f)
-                drawArc(
-                    color = Color(0xFF2481CC),
-                    startAngle = currentAngle,
-                    sweepAngle = sweepVideo,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-                )
-                currentAngle += sweepVideo + 4f
-
-                val sweepThumb = 360f * (thumbPercent / (videoPercent + thumbPercent + metaPercent)).coerceIn(0.05f, 0.5f)
-                drawArc(
-                    color = Color(0xFF4BB34B),
-                    startAngle = currentAngle,
-                    sweepAngle = sweepThumb,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-                )
-                currentAngle += sweepThumb + 4f
-
-                val sweepMeta = 360f * (metaPercent / (videoPercent + thumbPercent + metaPercent)).coerceIn(0.05f, 0.3f)
-                drawArc(
-                    color = Color(0xFFFFA000),
-                    startAngle = currentAngle,
-                    sweepAngle = sweepMeta,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-                )
-            }
-        }
-
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = formatBytes(totalCacheBytes),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MochiSettingsColors.TextPrimary,
+                text = labels.first(),
+                style = mochyTextStyle(10.5f, FontWeight.Medium, MochySubColors.Muted, 0f),
             )
             Text(
-                text = "Total Cache",
-                style = MaterialTheme.typography.labelSmall,
-                color = MochiSettingsColors.TextSecondary,
+                text = labels.last(),
+                style = mochyTextStyle(10.5f, FontWeight.Medium, MochySubColors.Muted, 0f),
             )
         }
-    }
-}
-
-@Composable
-private fun StorageLegendItem(color: Color, label: String, size: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(
-            modifier = Modifier
-                .size(10.dp)
-                .clip(CircleShape)
-                .background(color),
-        )
-        Column {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MochiSettingsColors.TextPrimary,
-            )
-            Text(
-                text = size,
-                style = MaterialTheme.typography.bodySmall,
-                color = MochiSettingsColors.TextSecondary,
-            )
-        }
-    }
-}
-
-@Composable
-private fun MochiStorageSwitchRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MochiSettingsColors.IconBadge,
-                border = BorderStroke(0.6.dp, MochiSettingsColors.BorderSubtle),
-                modifier = Modifier.size(40.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = MochiSettingsColors.TextPrimary,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = MochiSettingsColors.TextPrimary,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MochiSettingsColors.TextSecondary,
-                )
-            }
-        }
-        MochiSwitch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-        )
     }
 }
 
@@ -712,8 +546,8 @@ private fun ClearCacheBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        containerColor = MochiSettingsColors.Card,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MochySubColors.GroupCard,
     ) {
         Column(
             modifier = Modifier
@@ -725,65 +559,42 @@ private fun ClearCacheBottomSheet(
                 text = "Clear Cache",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                color = MochiSettingsColors.TextPrimary,
+                color = Color.White,
             )
             Text(
-                text = "Select items to remove from local cache. This will not delete any files from Telegram Cloud.",
+                text = "Select local caches to remove. Files stored in Telegram Cloud stay untouched.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MochiSettingsColors.TextSecondary,
+                color = MochySubColors.Muted,
             )
 
-            MochiSettingsCard(
-                containerColor = MochiSettingsColors.CardElevated,
-                cornerRadius = 16.dp,
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(MochySubColors.LabRow),
             ) {
-                Column {
-                    ClearCheckboxRow(
-                        title = "Telegram Videos Cache",
-                        size = formatBytes(videosSize),
-                        checked = checkVideos,
-                        onCheckedChange = { checkVideos = it },
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        thickness = 0.6.dp,
-                        color = MochiSettingsColors.Divider,
-                    )
-                    ClearCheckboxRow(
-                        title = "Thumbnails & Photos Cache",
-                        size = formatBytes(thumbnailsSize),
-                        checked = checkPhotos,
-                        onCheckedChange = { checkPhotos = it },
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        thickness = 0.6.dp,
-                        color = MochiSettingsColors.Divider,
-                    )
-                    ClearCheckboxRow(
-                        title = "Channels & Posts Metadata Cache",
-                        size = formatBytes(metadataSize),
-                        checked = checkMetadata,
-                        onCheckedChange = { checkMetadata = it },
-                    )
-                }
+                ClearCheckboxRow("Videos cache", formatMochyBytes(videosSize), checkVideos) { checkVideos = it }
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = Color.White.copy(alpha = 0.08f))
+                ClearCheckboxRow("Thumbnails & photos", formatMochyBytes(thumbnailsSize), checkPhotos) { checkPhotos = it }
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), thickness = 0.6.dp, color = Color.White.copy(alpha = 0.08f))
+                ClearCheckboxRow("Metadata & posts", formatMochyBytes(metadataSize), checkMetadata) { checkMetadata = it }
             }
 
             Button(
                 onClick = { onClearSelected(checkVideos, checkPhotos, checkMetadata) },
-                enabled = selectedBytes > 0,
+                enabled = selectedBytes > 0L,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError,
-                    disabledContainerColor = MochiSettingsColors.Row,
+                    containerColor = MochySubColors.Danger,
+                    contentColor = Color.Black,
+                    disabledContainerColor = MochySubColors.Track,
                     disabledContentColor = MochiSettingsColors.TextMuted,
                 ),
-                contentPadding = PaddingValues(vertical = 12.dp),
+                contentPadding = PaddingValues(vertical = 14.dp),
             ) {
                 Text(
-                    text = "Clear ${formatBytes(selectedBytes)}",
+                    text = "Clear ${formatMochyBytes(selectedBytes)}",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
@@ -812,29 +623,22 @@ private fun ClearCheckboxRow(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
-                color = MochiSettingsColors.TextPrimary,
+                color = Color.White,
             )
             Text(
                 text = size,
                 style = MaterialTheme.typography.bodySmall,
-                color = MochiSettingsColors.TextSecondary,
+                color = MochySubColors.Muted,
             )
         }
         Checkbox(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = CheckboxDefaults.colors(
-                checkedColor = MochiSettingsColors.AccentWhite,
+                checkedColor = Color.White,
                 checkmarkColor = Color.Black,
-                uncheckedColor = MochiSettingsColors.TextSecondary,
+                uncheckedColor = MochySubColors.Muted,
             ),
         )
     }
-}
-
-private fun formatBytes(bytes: Long): String {
-    if (bytes <= 0) return "0 B"
-    val units = listOf("B", "KB", "MB", "GB", "TB")
-    val digitGroups = (Math.log10(bytes.toDouble()) / Math.log10(1024.0)).toInt()
-    return String.format("%.1f %s", bytes / Math.pow(1024.0, digitGroups.toDouble()), units[digitGroups])
 }

@@ -74,15 +74,18 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -101,9 +104,12 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -129,6 +135,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -136,6 +143,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -1900,7 +1908,7 @@ private fun StreamHomeTab(
                         ),
                 )
 
-                // Top floating glass controls (< Back, readiness badge, Engine & Headers shortcut)
+                // Top floating controls (< Back and Profile avatar only)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1914,37 +1922,10 @@ private fun StreamHomeTab(
                         onClick = onBack,
                     )
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = NS_CONTROL_GLASS,
-                            border = BorderStroke(0.5.dp, NS_BORDER),
-                        ) {
-                            Text(
-                                text = if (descriptor.isPlayable) "${descriptor.badge} READY" else "DIRECT · HLS",
-                                fontFamily = JioHotstarFontFamily,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 0.45.sp,
-                                color = Color(0xFFD9DDD5),
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            )
-                        }
-
-                        GlassCircleButton(
-                            icon = Icons.Rounded.Tune,
-                            contentDescription = "Stream Engine and Headers",
-                            onClick = onOpenHeadersTab,
-                        )
-
-                        NetworkStreamProfileAvatar(
-                            profilePicUri = profilePicUri,
-                            onClick = onProfileClick,
-                        )
-                    }
+                    NetworkStreamProfileAvatar(
+                        profilePicUri = profilePicUri,
+                        onClick = onProfileClick,
+                    )
                 }
 
                 // Bottom hero display title, subtitle, and tactile warm-stone action pills
@@ -3301,6 +3282,23 @@ private fun StreamLibraryTab(
     onRetryDownload: (NetworkDownloadItem) -> Unit,
     onDeleteDownload: (NetworkDownloadItem) -> Unit,
 ) {
+    val activeDownloads = remember(downloads) {
+        downloads.filter { it.status == NetworkDownloadStatus.DOWNLOADING || it.status == NetworkDownloadStatus.PAUSED }
+    }
+    val otherDownloads = remember(downloads) {
+        downloads.filter { it.status == NetworkDownloadStatus.FAILED || it.status == NetworkDownloadStatus.CANCELLED }
+    }
+    val completedDownloads = remember(downloads) {
+        downloads.filter { it.status == NetworkDownloadStatus.COMPLETED }
+    }
+    val hasAnyRunning = remember(activeDownloads) {
+        activeDownloads.any { it.status == NetworkDownloadStatus.DOWNLOADING }
+    }
+    val totalSpeedBytes = remember(activeDownloads) {
+        activeDownloads
+            .filter { it.status == NetworkDownloadStatus.DOWNLOADING }
+            .sumOf { it.speedBytesPerSec }
+    }
     val shownEntries = remember(recentEntries, selectedFilter) {
         when (selectedFilter) {
             StreamLibraryFilter.ALL -> recentEntries
@@ -3314,217 +3312,495 @@ private fun StreamLibraryTab(
             .fillMaxSize()
             .navigationBarsPadding(),
         contentPadding = PaddingValues(
-            top = statusBarTop + 16.dp,
+            top = statusBarTop + 14.dp,
             bottom = bottomPadding,
             start = 16.dp,
             end = 16.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // Header adapted from TelegramDownloadsSheet
         item(key = "lib_header") {
-            TabScreenHeader(
-                title = "Stream Library",
-                subtitle = "Quick replay, saved favorites & downloads",
-                onBack = onBack,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(MochiTokens.CardSurface)
+                        .border(0.75.dp, MochiTokens.HairlineBorder, CircleShape)
+                        .clickable(onClick = onBack),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (activeDownloads.isNotEmpty()) Icons.Rounded.ArrowDownward else Icons.Rounded.VideoLibrary,
+                        contentDescription = "Back",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Stream Library",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val subtitleText = when {
+                        activeDownloads.isNotEmpty() && !hasAnyRunning -> "All downloads paused"
+                        activeDownloads.isNotEmpty() -> "${formatStreamBytes(totalSpeedBytes)}/s transfer speed"
+                        else -> "Downloads, saved favorites & recent links"
+                    }
+                    Text(
+                        text = subtitleText,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = if (activeDownloads.isNotEmpty() && !hasAnyRunning) {
+                            MochiTokens.PausedAccent
+                        } else {
+                            MochiTokens.SubtleText
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
 
-        item(key = "lib_tabs") {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    LibrarySegmentPill(
-                        label = "All (${recentEntries.size})",
-                        selected = selectedFilter == StreamLibraryFilter.ALL,
-                        onClick = { onFilterSelect(StreamLibraryFilter.ALL) },
-                    )
+        // Full-width Pause All / Resume All & Cancel All controls (TelegramDownloadsSheet style)
+        if (activeDownloads.isNotEmpty()) {
+            item(key = "lib_bulk_actions") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val resumeContainer = if (hasAnyRunning) MochiTokens.CardSurface else Color.White
+                    val resumeContent = if (hasAnyRunning) Color.White else MochiTokens.SheetBackground
+                    FilledTonalButton(
+                        onClick = {
+                            if (hasAnyRunning) {
+                                activeDownloads
+                                    .filter { it.status == NetworkDownloadStatus.DOWNLOADING }
+                                    .forEach { onPauseDownload(it.id) }
+                            } else {
+                                activeDownloads
+                                    .filter { it.status == NetworkDownloadStatus.PAUSED }
+                                    .forEach { onRetryDownload(it) }
+                            }
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        border = if (hasAnyRunning) BorderStroke(0.75.dp, MochiTokens.HairlineBorder) else null,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = resumeContainer,
+                            contentColor = resumeContent,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                            .bouncyPress(),
+                    ) {
+                        Icon(
+                            imageVector = if (hasAnyRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (hasAnyRunning) "Pause All" else "Resume All",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+
+                    FilledTonalButton(
+                        onClick = { activeDownloads.forEach { onCancelDownload(it.id) } },
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(0.75.dp, MochiTokens.DestructiveAccent.copy(alpha = 0.22f)),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MochiTokens.DestructiveSurface,
+                            contentColor = MochiTokens.DestructiveAccent,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                            .bouncyPress(),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Cancel All",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
                 }
-                item {
-                    LibrarySegmentPill(
-                        label = "Downloads (${downloads.size})",
-                        selected = selectedFilter == StreamLibraryFilter.DOWNLOADS,
+            }
+        }
+
+        // Mochi Pill Selector (TelegramDownloadsSheet style)
+        item(key = "lib_tabs") {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MochiTokens.CardSurface)
+                    .border(0.75.dp, MochiTokens.HairlineBorder, RoundedCornerShape(16.dp))
+                    .padding(4.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    StreamLibraryTabChip(
+                        title = "Downloads",
+                        count = downloads.size,
+                        isSelected = selectedFilter == StreamLibraryFilter.DOWNLOADS,
+                        modifier = Modifier.weight(1f),
                         onClick = { onFilterSelect(StreamLibraryFilter.DOWNLOADS) },
                     )
-                }
-                item {
-                    LibrarySegmentPill(
-                        label = "Favorites ($favoritesCount)",
-                        selected = selectedFilter == StreamLibraryFilter.FAVORITES,
+                    StreamLibraryTabChip(
+                        title = "All",
+                        count = recentEntries.size,
+                        isSelected = selectedFilter == StreamLibraryFilter.ALL,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onFilterSelect(StreamLibraryFilter.ALL) },
+                    )
+                    StreamLibraryTabChip(
+                        title = "Favorites",
+                        count = favoritesCount,
+                        isSelected = selectedFilter == StreamLibraryFilter.FAVORITES,
+                        modifier = Modifier.weight(1f),
                         onClick = { onFilterSelect(StreamLibraryFilter.FAVORITES) },
                     )
                 }
             }
         }
 
+        item(key = "lib_divider") {
+            HorizontalDivider(color = MochiTokens.HairlineBorder)
+        }
+
         if (selectedFilter == StreamLibraryFilter.DOWNLOADS) {
             if (downloads.isEmpty()) {
                 item(key = "lib_dl_empty") {
-                    LibraryEmptyCard(
+                    StreamLibraryEmptyState(
+                        icon = Icons.Rounded.DownloadDone,
                         title = "No downloads yet",
-                        message = "Tap Download on any stream to save it privately In-App or to Local Storage.",
+                        subtitle = "Downloads will appear here with live speed, progress, ETA, and one-tap replay.",
                     )
                 }
             } else {
-                item(key = "lib_dl_card") {
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = NS_CARD_DARK,
-                        border = BorderStroke(0.5.dp, NS_BORDER),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            downloads.forEachIndexed { idx, item ->
-                                if (idx > 0) {
-                                    HorizontalDivider(
-                                        thickness = 0.5.dp,
-                                        color = NS_DIVIDER,
-                                        modifier = Modifier.padding(horizontal = 14.dp),
-                                    )
-                                }
-                                StreamDownloadRow(
-                                    item = item,
-                                    onPlay = { onPlayDownload(item) },
-                                    onCancel = { onCancelDownload(item.id) },
-                                    onPause = { onPauseDownload(item.id) },
-                                    onRetry = { onRetryDownload(item) },
-                                    onDelete = { onDeleteDownload(item) },
-                                )
-                            }
+                // Active / Paused / Failed / Cancelled shown as TelegramDownloadsSheet large 178dp cards
+                items(
+                    items = activeDownloads + otherDownloads,
+                    key = { "dl_active_${it.id}" },
+                ) { item ->
+                    StreamDownloadRow(
+                        item = item,
+                        onPlay = { onPlayDownload(item) },
+                        onCancel = { onCancelDownload(item.id) },
+                        onPause = { onPauseDownload(item.id) },
+                        onRetry = { onRetryDownload(item) },
+                        onDelete = { onDeleteDownload(item) },
+                    )
+                }
+
+                if (completedDownloads.isNotEmpty()) {
+                    if (activeDownloads.isNotEmpty() || otherDownloads.isNotEmpty()) {
+                        item(key = "lib_completed_header") {
+                            Text(
+                                text = "Completed (${completedDownloads.size})",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MochiTokens.SubtleText,
+                                modifier = Modifier.padding(top = 4.dp, start = 2.dp),
+                            )
                         }
+                    }
+                    items(
+                        items = completedDownloads,
+                        key = { "dl_done_${it.id}" },
+                    ) { item ->
+                        StreamDownloadRow(
+                            item = item,
+                            onPlay = { onPlayDownload(item) },
+                            onCancel = { onCancelDownload(item.id) },
+                            onPause = { onPauseDownload(item.id) },
+                            onRetry = { onRetryDownload(item) },
+                            onDelete = { onDeleteDownload(item) },
+                        )
                     }
                 }
             }
         } else {
             if (shownEntries.isEmpty()) {
                 item(key = "lib_entries_empty") {
-                    LibraryEmptyCard(
-                        title = "Nothing in this list yet",
-                        message = "Tap the heart or download button on any stream to keep it here.",
+                    StreamLibraryEmptyState(
+                        icon = if (selectedFilter == StreamLibraryFilter.FAVORITES) {
+                            Icons.Rounded.FavoriteBorder
+                        } else {
+                            Icons.Rounded.History
+                        },
+                        title = "Nothing saved here yet",
+                        subtitle = "Play or favorite any stream link to keep it ready for instant replay.",
                     )
                 }
             } else {
                 items(shownEntries, key = { "lib_${it.url}" }) { entry ->
                     val relTime = remember(entry.lastPlayedAtMs) { formatRelativeTime(entry.lastPlayedAtMs) }
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = NS_CARD_DARK,
-                        border = BorderStroke(0.5.dp, NS_BORDER),
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .clickable(onClick = { onOpenMenu(entry) }),
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MochiTokens.CardSurface)
+                            .border(0.75.dp, MochiTokens.HairlineBorder, RoundedCornerShape(16.dp))
+                            .clickable(onClick = { onOpenMenu(entry) })
+                            .padding(10.dp),
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(10.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            StreamThumbnailPreview(
-                                thumbnailRef = entry.thumbnailUrl,
-                                formatBadge = "",
-                                durationLabel = "",
-                                showEqBars = false,
-                                cornerRadius = 12.dp,
-                                modifier = Modifier.size(54.dp),
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 88.dp, height = 56.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFF14161F))
+                                    .clickable(onClick = { onPlayEntry(entry) }),
+                            ) {
+                                StreamThumbnailPreview(
+                                    thumbnailRef = entry.thumbnailUrl,
+                                    formatBadge = "",
+                                    durationLabel = "",
+                                    showEqBars = false,
+                                    cornerRadius = 12.dp,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(Color.Black.copy(alpha = 0.28f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PlayArrow,
+                                        contentDescription = "Play",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                }
+                            }
+
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(5.dp))
-                                            .background(NS_SECONDARY_BTN)
-                                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                                    ) {
-                                        Text(
-                                            text = entry.formatHint,
-                                            fontFamily = JioHotstarFontFamily,
-                                            fontSize = 9.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFFD2D7CE),
-                                        )
-                                    }
-                                    if (entry.isDownloadedInApp) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Check,
-                                                contentDescription = null,
-                                                tint = NS_ACCENT,
-                                                modifier = Modifier.size(12.dp),
-                                            )
-                                            Text(
-                                                text = "Saved",
-                                                fontFamily = JioHotstarFontFamily,
-                                                fontSize = 10.5.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                color = NS_ACCENT,
-                                            )
-                                        }
-                                    }
-                                    if (entry.isFavorite) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Favorite,
-                                            contentDescription = null,
-                                            tint = NS_ACCENT,
-                                            modifier = Modifier.size(11.dp),
-                                        )
-                                    }
-                                }
                                 Text(
                                     text = entry.title,
-                                    fontFamily = JioHotstarFontFamily,
-                                    fontSize = 14.5.sp,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = Color.White,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                Text(
-                                    text = buildString {
-                                        append(relTime)
-                                        entry.qualityLabel?.takeIf { it.isNotBlank() }?.let {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    if (entry.isDownloadedInApp) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.CheckCircle,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(12.dp),
+                                        )
+                                    }
+                                    if (entry.isFavorite) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Favorite,
+                                            contentDescription = null,
+                                            tint = MochiTokens.PausedAccent,
+                                            modifier = Modifier.size(12.dp),
+                                        )
+                                    }
+                                    Text(
+                                        text = buildString {
+                                            append(entry.formatHint)
                                             append(" · ")
-                                            append(it)
-                                        }
-                                        append(" · ")
-                                        append(entry.hostLabel)
-                                    },
-                                    fontFamily = JioHotstarFontFamily,
-                                    fontSize = 11.5.sp,
-                                    color = NS_TEXT_DIM,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                            append(relTime)
+                                            entry.qualityLabel?.takeIf { it.isNotBlank() }?.let {
+                                                append(" · ")
+                                                append(it)
+                                            }
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontSize = 11.sp,
+                                        color = MochiTokens.SubtleText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
+
                             Box(
                                 modifier = Modifier
-                                    .size(38.dp)
+                                    .size(34.dp)
                                     .clip(CircleShape)
-                                    .background(NS_ACCENT)
-                                    .bouncyPress(0.92f)
-                                    .clickable(onClick = { onPlayEntry(entry) }),
+                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .clickable(onClick = { onOpenMenu(entry) })
+                                    .bouncyPress(),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.PlayArrow,
-                                    contentDescription = "Play stream",
-                                    tint = NS_ACCENT_INK,
-                                    modifier = Modifier.size(19.dp),
+                                    imageVector = Icons.Rounded.MoreHoriz,
+                                    contentDescription = "Stream options",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp),
                                 )
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun StreamLibraryTabChip(
+    title: String,
+    count: Int,
+    isSelected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val bgColor by animateColorAsState(
+        targetValue = if (isSelected) MochiTokens.ElevatedSurface else Color.Transparent,
+        animationSpec = spring(stiffness = 520f),
+        label = "streamLibTabBg",
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (isSelected) Color.White else MochiTokens.SubtleText,
+        animationSpec = spring(stiffness = 520f),
+        label = "streamLibTabText",
+    )
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(bgColor)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            )
+            .bouncyPress()
+            .padding(vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                color = textColor,
+                fontSize = 12.sp,
+                maxLines = 1,
+                softWrap = false,
+            )
+            if (count > 0) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (isSelected) Color.White else Color.White.copy(alpha = 0.14f))
+                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                ) {
+                    Text(
+                        text = "$count",
+                        color = if (isSelected) MochiTokens.SheetBackground else Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StreamLibraryEmptyState(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 36.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.06f))
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.20f),
+                                Color.White.copy(alpha = 0.04f),
+                            ),
+                        ),
+                        shape = CircleShape,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MochiTokens.SubtleText,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MochiTokens.SubtleText,
+                modifier = Modifier.padding(horizontal = 24.dp),
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
@@ -3549,6 +3825,10 @@ private fun StreamEngineHeadersTab(
     onToggleHwAccel: (Boolean) -> Unit,
     onToggleDownloadNotifications: (Boolean) -> Unit = {},
 ) {
+    var showAdvancedHeaders by rememberSaveable {
+        mutableStateOf(engineConfig.hasCustomHeaders || refererInput.isNotBlank() || userAgentInput.isNotBlank())
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -3564,152 +3844,13 @@ private fun StreamEngineHeadersTab(
     ) {
         item(key = "eng_header") {
             TabScreenHeader(
-                title = "Stream Engine & Headers",
-                subtitle = "Custom HTTP headers for HLS & protected hosters",
+                title = "Stream Settings",
+                subtitle = "Notifications, link handling & playback options",
                 onBack = onBack,
             )
         }
 
-        item(key = "eng_headers_card") {
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = NS_SURFACE_ALT,
-                border = BorderStroke(0.5.dp, NS_BORDER_STRONG),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = "Custom Referer Header",
-                            fontFamily = JioHotstarFontFamily,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFCFD4CB),
-                        )
-                        if (engineConfig.hasCustomHeaders || refererInput.isNotBlank() || userAgentInput.isNotBlank()) {
-                            Text(
-                                text = "Reset",
-                                fontFamily = JioHotstarFontFamily,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = NS_TEXT_MUTED,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .clickable(onClick = onResetHeaders)
-                                    .padding(horizontal = 8.dp, vertical = 2.dp),
-                            )
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(NS_INPUT_BG)
-                            .border(0.5.dp, NS_BORDER, RoundedCornerShape(13.dp))
-                            .padding(horizontal = 12.dp, vertical = 11.dp),
-                    ) {
-                        if (refererInput.isEmpty()) {
-                            Text(
-                                text = "https://example.com/",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 12.sp,
-                                color = NS_PLACEHOLDER,
-                            )
-                        }
-                        BasicTextField(
-                            value = refererInput,
-                            onValueChange = onRefererChange,
-                            singleLine = true,
-                            textStyle = TextStyle(
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 12.sp,
-                                color = Color.White,
-                            ),
-                            cursorBrush = SolidColor(NS_ACCENT),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(2.dp))
-
-                    Text(
-                        text = "User-Agent String",
-                        fontFamily = JioHotstarFontFamily,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFFCFD4CB),
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(NS_INPUT_BG)
-                            .border(0.5.dp, NS_BORDER, RoundedCornerShape(13.dp))
-                            .padding(horizontal = 12.dp, vertical = 11.dp),
-                    ) {
-                        if (userAgentInput.isEmpty()) {
-                            Text(
-                                text = "Leave blank to use default browser UA",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 12.sp,
-                                color = NS_PLACEHOLDER,
-                            )
-                        }
-                        BasicTextField(
-                            value = userAgentInput,
-                            onValueChange = onUserAgentChange,
-                            minLines = 2,
-                            maxLines = 3,
-                            textStyle = TextStyle(
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 12.sp,
-                                color = Color.White,
-                            ),
-                            cursorBrush = SolidColor(NS_ACCENT),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(42.dp)
-                            .clip(CircleShape)
-                            .background(NS_ACCENT)
-                            .bouncyPress(0.97f)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = remember { RoundedHighlight(21.dp, color = Color.Black.copy(alpha = 0.10f)) },
-                                onClick = onApplyHeaders,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "Apply Request Headers",
-                            fontFamily = JioHotstarFontFamily,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = NS_ACCENT_INK,
-                        )
-                    }
-                }
-            }
-        }
-
+        // Plain-English controls first (what every user actually needs)
         item(key = "eng_toggles_card") {
             Surface(
                 shape = RoundedCornerShape(22.dp),
@@ -3724,25 +3865,210 @@ private fun StreamEngineHeadersTab(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     EngineToggleRow(
-                        title = "Auto-resolve hoster links",
-                        subtitle = "FileMoon · LuluStream · VOE · GoFile · Streamtape",
+                        title = "Download notifications",
+                        subtitle = "Shows live progress, speed, Pause & Resume in your notification shade and keeps downloads running when you leave the app.",
+                        checked = engineConfig.downloadNotificationsEnabled,
+                        onCheckedChange = onToggleDownloadNotifications,
+                    )
+                    HorizontalDivider(thickness = 0.5.dp, color = NS_DIVIDER)
+                    EngineToggleRow(
+                        title = "Auto-open hoster links",
+                        subtitle = "Automatically pulls the playable video from FileMoon, LuluStream, VOE, GoFile & Streamtape instead of opening the webpage.",
                         checked = engineConfig.autoResolveHosters,
                         onCheckedChange = onToggleAutoResolve,
                     )
                     HorizontalDivider(thickness = 0.5.dp, color = NS_DIVIDER)
                     EngineToggleRow(
-                        title = "HLS & MKV hardware acceleration",
-                        subtitle = "Uses device decoder for network streams when enabled",
+                        title = "Hardware video decoding",
+                        subtitle = "Uses your phone's video chip for smoother HLS/MKV streams and lower battery use. Turn off if a stream stutters or shows green lines.",
                         checked = engineConfig.hwAccelEnabled,
                         onCheckedChange = onToggleHwAccel,
                     )
-                    HorizontalDivider(thickness = 0.5.dp, color = NS_DIVIDER)
-                    EngineToggleRow(
-                        title = "Download notifications",
-                        subtitle = "Progress, Pause & Resume controls (keeps downloads running in background)",
-                        checked = engineConfig.downloadNotificationsEnabled,
-                        onCheckedChange = onToggleDownloadNotifications,
-                    )
+                }
+            }
+        }
+
+        // Advanced Referer / User-Agent tucked cleanly behind an expandable section
+        item(key = "eng_headers_card") {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = NS_SURFACE_ALT,
+                border = BorderStroke(0.5.dp, NS_BORDER_STRONG),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateContentSize(animationSpec = tween(220)),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { showAdvancedHeaders = !showAdvancedHeaders }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = "Advanced: Website headers",
+                                fontFamily = JioHotstarFontFamily,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                            )
+                            Text(
+                                text = "Only needed if a site blocks direct playback (403 errors). Leave blank for normal links.",
+                                fontFamily = JioHotstarFontFamily,
+                                fontSize = 11.5.sp,
+                                color = Color(0xFF959A91),
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Icon(
+                            imageVector = if (showAdvancedHeaders) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = if (showAdvancedHeaders) "Collapse" else "Expand",
+                            tint = Color.White.copy(alpha = 0.72f),
+                        )
+                    }
+
+                    AnimatedVisibility(visible = showAdvancedHeaders) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "Referer website URL",
+                                    fontFamily = JioHotstarFontFamily,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFFCFD4CB),
+                                )
+                                if (engineConfig.hasCustomHeaders || refererInput.isNotBlank() || userAgentInput.isNotBlank()) {
+                                    Text(
+                                        text = "Reset",
+                                        fontFamily = JioHotstarFontFamily,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = NS_TEXT_MUTED,
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .clickable(onClick = onResetHeaders)
+                                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(NS_INPUT_BG)
+                                    .border(0.5.dp, NS_BORDER, RoundedCornerShape(13.dp))
+                                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                            ) {
+                                if (refererInput.isEmpty()) {
+                                    Text(
+                                        text = "https://example.com/",
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 12.sp,
+                                        color = NS_PLACEHOLDER,
+                                    )
+                                }
+                                BasicTextField(
+                                    value = refererInput,
+                                    onValueChange = onRefererChange,
+                                    singleLine = true,
+                                    textStyle = TextStyle(
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 12.sp,
+                                        color = Color.White,
+                                    ),
+                                    cursorBrush = SolidColor(NS_ACCENT),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+
+                            Text(
+                                text = "Custom browser ID (User-Agent)",
+                                fontFamily = JioHotstarFontFamily,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFFCFD4CB),
+                            )
+
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(NS_INPUT_BG)
+                                    .border(0.5.dp, NS_BORDER, RoundedCornerShape(13.dp))
+                                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                            ) {
+                                if (userAgentInput.isEmpty()) {
+                                    Text(
+                                        text = "Leave blank to use default browser",
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 12.sp,
+                                        color = NS_PLACEHOLDER,
+                                    )
+                                }
+                                BasicTextField(
+                                    value = userAgentInput,
+                                    onValueChange = onUserAgentChange,
+                                    minLines = 2,
+                                    maxLines = 3,
+                                    textStyle = TextStyle(
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 12.sp,
+                                        color = Color.White,
+                                    ),
+                                    cursorBrush = SolidColor(NS_ACCENT),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(2.dp))
+
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(42.dp)
+                                    .clip(CircleShape)
+                                    .background(NS_ACCENT)
+                                    .bouncyPress(0.97f)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = remember { RoundedHighlight(21.dp, color = Color.Black.copy(alpha = 0.10f)) },
+                                        onClick = onApplyHeaders,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "Save Headers",
+                                    fontFamily = JioHotstarFontFamily,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = NS_ACCENT_INK,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -3768,7 +4094,7 @@ private fun StreamEngineHeadersTab(
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
-                        text = "Protected by StreamSecurityGuard & magic-header verification. Unsafe schemes, trackers, executables, and disguised payloads are blocked automatically.",
+                        text = "Every link is checked before playing or saving to block unsafe URLs, trackers, and fake non-video files automatically.",
                         fontFamily = JioHotstarFontFamily,
                         fontSize = 11.5.sp,
                         lineHeight = 16.sp,
@@ -3818,10 +4144,10 @@ private fun StreamBottomDock(
                 iconSize = 23.dp,
             ),
             MochyNavTabItem(
-                title = "Engine",
-                unlitVector = Icons.Rounded.Tune,
-                litVector = Icons.Rounded.Tune,
-                iconSize = 22.dp,
+                title = "Settings",
+                unlitVector = Icons.Outlined.Settings,
+                litVector = Icons.Rounded.Settings,
+                iconSize = 23.dp,
             ),
         )
     }
@@ -4843,11 +5169,15 @@ private fun StreamDownloadRow(
     val isDownloading = item.status == NetworkDownloadStatus.DOWNLOADING
     val isPaused = item.status == NetworkDownloadStatus.PAUSED
     val isCompleted = item.status == NetworkDownloadStatus.COMPLETED
-    val progress = if (item.totalBytes > 0L) {
+    val isFailed = item.status == NetworkDownloadStatus.FAILED
+
+    val progressFraction = if (item.totalBytes > 0L) {
         (item.downloadedBytes.toFloat() / item.totalBytes.toFloat()).coerceIn(0f, 1f)
     } else {
-        -1f
+        0f
     }
+    val hasKnownTotal = item.totalBytes > 0L
+    val percentStr = String.format(java.util.Locale.US, "%.1f%%", progressFraction * 100f)
 
     val thumbPath by produceState<String?>(
         initialValue = null,
@@ -4865,177 +5195,463 @@ private fun StreamDownloadRow(
         }
     }
 
-    Column(
+    if (isCompleted) {
+        // Completed row styled directly after TelegramDownloadsSheet's CompletedLiquidGlassDownloadRow
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(MochiTokens.CardSurface)
+                .border(0.75.dp, MochiTokens.HairlineBorder, RoundedCornerShape(16.dp))
+                .clickable(onClick = onPlay)
+                .padding(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 88.dp, height = 56.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF14161F)),
+                ) {
+                    StreamThumbnailPreview(
+                        thumbnailRef = thumbPath,
+                        formatBadge = "",
+                        durationLabel = "",
+                        showEqBars = false,
+                        cornerRadius = 12.dp,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.28f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = "Play",
+                            tint = Color.White,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Text(
+                            text = "Downloaded",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                        )
+                        Text(
+                            text = "•",
+                            fontSize = 11.sp,
+                            color = MochiTokens.SubtleText,
+                        )
+                        Text(
+                            text = "${formatStreamBytes(item.downloadedBytes)} · ${item.destination.label}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontSize = 11.sp,
+                            color = MochiTokens.SubtleText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.28f))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onDelete,
+                        )
+                        .bouncyPress(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Delete download",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+        return
+    }
+
+    // Active / Paused / Failed / Cancelled card styled directly after TelegramDownloadsSheet's 178.dp card
+    val accentTint = when {
+        isPaused -> MochiTokens.PausedAccent
+        isFailed -> MochiTokens.DestructiveAccent
+        else -> Color.White
+    }
+    val statusBadgeText = when (item.status) {
+        NetworkDownloadStatus.DOWNLOADING -> "Downloading"
+        NetworkDownloadStatus.PAUSED -> "Paused"
+        NetworkDownloadStatus.FAILED -> "Failed"
+        NetworkDownloadStatus.CANCELLED -> "Cancelled"
+        NetworkDownloadStatus.COMPLETED -> "Downloaded"
+    }
+    val etaText = if (isDownloading && hasKnownTotal && item.speedBytesPerSec > 0L && item.downloadedBytes < item.totalBytes) {
+        val secs = ((item.totalBytes - item.downloadedBytes) / item.speedBytesPerSec).coerceAtLeast(0L)
+        when {
+            secs < 60L -> String.format(java.util.Locale.US, "ETA 00:%02d", secs)
+            secs < 3600L -> String.format(java.util.Locale.US, "ETA %02d:%02d", secs / 60L, secs % 60L)
+            else -> String.format(java.util.Locale.US, "ETA %dh %02dm", secs / 3600L, (secs % 3600L) / 60L)
+        }
+    } else {
+        "ETA --:--"
+    }
+    val telemetryLine = when (item.status) {
+        NetworkDownloadStatus.DOWNLOADING -> if (hasKnownTotal) {
+            "[$percentStr] ${formatStreamBytes(item.downloadedBytes)} / ${formatStreamBytes(item.totalBytes)} • ${formatStreamBytes(item.speedBytesPerSec)}/s • $etaText"
+        } else {
+            "${formatStreamBytes(item.downloadedBytes)} • ${formatStreamBytes(item.speedBytesPerSec)}/s"
+        }
+        NetworkDownloadStatus.PAUSED -> if (hasKnownTotal) {
+            "[$percentStr] ${formatStreamBytes(item.downloadedBytes)} / ${formatStreamBytes(item.totalBytes)} • Paused"
+        } else {
+            "${formatStreamBytes(item.downloadedBytes)} • Paused"
+        }
+        NetworkDownloadStatus.FAILED -> item.errorMessage?.takeIf { it.isNotBlank() } ?: "Download failed • tap Retry"
+        NetworkDownloadStatus.CANCELLED -> "${item.destination.label} • Cancelled"
+        NetworkDownloadStatus.COMPLETED -> "${item.destination.label} • ${formatStreamBytes(item.downloadedBytes)}"
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = isCompleted, onClick = onPlay)
-            .padding(horizontal = 12.dp, vertical = 11.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .height(178.dp)
+            .shadow(
+                elevation = 8.dp,
+                shape = RoundedCornerShape(20.dp),
+                spotColor = Color.Black.copy(alpha = 0.45f),
+            )
+            .clip(RoundedCornerShape(20.dp))
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.34f),
+                        Color.White.copy(alpha = 0.10f),
+                        Color.White.copy(alpha = 0.04f),
+                    ),
+                ),
+                shape = RoundedCornerShape(20.dp),
+            )
+            .background(Color(0xFF13151D)),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        // Dark movie tile backdrop
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(Color(0xFF181A22), Color(0xFF0F1017)),
+                    ),
+                ),
+            contentAlignment = Alignment.Center,
         ) {
+            Icon(
+                imageVector = Icons.Rounded.Movie,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.12f),
+                modifier = Modifier.size(44.dp),
+            )
+        }
+
+        // Full-bleed thumbnail when cached
+        if (!thumbPath.isNullOrBlank()) {
             StreamThumbnailPreview(
                 thumbnailRef = thumbPath,
                 formatBadge = "",
                 durationLabel = "",
                 showEqBars = false,
-                cornerRadius = 8.dp,
-                modifier = Modifier
-                    .width(56.dp)
-                    .aspectRatio(16f / 10f),
+                cornerRadius = 0.dp,
+                modifier = Modifier.fillMaxSize(),
             )
+        }
 
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item.title,
-                    fontFamily = JioHotstarFontFamily,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val statusText = when (item.status) {
-                    NetworkDownloadStatus.DOWNLOADING -> {
-                        val sizePart = if (item.totalBytes > 0L) {
-                            "${formatStreamBytes(item.downloadedBytes)} / ${formatStreamBytes(item.totalBytes)}"
-                        } else {
-                            formatStreamBytes(item.downloadedBytes)
-                        }
-                        val speedPart = if (item.speedBytesPerSec > 0L) " · ${formatStreamBytes(item.speedBytesPerSec)}/s" else ""
-                        "${item.destination.label} · $sizePart$speedPart"
+        // Progress fill tint across thumbnail
+        if (progressFraction > 0f && (isDownloading || isPaused)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(progressFraction)
+                    .background(
+                        if (isPaused) MochiTokens.PausedAccent.copy(alpha = 0.22f)
+                        else Color.White.copy(alpha = 0.16f),
+                    ),
+            )
+        } else if (isFailed) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MochiTokens.DestructiveAccent.copy(alpha = 0.10f)),
+            )
+        }
+
+        // Top & bottom scrims for crisp readability
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(68.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color(0xF008090D), Color(0xA008090D), Color.Transparent),
+                    ),
+                ),
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(100.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, Color(0xB308090D), Color(0xF808090D)),
+                    ),
+                ),
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            // Top bar: Left status/size chips, Right circular action buttons
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xEE161822))
+                            .border(0.6.dp, Color.White.copy(alpha = 0.20f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Movie,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp),
+                        )
                     }
-                    NetworkDownloadStatus.PAUSED -> {
-                        val sizePart = if (item.totalBytes > 0L) {
-                            " · ${formatStreamBytes(item.downloadedBytes)} / ${formatStreamBytes(item.totalBytes)}"
-                        } else if (item.downloadedBytes > 0L) {
-                            " · ${formatStreamBytes(item.downloadedBytes)}"
-                        } else {
-                            ""
+
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xE614151A))
+                            .border(0.6.dp, accentTint.copy(alpha = if (isDownloading) 0.26f else 0.45f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = when {
+                                    isPaused -> Icons.Rounded.Pause
+                                    isFailed -> Icons.Rounded.ErrorOutline
+                                    else -> Icons.Rounded.ArrowDownward
+                                },
+                                contentDescription = null,
+                                tint = accentTint,
+                                modifier = Modifier.size(11.dp),
+                            )
+                            Text(
+                                text = statusBadgeText,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = accentTint,
+                            )
                         }
-                        "${item.destination.label} · Paused$sizePart"
                     }
-                    NetworkDownloadStatus.COMPLETED -> "${item.destination.label} · ${formatStreamBytes(item.downloadedBytes)}"
-                    NetworkDownloadStatus.FAILED -> "${item.destination.label} · ${item.errorMessage ?: "Failed"}"
-                    NetworkDownloadStatus.CANCELLED -> "${item.destination.label} · Cancelled"
+
+                    if (hasKnownTotal) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xEE161822))
+                                .border(0.6.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                text = formatStreamBytes(item.totalBytes),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White.copy(alpha = 0.92f),
+                            )
+                        }
+                    }
                 }
-                Text(
-                    text = statusText,
-                    fontFamily = JioHotstarFontFamily,
-                    fontSize = 11.sp,
-                    color = NS_TEXT_MUTED,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (isDownloading) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(MochiTokens.CardSurface.copy(alpha = 0.92f))
+                                .border(0.75.dp, Color.White.copy(alpha = 0.20f), CircleShape)
+                                .clickable(onClick = onPause)
+                                .bouncyPress(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Pause,
+                                contentDescription = "Pause download",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    } else if (isPaused || item.sourceUrl.isNotBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isPaused) MochiTokens.PausedAccent.copy(alpha = 0.24f)
+                                    else MochiTokens.CardSurface.copy(alpha = 0.92f),
+                                )
+                                .border(0.75.dp, Color.White.copy(alpha = 0.20f), CircleShape)
+                                .clickable(onClick = onRetry)
+                                .bouncyPress(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Refresh,
+                                contentDescription = if (isPaused) "Resume download" else "Retry download",
+                                tint = if (isPaused) MochiTokens.PausedAccent else Color.White,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.38f))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                            .clickable(onClick = if (isDownloading) onCancel else onDelete)
+                            .bouncyPress(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (isDownloading) Icons.Rounded.Close else Icons.Rounded.DeleteOutline,
+                            contentDescription = if (isDownloading) "Cancel download" else "Delete download",
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
             }
 
-            if (isDownloading) {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(NS_SECONDARY_BTN)
-                        .clickable(onClick = onPause),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Pause,
-                        contentDescription = "Pause download",
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-                IconButton(onClick = onCancel, modifier = Modifier.size(34.dp)) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Cancel download",
-                        tint = NS_TEXT_SECONDARY,
-                        modifier = Modifier.size(17.dp),
-                    )
-                }
-            } else {
-                if (isCompleted) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(NS_ACCENT)
-                            .clickable(onClick = onPlay),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = "Play downloaded video",
-                            tint = NS_ACCENT_INK,
-                            modifier = Modifier.size(17.dp),
-                        )
-                    }
-                } else if (isPaused) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(NS_ACCENT)
-                            .clickable(onClick = onRetry),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = "Resume download",
-                            tint = NS_ACCENT_INK,
-                            modifier = Modifier.size(17.dp),
-                        )
-                    }
-                } else if (item.sourceUrl.isNotBlank()) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(NS_SECONDARY_BTN)
-                            .clickable(onClick = onRetry),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Retry download",
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-                IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = "Delete download",
-                        tint = NS_TEXT_DIM,
-                        modifier = Modifier.size(17.dp),
-                    )
-                }
+            // Bottom title + monospace telemetry
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        shadow = Shadow(
+                            color = Color.Black.copy(alpha = 0.90f),
+                            offset = Offset(2f, 2f),
+                            blurRadius = 3f,
+                        ),
+                    ),
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = telemetryLine,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        shadow = Shadow(
+                            color = Color.Black.copy(alpha = 0.95f),
+                            offset = Offset(2f, 2f),
+                            blurRadius = 3f,
+                        ),
+                    ),
+                    color = when {
+                        isPaused -> MochiTokens.PausedAccent
+                        isFailed -> MochiTokens.DestructiveAccent
+                        else -> Color(0xFFE5E7EB)
+                    },
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
 
         if (isDownloading || isPaused) {
-            if (progress >= 0f) {
+            if (hasKnownTotal) {
                 LinearProgressIndicator(
-                    progress = { progress },
-                    color = if (isPaused) NS_TEXT_MUTED else NS_ACCENT,
-                    trackColor = Color.White.copy(alpha = 0.12f),
-                    strokeCap = StrokeCap.Round,
+                    progress = { progressFraction },
                     modifier = Modifier
+                        .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .height(3.dp),
+                        .height(4.dp),
+                    color = if (isPaused) MochiTokens.PausedAccent else Color.White,
+                    trackColor = Color.White.copy(alpha = 0.16f),
+                    strokeCap = StrokeCap.Round,
                 )
             } else if (isDownloading) {
                 LinearProgressIndicator(
-                    color = NS_ACCENT,
-                    trackColor = Color.White.copy(alpha = 0.12f),
-                    strokeCap = StrokeCap.Round,
                     modifier = Modifier
+                        .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .height(3.dp),
+                        .height(4.dp),
+                    color = Color.White,
+                    trackColor = Color.White.copy(alpha = 0.16f),
+                    strokeCap = StrokeCap.Round,
                 )
             }
         }

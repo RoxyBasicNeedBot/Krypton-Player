@@ -577,7 +577,7 @@ fun MochyContributeModalSheet(
                             color = MochiSettingsColors.TextPrimary,
                         )
                         Text(
-                            text = "Settings Hub, Watching Stats & About design inspired by Mochy Music (realidkroo/Mochy-Music, GPL-3.0). Built on Next Player, mpv-android, mpvRx, FFmpeg & libass.",
+                            text = "Open-source credits & licenses for all upstream projects used in Krypton Player.",
                             fontSize = 12.sp,
                             lineHeight = 17.sp,
                             color = MochiSettingsColors.TextSecondary,
@@ -586,22 +586,6 @@ fun MochyContributeModalSheet(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.padding(top = 2.dp),
                         ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MochiSettingsColors.Row,
-                                border = BorderStroke(0.6.dp, MochiSettingsColors.BorderSubtle),
-                                modifier = Modifier.clickable {
-                                    uriHandler.openUriOrToast(MOCHY_MUSIC_REPO_URL, context)
-                                },
-                            ) {
-                                Text(
-                                    text = "Mochy Music · GPL-3.0",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MochiSettingsColors.TextPrimary,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                )
-                            }
                             if (onOpenCreditsSheet != null) {
                                 Surface(
                                     shape = CircleShape,

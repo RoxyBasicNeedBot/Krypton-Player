@@ -42,6 +42,7 @@ class AudioPreferencesViewModel @Inject constructor(
             AudioPreferencesUiEvent.ToggleShowSystemVolumePanel -> toggleShowSystemVolumePanel()
             AudioPreferencesUiEvent.ToggleRequireAudioFocus -> toggleRequireAudioFocus()
             AudioPreferencesUiEvent.ToggleVolumeBoost -> toggleVolumeBoost()
+            is AudioPreferencesUiEvent.UpdateDefaultPlaybackSpeed -> updateDefaultPlaybackSpeed(event.value)
         }
     }
 
@@ -90,6 +91,15 @@ class AudioPreferencesViewModel @Inject constructor(
             }
         }
     }
+
+    private fun updateDefaultPlaybackSpeed(value: Float) {
+        val clamped = ((value * 20f).toInt() / 20f).coerceIn(0.25f, 3.0f)
+        viewModelScope.launch {
+            preferencesRepository.updatePlayerPreferences {
+                it.copy(defaultPlaybackSpeed = clamped)
+            }
+        }
+    }
 }
 
 @Stable
@@ -109,4 +119,5 @@ sealed interface AudioPreferencesUiEvent {
     data object ToggleShowSystemVolumePanel : AudioPreferencesUiEvent
     data object ToggleRequireAudioFocus : AudioPreferencesUiEvent
     data object ToggleVolumeBoost : AudioPreferencesUiEvent
+    data class UpdateDefaultPlaybackSpeed(val value: Float) : AudioPreferencesUiEvent
 }

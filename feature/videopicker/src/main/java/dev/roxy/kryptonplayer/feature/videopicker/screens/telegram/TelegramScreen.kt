@@ -4870,7 +4870,24 @@ fun TelegramConnectScreen(
     onNavigateUp: () -> Unit
 ) {
     var code by rememberSaveable { mutableStateOf("") }
+    var showGuideSheet by rememberSaveable { mutableStateOf(false) }
+    var expandQuickSteps by rememberSaveable { mutableStateOf(true) }
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+
+    val copyWithToast: (String, String) -> Unit = { value, label ->
+        clipboard.setText(AnnotatedString(value))
+        Toast.makeText(context, "$label copied", Toast.LENGTH_SHORT).show()
+    }
+
+    val openBotSafely: () -> Unit = {
+        try {
+            uriHandler.openUri(TELEGRAM_BOT_URL)
+        } catch (_: Exception) {
+            copyWithToast(TELEGRAM_BOT_URL, "Bot URL")
+        }
+    }
 
     PremiumMeshBackground {
         Scaffold(
@@ -4885,11 +4902,11 @@ fun TelegramConnectScreen(
                             Icon(
                                 painter = painterResource(id = NextIcons.Telegram),
                                 contentDescription = null,
-                                modifier = Modifier.size(32.dp),
+                                modifier = Modifier.size(30.dp),
                                 tint = Color.Unspecified
                             )
                             Text(
-                                text = "Link Telegram Cloud",
+                                text = "Telegram Cloud",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold
                             )
@@ -4899,6 +4916,15 @@ fun TelegramConnectScreen(
                         IconButton(onClick = onNavigateUp) {
                             Icon(imageVector = NextIcons.ArrowBack, contentDescription = "Back")
                         }
+                    },
+                    actions = {
+                        IconButton(onClick = { showGuideSheet = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Info,
+                                contentDescription = "How Telegram Cloud works",
+                                tint = Color.White.copy(alpha = 0.88f)
+                            )
+                        }
                     }
                 )
             }
@@ -4907,128 +4933,430 @@ fun TelegramConnectScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues)
-                    .padding(24.dp),
+                    .navigationBarsPadding()
+                    .imePadding(),
                 contentAlignment = Alignment.Center
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(32.dp))
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color(0xEE161822),
-                                    Color(0xFA0F1017),
-                                ),
-                            ),
-                        )
-                        .border(
-                            width = 1.dp,
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.40f),
-                                    Color.White.copy(alpha = 0.12f),
-                                    Color.White.copy(alpha = 0.05f),
-                                ),
-                            ),
-                            shape = RoundedCornerShape(32.dp),
-                        )
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(20.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Icon(
-                        painter = painterResource(id = NextIcons.TelegramCloud),
-                        contentDescription = null,
-                        modifier = Modifier.size(80.dp),
-                        tint = Color.Unspecified
-                    )
-                    
-                    Text(
-                        text = "Access Telegram Cloud",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        textAlign = TextAlign.Center
-                    )
-                    
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(30.dp))
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color(0xEE161822),
+                                        Color(0xFA0F1017),
+                                    ),
+                                ),
+                            )
+                            .border(
+                                width = 1.dp,
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = 0.34f),
+                                        Color.White.copy(alpha = 0.12f),
+                                        Color.White.copy(alpha = 0.05f),
+                                    ),
+                                ),
+                                shape = RoundedCornerShape(30.dp),
+                            )
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        StepItem(
-                            number = 1,
-                            text = "Open Telegram and go to the bot:"
+                        Icon(
+                            painter = painterResource(id = NextIcons.TelegramCloud),
+                            contentDescription = null,
+                            modifier = Modifier.size(68.dp),
+                            tint = Color.Unspecified
+                        )
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = "t.me/kryptonplayerbot",
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .clickable {
-                                        uriHandler.openUri("https://t.me/kryptonplayerbot")
-                                    }
+                                text = "Your Cloud Video Library",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                textAlign = TextAlign.Center,
+                                color = Color.White
+                            )
+                            Text(
+                                text = "Save or forward videos to the Telegram bot, stream them straight in HD without filling phone storage, or download for offline playback.",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontSize = 12.5.sp,
+                                lineHeight = 18.sp,
+                                color = MochiTokens.SubtleText,
+                                textAlign = TextAlign.Center
                             )
                         }
 
-                        StepItem(
-                            number = 2,
-                            text = "Send /start, /token or /learn to retrieve your linking code and guide"
-                        )
-
-                        StepItem(
-                            number = 3,
-                            text = "Copy the code and paste it below"
-                        )
-                    }
-                    
-                    OutlinedTextField(
-                        value = code,
-                        onValueChange = { code = it },
-                        label = { Text("Enter App Linking Code") },
-                        placeholder = { Text("KRYPTON-XXXXXX") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        isError = linkError != null,
-                        supportingText = {
-                            if (linkError != null) {
-                                Text(text = linkError, color = MaterialTheme.colorScheme.error)
+                        // Compact 2x2 capability highlights so users immediately see what this feature does
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                ConnectFeaturePill(
+                                    icon = Icons.Rounded.PlayCircle,
+                                    label = "HD Streaming",
+                                    modifier = Modifier.weight(1f)
+                                )
+                                ConnectFeaturePill(
+                                    icon = Icons.Rounded.Download,
+                                    label = "Offline Save",
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
-                        },
-                        trailingIcon = {
-                            if (code.isNotEmpty()) {
-                                IconButton(onClick = { code = "" }) {
-                                    Icon(imageVector = NextIcons.Close, contentDescription = "Clear")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                ConnectFeaturePill(
+                                    icon = Icons.Rounded.VideoLibrary,
+                                    label = "Channels & Reels",
+                                    modifier = Modifier.weight(1f)
+                                )
+                                ConnectFeaturePill(
+                                    icon = Icons.Rounded.Groups,
+                                    label = "Watch Party",
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+
+                        // Tappable guide CTA opening the full collapsible TelegramCloudGuideSheet
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MochiTokens.CardSurface,
+                            border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.14f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .bouncyPress(0.98f)
+                                .clickable { showGuideSheet = true }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFE5E5EA)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Lightbulb,
+                                        contentDescription = null,
+                                        tint = Color(0xFF1C1C1E),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                                ) {
+                                    Text(
+                                        text = "How Telegram Cloud works",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White
+                                    )
+                                    Text(
+                                        text = "Features, step-by-step setup & bot guide",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontSize = 11.5.sp,
+                                        color = MochiTokens.SubtleText
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronRight,
+                                    contentDescription = "Open guide",
+                                    tint = Color.White.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+
+                        // Collapsible inline setup steps with working tap-to-copy pills
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = Color(0xFF14161D),
+                            border = BorderStroke(0.75.dp, MochiTokens.HairlineBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateContentSize(animationSpec = tween(220))
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { expandQuickSteps = !expandQuickSteps }
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "Quick Setup (3 steps)",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White
+                                    )
+                                    Icon(
+                                        imageVector = if (expandQuickSteps) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                        contentDescription = if (expandQuickSteps) "Collapse steps" else "Expand steps",
+                                        tint = Color.White.copy(alpha = 0.7f),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+
+                                AnimatedVisibility(visible = expandQuickSteps) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        HorizontalDivider(color = MochiTokens.HairlineBorder)
+
+                                        StepItem(
+                                            number = 1,
+                                            text = "Open Telegram and start the bot:"
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                modifier = Modifier.padding(top = 2.dp)
+                                            ) {
+                                                Text(
+                                                    text = TELEGRAM_BOT_HANDLE,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color.White,
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .clickable(onClick = openBotSafely)
+                                                        .padding(vertical = 2.dp)
+                                                )
+                                                ConnectMiniChip(
+                                                    icon = Icons.Rounded.ContentCopy,
+                                                    label = "Copy",
+                                                    onClick = { copyWithToast(TELEGRAM_BOT_URL, "Bot URL") }
+                                                )
+                                                ConnectMiniChip(
+                                                    icon = Icons.Rounded.OpenInNew,
+                                                    label = "Open",
+                                                    onClick = openBotSafely
+                                                )
+                                            }
+                                        }
+
+                                        StepItem(
+                                            number = 2,
+                                            text = "Send a command in the bot (tap to copy):"
+                                        ) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                modifier = Modifier.padding(top = 2.dp)
+                                            ) {
+                                                ConnectMiniChip(
+                                                    label = "/start",
+                                                    isMono = true,
+                                                    onClick = { copyWithToast("/start", "/start") }
+                                                )
+                                                ConnectMiniChip(
+                                                    label = "/token",
+                                                    isMono = true,
+                                                    onClick = { copyWithToast("/token", "/token") }
+                                                )
+                                                ConnectMiniChip(
+                                                    label = "/learn",
+                                                    isMono = true,
+                                                    onClick = { copyWithToast("/learn", "/learn") }
+                                                )
+                                            }
+                                        }
+
+                                        StepItem(
+                                            number = 3,
+                                            text = "Copy the linking code from the bot and paste it below."
+                                        )
+                                    }
                                 }
                             }
                         }
-                    )
-                    
-                    Button(
-                        onClick = { onLinkClick(code) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp),
-                        enabled = !isLinking && code.isNotBlank(),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant
+
+                        OutlinedTextField(
+                            value = code,
+                            onValueChange = { code = it },
+                            label = { Text("Enter App Linking Code") },
+                            placeholder = { Text("KRYPTON-XXXXXX") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            isError = linkError != null,
+                            supportingText = {
+                                if (linkError != null) {
+                                    Text(text = linkError, color = MaterialTheme.colorScheme.error)
+                                }
+                            },
+                            trailingIcon = {
+                                if (code.isNotEmpty()) {
+                                    IconButton(onClick = { code = "" }) {
+                                        Icon(imageVector = NextIcons.Close, contentDescription = "Clear")
+                                    }
+                                } else {
+                                    IconButton(
+                                        onClick = {
+                                            val pasted = clipboard.getText()?.text?.trim().orEmpty()
+                                            if (pasted.isNotEmpty()) {
+                                                code = pasted
+                                            } else {
+                                                Toast.makeText(context, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ContentPaste,
+                                            contentDescription = "Paste code"
+                                        )
+                                    }
+                                }
+                            }
                         )
-                    ) {
-                        if (isLinking) {
-                            LoadingIndicator(
-                                modifier = Modifier.size(28.dp),
-                                color = MaterialTheme.colorScheme.onPrimary,
+
+                        Button(
+                            onClick = { onLinkClick(code) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp)
+                                .bouncyPress(),
+                            enabled = !isLinking && code.isNotBlank(),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color.White,
+                                contentColor = MochiTokens.SheetBackground,
+                                disabledContainerColor = MochiTokens.ElevatedSurface,
+                                disabledContentColor = MochiTokens.SubtleText
                             )
-                        } else {
-                            Text("Link Account", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        ) {
+                            if (isLinking) {
+                                LoadingIndicator(
+                                    modifier = Modifier.size(26.dp),
+                                    color = MochiTokens.SheetBackground,
+                                )
+                            } else {
+                                Text("Link Account", fontWeight = FontWeight.Bold, fontSize = 15.5.sp)
+                            }
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Lock,
+                                contentDescription = null,
+                                tint = MochiTokens.SubtleText,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "Uses a bot-issued token only — no phone number or OTP needed.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MochiTokens.SubtleText,
+                                textAlign = TextAlign.Center
+                            )
                         }
                     }
                 }
             }
         }
+    }
+
+    if (showGuideSheet) {
+        TelegramCloudGuideSheet(onDismiss = { showGuideSheet = false })
+    }
+}
+
+@Composable
+private fun ConnectFeaturePill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(13.dp))
+            .background(Color.White.copy(alpha = 0.055f))
+            .border(0.6.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(13.dp))
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.90f),
+            modifier = Modifier.size(15.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White.copy(alpha = 0.92f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun ConnectMiniChip(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    isMono: Boolean = false,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(MochiTokens.ElevatedSurface)
+            .border(0.6.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = Color.White.copy(alpha = 0.85f),
+                modifier = Modifier.size(12.dp)
+            )
+        }
+        Text(
+            text = label,
+            fontFamily = if (isMono) androidx.compose.ui.text.font.FontFamily.Monospace else null,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White
+        )
     }
 }
 

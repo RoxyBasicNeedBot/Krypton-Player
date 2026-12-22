@@ -1328,9 +1328,9 @@ private fun AboutAttributionSection(
 
         // Upstream projects card honoring Mochi v10.4.0's "We wouldn't exist without..."
         MochiSettingsCard(
-            containerColor = MochiSettingsColors.Card,
-            borderColor = MochiSettingsColors.Border,
-            cornerRadius = 22.dp,
+            containerColor = Color(0xFF1C1C1E),
+            borderColor = Color.Transparent,
+            cornerRadius = 28.dp,
         ) {
             Column(
                 modifier = Modifier
@@ -1348,7 +1348,7 @@ private fun AboutAttributionSection(
                 MochyAvatarStackRow(
                     avatars = stackAvatars,
                     title = "View full credits & source links",
-                    subtitle = "Including Mochy Music (GPL-3.0) & video engine stack",
+                    subtitle = "Open-source video engine & upstream project credits",
                     onClick = onOpenAllCredits,
                     modifier = Modifier.testTag("about_ecosystem_credits"),
                 )
@@ -1357,9 +1357,9 @@ private fun AboutAttributionSection(
 
         // License highlight card styled after Mochi v10.4.0 LicenseCard
         MochiSettingsCard(
-            containerColor = MochiSettingsColors.Card,
-            borderColor = MochiSettingsColors.Border,
-            cornerRadius = 22.dp,
+            containerColor = Color(0xFF1C1C1E),
+            borderColor = Color.Transparent,
+            cornerRadius = 28.dp,
         ) {
             Column(
                 modifier = Modifier
@@ -1369,7 +1369,7 @@ private fun AboutAttributionSection(
             ) {
                 MochyContributeActionRow(
                     title = "GNU General Public License v3.0",
-                    subtitle = "GPL-3.0 · Krypton Player & Mochy Music UI inspiration",
+                    subtitle = "GPL-3.0 · Krypton Player open-source license",
                     iconRes = R.drawable.mochy_ic_license,
                     badgeColor = MochiSettingsColors.IconBadge,
                     iconTint = MochiSettingsColors.TextPrimary,
@@ -1590,9 +1590,9 @@ private fun AboutCardGroup(
     ) {
         AboutSectionHeader(title = title)
         MochiSettingsCard(
-            containerColor = MochiSettingsColors.Card,
-            borderColor = MochiSettingsColors.Border,
-            cornerRadius = 22.dp,
+            containerColor = Color(0xFF1C1C1E),
+            borderColor = Color.Transparent,
+            cornerRadius = 28.dp,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 items.forEachIndexed { index, item ->
@@ -1615,22 +1615,17 @@ private fun AboutCardGroup(
                         val isLottieIcon = item.lottieRes != 0
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(11.dp))
+                                .size(32.dp)
+                                .clip(CircleShape)
                                 .background(
-                                    if (isLottieIcon) MochiSettingsColors.Stage else MochiSettingsColors.IconBadge,
-                                )
-                                .border(
-                                    width = 0.65.dp,
-                                    color = MochiSettingsColors.BorderSubtle,
-                                    shape = RoundedCornerShape(11.dp),
+                                    if (isLottieIcon) MochiSettingsColors.Stage else Color(0xFFE5E5EA),
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
                             when {
                                 item.lottieRes != 0 -> LottieStickerImage(
                                     resId = item.lottieRes,
-                                    size = 26.dp,
+                                    size = 24.dp,
                                     iterations = LottieConstants.IterateForever,
                                     speed = 0.85f,
                                     contentDescription = null,
@@ -1638,17 +1633,17 @@ private fun AboutCardGroup(
                                 item.iconRes != 0 -> Icon(
                                     painter = painterResource(id = item.iconRes),
                                     contentDescription = null,
-                                    tint = MochiSettingsColors.TextPrimary,
+                                    tint = Color(0xFF1C1C1E),
                                     modifier = Modifier
-                                        .size(19.dp)
+                                        .size(16.dp)
                                         .graphicsLayer { rotationZ = item.iconRotation },
                                 )
                                 item.iconVector != null -> Icon(
                                     imageVector = item.iconVector,
                                     contentDescription = null,
-                                    tint = MochiSettingsColors.TextPrimary,
+                                    tint = Color(0xFF1C1C1E),
                                     modifier = Modifier
-                                        .size(19.dp)
+                                        .size(16.dp)
                                         .graphicsLayer { rotationZ = item.iconRotation },
                                 )
                             }
@@ -1703,9 +1698,9 @@ private fun AboutCardGroup(
 
                     if (index < items.lastIndex) {
                         HorizontalDivider(
-                            modifier = Modifier.padding(start = 68.dp, end = 16.dp),
-                            thickness = 0.6.dp,
-                            color = MochiSettingsColors.Divider,
+                            modifier = Modifier.padding(start = 62.dp, end = 16.dp),
+                            thickness = 0.5.dp,
+                            color = Color.White.copy(alpha = 0.06f),
                         )
                     }
                 }

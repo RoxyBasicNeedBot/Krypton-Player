@@ -64,10 +64,11 @@ import dev.roxy.kryptonplayer.core.ui.components.SettingsGridTransition
 import dev.roxy.kryptonplayer.core.ui.components.mochyItemPress
 import dev.roxy.kryptonplayer.feature.settings.R as SettingsR
 
-private val PaneSectionCornerRadius = 22.dp
-private val PaneBubbleColor = Color(0xFF171718)
-private val PaneRowPressedColor = Color(0xFF23242A)
-private val PaneBadgeColor = Color(0xFF333338)
+private val PaneSectionCornerRadius = 28.dp
+private val PaneBubbleColor = Color(0xFF1C1C1E)
+private val PaneRowPressedColor = Color(0xFF28282C)
+private val PaneBadgeColor = Color(0xFFE5E5EA)
+private val PaneBadgeInk = Color(0xFF1C1C1E)
 private val PaneUpdateBadgeDot = Color(0xFF4ADE80)
 
 /**
@@ -182,17 +183,16 @@ internal fun RecommendedPaneCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(32.dp)
                         .clip(CircleShape)
-                        .background(recommendation.accentTint.copy(alpha = 0.14f))
-                        .border(0.7.dp, recommendation.accentTint.copy(alpha = 0.25f), CircleShape),
+                        .background(PaneBadgeColor),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         painter = painterResource(id = recommendation.iconRes),
                         contentDescription = null,
-                        tint = recommendation.accentTint,
-                        modifier = Modifier.size(20.dp),
+                        tint = PaneBadgeInk,
+                        modifier = Modifier.size(16.dp),
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
@@ -260,8 +260,8 @@ internal fun SettingsPaneSection(
             modifier = Modifier.padding(horizontal = 6.dp),
         )
         MochiSettingsCard(
-            containerColor = MochiSettingsColors.Card,
-            borderColor = MochiSettingsColors.Border,
+            containerColor = PaneBubbleColor,
+            borderColor = Color.Transparent,
             cornerRadius = PaneSectionCornerRadius,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -269,9 +269,9 @@ internal fun SettingsPaneSection(
                     SettingsPaneLinkRow(item = item)
                     if (index < items.lastIndex) {
                         HorizontalDivider(
-                            modifier = Modifier.padding(start = 68.dp, end = 16.dp),
-                            thickness = 0.6.dp,
-                            color = MochiSettingsColors.Divider,
+                            modifier = Modifier.padding(start = 64.dp, end = 20.dp),
+                            thickness = 0.5.dp,
+                            color = Color.White.copy(alpha = 0.06f),
                         )
                     }
                 }
@@ -289,7 +289,7 @@ internal fun SettingsPaneLinkRow(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val rowBg by animateColorAsState(
-        targetValue = if (isPressed) PaneRowPressedColor.copy(alpha = 0.72f) else MochiSettingsColors.Card,
+        targetValue = if (isPressed) PaneRowPressedColor else PaneBubbleColor,
         animationSpec = tween(140),
         label = "settings_pane_row_bg",
     )
@@ -297,7 +297,7 @@ internal fun SettingsPaneLinkRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
+            .heightIn(min = 60.dp)
             .background(rowBg)
             .mochyItemPress(interactionSource, pressedScale = 0.985f)
             .clickable(
@@ -309,15 +309,15 @@ internal fun SettingsPaneLinkRow(
                     item.onClick()
                 },
             )
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 20.dp, vertical = 12.dp)
             .testTag(item.testTag),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Exact Mochi Music v10.4.0 circular icon container (40.dp, #333338, static crisp white 20.dp icon)
+        // Exact Mochy Music v10.4.0 circular icon container (32.dp, #E5E5EA, crisp #1C1C1E 16.dp icon)
         Box(
             modifier = Modifier
-                .size(40.dp)
+                .size(32.dp)
                 .clip(CircleShape)
                 .background(PaneBadgeColor),
             contentAlignment = Alignment.Center,
@@ -329,16 +329,16 @@ internal fun SettingsPaneLinkRow(
             ) { loading ->
                 if (loading) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(16.dp),
                         strokeWidth = 2.dp,
-                        color = MochiSettingsColors.AccentWhite,
+                        color = PaneBadgeInk,
                     )
                 } else {
                     Icon(
                         painter = painterResource(id = item.iconRes),
                         contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp),
+                        tint = PaneBadgeInk,
+                        modifier = Modifier.size(16.dp),
                     )
                 }
             }
@@ -346,7 +346,7 @@ internal fun SettingsPaneLinkRow(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(4.dp)
+                        .padding(1.dp)
                         .size(7.dp)
                         .clip(CircleShape)
                         .background(PaneUpdateBadgeDot),
@@ -394,7 +394,7 @@ internal fun SettingsSearchEmptyCard(
     modifier: Modifier = Modifier,
 ) {
     val suggestions = remember {
-        listOf("Aspect", "Gamma", "Anime4K", "Discord", "Intro Skip", "Subtitle", "Backup", "Mochy")
+        listOf("Aspect", "Gamma", "Anime4K", "Discord", "Intro Skip", "Subtitle", "Storage", "Appearance")
     }
     MochiSettingsCard(
         modifier = modifier,

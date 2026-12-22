@@ -1258,16 +1258,6 @@ fun MochyHubContent(
                                         fontSize = 10.sp,
                                         color = MochiSettingsColors.TextMuted,
                                     )
-                                    Text(
-                                        text = "Hub UI inspired by Mochy Music v10.4.0 (GPL-3.0)",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontSize = 9.5.sp,
-                                        color = MochiSettingsColors.TextMuted.copy(alpha = 0.72f),
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .clickable { openHubUrlSafely(uriHandler, MOCHY_REPO_URL, context) }
-                                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                                    )
                                 }
 
                                 // Generous bottom spacing so content scrolls cleanly above floating dock
@@ -2995,21 +2985,7 @@ private fun HubSupportBottomSheetContent(
             onClick = onOpenAbout,
         )
 
-        Spacer(modifier = Modifier.height(4.dp))
-
-        Text(
-            text = "Hub design & vector assets adapted from Mochy Music (realidkroo/Mochy-Music, GPL-3.0).",
-            fontSize = 12.sp,
-            lineHeight = 17.sp,
-            fontWeight = FontWeight.Medium,
-            color = Color.White.copy(alpha = 0.56f),
-            modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .clickable(onClick = onOpenMochyRepo)
-                .padding(vertical = 4.dp),
-        )
-
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         Surface(
             onClick = onClose,
