@@ -371,9 +371,9 @@ License    : GNU Affero General Public License v3.0
 
 | ⭐ Stars | 🍴 Forks | 📥 Total Downloads | 👀 Watchers | 🏷️ Latest Release | 🐛 Open Issues |
 | :---: | :---: | :---: | :---: | :---: | :---: |
-| **24** | **11** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[1](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
+| **24** | **12** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[1](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 22, 2026 • 16:38 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 22, 2026 • 16:39 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -384,11 +384,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`2d4795d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/2d4795dcab0a0969dab05fcf6cbd12f056cbfcde) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 22, 2026 |
 | [`8cf54fc`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8cf54fccb3173e98f85cf7a90ee7ee8b24f6a6dd) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 22, 2026 |
 | [`bff75f5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/bff75f5859b1649fb6f181193f1e165fae4b567e) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 22, 2026 |
 | [`f809825`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/f809825a6134b356cd9e8279364f654a1b924e45) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 22, 2026 |
 | [`7881f6d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/7881f6deee2f9763ca9c62f58b06f338fde0ba82) | feat: restore Network Stream, Mochy MiniPlayer, Settings UI & Pages (... | `@RoxyBasicNeedBot` | Dec 22, 2026 |
-| [`124724d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/124724dc05796ba22d31966e5063aa364b14b5cc) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 22, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
