@@ -415,19 +415,28 @@ class NetworkStreamHostResolver private constructor(
         scopedNoRedirect: OkHttpClient,
         allowPrivate: Boolean,
     ): ResolvedStreamResult {
+        val origin = StreamHostDetector.extractOrigin(url).ifBlank { "https://streamtape.com" }
+        val mediaId = Regex("""/(?:e|v)/([0-9A-Za-z]+)""").find(url)?.groupValues?.getOrNull(1)
+        // Prefer /e/{id} first (matching ResolveURL streamtape.py), then /v/{id} and original URL.
         val normalizedCandidates = buildList {
-            val asVideo = url.replace("/e/", "/v/")
-            val asEmbed = url.replace("/v/", "/e/")
-            add(asVideo)
-            if (asEmbed != asVideo) add(asEmbed)
-        }
+            if (mediaId != null) {
+                add("$origin/e/$mediaId")
+                add("$origin/v/$mediaId")
+            } else {
+                add(rewritePathPrefix(url, listOf("/v/"), "/e/"))
+                add(rewritePathPrefix(url, listOf("/e/"), "/v/"))
+            }
+            add(url)
+        }.distinct()
 
         var lastTitle: String? = null
         var lastThumb: String? = null
         var cloudflareBlocked = false
 
         for (candidate in normalizedCandidates) {
-            val resp = fetchPage(candidate, buildHtmlHeaders(candidate), scopedHttp, allowPrivate) ?: continue
+            val candidateOrigin = StreamHostDetector.extractOrigin(candidate).ifBlank { origin }
+            val pageHeaders = buildHtmlHeaders(candidate, refererOverride = "$candidateOrigin/")
+            val resp = fetchPage(candidate, pageHeaders, scopedHttp, allowPrivate) ?: continue
             if (JsUnpacker.looksLikeCloudflareChallenge(resp.code, resp.body)) {
                 cloudflareBlocked = true
                 continue
@@ -435,9 +444,14 @@ class NetworkStreamHostResolver private constructor(
             lastTitle = lastTitle ?: JsUnpacker.extractHtmlTitle(resp.body)
             lastThumb = lastThumb ?: JsUnpacker.extractHtmlPoster(resp.body)
 
-            val rawTokenUrl = JsUnpacker.extractStreamtapeUrl(resp.body) ?: continue
-            val playHeaders = buildPlaybackHeaders(resp.finalUrl)
+            val finalOrigin = StreamHostDetector.extractOrigin(resp.finalUrl).ifBlank { candidateOrigin }
+            val rawTokenUrl = JsUnpacker.extractStreamtapeUrl(resp.body, pageOrigin = finalOrigin) ?: continue
+            val playHeaders = mapOf(
+                "User-Agent" to CHROME_UA,
+                "Referer" to resp.finalUrl,
+            )
             val finalCdnUrl = resolveRedirectLocation(rawTokenUrl, playHeaders, scopedNoRedirect, allowPrivate) ?: rawTokenUrl
+            val subtitles = HostStreamParsers.extractHtmlCaptionTracks(resp.finalUrl, resp.body)
 
             return ResolvedStreamResult(
                 originalUrl = url,
@@ -454,6 +468,7 @@ class NetworkStreamHostResolver private constructor(
                         headers = playHeaders,
                     ),
                 ),
+                subtitles = subtitles,
             )
         }
 
@@ -477,76 +492,147 @@ class NetworkStreamHostResolver private constructor(
         scopedHttp: OkHttpClient,
         allowPrivate: Boolean,
     ): ResolvedStreamResult {
-        val embedCandidate = rewritePathPrefix(url, listOf("/d/", "/f/"), "/e/")
-        val resp = fetchPage(embedCandidate, buildHtmlHeaders(embedCandidate), scopedHttp, allowPrivate)
-        if (resp == null || JsUnpacker.looksLikeCloudflareChallenge(resp.code, resp.body)) {
+        val mediaId = Regex("""/(?:d|e|f)/([0-9A-Za-z]+)""").find(url)?.groupValues?.getOrNull(1)
+            ?: url.substringBefore("?").substringBefore("#").trimEnd('/').substringAfterLast("/")
+                .takeIf { it.isNotBlank() && it.all(Char::isLetterOrDigit) }
+        val inputHost = StreamHostDetector.extractHost(url)
+        val canonicalHosts = listOf("playmogo.com", "myvidplay.com", "doodstream.com")
+        // Try the supplied URL first (preserving working mirrors), then ResolveURL/MoonGetter live canonical hosts.
+        val entryCandidates = buildList {
+            add(rewritePathPrefix(url, listOf("/f/"), "/e/"))
+            if (mediaId != null) {
+                for (host in canonicalHosts) {
+                    if (!host.equals(inputHost, ignoreCase = true)) {
+                        val pathPrefix = if (host == "playmogo.com") "/d/" else "/e/"
+                        add("https://$host$pathPrefix$mediaId")
+                    }
+                }
+            }
+        }.distinct()
+
+        var lastTitle: String? = null
+        var lastThumb: String? = null
+        var cloudflareBlocked = false
+        var lastStatus: Int? = null
+
+        for (candidate in entryCandidates) {
+            val candidateOrigin = StreamHostDetector.extractOrigin(candidate)
+            val entryHeaders = buildHtmlHeaders(
+                candidate,
+                refererOverride = if (candidateOrigin.isNotBlank()) "$candidateOrigin/" else candidate,
+            )
+            val resp = fetchPage(candidate, entryHeaders, scopedHttp, allowPrivate) ?: continue
+            lastStatus = resp.code
+            if (JsUnpacker.looksLikeCloudflareChallenge(resp.code, resp.body)) {
+                cloudflareBlocked = true
+                continue
+            }
+            if (resp.code !in 200..299 || resp.body.isBlank()) continue
+
+            lastTitle = lastTitle ?: JsUnpacker.extractHtmlTitle(resp.body)
+            lastThumb = lastThumb ?: JsUnpacker.extractHtmlPoster(resp.body)
+
+            var effectiveRefererUrl = resp.finalUrl
+            var intermediate = HostStreamParsers.parseDoodStreamMetadata(resp.finalUrl, resp.body)
+
+            if (intermediate == null) {
+                val redirectedOrigin = StreamHostDetector.extractOrigin(resp.finalUrl)
+                val followUpUrls = buildList {
+                    Regex("""<iframe[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+                        .findAll(resp.body)
+                        .map { HostStreamParsers.resolveRelativeOrProtocolUrl(resp.finalUrl, JsUnpacker.cleanExtractedUrl(it.groupValues[1])) }
+                        .filter { src ->
+                            src.startsWith("http") &&
+                                src != resp.finalUrl &&
+                                !StreamSecurityGuard.inspectRequestUrl(src, blockPrivateNetwork = !allowPrivate).isBlocked
+                        }
+                        .take(2)
+                        .forEach(::add)
+                    if ("/d/" in resp.finalUrl) {
+                        add(rewritePathPrefix(resp.finalUrl, listOf("/d/"), "/e/"))
+                    } else if (mediaId != null && redirectedOrigin.isNotBlank()) {
+                        val embedVariant = "$redirectedOrigin/e/$mediaId"
+                        if (embedVariant != resp.finalUrl) add(embedVariant)
+                    }
+                }.distinct()
+
+                for (followUrl in followUpUrls) {
+                    val followResp = fetchPage(followUrl, buildHtmlHeaders(resp.finalUrl), scopedHttp, allowPrivate) ?: continue
+                    lastStatus = followResp.code
+                    if (JsUnpacker.looksLikeCloudflareChallenge(followResp.code, followResp.body)) {
+                        cloudflareBlocked = true
+                        continue
+                    }
+                    if (followResp.code !in 200..299 || followResp.body.isBlank()) continue
+                    lastTitle = lastTitle ?: JsUnpacker.extractHtmlTitle(followResp.body)
+                    lastThumb = lastThumb ?: JsUnpacker.extractHtmlPoster(followResp.body)
+                    val parsed = HostStreamParsers.parseDoodStreamMetadata(followResp.finalUrl, followResp.body)
+                    if (parsed != null) {
+                        effectiveRefererUrl = followResp.finalUrl
+                        intermediate = parsed
+                        break
+                    }
+                }
+            }
+
+            if (intermediate == null) continue
+
+            val passHeaders = buildHtmlHeaders(effectiveRefererUrl) + ("X-Requested-With" to "XMLHttpRequest")
+            val passResp = fetchPage(intermediate.passMd5Url, passHeaders, scopedHttp, allowPrivate) ?: continue
+            lastStatus = passResp.code
+            if (JsUnpacker.looksLikeCloudflareChallenge(passResp.code, passResp.body)) {
+                cloudflareBlocked = true
+                continue
+            }
+            if (passResp.code !in 200..299) continue
+
+            val nowMs = System.currentTimeMillis()
+            val expiryValue = if (intermediate.usesSecondsExpiry) nowMs / 1000L else nowMs
+            val finalUrl = HostStreamParsers.buildDoodFinalUrl(
+                passMd5Prefix = passResp.body,
+                token = intermediate.token,
+                randomSuffix = randomAlphaNum(10),
+                expiryMs = expiryValue,
+                rawQuerySuffix = intermediate.rawQuerySuffix,
+            ) ?: continue
+
+            val titleQuality = Regex("""\b(\d{3,4}[pP])\b""")
+                .find(lastTitle.orEmpty())
+                ?.groupValues?.getOrNull(1)
+                ?.lowercase()
+            val resolvedQuality = intermediate.qualityLabel ?: titleQuality
+            val quality = resolvedQuality ?: "HD MP4"
             return ResolvedStreamResult(
                 originalUrl = url,
                 hostKind = StreamHostKind.DOODSTREAM,
                 hostDisplayName = StreamHostKind.DOODSTREAM.displayName,
-                needsBrowserSniff = false,
-                diagnosticMessage = "DoodStream blocked direct HTTP access (Cloudflare challenge) — try a mirror link",
+                title = lastTitle,
+                thumbnailUrl = lastThumb,
+                sources = listOf(
+                    ResolvedStreamSource(
+                        url = finalUrl,
+                        label = "DoodStream • ${if (resolvedQuality != null) "$resolvedQuality MP4" else "Direct MP4"}",
+                        qualityLabel = quality,
+                        isHls = ".m3u8" in finalUrl.lowercase(),
+                        headers = buildPlaybackHeaders(effectiveRefererUrl),
+                    ),
+                ),
+                subtitles = intermediate.subtitles,
             )
-        }
-
-        val title = JsUnpacker.extractHtmlTitle(resp.body)
-        val thumb = JsUnpacker.extractHtmlPoster(resp.body)
-        val headers = buildHtmlHeaders(resp.finalUrl)
-
-        var intermediate = HostStreamParsers.parseDoodStreamMetadata(resp.finalUrl, resp.body)
-        var effectiveRefererUrl = resp.finalUrl
-
-        if (intermediate == null) {
-            val iframeUrl = Regex("""<iframe[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
-                .find(resp.body)?.groupValues?.getOrNull(1)
-                ?.let { HostStreamParsers.resolveRelativeOrProtocolUrl(resp.finalUrl, it) }
-            if (iframeUrl != null) {
-                val iframeResp = fetchPage(iframeUrl, headers, scopedHttp, allowPrivate)
-                if (iframeResp != null) {
-                    effectiveRefererUrl = iframeResp.finalUrl
-                    intermediate = HostStreamParsers.parseDoodStreamMetadata(iframeResp.finalUrl, iframeResp.body)
-                }
-            }
-        }
-
-        if (intermediate != null) {
-            val passResp = fetchPage(intermediate.passMd5Url, buildHtmlHeaders(effectiveRefererUrl), scopedHttp, allowPrivate)
-            if (passResp != null && passResp.code in 200..299) {
-                val finalUrl = HostStreamParsers.buildDoodFinalUrl(
-                    passMd5Prefix = passResp.body,
-                    token = intermediate.token,
-                    randomSuffix = randomAlphaNum(10),
-                    expiryMs = System.currentTimeMillis(),
-                )
-                if (finalUrl != null) {
-                    return ResolvedStreamResult(
-                        originalUrl = url,
-                        hostKind = StreamHostKind.DOODSTREAM,
-                        hostDisplayName = StreamHostKind.DOODSTREAM.displayName,
-                        title = title,
-                        thumbnailUrl = thumb,
-                        sources = listOf(
-                            ResolvedStreamSource(
-                                url = finalUrl,
-                                label = "DoodStream • Direct MP4",
-                                qualityLabel = "HD MP4",
-                                isHls = ".m3u8" in finalUrl.lowercase(),
-                                headers = buildPlaybackHeaders(effectiveRefererUrl),
-                            ),
-                        ),
-                    )
-                }
-            }
         }
 
         return ResolvedStreamResult(
             originalUrl = url,
             hostKind = StreamHostKind.DOODSTREAM,
             hostDisplayName = StreamHostKind.DOODSTREAM.displayName,
-            title = title,
-            thumbnailUrl = thumb,
+            title = lastTitle,
+            thumbnailUrl = lastThumb,
             needsBrowserSniff = false,
-            diagnosticMessage = "Could not extract DoodStream pass_md5 link — try a mirror or check if removed",
+            diagnosticMessage = when {
+                cloudflareBlocked -> "DoodStream blocked direct HTTP access (Cloudflare challenge on mirrors) — try a different mirror link"
+                lastStatus != null -> "Could not extract DoodStream pass_md5 link (HTTP $lastStatus) — file may be removed or changed"
+                else -> "Could not reach DoodStream mirrors — check connection or try a different link"
+            },
         )
     }
 
@@ -2465,13 +2551,14 @@ class NetworkStreamHostResolver private constructor(
         }.getOrDefault("")
     }
 
-    private fun buildHtmlHeaders(pageUrl: String): Map<String, String> {
-        val origin = StreamHostDetector.extractOrigin(pageUrl)
+    private fun buildHtmlHeaders(pageUrl: String, refererOverride: String? = null): Map<String, String> {
+        val referer = refererOverride?.takeIf { it.isNotBlank() } ?: pageUrl
+        val origin = StreamHostDetector.extractOrigin(referer)
         return buildMap {
             put("User-Agent", CHROME_UA)
             put("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
             put("Accept-Language", "en-US,en;q=0.9")
-            put("Referer", pageUrl)
+            put("Referer", referer)
             if (origin.isNotBlank()) put("Origin", origin)
         }
     }

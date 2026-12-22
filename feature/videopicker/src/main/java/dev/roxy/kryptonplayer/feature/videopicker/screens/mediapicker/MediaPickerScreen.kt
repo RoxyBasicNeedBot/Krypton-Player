@@ -708,7 +708,7 @@ internal fun MediaPickerScreen(
                 val isBottomNavVisible = uiState.folderName == null && currentDestination == null && !selectionManager.isInSelectionMode
                 val isExploreSubNavVisible = isBottomNavVisible && selectedTab == MediaPickerTab.EXPLORE && tmdbExploreState.activeSeeAllCategory == null
                 val targetReelsFabBottomPadding =
-                    (if (isBottomNavVisible) 72.dp else 0.dp) +
+                    (if (isBottomNavVisible) 80.dp else 0.dp) +
                         (if (isMiniPlayerVisible) 76.dp else 0.dp)
                 val reelsFabBottomPadding by animateDpAsState(
                     targetValue = targetReelsFabBottomPadding,

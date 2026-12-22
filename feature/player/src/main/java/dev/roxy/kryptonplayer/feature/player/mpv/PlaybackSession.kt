@@ -80,8 +80,8 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
     private var assetsCopied = false
     private var defaultUserAgent: String? = null
     private var appliedUserAgent: String? = null
-    private var defaultHwdec: String? = null
-    private var appliedHwdec: String? = null
+    private var appliedReferer: String = ""
+    private var appliedExtraHeaders: String = ""
 
     private var seekAudioGuardToken = 0L
     private var seekAudioGuardPreviousMute: Boolean? = null
@@ -159,6 +159,8 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
             appliedLoopbackStreamMode = null
             defaultUserAgent = null
             appliedUserAgent = null
+            appliedReferer = ""
+            appliedExtraHeaders = ""
             clearSeekAudioGuardLocked(restoreMute = false)
             clearTransitionAudioGuardLocked(restoreMute = false)
             updateState { it.copy(phase = PlaybackPhase.INITIALIZING, error = null) }
@@ -188,8 +190,6 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
                 nativeCoreReady = true
                 defaultUserAgent = runCatching { MPVLib.getPropertyString("user-agent") }.getOrNull()
                 appliedUserAgent = defaultUserAgent
-                defaultHwdec = runCatching { MPVLib.getPropertyString("hwdec") }.getOrNull()
-                appliedHwdec = defaultHwdec
                 postInitOptions()
                 MPVLib.getPropertyString("vo")
                     ?.takeIf { it.isNotBlank() && it != "null" }
@@ -315,7 +315,6 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
         startPaused: Boolean = false,
         title: String = "",
         headers: Map<String, String> = emptyMap(),
-        forceSoftwareDecode: Boolean = false,
     ): Long = withCore(default = -1L) {
         val resolvedUri = resolvePlayablePath(playableUri)
         applyStreamingOptionsLocked(resolvedUri)
@@ -353,7 +352,10 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
         val referer = sanitizedHeaders.firstOrNull {
             it.first.equals("referer", ignoreCase = true) || it.first.equals("referrer", ignoreCase = true)
         }?.second.orEmpty()
-        runCatching { MPVLib.setPropertyString("referrer", referer) }
+        if (referer != appliedReferer) {
+            runCatching { MPVLib.setPropertyString("referrer", referer) }
+            appliedReferer = referer
+        }
 
         val extraHeaders = sanitizedHeaders
             .filterNot {
@@ -362,11 +364,9 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
                     it.first.equals("referrer", ignoreCase = true)
             }
             .joinToString(",") { "${it.first}: ${it.second}" }
-        runCatching { MPVLib.setPropertyString("http-header-fields", extraHeaders) }
-        val targetHwdec = if (forceSoftwareDecode) "no" else defaultHwdec.orEmpty()
-        if (targetHwdec.isNotEmpty() && targetHwdec != appliedHwdec) {
-            runCatching { MPVLib.setPropertyString("hwdec", targetHwdec) }
-            appliedHwdec = targetHwdec
+        if (extraHeaders != appliedExtraHeaders) {
+            runCatching { MPVLib.setPropertyString("http-header-fields", extraHeaders) }
+            appliedExtraHeaders = extraHeaders
         }
         runCatching { MPVLib.setPropertyString("force-media-title", title) }
 

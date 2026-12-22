@@ -207,6 +207,18 @@ class NetworkStreamHostExtractorTest {
             "https://streamtape.to/get_video?id=CCC987&ip=1.2.3.4&stream=1",
             chainedResolved,
         )
+
+        // ResolveURL streamtape.py regression: decoy first, real assignment last with arbitrary element ID
+        val decoyAndGenericIdHtml = """
+            <script>
+                document.getElementById('robotlink').innerHTML = '//streamtape.com/get_video?id=DECOY&token=fake';
+                document.getElementById('captchalink').innerHTML = '//streamtape.to/get_video?id=' + ('abcdREAL99&token=goodTok').substring(4);
+            </script>
+        """.trimIndent()
+        assertEquals(
+            "https://streamtape.to/get_video?id=REAL99&token=goodTok&stream=1",
+            JsUnpacker.extractStreamtapeUrl(decoyAndGenericIdHtml),
+        )
     }
 
     @Test
@@ -308,6 +320,97 @@ class NetworkStreamHostExtractorTest {
         assertFalse(cfRes.isResolved)
         assertFalse(cfRes.needsBrowserSniff)
         assertTrue(cfRes.diagnosticMessage.orEmpty().contains("Cloudflare"))
+    }
+
+    @Test
+    fun `Streamtape prefers embed page and captions while DoodStream falls back to playmogo and preserves cloudflarestorage URLs`() = runBlocking {
+        val seenUrls = mutableListOf<String>()
+        val mockClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val req = chain.request()
+                val urlStr = req.url.toString()
+                seenUrls.add(urlStr)
+                val (code, body) = when {
+                    urlStr == "https://streamtape.com/e/abc123" -> 200 to """
+                        <html><head><title>Tape Demo</title></head>
+                        <track label="English" src="//subs.streamtape.com/en.vtt" kind="captions">
+                        <script>
+                            document.getElementById('robotlink').innerHTML = '//streamtape.com/get_video?id=DECOY&token=bad';
+                            document.getElementById('ideoolink').innerHTML = '//streamtape.com/get_video?id=' + ('zzabc123&token=realTok').substring(2);
+                        </script>
+                        </html>
+                    """.trimIndent()
+                    "streamtape.com/get_video?id=abc123&token=realTok&stream=1" in urlStr -> 302 to ""
+                    urlStr == "https://dood.to/e/vid42" -> 403 to "<html><title>Just a moment...</title>cf_chl_opt</html>"
+                    urlStr == "https://playmogo.com/d/vid42" -> 200 to """
+                        <html><head><title>Mogo Clip 720p</title></head>
+                        <iframe src="/e/vid42"></iframe>
+                        </html>
+                    """.trimIndent()
+                    urlStr == "https://playmogo.com/e/vid42" -> 200 to """
+                        <html><script>
+                            dsplayer.hotkeys();
+                            ${'$'}.get('/pass_md5/111/tok42', function(data){});
+                            function makePlay() {
+                                return a + "?token=tok42&expiry=" + Date.now() / 1000;
+                            }
+                            dsplayer.addRemoteTextTrack({src:'//subs.playmogo.com/en.vtt', label:'English',kind:'captions'});
+                        </script></html>
+                    """.trimIndent()
+                    urlStr == "https://playmogo.com/pass_md5/111/tok42" -> 200 to "https://bucket.r2.cloudflarestorage.com/v/vid42.mp4?X-Amz-Signature=sig123"
+                    else -> 404 to ""
+                }
+                val builder = Response.Builder()
+                    .request(req)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(code)
+                    .message("OK")
+                    .body(body.toResponseBody("text/html".toMediaType()))
+                if (code == 302) {
+                    builder.header("Location", "https://tapecontent.net/stream/real.mp4")
+                }
+                builder.build()
+            }
+            .build()
+
+        val resolver = NetworkStreamHostResolver(mockClient)
+
+        val tapeRes = resolver.resolve("https://streamtape.com/v/abc123/demo.mp4")
+        assertTrue(tapeRes.isResolved)
+        assertEquals("https://streamtape.com/e/abc123", seenUrls.first())
+        assertEquals("https://tapecontent.net/stream/real.mp4", tapeRes.sources.first().url)
+        assertEquals("https://streamtape.com/e/abc123", tapeRes.sources.first().headers["Referer"])
+        assertEquals(1, tapeRes.subtitles.size)
+        assertEquals("https://subs.streamtape.com/en.vtt", tapeRes.subtitles.first().url)
+
+        val doodRes = resolver.resolve("https://dood.to/e/vid42")
+        assertTrue(doodRes.isResolved)
+        assertEquals(
+            "https://bucket.r2.cloudflarestorage.com/v/vid42.mp4?X-Amz-Signature=sig123",
+            doodRes.sources.first().url,
+        )
+        assertEquals("720p", doodRes.sources.first().qualityLabel)
+        assertEquals("https://playmogo.com/e/vid42", doodRes.sources.first().headers["Referer"])
+        assertEquals(1, doodRes.subtitles.size)
+        assertEquals("https://subs.playmogo.com/en.vtt", doodRes.subtitles.first().url)
+
+        // Direct DoodStream seconds expiry handling
+        val parsedSec = HostStreamParsers.parseDoodStreamMetadata(
+            embedUrl = "https://playmogo.com/e/vid42",
+            html = """<script>${'$'}.get('/pass_md5/1/2'); function makePlay(){ return "?token=t99&expiry=" + Date.now() / 1000; }</script>""",
+        )
+        assertNotNull(parsedSec)
+        assertTrue(parsedSec!!.usesSecondsExpiry)
+        assertEquals(
+            "https://cdn.example/u/RAND123456?token=t99&expiry=1700000",
+            HostStreamParsers.buildDoodFinalUrl(
+                passMd5Prefix = "https://cdn.example/u/",
+                token = parsedSec.token,
+                randomSuffix = "RAND123456",
+                expiryMs = 1700000L,
+                rawQuerySuffix = parsedSec.rawQuerySuffix,
+            ),
+        )
     }
 
     @Test

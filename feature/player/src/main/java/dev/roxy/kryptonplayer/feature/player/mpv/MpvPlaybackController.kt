@@ -635,7 +635,6 @@ class MpvPlaybackController @Inject constructor(
             startPaused = !playWhenReady,
             title = resolvedItem.title,
             headers = resolvedItem.httpHeaders,
-            forceSoftwareDecode = resolvedItem.forceSoftwareDecode,
         )
         if (loadedGen < 0L) {
             currentLoadGeneration = 0L
