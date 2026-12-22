@@ -98,6 +98,7 @@ import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Tune
@@ -682,7 +683,7 @@ fun MochyNetworkStreamSheet(
             extractHeaders = effectiveHeaders,
         )
 
-        onDismiss()
+        // Keep Network Stream open beneath PlayerActivity so returning from playback lands back here.
         val payload = NetworkStreamPlayPayload(
             url = source?.url ?: normalizedPage,
             title = resolvedTitle,
@@ -960,7 +961,9 @@ fun MochyNetworkStreamSheet(
 
         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val activeDownloads = remember(downloads) {
-            downloads.filter { it.status == NetworkDownloadStatus.DOWNLOADING }
+            downloads.filter {
+                it.status == NetworkDownloadStatus.DOWNLOADING || it.status == NetworkDownloadStatus.PAUSED
+            }
         }
         val favoritesCount = remember(recentEntries) { recentEntries.count { it.isFavorite } }
         val bottomContentPadding = if (showMiniPlayer) 174.dp else 102.dp
@@ -1175,12 +1178,19 @@ fun MochyNetworkStreamSheet(
                                         },
                                         onCancelDownload = { id ->
                                             haptics.play(HapticCue.TAP)
-                                            NetworkStreamDownloader.cancel(id)
+                                            NetworkStreamDownloader.cancel(id, appContext)
+                                        },
+                                        onPauseDownload = { id ->
+                                            haptics.play(HapticCue.TAP)
+                                            NetworkStreamDownloader.pause(appContext, id)
+                                        },
+                                        onResumeDownload = { item ->
+                                            haptics.play(HapticCue.CONFIRM)
+                                            NetworkStreamDownloader.resume(appContext, item.id)
                                         },
                                         onPlayDownloaded = { item ->
                                             val targetUri = item.localUriString ?: return@StreamHomeTab
                                             haptics.play(HapticCue.PLAY)
-                                            onDismiss()
                                             launchNetworkStreamIntent(
                                                 context,
                                                 NetworkStreamPlayPayload(
@@ -1269,7 +1279,6 @@ fun MochyNetworkStreamSheet(
                                         onPlayDownload = { item ->
                                             val targetUri = item.localUriString ?: return@StreamLibraryTab
                                             haptics.play(HapticCue.PLAY)
-                                            onDismiss()
                                             launchNetworkStreamIntent(
                                                 context,
                                                 NetworkStreamPlayPayload(
@@ -1281,7 +1290,24 @@ fun MochyNetworkStreamSheet(
                                         },
                                         onCancelDownload = { id ->
                                             haptics.play(HapticCue.TAP)
-                                            NetworkStreamDownloader.cancel(id)
+                                            NetworkStreamDownloader.cancel(id, appContext)
+                                        },
+                                        onPauseDownload = { id ->
+                                            haptics.play(HapticCue.TAP)
+                                            NetworkStreamDownloader.pause(appContext, id)
+                                        },
+                                        onRetryDownload = { item ->
+                                            haptics.play(HapticCue.CONFIRM)
+                                            if (item.status == NetworkDownloadStatus.PAUSED || item.directUrl.isNotBlank() || item.pageUrl.isNotBlank()) {
+                                                NetworkStreamDownloader.resume(appContext, item.id)
+                                            } else if (item.sourceUrl.isNotBlank()) {
+                                                startResolve(
+                                                    rawInput = item.sourceUrl,
+                                                    autoPlayOnSuccess = false,
+                                                    downloadDestinationOnSuccess = item.destination,
+                                                )
+                                            }
+                                            showToastPill(if (item.status == NetworkDownloadStatus.PAUSED) "Resuming download…" else "Retrying download…")
                                         },
                                         onDeleteDownload = { item ->
                                             haptics.play(HapticCue.TAP)
@@ -1363,6 +1389,16 @@ fun MochyNetworkStreamSheet(
                                                     NetworkStreamEngineStore.save(appContext, next)
                                                 }
                                             }
+                                        },
+                                        onToggleDownloadNotifications = { enabled ->
+                                            haptics.play(if (enabled) HapticCue.TOGGLE_ON else HapticCue.TOGGLE_OFF)
+                                            val next = engineConfig.copy(downloadNotificationsEnabled = enabled)
+                                            engineConfig = next
+                                            NetworkStreamDownloader.setNotificationsEnabled(appContext, enabled)
+                                            showToastPill(
+                                                if (enabled) "Download notifications enabled"
+                                                else "Download notifications disabled",
+                                            )
                                         },
                                     )
                                 }
@@ -1748,6 +1784,8 @@ private fun StreamHomeTab(
     onOpenRecentMenu: (NetworkStreamHistoryEntry) -> Unit,
     onClearRecentClick: () -> Unit,
     onCancelDownload: (String) -> Unit,
+    onPauseDownload: (String) -> Unit = {},
+    onResumeDownload: (NetworkDownloadItem) -> Unit = {},
     onPlayDownloaded: (NetworkDownloadItem) -> Unit,
     onDeleteDownload: (NetworkDownloadItem) -> Unit,
     onThumbnailResolved: (String, String, Long) -> Unit,
@@ -2786,6 +2824,8 @@ private fun StreamHomeTab(
                                     item = item,
                                     onPlay = { onPlayDownloaded(item) },
                                     onCancel = { onCancelDownload(item.id) },
+                                    onPause = { onPauseDownload(item.id) },
+                                    onRetry = { onResumeDownload(item) },
                                     onDelete = { onDeleteDownload(item) },
                                 )
                             }
@@ -3223,6 +3263,8 @@ private fun StreamLibraryTab(
     onOpenMenu: (NetworkStreamHistoryEntry) -> Unit,
     onPlayDownload: (NetworkDownloadItem) -> Unit,
     onCancelDownload: (String) -> Unit,
+    onPauseDownload: (String) -> Unit = {},
+    onRetryDownload: (NetworkDownloadItem) -> Unit,
     onDeleteDownload: (NetworkDownloadItem) -> Unit,
 ) {
     val shownEntries = remember(recentEntries, selectedFilter) {
@@ -3308,6 +3350,8 @@ private fun StreamLibraryTab(
                                     item = item,
                                     onPlay = { onPlayDownload(item) },
                                     onCancel = { onCancelDownload(item.id) },
+                                    onPause = { onPauseDownload(item.id) },
+                                    onRetry = { onRetryDownload(item) },
                                     onDelete = { onDeleteDownload(item) },
                                 )
                             }
@@ -3469,6 +3513,7 @@ private fun StreamEngineHeadersTab(
     onResetHeaders: () -> Unit,
     onToggleAutoResolve: (Boolean) -> Unit,
     onToggleHwAccel: (Boolean) -> Unit,
+    onToggleDownloadNotifications: (Boolean) -> Unit = {},
 ) {
     LazyColumn(
         modifier = Modifier
@@ -3657,6 +3702,13 @@ private fun StreamEngineHeadersTab(
                         checked = engineConfig.hwAccelEnabled,
                         onCheckedChange = onToggleHwAccel,
                     )
+                    HorizontalDivider(thickness = 0.5.dp, color = NS_DIVIDER)
+                    EngineToggleRow(
+                        title = "Download notifications",
+                        subtitle = "Progress, Pause & Resume controls (keeps downloads running in background)",
+                        checked = engineConfig.downloadNotificationsEnabled,
+                        onCheckedChange = onToggleDownloadNotifications,
+                    )
                 }
             }
         }
@@ -3745,9 +3797,10 @@ private fun StreamBottomDock(
         NetworkStreamTab.LIBRARY -> 2
         NetworkStreamTab.HEADERS -> 3
     }
-    val isDownloading = activeDownloads.isNotEmpty()
-    val knownTotal = activeDownloads.sumOf { if (it.totalBytes > 0L) it.totalBytes else 0L }
-    val knownDone = activeDownloads.sumOf {
+    val runningDownloads = activeDownloads.filter { it.status == NetworkDownloadStatus.DOWNLOADING }
+    val isDownloading = runningDownloads.isNotEmpty()
+    val knownTotal = runningDownloads.sumOf { if (it.totalBytes > 0L) it.totalBytes else 0L }
+    val knownDone = runningDownloads.sumOf {
         if (it.totalBytes > 0L) it.downloadedBytes.coerceAtMost(it.totalBytes) else 0L
     }
     val targetDownloadFraction = if (knownTotal > 0L) {
@@ -3773,104 +3826,13 @@ private fun StreamBottomDock(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (showMiniPlayer && playbackController != null) {
-            val item = playbackSnapshot.currentItem
-            if (item != null) {
-                val progressFraction = if (playbackSnapshot.durationMs > 0L) {
-                    (playbackSnapshot.currentPositionMs.toFloat() / playbackSnapshot.durationMs.toFloat()).coerceIn(0f, 1f)
-                } else {
-                    0f
-                }
-                val itemTitle = item.title.ifBlank { item.uri.lastPathSegment ?: "Now playing" }
-                val artRef = item.artworkUri?.toString()
-                val timeText = formatStreamDuration(playbackSnapshot.currentPositionMs).ifBlank { "00:00" }
-                val subText = item.artist?.takeIf { it.isNotBlank() }?.let { "$it · $timeText" } ?: "Playing · $timeText"
-
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = NS_SURFACE_ALT.copy(alpha = 0.96f),
-                    border = BorderStroke(0.5.dp, NS_BORDER),
-                    shadowElevation = 14.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp),
-                ) {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(onClick = onOpenPlayer)
-                                .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            StreamThumbnailPreview(
-                                thumbnailRef = artRef,
-                                formatBadge = "",
-                                durationLabel = "",
-                                showEqBars = false,
-                                cornerRadius = 10.dp,
-                                modifier = Modifier.size(44.dp),
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = itemTitle,
-                                    fontFamily = JioHotstarFontFamily,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = subText,
-                                    fontFamily = JioHotstarFontFamily,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Color(0xFFAEB3AA),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            IconButton(onClick = onTogglePlayPause, modifier = Modifier.size(40.dp)) {
-                                Icon(
-                                    imageVector = if (playbackSnapshot.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                    contentDescription = if (playbackSnapshot.isPlaying) "Pause" else "Play",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(23.dp),
-                                )
-                            }
-                            if (playbackSnapshot.hasNext) {
-                                IconButton(onClick = onSeekNext, modifier = Modifier.size(40.dp)) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.FastForward,
-                                        contentDescription = "Next",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                }
-                            }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp)
-                                .height(2.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.08f)),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .fillMaxWidth(progressFraction)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFC4C9C0)),
-                            )
-                        }
-                    }
-                }
-            }
+        if (showMiniPlayer && playbackController != null && playbackSnapshot.currentItem != null) {
+            MochyMiniPlayerPill(
+                playbackController = playbackController,
+                playbackState = playbackSnapshot,
+                onOpenPlayer = onOpenPlayer,
+                horizontalInset = 14.dp,
+            )
         }
 
         // Exact Mochy sliding liquid-pill floating capsule bar adapted to Network Stream's warm obsidian-sage tokens
@@ -4789,10 +4751,13 @@ private fun StreamDownloadRow(
     item: NetworkDownloadItem,
     onPlay: () -> Unit,
     onCancel: () -> Unit,
+    onPause: () -> Unit = {},
+    onRetry: () -> Unit = {},
     onDelete: () -> Unit,
 ) {
     val context = LocalContext.current
     val isDownloading = item.status == NetworkDownloadStatus.DOWNLOADING
+    val isPaused = item.status == NetworkDownloadStatus.PAUSED
     val isCompleted = item.status == NetworkDownloadStatus.COMPLETED
     val progress = if (item.totalBytes > 0L) {
         (item.downloadedBytes.toFloat() / item.totalBytes.toFloat()).coerceIn(0f, 1f)
@@ -4859,6 +4824,16 @@ private fun StreamDownloadRow(
                         val speedPart = if (item.speedBytesPerSec > 0L) " · ${formatStreamBytes(item.speedBytesPerSec)}/s" else ""
                         "${item.destination.label} · $sizePart$speedPart"
                     }
+                    NetworkDownloadStatus.PAUSED -> {
+                        val sizePart = if (item.totalBytes > 0L) {
+                            " · ${formatStreamBytes(item.downloadedBytes)} / ${formatStreamBytes(item.totalBytes)}"
+                        } else if (item.downloadedBytes > 0L) {
+                            " · ${formatStreamBytes(item.downloadedBytes)}"
+                        } else {
+                            ""
+                        }
+                        "${item.destination.label} · Paused$sizePart"
+                    }
                     NetworkDownloadStatus.COMPLETED -> "${item.destination.label} · ${formatStreamBytes(item.downloadedBytes)}"
                     NetworkDownloadStatus.FAILED -> "${item.destination.label} · ${item.errorMessage ?: "Failed"}"
                     NetworkDownloadStatus.CANCELLED -> "${item.destination.label} · Cancelled"
@@ -4874,6 +4849,21 @@ private fun StreamDownloadRow(
             }
 
             if (isDownloading) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(NS_SECONDARY_BTN)
+                        .clickable(onClick = onPause),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Pause,
+                        contentDescription = "Pause download",
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
                 IconButton(onClick = onCancel, modifier = Modifier.size(34.dp)) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
@@ -4899,6 +4889,38 @@ private fun StreamDownloadRow(
                             modifier = Modifier.size(17.dp),
                         )
                     }
+                } else if (isPaused) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(NS_ACCENT)
+                            .clickable(onClick = onRetry),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = "Resume download",
+                            tint = NS_ACCENT_INK,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+                } else if (item.sourceUrl.isNotBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(NS_SECONDARY_BTN)
+                            .clickable(onClick = onRetry),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Retry download",
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
                 IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
                     Icon(
@@ -4911,18 +4933,18 @@ private fun StreamDownloadRow(
             }
         }
 
-        if (isDownloading) {
+        if (isDownloading || isPaused) {
             if (progress >= 0f) {
                 LinearProgressIndicator(
                     progress = { progress },
-                    color = NS_ACCENT,
+                    color = if (isPaused) NS_TEXT_MUTED else NS_ACCENT,
                     trackColor = Color.White.copy(alpha = 0.12f),
                     strokeCap = StrokeCap.Round,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(3.dp),
                 )
-            } else {
+            } else if (isDownloading) {
                 LinearProgressIndicator(
                     color = NS_ACCENT,
                     trackColor = Color.White.copy(alpha = 0.12f),

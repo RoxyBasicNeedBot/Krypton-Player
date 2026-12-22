@@ -319,11 +319,9 @@ fun SettingsScreen(
         SettingsNetworkUrlDialog(
             onDismiss = { showNetworkStreamDialog = false },
             onDone = { url ->
-                showNetworkStreamDialog = false
                 launchNetworkStreamIntent(context, NetworkStreamPlayPayload(url = url))
             },
             onResolved = { payload ->
-                showNetworkStreamDialog = false
                 launchNetworkStreamIntent(context, payload)
             },
         )

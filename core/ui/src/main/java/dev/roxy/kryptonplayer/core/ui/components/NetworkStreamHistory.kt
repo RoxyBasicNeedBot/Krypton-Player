@@ -48,6 +48,7 @@ data class NetworkStreamEngineConfig(
     val customUserAgent: String = "",
     val autoResolveHosters: Boolean = true,
     val hwAccelEnabled: Boolean = true,
+    val downloadNotificationsEnabled: Boolean = true,
 ) {
     fun toSafeHeadersMap(): Map<String, String> = buildMap {
         val referer = NetworkStreamEngineStore.sanitizeReferer(customReferer)
@@ -66,6 +67,7 @@ object NetworkStreamEngineStore {
     private const val KEY_USER_AGENT = "engine_custom_user_agent"
     private const val KEY_AUTO_RESOLVE = "engine_auto_resolve_hosters"
     private const val KEY_HW_ACCEL = "engine_hw_accel"
+    private const val KEY_DOWNLOAD_NOTIFICATIONS = NetworkStreamDownloader.KEY_DOWNLOAD_NOTIFICATIONS
     private const val MAX_UA_LENGTH = 256
 
     private val lock = Any()
@@ -91,6 +93,7 @@ object NetworkStreamEngineStore {
                 customUserAgent = sanitizeUserAgent(prefs.getString(KEY_USER_AGENT, "").orEmpty()),
                 autoResolveHosters = prefs.getBoolean(KEY_AUTO_RESOLVE, true),
                 hwAccelEnabled = prefs.getBoolean(KEY_HW_ACCEL, true),
+                downloadNotificationsEnabled = prefs.getBoolean(KEY_DOWNLOAD_NOTIFICATIONS, true),
             )
         }
     }
@@ -108,6 +111,7 @@ object NetworkStreamEngineStore {
                 .putString(KEY_USER_AGENT, clean.customUserAgent)
                 .putBoolean(KEY_AUTO_RESOLVE, clean.autoResolveHosters)
                 .putBoolean(KEY_HW_ACCEL, clean.hwAccelEnabled)
+                .putBoolean(KEY_DOWNLOAD_NOTIFICATIONS, clean.downloadNotificationsEnabled)
                 .apply()
         }
         return clean

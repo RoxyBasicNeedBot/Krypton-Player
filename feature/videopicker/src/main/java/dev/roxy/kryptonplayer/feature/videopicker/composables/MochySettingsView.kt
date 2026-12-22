@@ -76,6 +76,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -194,7 +195,7 @@ fun MochySettingsView(
 
     // Dialog States
     var showSpeedDialog by remember { mutableStateOf(false) }
-    var showNetworkStreamDialog by remember { mutableStateOf(false) }
+    var showNetworkStreamDialog by rememberSaveable { mutableStateOf(false) }
     var showLicensesDialog by remember { mutableStateOf(false) }
     var showCreditsDialog by remember { mutableStateOf(false) }
 
@@ -1005,11 +1006,9 @@ fun MochySettingsView(
         MochyNetworkStreamSheet(
             onDismiss = { showNetworkStreamDialog = false },
             onPlayStream = { trimmed ->
-                showNetworkStreamDialog = false
                 launchNetworkStreamIntent(context, NetworkStreamPlayPayload(url = trimmed))
             },
             onPlayResolvedStream = { payload ->
-                showNetworkStreamDialog = false
                 launchNetworkStreamIntent(context, payload)
             },
         )

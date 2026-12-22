@@ -1854,7 +1854,7 @@ internal fun MediaPickerScreen(
     if (showUrlDialog) {
         NetworkUrlDialog(
             onDismiss = { showUrlDialog = false },
-            onDone = { showUrlDialog = false; onPlayVideo(it.trim().toUri()) },
+            onDone = { onPlayVideo(it.trim().toUri()) },
         )
     }
 
