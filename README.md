@@ -1,93 +1,87 @@
 <!--
-=================================================================
-                        KRYPTON PLAYER
-       Pure Black AMOLED 4K HDR Media Player • Android, Windows & Linux
-=================================================================
-GitHub     : https://github.com/RoxyBasicNeedBot/Krypton-Player
-Website    : https://roxybasicneedbot.github.io/Krypton-Player/
-Telegram   : https://t.me/KryptonPlayer
-License    : GNU Affero General Public License v3.0
-=================================================================
+  Krypton Player — Pure black AMOLED 4K HDR media player
+  GitHub   : https://github.com/RoxyBasicNeedBot/Krypton-Player
+  Website  : https://roxybasicneedbot.github.io/Krypton-Player/
+  Telegram : https://t.me/KryptonPlayer
+  License  : AGPL-3.0
 -->
 
 <div align="center">
 
-  <!-- Pure Monochrome Logo + Animated Telegram Lottie Stickers -->
-  <p align="center"><img src="assets/stickers/znv_orbit.gif" width="48" height="48" align="center" alt="" />&nbsp;&nbsp;&nbsp;<a href="https://github.com/RoxyBasicNeedBot/Krypton-Player"><img src="assets/logo.png" width="96" height="96" align="center" alt="Krypton Player" /></a>&nbsp;&nbsp;&nbsp;<img src="assets/stickers/znv_emblem.gif" width="46" height="46" align="center" alt="" /></p>
+  <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player">
+    <img src="assets/logo.png" width="84" height="84" alt="Krypton Player" />
+  </a>
 
-  <h1><img src="assets/stickers/duck_wave.gif" width="38" align="center" alt="" /> Krypton Player</h1>
+  <h1>Krypton Player</h1>
 
-  <!-- Pure Monochrome White/Silver Typing Tagline -->
-  <p align="center"><a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest"><img src="https://readme-typing-svg.demolab.com?font=Space+Grotesk&weight=600&size=16&duration=2800&pause=1000&color=E4E4E7&center=true&vCenter=true&width=680&height=28&lines=Pure+black+AMOLED+4K+HDR+cinema+player;Android+%E2%80%A2+Windows+%E2%80%A2+Linux+%E2%80%A2+Zero+ads;Telegram+Cloud+MTProto+%E2%80%A2+40+Stream+Hosts;X-Ray+%E2%80%A2+Shazam+%E2%80%A2+Live+Lyrics+%E2%80%A2+Discord+RPC" alt="" /></a></p>
+  <p>Pure black AMOLED 4K HDR media player for Android, Windows, and Linux. Zero ads.</p>
 
-  <!-- Animated Dark Theme App Icons Row (OrderEmoji Dark Theme Icons + IT Pack + Telegram Stickers) -->
-  <p align="center"><img src="assets/stickers/duck_cool.gif" width="38" height="38" align="center" alt="" />&nbsp;&nbsp;<img src="assets/icons/dark/android_play.gif" width="34" height="34" align="center" alt="Android" title="Android" />&nbsp;&nbsp;<img src="assets/icons/dark/windows.gif" width="34" height="34" align="center" alt="Windows" title="Windows" />&nbsp;&nbsp;<img src="assets/icons/dark/linux_tux.webp" width="34" height="34" align="center" alt="Linux" title="Linux" />&nbsp;&nbsp;<img src="assets/icons/dark/telegram.gif" width="34" height="34" align="center" alt="Telegram" title="Telegram" />&nbsp;&nbsp;<img src="assets/icons/dark/discord.gif" width="34" height="34" align="center" alt="Discord" title="Discord" />&nbsp;&nbsp;<img src="assets/icons/dark/github.gif" width="34" height="34" align="center" alt="GitHub" title="GitHub" />&nbsp;&nbsp;<img src="assets/stickers/znv_crystal.gif" width="34" height="34" align="center" alt="" title="Krypton" /></p>
+  <p>
+    <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest"><img src="https://img.shields.io/github/v/release/RoxyBasicNeedBot/Krypton-Player?include_prereleases&style=flat-square&logo=github&logoColor=E4E4E7&label=Release&color=27272A&labelColor=09090B" alt="Latest release" /></a>&nbsp;
+    <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases"><img src="https://img.shields.io/github/downloads/RoxyBasicNeedBot/Krypton-Player/total?style=flat-square&label=Downloads&color=18181B&labelColor=09090B" alt="Total downloads" /></a>&nbsp;
+    <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/stargazers"><img src="https://img.shields.io/github/stars/RoxyBasicNeedBot/Krypton-Player?style=flat-square&label=Stars&color=18181B&labelColor=09090B" alt="GitHub stars" /></a>&nbsp;
+    <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/actions/workflows/android_build.yaml"><img src="https://img.shields.io/github/actions/workflow/status/RoxyBasicNeedBot/Krypton-Player/android_build.yaml?style=flat-square&label=Build&color=18181B&labelColor=09090B" alt="Build status" /></a>&nbsp;
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/RoxyBasicNeedBot/Krypton-Player?style=flat-square&label=License&color=18181B&labelColor=09090B" alt="License" /></a>
+  </p>
 
-  <!-- Live Repository Badges (Pure Monochrome Obsidian + White, Single-Line Inline) -->
-  <p align="center"><a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest"><img src="https://img.shields.io/github/v/release/RoxyBasicNeedBot/Krypton-Player?include_prereleases&style=for-the-badge&logo=github&label=Release&color=27272A&labelColor=09090B&logoColor=FFFFFF" height="26" alt="" /></a>&nbsp;<a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases"><img src="https://img.shields.io/github/downloads/RoxyBasicNeedBot/Krypton-Player/total?style=for-the-badge&logo=android&label=Downloads&color=18181B&labelColor=09090B&logoColor=FFFFFF" height="26" alt="" /></a>&nbsp;<a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/stargazers"><img src="https://img.shields.io/github/stars/RoxyBasicNeedBot/Krypton-Player?style=for-the-badge&logo=github&label=Stars&color=18181B&labelColor=09090B&logoColor=FFFFFF" height="26" alt="" /></a>&nbsp;<a href="https://t.me/KryptonPlayer"><img src="https://img.shields.io/badge/Telegram-@KryptonPlayer-18181B?style=for-the-badge&logo=telegram&logoColor=FFFFFF&labelColor=09090B" height="26" alt="" /></a>&nbsp;<a href="#discord-rpc"><img src="https://img.shields.io/badge/Discord-Rich%20Presence-18181B?style=for-the-badge&logo=discord&logoColor=FFFFFF&labelColor=09090B" height="26" alt="" /></a></p>
+  <p>
+    <sub>Android 8.0+ (Stable) &nbsp;&bull;&nbsp; Windows x64 (Beta) &nbsp;&bull;&nbsp; Linux amd64 (Beta)</sub>
+  </p>
 
-  <p align="center"><a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/actions/workflows/android_build.yaml"><img src="https://img.shields.io/github/actions/workflow/status/RoxyBasicNeedBot/Krypton-Player/android_build.yaml?style=flat-square&logo=githubactions&logoColor=D4D4D8&label=Build&color=18181B&labelColor=09090B" height="20" alt="" /></a>&nbsp;<a href="#download"><img src="https://img.shields.io/badge/Android-Stable%20(8.0%2B)-16A34A?style=flat-square&logo=android&logoColor=FFFFFF&labelColor=09090B" height="20" alt="" /></a>&nbsp;<a href="#download"><img src="https://img.shields.io/badge/Windows-Beta%20(x64%20%7C%20MSIX)-18181B?style=flat-square&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI0Q0RDRENCI%2BPHJlY3QgeD0iMSIgeT0iMSIgd2lkdGg9IjEwIiBoZWlnaHQ9IjEwIi8%2BPHJlY3QgeD0iMTMiIHk9IjEiIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCIvPjxyZWN0IHg9IjEiIHk9IjEzIiB3aWR0aD0iMTAiIGhlaWdodD0iMTAiLz48cmVjdCB4PSIxMyIgeT0iMTMiIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCIvPjwvc3ZnPg%3D%3D&labelColor=09090B" height="20" alt="" /></a>&nbsp;<a href="#download"><img src="https://img.shields.io/badge/Linux-Beta%20(Flatpak%20%7C%20Snap)-18181B?style=flat-square&logo=linux&logoColor=D4D4D8&labelColor=09090B" height="20" alt="" /></a>&nbsp;<a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/blob/main/LICENSE"><img src="https://img.shields.io/github/license/RoxyBasicNeedBot/Krypton-Player?style=flat-square&label=License&color=18181B&labelColor=09090B" height="20" alt="" /></a></p>
-
-  <p align="center">
+  <p>
     <a href="#download"><b>Download</b></a> &bull;
     <a href="#screenshots"><b>Showcase</b></a> &bull;
-    <a href="#stream-hub"><b>40 Stream Hosts</b></a> &bull;
+    <a href="#stream-hub"><b>Stream Hosts</b></a> &bull;
     <a href="#discord-rpc"><b>Discord RPC</b></a> &bull;
     <a href="#features"><b>Features</b></a> &bull;
-    <a href="#platforms"><b>Stack &amp; Specs</b></a> &bull;
-    <a href="#stats"><b>Live Stats</b></a>
+    <a href="#platforms"><b>Stack</b></a> &bull;
+    <a href="#stats"><b>Activity</b></a>
   </p>
 
 </div>
 
 > [!IMPORTANT]
-> ## Currently, the Android version is Stable &amp; recommended!
-> **Android (`arm64-v8a` APK)** is stable and ready for daily use. **Windows x64 &amp; Linux** desktop builds are still in active **Beta** development.
+> **Android (`arm64-v8a` APK)** is stable and recommended for daily use. **Windows x64 &amp; Linux** desktop builds are in active **Beta** development.
 > Report bugs via in-app **Dump Log &amp; Create Issue**, [GitHub Issues](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues), or [@KryptonPlayer](https://t.me/KryptonPlayer).
 
 ---
 
 <a id="download"></a>
 
-## <img src="assets/stickers/duck_thumbs.gif" width="34" align="center" alt="" /> Direct Downloads
+## Direct Downloads
 
 <div align="center">
 
-<p align="center">
-  <img src="https://user-images.githubusercontent.com/74038190/212281763-e6ecd7ef-c4aa-45b6-a97c-f33f6bb592bd.gif" width="24" height="24" align="center" alt="" />&nbsp;<sub><b>Click any platform below to download directly from GitHub Releases</b></sub>&nbsp;<img src="https://user-images.githubusercontent.com/74038190/216649426-0c2ee152-84d8-4707-85c4-27a378d2f78a.gif" width="26" height="26" align="center" alt="" />
-</p>
+<p><sub>Select your platform to download directly from GitHub Releases.</sub></p>
 
-<table border="0" cellspacing="10" cellpadding="0">
+<table border="0" cellspacing="8" cellpadding="0">
   <tr>
     <td align="center" valign="middle">
-      <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/app-arm64-v8a-release.apk"><img src="assets/icons/dark/android_play.gif" width="52" height="52" alt="Android" /></a><br /><br />
-      <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/app-arm64-v8a-release.apk"><img src="https://img.shields.io/badge/Android-ARM64%20APK%20(Stable)-16A34A?style=for-the-badge&logo=android&logoColor=3DDC84&labelColor=09090B" height="30" alt="Download Android ARM64 APK (Stable)" /></a>
+      <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/app-arm64-v8a-release.apk"><img src="https://img.shields.io/badge/Android-ARM64%20APK%20(Stable)-27272A?style=for-the-badge&logo=android&logoColor=E4E4E7&labelColor=09090B" height="30" alt="Download Android ARM64 APK (Stable)" /></a>
     </td>
     <td align="center" valign="middle">
-      <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/KryptonPlayer-Setup-x64.exe"><img src="assets/icons/dark/windows.gif" width="52" height="52" alt="Windows" /></a><br /><br />
-      <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/KryptonPlayer-Setup-x64.exe"><img src="https://img.shields.io/badge/Windows-x64%20Installer%20(Beta)-0078D4?style=for-the-badge&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iIzAwQTRFRiI%2BPHJlY3QgeD0iMSIgeT0iMSIgd2lkdGg9IjEwIiBoZWlnaHQ9IjEwIi8%2BPHJlY3QgeD0iMTMiIHk9IjEiIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCIvPjxyZWN0IHg9IjEiIHk9IjEzIiB3aWR0aD0iMTAiIGhlaWdodD0iMTAiLz48cmVjdCB4PSIxMyIgeT0iMTMiIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCIvPjwvc3ZnPg%3D%3D&labelColor=09090B" height="30" alt="Download Windows x64 Setup Installer (Beta)" /></a>
+      <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/KryptonPlayer-Setup-x64.exe"><img src="https://img.shields.io/badge/Windows-x64%20Installer%20(Beta)-18181B?style=for-the-badge&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI0Q0RDRENCI%2BPHJlY3QgeD0iMSIgeT0iMSIgd2lkdGg9IjEwIiBoZWlnaHQ9IjEwIi8%2BPHJlY3QgeD0iMTMiIHk9IjEiIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCIvPjxyZWN0IHg9IjEiIHk9IjEzIiB3aWR0aD0iMTAiIGhlaWdodD0iMTAiLz48cmVjdCB4PSIxMyIgeT0iMTMiIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCIvPjwvc3ZnPg%3D%3D&labelColor=09090B" height="30" alt="Download Windows x64 Setup Installer (Beta)" /></a>
     </td>
     <td align="center" valign="middle">
-      <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/KryptonPlayer-linux-x86_64.flatpak"><img src="assets/icons/dark/linux_tux.webp" width="52" height="52" alt="Linux Flatpak" /></a><br /><br />
-      <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/KryptonPlayer-linux-x86_64.flatpak"><img src="https://img.shields.io/badge/Linux-Flatpak%20(Beta)-2563EB?style=for-the-badge&logo=flatpak&logoColor=4A90E2&labelColor=09090B" height="30" alt="Download Linux Flatpak (Beta)" /></a>
+      <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/KryptonPlayer-linux-x86_64.flatpak"><img src="https://img.shields.io/badge/Linux-Flatpak%20(Beta)-18181B?style=for-the-badge&logo=flatpak&logoColor=D4D4D8&labelColor=09090B" height="30" alt="Download Linux Flatpak (Beta)" /></a>
     </td>
     <td align="center" valign="middle">
-      <!-- BOT:SNAP_LINK:START --><a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.88/krypton-player_0.16.88_amd64.snap"><img src="assets/icons/dark/linux_terminal.webp" width="52" height="52" alt="Linux Snap" /><br /><br /><img src="https://img.shields.io/badge/Linux-Snap%20(Beta)-C2410C?style=for-the-badge&logo=snapcraft&logoColor=FA6340&labelColor=09090B" height="30" alt="Download Linux Snap (Beta)" /></a><!-- BOT:SNAP_LINK:END -->
+      <!-- BOT:SNAP_LINK:START --><a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/download/v0.16.143/krypton-player_0.16.143_amd64.snap"><img src="https://img.shields.io/badge/Linux-Snap%20(Beta)-18181B?style=for-the-badge&logo=snapcraft&logoColor=D4D4D8&labelColor=09090B" height="30" alt="Download Linux Snap (Beta)" /></a><!-- BOT:SNAP_LINK:END -->
     </td>
   </tr>
 </table>
 
-<p align="center">
-  <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/app-universal-release.apk"><img src="https://img.shields.io/badge/Android-Universal%20APK-111318?style=flat-square&logo=android&logoColor=3DDC84&labelColor=09090B" height="22" alt="Android Universal APK" /></a>&nbsp;
-  <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/app-armeabi-v7a-release.apk"><img src="https://img.shields.io/badge/Android-ARMv7%20APK-111318?style=flat-square&logo=android&logoColor=3DDC84&labelColor=09090B" height="22" alt="Android ARMv7 APK" /></a>&nbsp;
-  <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/KryptonPlayer-x64.msix"><img src="https://img.shields.io/badge/Windows-MSIX-111318?style=flat-square&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iIzAwQTRFRiI%2BPHJlY3QgeD0iMSIgeT0iMSIgd2lkdGg9IjEwIiBoZWlnaHQ9IjEwIi8%2BPHJlY3QgeD0iMTMiIHk9IjEiIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCIvPjxyZWN0IHg9IjEiIHk9IjEzIiB3aWR0aD0iMTAiIGhlaWdodD0iMTAiLz48cmVjdCB4PSIxMyIgeT0iMTMiIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCIvPjwvc3ZnPg%3D%3D&labelColor=09090B" height="22" alt="Windows MSIX" /></a>&nbsp;
-  <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/KryptonPlayer-win-x64-portable.zip"><img src="https://img.shields.io/badge/Windows-Portable%20ZIP-111318?style=flat-square&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iIzAwQTRFRiI%2BPHJlY3QgeD0iMSIgeT0iMSIgd2lkdGg9IjEwIiBoZWlnaHQ9IjEwIi8%2BPHJlY3QgeD0iMTMiIHk9IjEiIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCIvPjxyZWN0IHg9IjEiIHk9IjEzIiB3aWR0aD0iMTAiIGhlaWdodD0iMTAiLz48cmVjdCB4PSIxMyIgeT0iMTMiIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCIvPjwvc3ZnPg%3D%3D&labelColor=09090B" height="22" alt="Windows Portable ZIP" /></a>
+<p>
+  <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/app-universal-release.apk"><img src="https://img.shields.io/badge/Android-Universal%20APK-111318?style=flat-square&logo=android&logoColor=A1A1AA&labelColor=09090B" height="22" alt="Android Universal APK" /></a>&nbsp;
+  <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/app-armeabi-v7a-release.apk"><img src="https://img.shields.io/badge/Android-ARMv7%20APK-111318?style=flat-square&logo=android&logoColor=A1A1AA&labelColor=09090B" height="22" alt="Android ARMv7 APK" /></a>&nbsp;
+  <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/KryptonPlayer-x64.msix"><img src="https://img.shields.io/badge/Windows-MSIX-111318?style=flat-square&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI0ExQTFBQSI%2BPHJlY3QgeD0iMSIgeT0iMSIgd2lkdGg9IjEwIiBoZWlnaHQ9IjEwIi8%2BPHJlY3QgeD0iMTMiIHk9IjEiIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCIvPjxyZWN0IHg9IjEiIHk9IjEzIiB3aWR0aD0iMTAiIGhlaWdodD0iMTAiLz48cmVjdCB4PSIxMyIgeT0iMTMiIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCIvPjwvc3ZnPg%3D%3D&labelColor=09090B" height="22" alt="Windows MSIX" /></a>&nbsp;
+  <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest/download/KryptonPlayer-win-x64-portable.zip"><img src="https://img.shields.io/badge/Windows-Portable%20ZIP-111318?style=flat-square&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI0ExQTFBQSI%2BPHJlY3QgeD0iMSIgeT0iMSIgd2lkdGg9IjEwIiBoZWlnaHQ9IjEwIi8%2BPHJlY3QgeD0iMTMiIHk9IjEiIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCIvPjxyZWN0IHg9IjEiIHk9IjEzIiB3aWR0aD0iMTAiIGhlaWdodD0iMTAiLz48cmVjdCB4PSIxMyIgeT0iMTMiIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCIvPjwvc3ZnPg%3D%3D&labelColor=09090B" height="22" alt="Windows Portable ZIP" /></a>
 </p>
 
 </div>
 
 <details>
-  <summary><img src="assets/stickers/znv_verified.gif" width="18" align="center" alt="" /> <b>Release Matrix, Package Sizes &amp; Checksums (Auto-Synced)</b></summary>
+  <summary><b>Release Matrix, Package Sizes &amp; Checksums (Auto-Synced)</b></summary>
   <br />
 
 <!-- BOT:LATEST_RELEASE:START -->
@@ -102,7 +96,7 @@ License    : GNU Affero General Public License v3.0
 
 <a id="screenshots"></a>
 
-## <img src="assets/stickers/duck_party.gif" width="34" align="center" alt="" /> App Showcase (38 Real Unedited Captures)
+## App Showcase (38 Unedited Captures)
 
 <div align="center">
 
@@ -174,7 +168,7 @@ License    : GNU Affero General Public License v3.0
 
 </div>
 
-### <img src="assets/stickers/znv_sparkles.gif" width="24" align="center" alt="" /> Telegram Channels, Library, Search, Folder View &amp; Vertical Reels
+### Telegram Channels, Library, Search, Folder View &amp; Vertical Reels
 
 <div align="center">
 
@@ -210,7 +204,7 @@ License    : GNU Affero General Public License v3.0
 
 </div>
 
-### <img src="assets/stickers/duck_champion.gif" width="24" align="center" alt="" /> Highlights Feed, Reader, Best Of Rankings, Posters &amp; Cast Profiles
+### Highlights Feed, Reader, Best Of Rankings, Posters &amp; Cast Profiles
 
 <div align="center">
 
@@ -246,7 +240,7 @@ License    : GNU Affero General Public License v3.0
 
 </div>
 
-### <img src="assets/stickers/znv_chart.gif" width="24" align="center" alt="" /> Hub Cards, Full Settings, Storage, Live Lyrics Studio, Cinema Pass &amp; Random Plays
+### Hub Cards, Full Settings, Storage, Live Lyrics Studio, Cinema Pass &amp; Random Plays
 
 <div align="center">
 
@@ -290,7 +284,7 @@ License    : GNU Affero General Public License v3.0
 
 </div>
 
-### <img src="assets/stickers/znv_bolt.gif" width="24" align="center" alt="" /> Shazam, Lyrics Overlay, Player Menus, Subtitles, Hold Acceleration &amp; Gestures
+### Shazam, Lyrics Overlay, Player Menus, Subtitles, Hold Acceleration &amp; Gestures
 
 <div align="center">
 
@@ -352,84 +346,54 @@ License    : GNU Affero General Public License v3.0
 
 <a id="stream-hub"></a>
 
-## <img src="assets/stickers/znv_globe.gif" width="32" align="center" alt="" /> Network Stream Hub &mdash; 40 Supported Providers
+## Network Stream Hub &mdash; 40 Supported Providers
 
-<div align="center">
-
-  <p align="center"><img src="assets/icons/dark/security_shield.webp" width="38" height="38" align="center" alt="Security Guard" />&nbsp;&nbsp;<img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=600&size=13&duration=3200&pause=1000&color=E4E4E7&center=false&vCenter=true&width=640&height=26&lines=%5BGUARD%5D+StreamSecurityGuard+%E2%86%92+Blocks+APKs%2C+EXEs%2C+Ads+%26+Trackers;%5BVERIFY%5D+StreamMediaVerifier+%E2%86%92+64-Byte+Magic+Header+%2B+M3U8+Check;%5BCLEAN%5D+Zero+Hardcoded+Secrets+%E2%86%92+CI+Leak+Audit+Passes+Every+Push" alt="" /></p>
-
-  <p align="center"><img src="assets/stickers/duck_security.gif" width="24" height="24" align="center" alt="" />&nbsp;<sub><b>Animated Cloud &amp; Social Extractors</b></sub></p>
-  <p align="center"><img src="assets/icons/dark/gdrive.gif" width="34" height="34" alt="Google Drive" title="Google Drive" />&nbsp;&nbsp;<img src="assets/icons/dark/vk.gif" width="34" height="34" alt="VK Video" title="VK Video" />&nbsp;&nbsp;<img src="assets/icons/dark/instagram.gif" width="34" height="34" alt="Instagram" title="Instagram" />&nbsp;&nbsp;<img src="assets/icons/dark/tiktok.gif" width="34" height="34" alt="TikTok" title="TikTok" />&nbsp;&nbsp;<img src="assets/icons/dark/x_twitter.gif" width="34" height="34" alt="X / Twitter" title="X / Twitter" />&nbsp;&nbsp;<img src="assets/icons/dark/facebook.gif" width="34" height="34" alt="Facebook" title="Facebook" /></p>
-
-  <p><img src="assets/stickers/znv_spinner.gif" width="18" align="center" alt="" /> <b>Direct &amp; Embed Video Hosters</b></p>
-  <p align="center"><img src="core/ui/src/main/res/drawable/host_icon_filemoon.png" width="28" height="28" alt="" title="FileMoon" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_lulustream.png" width="28" height="28" alt="" title="LuluStream" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_streamtape.png" width="28" height="28" alt="" title="Streamtape" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_doodstream.png" width="28" height="28" alt="" title="DoodStream" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_streamwish.png" width="28" height="28" alt="" title="StreamWish" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_vidhide.png" width="28" height="28" alt="" title="VidHide / FileLions" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_vidara.png" width="28" height="28" alt="" title="Vidara" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_mixdrop.png" width="28" height="28" alt="" title="MixDrop" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_voe.png" width="28" height="28" alt="" title="VOE" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_vidoza.png" width="28" height="28" alt="" title="Vidoza" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_mp4upload.png" width="28" height="28" alt="" title="Mp4Upload" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_vidmoly.png" width="28" height="28" alt="" title="Vidmoly" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_uqload.png" width="28" height="28" alt="" title="Uqload" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_sendvid.png" width="28" height="28" alt="" title="Sendvid" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_yourupload.png" width="28" height="28" alt="" title="YourUpload" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_fireload.png" width="28" height="28" alt="" title="Fireload" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_hexload.png" width="28" height="28" alt="" title="Hexload" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_onecloudfile.png" width="28" height="28" alt="" title="1CloudFile" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_savefiles.png" width="28" height="28" alt="" title="Savefiles" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_vimeos.png" width="28" height="28" alt="" title="Vimeos" /></p>
-
-  <p><b>Cloud Storage &amp; Direct Social Platforms (Pure Kotlin — Per-Site Extractors)</b></p>
-  <p align="center"><img src="core/ui/src/main/res/drawable/host_icon_gdrive.png" width="28" height="28" alt="" title="Google Drive" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_dropbox.png" width="28" height="28" alt="" title="Dropbox" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_archiveorg.png" width="28" height="28" alt="" title="Archive.org" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_pixeldrain.png" width="28" height="28" alt="" title="Pixeldrain" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_gofile.png" width="28" height="28" alt="" title="GoFile" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_mediafire.png" width="28" height="28" alt="" title="MediaFire" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_okru.png" width="28" height="28" alt="" title="OK.ru" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_vk.png" width="28" height="28" alt="" title="VK Video" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_mailru.png" width="28" height="28" alt="" title="Mail.ru" />&nbsp;&nbsp;|&nbsp;&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_instagram.png" width="28" height="28" alt="" title="Instagram" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_tiktok.png" width="28" height="28" alt="" title="TikTok" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_xtwitter.png" width="28" height="28" alt="" title="X / Twitter" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_facebook.png" width="28" height="28" alt="" title="Facebook" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_reddit.png" width="28" height="28" alt="" title="Reddit" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_dailymotion.png" width="28" height="28" alt="" title="Dailymotion" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_vimeo.png" width="28" height="28" alt="" title="Vimeo" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_bilibili.png" width="28" height="28" alt="" title="Bilibili" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_twitch.png" width="28" height="28" alt="" title="Twitch" />&nbsp;<img src="core/ui/src/main/res/drawable/host_icon_streamable.png" width="28" height="28" alt="" title="Streamable" /></p>
-
-</div>
-
-<details>
-  <summary><b>View Full Provider &amp; Protocol Breakdown (40 Extractors + Direct Streams)</b></summary>
-  <br />
+- **StreamSecurityGuard** &mdash; Blocks APKs, EXEs, ads, and tracker redirects during extraction.
+- **StreamMediaVerifier** &mdash; Checks 64-byte magic headers and M3U8 playlists before playback.
+- **Automated Secret Audit** &mdash; CI leak scan runs on every push with zero hardcoded credentials in tracked code.
 
 | Category | Supported Providers |
 | :--- | :--- |
 | **Direct &amp; Embed Hosters (21)** | LuluStream &bull; Streamtape &bull; DoodStream &bull; StreamWish &bull; VidHide / FileLions &bull; FileMoon &bull; Vidara &bull; MixDrop &bull; VOE &bull; Vidoza &bull; Mp4Upload &bull; Vidmoly &bull; Uqload &bull; Sendvid &bull; YourUpload &bull; Fireload &bull; Hexload &bull; 1CloudFile &bull; RPMStream &bull; Savefiles &bull; Vimeos |
 | **Cloud &amp; Video Archives (9)** | Google Drive &bull; Dropbox &bull; Archive.org &bull; Pixeldrain &bull; GoFile &bull; MediaFire &bull; OK.ru &bull; VK Video &bull; Mail.ru |
-| **Social / Creator Direct Extractors (10)** | Instagram &bull; TikTok &bull; X / Twitter &bull; Facebook &bull; Reddit &bull; Dailymotion &bull; Vimeo &bull; Bilibili &bull; Twitch &bull; Streamable |
+| **Social / Creator Extractors (10)** | Instagram &bull; TikTok &bull; X / Twitter &bull; Facebook &bull; Reddit &bull; Dailymotion &bull; Vimeo &bull; Bilibili &bull; Twitch &bull; Streamable |
 | **Direct Protocols** | HLS (`.m3u8`) &bull; DASH (`.mpd`) &bull; MP4 / MKV / WebM &bull; RTSP / RTMP / UDP / TDLib |
-
-<sub>39 providers ship official brand icons above; RPMStream has no public favicon and appears as a text entry.</sub>
-
-</details>
 
 ---
 
 <a id="discord-rpc"></a>
 
-## <img src="assets/icons/dark/discord.gif" width="34" height="34" align="center" alt="Discord" /> Discord Rich Presence Integration
+## Discord Rich Presence Integration
 
-<table width="100%">
-  <tr>
-    <td width="64%" valign="top">
-      <ul>
-        <li><b>Live Watching Status Preview Card</b> &mdash; View your Discord profile banner, avatar, bio, and ticking playback progress inside <b>Settings &rarr; Discord RPC</b>.</li>
-        <li><b>OAuth2 PKCE + Direct Token Sign-In</b> &mdash; Zero embedded app secrets; connect securely via browser PKCE or direct verified session token.</li>
-        <li><b>Dynamic Video &amp; Telegram Thumbnails</b> &mdash; Automatically maps active stream posters &amp; Telegram disk cache artwork to your live presence.</li>
-        <li><b>Custom Activity Templates</b> &mdash; Switch between <b>Watching</b>, <b>Playing</b>, or <b>Listening</b> with placeholders (<code>{title}</code>, <code>{quality}</code>, <code>{resolution}</code>, <code>{codec}</code>, <code>{hdr}</code>, <code>{source}</code>).</li>
-      </ul>
-    </td>
-    <td width="36%" align="center" valign="middle">
-      <p align="center"><img src="https://user-images.githubusercontent.com/74038190/221352968-ac6f7b24-ed9a-4d00-a045-710caa6fc834.gif" width="110" align="center" alt="" />&nbsp;&nbsp;<img src="assets/stickers/znv_note.gif" width="54" align="center" alt="" /></p>
-      <sub><b>Gateway v9/v10 WebSocket</b><br />Burst-safe &bull; Reconnect Backoff &bull; Auto Cleanup</sub>
-    </td>
-  </tr>
-</table>
+- **Live Watching Status Preview Card** &mdash; View your Discord profile banner, avatar, bio, and ticking playback progress inside **Settings &rarr; Discord RPC**.
+- **OAuth2 PKCE + Direct Token Sign-In** &mdash; Zero embedded app secrets; connect securely via browser PKCE or direct verified session token.
+- **Dynamic Video &amp; Telegram Thumbnails** &mdash; Maps active stream posters and Telegram disk cache artwork to your live presence.
+- **Custom Activity Templates** &mdash; Switch between **Watching**, **Playing**, or **Listening** with placeholders (`{title}`, `{quality}`, `{resolution}`, `{codec}`, `{hdr}`, `{source}`).
+- **Gateway v9/v10 WebSocket** &mdash; Burst-safe updates with reconnect backoff and automatic cleanup.
 
 ---
 
 <a id="features"></a>
 
-## <img src="assets/stickers/duck_hero.gif" width="36" align="center" alt="" /> Core Experience
+## Core Experience
 
 <table width="100%">
   <tr>
     <td width="50%" valign="top">
-      <h3><img src="assets/stickers/znv_bolt.gif" width="24" align="center" alt="" /> Playback, Controls &amp; Audio</h3>
+      <h3>Playback, Controls &amp; Audio</h3>
       <ul>
         <li><b>libmpv + FFmpeg + Anime4K</b> &mdash; Hardware 10-bit HEVC, AV1, VP9, HDR10+, Dolby Vision &amp; custom GLSL shaders.</li>
         <li><b>Precision Gestures &amp; Speed HUD</b> &mdash; Double-tap seek, vertical brightness/volume HUDs, aspect ratio overrides, and configurable <b>Press &amp; Hold Acceleration</b>.</li>
-        <li><img src="assets/icons/dark/spotify.gif" width="18" height="18" align="center" alt="" /> <b>Live Synced Lyrics Studio</b> &mdash; Live Karaoke mode, Focus Line Blur, adjustable text size, in-player lyrics overlay &amp; manual search fallback.</li>
+        <li><b>Live Synced Lyrics Studio</b> &mdash; Live Karaoke mode, Focus Line Blur, adjustable text size, in-player lyrics overlay &amp; manual search fallback.</li>
         <li><b>Subtitles &amp; Audio Output</b> &mdash; Track picker, styling, sync offset, online download, local load, <b>Live Buffer &amp; Speed</b> toggle &amp; speaker badge.</li>
       </ul>
     </td>
     <td width="50%" valign="top">
-      <h3><img src="assets/stickers/znv_sparkles.gif" width="24" align="center" alt="" /> Discovery, Cloud &amp; Power Tools</h3>
+      <h3>Discovery, Cloud &amp; Power Tools</h3>
       <ul>
-        <li><img src="assets/icons/dark/imdb.gif" width="18" height="18" align="center" alt="" /> <b>Explore, Highlights &amp; Best Of</b> &mdash; TMDB/IMDb hero carousel, trending Highlights feed &amp; article reader, ranked Best Of picks, Related/Posters gallery &amp; Cast Profiles.</li>
+        <li><b>Explore, Highlights &amp; Best Of</b> &mdash; TMDB/IMDb hero carousel, trending Highlights feed &amp; article reader, ranked Best Of picks, Related/Posters gallery &amp; Cast Profiles.</li>
         <li><b>Telegram Cloud &amp; Channels</b> &mdash; Zero-storage TDLib MTProto streaming, subscribed Channels, Liked Media, Watch Later Queue, Vertical Reels &amp; auto-delete cache limits.</li>
-        <li><img src="assets/icons/dark/shazam.gif" width="18" height="18" align="center" alt="" /> <b>Amazon X-Ray &amp; Shazam</b> &mdash; Scene cast/characters &amp; media details, music identification with dynamic audio boost &amp; soundtrack cards.</li>
+        <li><b>Amazon X-Ray &amp; Shazam</b> &mdash; Scene cast/characters &amp; media details, music identification with dynamic audio boost &amp; soundtrack cards.</li>
         <li><b>Creator Tools &amp; Krypton Hub</b> &mdash; <b>1-Tap Status &amp; Reel Maker</b> (5s–30s), <b>Ringtone &amp; Audio Extractor</b> (15s–60s), <b>Play on PC / USB Cinema</b> (VLC &amp; browser LAN), <b>Watch Party</b>, <b>Watching Stats</b>, <b>Cinema Pass</b>, <b>Random Plays</b> &amp; <b>Backup/Restore</b>.</li>
       </ul>
     </td>
@@ -440,52 +404,34 @@ License    : GNU Affero General Public License v3.0
 
 <a id="platforms"></a>
 
-## <img src="assets/stickers/znv_crystal.gif" width="32" align="center" alt="" /> Multi-Platform Engine &amp; Specifications
-
-<div align="center">
-
-<!-- Animated Dark Theme & IT Pack Stack Icons -->
-<p align="center"><img src="assets/icons/dark/android_play.gif" width="44" height="44" align="center" alt="Android" title="Android" />&nbsp;&nbsp;&nbsp;<img src="assets/icons/dark/windows.gif" width="44" height="44" align="center" alt="Windows" title="Windows" />&nbsp;&nbsp;&nbsp;<img src="assets/icons/dark/linux_tux.webp" width="44" height="44" align="center" alt="Linux" title="Linux" />&nbsp;&nbsp;&nbsp;<img src="assets/icons/dark/linux_terminal.webp" width="44" height="44" align="center" alt="Terminal" title="Linux Terminal" />&nbsp;&nbsp;&nbsp;<img src="assets/icons/dark/python.gif" width="44" height="44" align="center" alt="Python" title="Python" />&nbsp;&nbsp;&nbsp;<img src="assets/icons/dark/vscode.gif" width="44" height="44" align="center" alt="VS Code" title="VS Code" />&nbsp;&nbsp;&nbsp;<img src="assets/icons/dark/github.gif" width="44" height="44" align="center" alt="GitHub" title="GitHub" /></p>
-
-</div>
-
-<table width="100%">
-  <tr>
-    <td width="76%" valign="middle">
+## Multi-Platform Engine &amp; Specifications
 
 | Platform | Tech Stack &amp; UI | Playback &amp; Packaging |
 | :--- | :--- | :--- |
-| <img src="assets/icons/dark/android_play.gif" width="22" height="22" align="center" alt="" /> **Android (8.0+ / TV)** *(Stable)* | Kotlin, Jetpack Compose, Material 3, Floating Capsule Dock | `libmpv` + Media3/FFmpeg, TDLib (`arm64-v8a`, `armeabi-v7a`, `universal` `.apk`) |
-| <img src="assets/icons/dark/windows.gif" width="22" height="22" align="center" alt="" /> **Windows x64** *(Beta)* | Rust + `eframe` (`egui`) &amp; Rust Native Installer | `libmpv-2.dll`, Anime4K + `hdr-toys` shaders (`.exe`, `.msix`, `.zip`) |
-| <img src="assets/icons/dark/linux_tux.webp" width="22" height="22" align="center" alt="" /> **Linux (amd64)** *(Beta)* | GTK4 + Libadwaita Native Shell | Hardware-accelerated `libmpv` (`.flatpak` bundle &amp; Ubuntu `.snap`) |
-
-    </td>
-    <td width="24%" align="center" valign="middle">
-      <img src="https://user-images.githubusercontent.com/74038190/216654106-c24cc9c0-d319-404e-9bbc-402639637bd9.gif" width="136" alt="" />
-    </td>
-  </tr>
-</table>
+| **Android (8.0+ / TV)** *(Stable)* | Kotlin, Jetpack Compose, Material 3, Floating Capsule Dock | `libmpv` + Media3/FFmpeg, TDLib (`arm64-v8a`, `armeabi-v7a`, `universal` `.apk`) |
+| **Windows x64** *(Beta)* | Rust + `eframe` (`egui`) &amp; Rust Native Installer | `libmpv-2.dll`, Anime4K + `hdr-toys` shaders (`.exe`, `.msix`, `.zip`) |
+| **Linux (amd64)** *(Beta)* | GTK4 + Libadwaita Native Shell | Hardware-accelerated `libmpv` (`.flatpak` bundle &amp; Ubuntu `.snap`) |
 
 ---
 
 <a id="stats"></a>
 
-## <img src="https://user-images.githubusercontent.com/74038190/221352989-518609ab-b4d1-459e-929f-a08cd2bd9b3c.gif" width="36" align="center" alt="" /> Live Repository Pulse <img src="assets/stickers/znv_trophy.gif" width="28" align="center" alt="" />
+## Live Repository Pulse
 
 <!-- BOT:STATS:START -->
 <div align="center">
 
-| ⭐ Stars | 🍴 Forks | 📥 Total Downloads | 👀 Watchers | 🏷️ Latest Release | 🐛 Open Issues |
+| Stars | Forks | Total Downloads | Watchers | Latest Release | Open Issues |
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **24** | **12** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 23, 2026 • 16:56 UTC</i></sub>
+<sub><i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 23, 2026 • 16:56 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
 
 <details>
-  <summary><img src="assets/stickers/znv_bell.gif" width="18" align="center" alt="" /> <b>Recent Commits</b></summary>
+  <summary><b>Recent Commits</b></summary>
   <br />
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
@@ -502,7 +448,7 @@ License    : GNU Affero General Public License v3.0
 
 <a id="contributors"></a>
 
-## <img src="assets/stickers/znv_crown.gif" width="32" align="center" alt="" /> Team &amp; Credits
+## Team &amp; Credits
 
 <!-- BOT:CONTRIBUTORS:START -->
 <div align="center">
@@ -516,8 +462,7 @@ License    : GNU Affero General Public License v3.0
 <!-- BOT:CONTRIBUTORS:END -->
 
 <p align="center">
-  <img src="https://user-images.githubusercontent.com/74038190/212257468-1e9a91f1-b626-4baa-b15d-5c385dfa7ed2.gif" width="22" align="center" alt="" />&nbsp;
-  Built on great open-source foundations:
+  Built on open-source foundations:
   <a href="https://github.com/anilbeesetti/nextplayer"><b>Next Player</b></a>,
   <a href="https://github.com/realidkroo/Mochy-Music"><b>Mochy Music</b></a>,
   <a href="https://github.com/darkryh/MoonGetter"><b>MoonGetter</b></a>,
@@ -533,11 +478,9 @@ License    : GNU Affero General Public License v3.0
 
 <a id="community"></a>
 
-## <img src="assets/stickers/znv_fire.gif" width="32" align="center" alt="" /> Community &amp; License
+## Community &amp; License
 
 <div align="center">
-  <p align="center"><img src="assets/stickers/duck_heart.gif" width="42" align="center" alt="" />&nbsp;&nbsp;<img src="assets/stickers/duck_wink.gif" width="42" align="center" alt="" />&nbsp;&nbsp;<img src="assets/stickers/znv_window.gif" width="36" align="center" alt="" />&nbsp;&nbsp;<img src="assets/stickers/znv_telegram.gif" width="36" align="center" alt="" />&nbsp;&nbsp;<img src="assets/stickers/girl_bw.gif" width="42" align="center" alt="" />&nbsp;&nbsp;<img src="https://user-images.githubusercontent.com/74038190/216122041-518ac897-8d92-4c6b-9b3f-ca01dcaf38ee.png" width="32" align="center" alt="" />&nbsp;&nbsp;<img src="https://user-images.githubusercontent.com/74038190/216125640-2783ebd5-e63e-4ed1-b491-627a40b24850.png" width="32" align="center" alt="" /></p>
-
   <a href="https://t.me/KryptonPlayer"><b>Telegram Group</b></a> &bull;
   <a href="https://t.me/boost/KryptonPlayer"><b>Boost @KryptonPlayer</b></a> &bull;
   <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/issues"><b>GitHub Issues</b></a> &bull;
@@ -545,5 +488,5 @@ License    : GNU Affero General Public License v3.0
   <a href="LICENSE"><b>AGPL-3.0 License</b></a>
 
   <br /><br />
-  <sub><img src="assets/stickers/znv_star.gif" width="16" align="center" alt="" /> Pure black AMOLED cinema &bull; Star the repo if you enjoy Krypton Player &lt;3</sub>
+  <sub>Pure black AMOLED cinema &bull; Star the repo if you find Krypton Player useful.</sub>
 </div>

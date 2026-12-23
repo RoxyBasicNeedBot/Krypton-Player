@@ -133,8 +133,7 @@ def sync_snap_direct_link(content: str, releases: list[dict[str, Any]]) -> str:
     replacement = (
         '<!-- BOT:SNAP_LINK:START -->'
         f'<a href="{snap_url}">'
-        '<img src="assets/icons/dark/linux_terminal.webp" width="52" height="52" alt="Linux Snap" /><br /><br />'
-        '<img src="https://img.shields.io/badge/Linux-Snap%20(Beta)-C2410C?style=for-the-badge&logo=snapcraft&logoColor=FA6340&labelColor=09090B" height="30" alt="Download Linux Snap (Beta)" />'
+        '<img src="https://img.shields.io/badge/Linux-Snap%20(Beta)-18181B?style=for-the-badge&logo=snapcraft&logoColor=D4D4D8&labelColor=09090B" height="30" alt="Download Linux Snap (Beta)" />'
         "</a>"
         "<!-- BOT:SNAP_LINK:END -->"
     )
@@ -178,11 +177,11 @@ def build_stats_block(repo_data: dict[str, Any], releases: list[dict[str, Any]])
 
     return f"""<div align="center">
 
-| ⭐ Stars | 🍴 Forks | 📥 Total Downloads | 👀 Watchers | 🏷️ Latest Release | 🐛 Open Issues |
+| Stars | Forks | Total Downloads | Watchers | Latest Release | Open Issues |
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **{fmt_num(stars)}** | **{fmt_num(forks)}** | **{fmt_num(total_downloads)}** | **{fmt_num(watchers)}** | **[{latest_tag}]({latest_url})** | **[{fmt_num(open_issues)}](https://github.com/{REPO}/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: {synced_at}</i></sub>
+<sub><i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: {synced_at}</i></sub>
 
 </div>"""
 
@@ -216,7 +215,7 @@ def build_latest_release_block(releases: list[dict[str, Any]]) -> str:
     installers.sort(key=lambda a: detect_platform_asset(a.get("name", ""))[2])
 
     rows = [
-        f"### 🚀 Latest Release: [{name}]({rel_url}) &bull; `{published}`",
+        f"### Latest Release: [{name}]({rel_url}) &bull; `{published}`",
         "",
         "| Platform | Package / Variant | Size | Downloads | Direct Download |",
         "| :--- | :--- | :---: | :---: | :---: |",
@@ -228,7 +227,7 @@ def build_latest_release_block(releases: list[dict[str, Any]]) -> str:
         size_str = fmt_bytes(int(asset.get("size", 0)))
         dl_count = fmt_num(int(asset.get("download_count", 0)))
         dl_url = asset.get("browser_download_url", rel_url)
-        rows.append(f"| **{platform}** | {label} | `{size_str}` | {dl_count} | [**⬇ Download**]({dl_url}) |")
+        rows.append(f"| **{platform}** | {label} | `{size_str}` | {dl_count} | [**Download**]({dl_url}) |")
 
     return "\n".join(rows)
 
