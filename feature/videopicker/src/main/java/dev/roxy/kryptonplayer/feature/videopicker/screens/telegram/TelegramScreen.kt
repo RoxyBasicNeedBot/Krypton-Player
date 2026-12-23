@@ -4883,7 +4883,6 @@ fun TelegramConnectScreen(
 ) {
     var code by rememberSaveable { mutableStateOf("") }
     var showGuideSheet by rememberSaveable { mutableStateOf(false) }
-    var expandQuickSteps by rememberSaveable { mutableStateOf(true) }
     var containerWidthPx by remember { mutableIntStateOf(0) }
     val swipeOffsetX = remember { Animatable(0f) }
     var passedSwipeThreshold by remember { mutableStateOf(false) }
@@ -4895,8 +4894,13 @@ fun TelegramConnectScreen(
     val context = LocalContext.current
     val density = androidx.compose.ui.platform.LocalDensity.current
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val edgeZonePx = with(density) { 28.dp.toPx() }
     val minSwipePx = with(density) { 88.dp.toPx() }
+
+    val cleanedCode = remember(code) { TelegramViewModel.cleanToken(code) }
+    val showDetectedHint = remember(code, cleanedCode) {
+        code.isNotBlank() && cleanedCode.isNotBlank() && cleanedCode != code.trim()
+    }
+    val canSubmit = !isLinking && cleanedCode.isNotBlank()
 
     val copyWithToast: (String, String) -> Unit = { value, label ->
         haptics.play(dev.roxy.kryptonplayer.core.ui.components.HapticCue.TICK)
@@ -4922,26 +4926,27 @@ fun TelegramConnectScreen(
         }
     }
 
-    val mochaCanvas = Color(0xFF000000)
-    val mochaCard = Color(0xFF1C1C1E)
-    val mochaPill = Color(0xFF2C2C2E)
-    val mochaInput = Color(0xFF282830)
-    val mochaIconCircle = Color(0xFFE5E5EA)
-    val mochaIconInk = Color(0xFF1C1C1E)
-    val mochaMuted = Color(0xFF8E8E93)
-    val mochaDivider = Color.White.copy(alpha = 0.06f)
-    val mochaGreen = Color(0xFF86EF7F)
-    val mochaYellow = Color(0xFFF5E27A)
-    val mochaRed = Color(0xFFF07A70)
+    // Pure monochrome obsidian palette matching Mochy OnboardingDesign + Krypton theme
+    val canvas = Color(0xFF000000)
+    val surface = Color(0xFF141519)
+    val fieldBg = Color(0xFF1C1C1E)
+    val pillBg = Color(0xFF28282E)
+    val lightDisc = Color(0xFFE5E5EA)
+    val darkInk = Color(0xFF111114)
+    val muted = Color(0xFF8E8E93)
+    val subtleText = Color.White.copy(alpha = 0.68f)
+    val hairline = Color.White.copy(alpha = 0.08f)
+    val divider = Color.White.copy(alpha = 0.06f)
+    val errorTint = Color(0xFFF07A70)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(mochaCanvas)
+            .background(canvas)
             .onSizeChanged { containerWidthPx = it.width }
     ) {
-        // Main page layer with left-edge swipe-to-go-back translation, fade, and API 31+ DECAL blur
-        Box(
+        // Main page layer with left-edge swipe-to-go-back translation, fade & API 31+ DECAL blur
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
@@ -4959,19 +4964,21 @@ fun TelegramConnectScreen(
                         null
                     }
                 }
-                .background(mochaCanvas)
+                .background(canvas)
         ) {
+            val sidePad = if (maxWidth < 340.dp) 20.dp else 26.dp
+
             Column(
                 modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .widthIn(max = 560.dp)
                     .fillMaxSize()
-                    .navigationBarsPadding()
-                    .imePadding()
             ) {
-                // Clean Mochy monochrome top bar (no colorful haze)
+                // Quiet monochrome top bar: Back circle + labeled Guide pill
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = statusBarTop + 14.dp, start = 20.dp, end = 20.dp, bottom = 10.dp),
+                        .padding(top = statusBarTop + 14.dp, start = sidePad, end = sidePad, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -4979,7 +4986,7 @@ fun TelegramConnectScreen(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(mochaPill)
+                            .background(fieldBg)
                             .bouncyPress(0.92f)
                             .clickable {
                                 haptics.play(dev.roxy.kryptonplayer.core.ui.components.HapticCue.TAP)
@@ -4995,124 +5002,181 @@ fun TelegramConnectScreen(
                         )
                     }
 
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .size(40.dp)
+                            .height(36.dp)
                             .clip(CircleShape)
-                            .background(mochaPill)
-                            .bouncyPress(0.92f)
+                            .background(fieldBg)
+                            .border(0.6.dp, hairline, CircleShape)
+                            .bouncyPress(0.94f)
                             .clickable {
                                 haptics.play(dev.roxy.kryptonplayer.core.ui.components.HapticCue.TAP)
                                 showGuideSheet = true
-                            },
-                        contentAlignment = Alignment.Center
+                            }
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Info,
-                            contentDescription = "How Telegram Cloud works",
-                            tint = Color.White,
-                            modifier = Modifier.size(19.dp)
+                            painter = painterResource(id = UiR.drawable.ic_custom_shield),
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.88f),
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "Guide",
+                            fontFamily = dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White
                         )
                     }
                 }
 
+                // Scrollable body
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .weight(1f)
+                        .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp)
-                        .padding(top = 6.dp, bottom = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                        .padding(horizontal = sidePad)
+                        .padding(top = 20.dp, bottom = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(24.dp)
                 ) {
-                    // Airy Mochy hero identity
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(68.dp)
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(mochaCard),
-                            contentAlignment = Alignment.Center
+                    // Airy pairing hero: authentic Krypton scalloped mark <-> monochrome Telegram plane
+                    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Icon(
-                                painter = painterResource(id = NextIcons.TelegramCloud),
-                                contentDescription = null,
-                                modifier = Modifier.size(42.dp),
-                                tint = Color.Unspecified
-                            )
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(CircleShape)
+                                    .background(fieldBg)
+                                    .border(0.75.dp, Color.White.copy(alpha = 0.10f), CircleShape),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = "Your Cloud",
-                                    fontFamily = dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily,
-                                    fontSize = 34.sp,
-                                    lineHeight = 36.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = (-1.1).sp,
-                                    color = Color.White
-                                )
-                                dev.roxy.kryptonplayer.core.ui.components.MochyBetaBadge(
-                                    label = "CLOUD",
-                                    color = mochaGreen
+                                Icon(
+                                    painter = painterResource(id = UiR.drawable.ic_launcher_monochrome),
+                                    contentDescription = "Krypton Player",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(30.dp)
                                 )
                             }
+
+                            // Crisp 3-dot link indicator (lights up white when a code is ready or linking)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val dotColor = when {
+                                    isLinking || canSubmit -> Color.White
+                                    else -> Color.White.copy(alpha = 0.28f)
+                                }
+                                repeat(3) { idx ->
+                                    val dotSize = if (idx == 1) 5.dp else 3.5.dp
+                                    Box(
+                                        modifier = Modifier
+                                            .size(dotSize)
+                                            .clip(CircleShape)
+                                            .background(dotColor)
+                                    )
+                                }
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isLinking) fieldBg else lightDisc)
+                                    .then(
+                                        if (isLinking) Modifier.border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                                        else Modifier
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isLinking) {
+                                    LottieStickerImage(
+                                        resId = UiR.raw.anim_telegram_lock_open,
+                                        size = 30.dp,
+                                        isPlaying = true,
+                                        contentDescription = "Linking"
+                                    )
+                                } else {
+                                    Icon(
+                                        painter = painterResource(id = UiR.drawable.ic_telegram_monochrome),
+                                        contentDescription = "Telegram",
+                                        tint = darkInk,
+                                        modifier = Modifier.size(26.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = "Stream videos directly from Telegram in HD without filling phone storage, save offline, browse channels, and host Watch Parties.",
+                                text = "Telegram Cloud",
                                 fontFamily = dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily,
-                                fontSize = 13.5.sp,
-                                lineHeight = 19.sp,
-                                color = mochaMuted
+                                fontSize = 34.sp,
+                                lineHeight = 38.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-1.2).sp,
+                                color = Color.White
+                            )
+                            Text(
+                                text = "Paste the code from @kryptonplayerbot to stream and save your Telegram videos in HD.",
+                                fontFamily = dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily,
+                                fontSize = 15.sp,
+                                lineHeight = 21.sp,
+                                color = muted
                             )
                         }
                     }
 
-                    // 1. Primary Authentication & Linking Code Card (#1C1C1E 28.dp borderless)
+                    // Focused authentication input section (borderless, no nested boxy card)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(28.dp))
-                            .background(mochaCard)
-                            .animateContentSize(tween(200))
-                            .padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                            .animateContentSize(tween(180)),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = "LINKING CODE",
-                                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 1.sp,
-                                color = mochaMuted
-                            )
-                            Text(
-                                text = "Enter the code sent by @kryptonplayerbot",
-                                fontFamily = dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily,
-                                fontSize = 13.sp,
-                                color = Color.White.copy(alpha = 0.78f)
-                            )
-                        }
+                        Text(
+                            text = "LINKING CODE",
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 1.sp,
+                            color = muted,
+                            modifier = Modifier.padding(start = 4.dp)
+                        )
 
-                        // Borderless capsule input matching Mochy search/input pills
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(54.dp)
+                                .height(56.dp)
                                 .clip(CircleShape)
-                                .background(mochaInput)
+                                .background(fieldBg)
+                                .border(
+                                    width = 0.75.dp,
+                                    color = when {
+                                        linkError != null -> errorTint.copy(alpha = 0.48f)
+                                        canSubmit -> Color.White.copy(alpha = 0.22f)
+                                        else -> hairline
+                                    },
+                                    shape = CircleShape
+                                )
                                 .padding(start = 18.dp, end = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            Icon(
+                                painter = painterResource(id = UiR.drawable.token),
+                                contentDescription = null,
+                                tint = if (code.isNotBlank()) Color.White else muted,
+                                modifier = Modifier.size(18.dp)
+                            )
+
                             Box(
                                 modifier = Modifier.weight(1f),
                                 contentAlignment = Alignment.CenterStart
@@ -5122,7 +5186,7 @@ fun TelegramConnectScreen(
                                         text = "ARCH-XXXX or bot link",
                                         fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                                         fontSize = 13.5.sp,
-                                        color = mochaMuted.copy(alpha = 0.72f),
+                                        color = muted.copy(alpha = 0.65f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -5142,7 +5206,7 @@ fun TelegramConnectScreen(
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                     keyboardActions = KeyboardActions(
                                         onDone = {
-                                            if (!isLinking && code.isNotBlank()) onLinkClick(code)
+                                            if (canSubmit) onLinkClick(code)
                                         }
                                     ),
                                     modifier = Modifier.fillMaxWidth()
@@ -5152,11 +5216,14 @@ fun TelegramConnectScreen(
                             if (code.isNotEmpty()) {
                                 Box(
                                     modifier = Modifier
-                                        .size(36.dp)
+                                        .size(38.dp)
                                         .clip(CircleShape)
-                                        .background(mochaPill)
+                                        .background(pillBg)
                                         .bouncyPress(0.92f)
-                                        .clickable(enabled = !isLinking) { code = "" },
+                                        .clickable(enabled = !isLinking) {
+                                            haptics.play(dev.roxy.kryptonplayer.core.ui.components.HapticCue.TICK)
+                                            code = ""
+                                        },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
@@ -5169,9 +5236,9 @@ fun TelegramConnectScreen(
                             } else {
                                 Row(
                                     modifier = Modifier
-                                        .height(36.dp)
+                                        .height(38.dp)
                                         .clip(CircleShape)
-                                        .background(mochaPill)
+                                        .background(lightDisc)
                                         .bouncyPress(0.94f)
                                         .clickable(enabled = !isLinking) {
                                             val pasted = clipboard.getText()?.text?.trim().orEmpty()
@@ -5182,303 +5249,266 @@ fun TelegramConnectScreen(
                                                 Toast.makeText(context, "Clipboard is empty", Toast.LENGTH_SHORT).show()
                                             }
                                         }
-                                        .padding(horizontal = 12.dp),
+                                        .padding(horizontal = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.ContentPaste,
                                         contentDescription = "Paste",
-                                        tint = Color.White,
+                                        tint = darkInk,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Text(
                                         text = "Paste",
                                         fontFamily = dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color.White
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = darkInk
                                     )
                                 }
                             }
                         }
 
+                        // Smart parsed token confirmation (only appears when cleaning a URL/command prefix)
+                        AnimatedVisibility(visible = showDetectedHint) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                LottieStickerImage(
+                                    resId = UiR.raw.anim_telegram_check,
+                                    size = 15.dp,
+                                    isPlaying = true,
+                                    contentDescription = null
+                                )
+                                Text(
+                                    text = "Detected code: $cleanedCode",
+                                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                                    fontSize = 11.5.sp,
+                                    color = subtleText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        // Soft inline error banner
                         AnimatedVisibility(visible = linkError != null) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(mochaRed.copy(alpha = 0.14f))
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    .background(Color(0xFF231619))
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.ErrorOutline,
                                     contentDescription = null,
-                                    tint = mochaRed,
+                                    tint = errorTint,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
                                     text = linkError.orEmpty(),
                                     fontFamily = dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily,
-                                    fontSize = 12.sp,
-                                    lineHeight = 16.sp,
-                                    color = mochaRed
+                                    fontSize = 12.5.sp,
+                                    lineHeight = 17.sp,
+                                    color = errorTint
                                 )
                             }
                         }
 
-                        val canSubmit = !isLinking && code.isNotBlank()
-                        Box(
+                        // Single quiet row of quick bot actions
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(52.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (canSubmit || isLinking) Color.White else Color(0xFF3A3A3C)
-                                )
-                                .bouncyPress(if (canSubmit) 0.97f else 1f)
-                                .clickable(enabled = canSubmit) {
-                                    haptics.play(dev.roxy.kryptonplayer.core.ui.components.HapticCue.TAP)
-                                    onLinkClick(code)
-                                },
-                            contentAlignment = Alignment.Center
+                                .padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (isLinking) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(22.dp),
-                                    strokeWidth = 2.4.dp,
-                                    color = mochaCanvas,
-                                    trackColor = mochaCanvas.copy(alpha = 0.22f)
-                                )
-                            } else {
-                                Text(
-                                    text = "Link Account",
-                                    fontFamily = dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily,
-                                    fontSize = 15.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (canSubmit) mochaCanvas else Color.White.copy(alpha = 0.45f)
-                                )
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Lock,
-                                contentDescription = null,
-                                tint = mochaMuted,
-                                modifier = Modifier.size(13.dp)
+                            ConnectMiniChip(
+                                icon = Icons.Rounded.OpenInNew,
+                                label = "Open Bot",
+                                onClick = openBotSafely
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Token only — no phone number or OTP required.",
-                                fontFamily = dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily,
-                                fontSize = 11.5.sp,
-                                color = mochaMuted
+                            ConnectMiniChip(
+                                label = "/token",
+                                isMono = true,
+                                onClick = { copyWithToast("/token", "/token") }
+                            )
+                            ConnectMiniChip(
+                                label = "/start",
+                                isMono = true,
+                                onClick = { copyWithToast("/start", "/start") }
                             )
                         }
                     }
 
-                    // 2. Clean 3-step Setup Card (collapsible, borderless #1C1C1E 28.dp)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(28.dp))
-                            .background(mochaCard)
-                            .animateContentSize(tween(220))
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    haptics.play(dev.roxy.kryptonplayer.core.ui.components.HapticCue.TICK)
-                                    expandQuickSteps = !expandQuickSteps
-                                }
-                                .padding(horizontal = 18.dp, vertical = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "How to get your code",
-                                fontFamily = dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily,
-                                fontSize = 15.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                            Icon(
-                                imageVector = if (expandQuickSteps) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                contentDescription = if (expandQuickSteps) "Collapse" else "Expand",
-                                tint = mochaMuted,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        AnimatedVisibility(visible = expandQuickSteps) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 18.dp, end = 18.dp, bottom = 18.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                HorizontalDivider(thickness = 0.5.dp, color = mochaDivider)
-
-                                MochyConnectStepRow(number = "1", title = "Open @kryptonplayerbot") {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier.padding(top = 6.dp)
-                                    ) {
-                                        ConnectMiniChip(
-                                            icon = Icons.Rounded.OpenInNew,
-                                            label = "Open Bot",
-                                            onClick = openBotSafely
-                                        )
-                                        ConnectMiniChip(
-                                            icon = Icons.Rounded.ContentCopy,
-                                            label = "Copy URL",
-                                            onClick = { copyWithToast(TELEGRAM_BOT_URL, "Bot URL") }
-                                        )
-                                    }
-                                }
-
-                                HorizontalDivider(thickness = 0.5.dp, color = mochaDivider)
-
-                                MochyConnectStepRow(number = "2", title = "Send a command in the bot") {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        modifier = Modifier.padding(top = 6.dp)
-                                    ) {
-                                        ConnectMiniChip(
-                                            label = "/start",
-                                            isMono = true,
-                                            onClick = { copyWithToast("/start", "/start") }
-                                        )
-                                        ConnectMiniChip(
-                                            label = "/token",
-                                            isMono = true,
-                                            onClick = { copyWithToast("/token", "/token") }
-                                        )
-                                        ConnectMiniChip(
-                                            label = "/learn",
-                                            isMono = true,
-                                            onClick = { copyWithToast("/learn", "/learn") }
-                                        )
-                                    }
-                                }
-
-                                HorizontalDivider(thickness = 0.5.dp, color = mochaDivider)
-
-                                MochyConnectStepRow(
-                                    number = "3",
-                                    title = "Paste the code above & tap Link Account",
-                                    subtitle = "Prefixes like /token or full bot links are cleaned automatically."
-                                )
-                            }
-                        }
-                    }
-
-                    // 3. Full Collapsible Guide Sheet Trigger Row
+                    // Single clean guide sheet trigger (authentic monochrome animated shield)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(28.dp))
-                            .background(mochaCard)
-                            .bouncyPress(0.98f)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(surface)
+                            .border(0.6.dp, hairline, RoundedCornerShape(20.dp))
+                            .bouncyPress(0.985f)
                             .clickable {
                                 haptics.play(dev.roxy.kryptonplayer.core.ui.components.HapticCue.TAP)
                                 showGuideSheet = true
                             }
-                            .padding(horizontal = 18.dp, vertical = 15.dp),
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(32.dp)
+                                .size(38.dp)
                                 .clip(CircleShape)
-                                .background(mochaIconCircle),
+                                .background(pillBg),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Lightbulb,
-                                contentDescription = null,
-                                tint = mochaIconInk,
-                                modifier = Modifier.size(16.dp)
+                            LottieStickerImage(
+                                resId = UiR.raw.anim_telegram_shield,
+                                size = 22.dp,
+                                isPlaying = true,
+                                contentDescription = null
                             )
                         }
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(1.dp)
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
                                 text = "How Telegram Cloud works",
                                 fontFamily = dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily,
-                                fontSize = 15.sp,
+                                fontSize = 14.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Color.White
                             )
                             Text(
-                                text = "Features, privacy & troubleshooting guide",
+                                text = "Setup steps, commands & privacy",
                                 fontFamily = dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily,
                                 fontSize = 12.sp,
-                                color = mochaMuted
+                                color = muted
                             )
                         }
                         Icon(
-                            imageVector = Icons.Rounded.ChevronRight,
+                            painter = painterResource(id = UiR.drawable.mochy_chevron_right),
                             contentDescription = "Open guide",
-                            tint = mochaMuted,
-                            modifier = Modifier.size(20.dp)
+                            tint = muted,
+                            modifier = Modifier.size(16.dp)
                         )
                     }
 
-                    // 4. Clean Monochrome Feature Highlights Card
+                    // Restrained monochrome capabilities list (no neon dots or boxy clutter)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(28.dp))
-                            .background(mochaCard)
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                            .padding(horizontal = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         MochyConnectFeatureRow(
-                            icon = Icons.Rounded.PlayCircle,
-                            dotColor = mochaGreen,
-                            title = "Direct HD Streaming",
-                            subtitle = "Stream straight from Telegram without filling storage"
+                            icon = Icons.Rounded.PlayArrow,
+                            title = "Stream directly in HD",
+                            subtitle = "Zero wait — play files straight from Telegram"
                         )
-                        HorizontalDivider(thickness = 0.5.dp, color = mochaDivider)
+                        HorizontalDivider(thickness = 0.5.dp, color = divider)
                         MochyConnectFeatureRow(
                             icon = Icons.Rounded.Download,
-                            dotColor = mochaYellow,
-                            title = "Offline Save & Auto-Cache",
-                            subtitle = "Pause, resume & manage Wi-Fi / mobile auto-download"
+                            title = "Offline downloads & auto-cache",
+                            subtitle = "Pause, resume & control Wi-Fi usage"
                         )
-                        HorizontalDivider(thickness = 0.5.dp, color = mochaDivider)
-                        MochyConnectFeatureRow(
-                            icon = Icons.Rounded.VideoLibrary,
-                            dotColor = Color.White,
-                            title = "Channels, Search & Reels",
-                            subtitle = "Organize channels, favorites & vertical Reels mode"
-                        )
-                        HorizontalDivider(thickness = 0.5.dp, color = mochaDivider)
+                        HorizontalDivider(thickness = 0.5.dp, color = divider)
                         MochyConnectFeatureRow(
                             icon = Icons.Rounded.Groups,
-                            dotColor = Color.White,
-                            title = "Watch Party & Share Links",
-                            subtitle = "Watch synced with friends via code or QR scan"
+                            title = "Channels, Reels & Watch Party",
+                            subtitle = "Browse channels and watch synced with friends"
+                        )
+                    }
+                }
+
+                // Pinned bottom CTA with soft top fade (matching Mochy OnboardingDesign.kt)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(canvas)
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(horizontal = sidePad)
+                        .padding(top = 8.dp, bottom = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .clip(CircleShape)
+                            .background(if (canSubmit || isLinking) Color.White else fieldBg)
+                            .bouncyPress(if (canSubmit) 0.97f else 1f)
+                            .clickable(enabled = canSubmit) {
+                                haptics.play(dev.roxy.kryptonplayer.core.ui.components.HapticCue.TAP)
+                                onLinkClick(code)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isLinking) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.2.dp,
+                                    color = darkInk,
+                                    trackColor = darkInk.copy(alpha = 0.22f)
+                                )
+                                Text(
+                                    text = "Linking…",
+                                    fontFamily = dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = darkInk
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = "Link Account",
+                                fontFamily = dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily,
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (canSubmit) darkInk else Color.White.copy(alpha = 0.34f)
+                            )
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(id = UiR.drawable.ic_custom_lock),
+                            contentDescription = null,
+                            tint = muted,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = "Token only · Never asks for phone number or OTP",
+                            fontFamily = dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily,
+                            fontSize = 11.5.sp,
+                            color = muted
                         )
                     }
                 }
             }
         }
 
-        // Subtle left-edge swipe-to-go-back zone below top Back button (keeps predictive back intact)
+        // Subtle left-edge swipe-to-go-back zone below top Back button
         if (!showGuideSheet) {
             Box(
                 modifier = Modifier
@@ -5535,58 +5565,8 @@ fun TelegramConnectScreen(
 }
 
 @Composable
-private fun MochyConnectStepRow(
-    number: String,
-    title: String,
-    subtitle: String? = null,
-    content: @Composable (() -> Unit)? = null
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .clip(CircleShape)
-                .background(Color(0xFFE5E5EA)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = number,
-                fontFamily = dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF1C1C1E)
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                fontFamily = dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily,
-                fontSize = 14.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White
-            )
-            if (!subtitle.isNullOrBlank()) {
-                Text(
-                    text = subtitle,
-                    fontFamily = dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily,
-                    fontSize = 12.sp,
-                    color = Color(0xFF8E8E93),
-                    modifier = Modifier.padding(top = 2.dp)
-                )
-            }
-            content?.invoke()
-        }
-    }
-}
-
-@Composable
 private fun MochyConnectFeatureRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    dotColor: Color,
     title: String,
     subtitle: String
 ) {
@@ -5597,15 +5577,16 @@ private fun MochyConnectFeatureRow(
     ) {
         Box(
             modifier = Modifier
-                .size(32.dp)
+                .size(34.dp)
                 .clip(CircleShape)
-                .background(Color(0xFF2C2C2E)),
+                .background(Color(0xFF1C1C1E))
+                .border(0.6.dp, Color.White.copy(alpha = 0.08f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = dotColor,
+                tint = Color.White.copy(alpha = 0.92f),
                 modifier = Modifier.size(16.dp)
             )
         }
@@ -5640,10 +5621,11 @@ private fun ConnectMiniChip(
     Row(
         modifier = Modifier
             .clip(CircleShape)
-            .background(Color(0xFF2C2C2E))
+            .background(Color(0xFF1C1C1E))
+            .border(0.6.dp, Color.White.copy(alpha = 0.08f), CircleShape)
             .bouncyPress(0.94f)
             .clickable(onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
@@ -5651,7 +5633,7 @@ private fun ConnectMiniChip(
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = Color.White,
+                tint = Color.White.copy(alpha = 0.9f),
                 modifier = Modifier.size(13.dp)
             )
         }
