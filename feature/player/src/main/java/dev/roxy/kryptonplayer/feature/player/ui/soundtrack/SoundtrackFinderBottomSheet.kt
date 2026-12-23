@@ -1,7 +1,9 @@
 package dev.roxy.kryptonplayer.feature.player.ui.soundtrack
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
@@ -9,19 +11,23 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,7 +38,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -43,8 +48,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Movie
@@ -55,20 +58,19 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -76,10 +78,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -91,6 +89,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,46 +97,34 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.roxy.kryptonplayer.core.data.repository.SoundtrackItem
-import dev.roxy.kryptonplayer.core.data.shazam.ShazamRecognizedTrack
 import dev.roxy.kryptonplayer.core.ui.R
+import dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily
 import dev.roxy.kryptonplayer.feature.player.PlayerViewModel
 import dev.roxy.kryptonplayer.feature.player.ShazamRecognitionUiState
 import dev.roxy.kryptonplayer.feature.player.SoundtrackUiState
+import dev.roxy.kryptonplayer.feature.player.ui.FamPlayerMonochrome
 import kotlinx.coroutines.delay
-
-/**
- * Anthropic Brand Guidelines Color Palette
- * Main: Dark #141413, Light #faf9f5, Mid Gray #b0aea5, Light Gray #e8e6dc
- * Accents: Coral #d97757, Sky Blue #6a9bcc, Moss Green #788c5d
- */
-private object AnthropicBrand {
-    val Dark = Color(0xFF141413)
-    val Light = Color(0xFFFAF9F5)
-    val MidGray = Color(0xFFB0AEA5)
-    val LightGray = Color(0xFFE8E6DC)
-    val Coral = Color(0xFFD97757)
-    val SkyBlue = Color(0xFF6A9BCC)
-    val MossGreen = Color(0xFF788C5D)
-    val CardDark = Color(0xFF1E1E1C)
-    val BorderDark = Color(0xFF2B2926)
-    val ButtonDark = Color(0xFF262522)
-}
 
 data class ShazamPreviewInfo(
     val title: String,
@@ -145,11 +132,59 @@ data class ShazamPreviewInfo(
     val coverUrl: String?
 )
 
+private const val DEFAULT_PREVIEW_DURATION_MS = 30000L
+
 private fun formatMillis(ms: Long): String {
-    val totalSecs = (ms / 1000).coerceAtLeast(0)
-    val mins = totalSecs / 60
-    val secs = totalSecs % 60
+    val totalSecs = (ms / 1000L).coerceAtLeast(0L)
+    val mins = totalSecs / 60L
+    val secs = totalSecs % 60L
     return String.format("%02d:%02d", mins, secs)
+}
+
+private fun releaseMediaPlayerSafely(player: MediaPlayer?) {
+    if (player == null) return
+    try {
+        if (player.isPlaying) {
+            player.stop()
+        }
+    } catch (_: Exception) {
+        // Ignore IllegalStateException if player is still preparing or already stopped
+    }
+    try {
+        player.reset()
+    } catch (_: Exception) {
+        // Ignore reset failures on released/error players
+    }
+    try {
+        player.release()
+    } catch (_: Exception) {
+        // Ignore release failures
+    }
+}
+
+private fun openUrlSafely(context: Context, url: String) {
+    try {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+        context.startActivity(intent)
+    } catch (_: Exception) {
+        Toast.makeText(context, "Unable to open link", Toast.LENGTH_SHORT).show()
+    }
+}
+
+private fun shareTrackSafely(context: Context, title: String, artist: String, shareUrl: String) {
+    try {
+        val sendIntent = Intent().apply {
+            action = Intent.ACTION_SEND
+            putExtra(
+                Intent.EXTRA_TEXT,
+                "Check out \"$title\" by $artist: $shareUrl"
+            )
+            type = "text/plain"
+        }
+        context.startActivity(Intent.createChooser(sendIntent, "Share Track"))
+    } catch (_: Exception) {
+        Toast.makeText(context, "Unable to share track", Toast.LENGTH_SHORT).show()
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -162,92 +197,76 @@ fun SoundtrackFinderBottomSheet(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Shazam Video/Live, 1 = Movie OSTs
+    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Shazam Audio, 1 = Movie Soundtracks
 
     val shazamState by viewModel.shazamState.collectAsStateWithLifecycle()
     val soundtrackState by viewModel.soundtrackState.collectAsStateWithLifecycle()
 
     var isBoostEnabled by remember { mutableStateOf(true) }
+    val latestBoostEnabled by rememberUpdatedState(isBoostEnabled)
+
     var playingPreviewUrl by remember { mutableStateOf<String?>(null) }
     var previewPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     var previewCurrentPositionMs by remember { mutableLongStateOf(0L) }
-    var previewDurationMs by remember { mutableLongStateOf(30000L) }
+    var previewDurationMs by remember { mutableLongStateOf(DEFAULT_PREVIEW_DURATION_MS) }
     var isPreviewPlaying by remember { mutableStateOf(false) }
+    var isPreviewPreparing by remember { mutableStateOf(false) }
     var previewTrackInfo by remember { mutableStateOf<ShazamPreviewInfo?>(null) }
 
     val initialCleanQuery = remember(videoTitle) {
         dev.roxy.kryptonplayer.core.common.Utils.cleanMediaTitle(videoTitle).first
     }
-    var searchQuery by remember { mutableStateOf(initialCleanQuery) }
+    var searchQuery by remember(initialCleanQuery) { mutableStateOf(initialCleanQuery) }
 
-    val micPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        if (isGranted) {
-            viewModel.startLiveShazamRecognition(context, boostMode = isBoostEnabled)
+    fun clearPreviewState(releasePlayer: Boolean = true) {
+        val existing = previewPlayer
+        previewPlayer = null
+        playingPreviewUrl = null
+        isPreviewPlaying = false
+        isPreviewPreparing = false
+        previewCurrentPositionMs = 0L
+        previewDurationMs = DEFAULT_PREVIEW_DURATION_MS
+        previewTrackInfo = null
+        if (releasePlayer) {
+            releaseMediaPlayerSafely(existing)
         }
     }
 
-    LaunchedEffect(videoTitle) {
-        viewModel.loadSoundtracks(videoTitle)
-    }
-
-    // Polling loop for audio preview playback progress bar
-    LaunchedEffect(playingPreviewUrl, isPreviewPlaying) {
-        while (playingPreviewUrl != null && isPreviewPlaying) {
-            try {
-                previewPlayer?.let { mp ->
-                    if (mp.isPlaying) {
-                        previewCurrentPositionMs = mp.currentPosition.toLong()
-                        val dur = mp.duration.toLong()
-                        if (dur > 0) previewDurationMs = dur
-                    }
-                }
-            } catch (e: Exception) {
-                // ignore
-            }
-            delay(200L)
-        }
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            try {
-                previewPlayer?.stop()
-                previewPlayer?.release()
-                previewPlayer = null
-                playingPreviewUrl = null
-                isPreviewPlaying = false
-                previewTrackInfo = null
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-        }
+    fun stopAudioPreview() {
+        clearPreviewState(releasePlayer = true)
     }
 
     fun playAudioPreview(url: String, title: String? = null, artist: String? = null, coverUrl: String? = null) {
+        if (url.isBlank()) return
         try {
-            if (playingPreviewUrl == url && isPreviewPlaying) {
-                previewPlayer?.pause()
-                isPreviewPlaying = false
-                return
-            } else if (playingPreviewUrl == url && !isPreviewPlaying) {
-                previewPlayer?.start()
-                isPreviewPlaying = true
+            val currentPlayer = previewPlayer
+            if (playingPreviewUrl == url && currentPlayer != null) {
+                if (isPreviewPreparing) return
+                if (isPreviewPlaying) {
+                    currentPlayer.pause()
+                    isPreviewPlaying = false
+                } else {
+                    currentPlayer.start()
+                    isPreviewPlaying = true
+                }
                 return
             }
 
-            previewPlayer?.stop()
-            previewPlayer?.release()
-            previewPlayer = null
-            previewCurrentPositionMs = 0L
+            clearPreviewState(releasePlayer = true)
+            playingPreviewUrl = url
+            isPreviewPreparing = true
             isPreviewPlaying = false
-            if (title != null && artist != null) {
-                previewTrackInfo = ShazamPreviewInfo(title, artist, coverUrl)
-            }
+            previewCurrentPositionMs = 0L
+            previewDurationMs = DEFAULT_PREVIEW_DURATION_MS
+            previewTrackInfo = ShazamPreviewInfo(
+                title = title ?: "Audio Preview",
+                artist = artist ?: "30s Preview",
+                coverUrl = coverUrl
+            )
 
-            val mp = MediaPlayer().apply {
+            val createdPlayer = MediaPlayer().apply {
                 setAudioAttributes(
                     AudioAttributes.Builder()
                         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
@@ -255,73 +274,122 @@ fun SoundtrackFinderBottomSheet(
                         .build()
                 )
                 setDataSource(url)
-                setOnPreparedListener {
-                    start()
-                    playingPreviewUrl = url
-                    isPreviewPlaying = true
-                    val dur = duration.toLong()
-                    if (dur > 0) previewDurationMs = dur
+                setOnPreparedListener { mp ->
+                    if (previewPlayer !== mp) {
+                        releaseMediaPlayerSafely(mp)
+                        return@setOnPreparedListener
+                    }
+                    try {
+                        val dur = mp.duration.toLong()
+                        if (dur > 0L) previewDurationMs = dur
+                        mp.start()
+                        isPreviewPreparing = false
+                        isPreviewPlaying = true
+                    } catch (_: Exception) {
+                        clearPreviewState(releasePlayer = true)
+                        Toast.makeText(context, "Unable to play preview", Toast.LENGTH_SHORT).show()
+                    }
                 }
-                setOnCompletionListener {
-                    playingPreviewUrl = null
-                    isPreviewPlaying = false
-                    previewCurrentPositionMs = 0L
-                    previewTrackInfo = null
+                setOnCompletionListener { mp ->
+                    if (previewPlayer !== mp) return@setOnCompletionListener
+                    clearPreviewState(releasePlayer = true)
                 }
-                setOnErrorListener { _, _, _ ->
-                    playingPreviewUrl = null
-                    isPreviewPlaying = false
-                    previewCurrentPositionMs = 0L
-                    previewTrackInfo = null
+                setOnErrorListener { mp, _, _ ->
+                    if (previewPlayer !== mp) return@setOnErrorListener true
+                    clearPreviewState(releasePlayer = true)
+                    Toast.makeText(context, "Unable to load preview", Toast.LENGTH_SHORT).show()
                     true
                 }
-                prepareAsync()
             }
-            previewPlayer = mp
-        } catch (e: Exception) {
-            e.printStackTrace()
-            playingPreviewUrl = null
-            isPreviewPlaying = false
-            previewTrackInfo = null
-        }
-    }
-
-    fun stopAudioPreview() {
-        try {
-            previewPlayer?.stop()
-            previewPlayer?.release()
-            previewPlayer = null
-            playingPreviewUrl = null
-            isPreviewPlaying = false
-            previewCurrentPositionMs = 0L
-            previewTrackInfo = null
-        } catch (e: Exception) {
-            e.printStackTrace()
+            previewPlayer = createdPlayer
+            createdPlayer.prepareAsync()
+        } catch (_: Exception) {
+            clearPreviewState(releasePlayer = true)
+            Toast.makeText(context, "Unable to play preview", Toast.LENGTH_SHORT).show()
         }
     }
 
     fun pauseResumeAudioPreview() {
+        val mp = previewPlayer ?: return
+        if (isPreviewPreparing) return
         try {
-            previewPlayer?.let { mp ->
-                if (mp.isPlaying) {
-                    mp.pause()
-                    isPreviewPlaying = false
-                } else {
-                    mp.start()
-                    isPreviewPlaying = true
-                }
+            if (mp.isPlaying) {
+                mp.pause()
+                isPreviewPlaying = false
+            } else {
+                mp.start()
+                isPreviewPlaying = true
             }
-        } catch (e: Exception) {
-            e.printStackTrace()
+        } catch (_: Exception) {
+            clearPreviewState(releasePlayer = true)
         }
     }
 
     fun seekAudioPreview(targetPosMs: Long) {
+        val mp = previewPlayer ?: return
+        if (isPreviewPreparing || previewDurationMs <= 0L) return
+        val clamped = targetPosMs.coerceIn(0L, previewDurationMs)
         try {
-            previewPlayer?.seekTo(targetPosMs.toInt())
-            previewCurrentPositionMs = targetPosMs
-        } catch (e: Exception) {
-            e.printStackTrace()
+            mp.seekTo(clamped.toInt())
+            previewCurrentPositionMs = clamped
+        } catch (_: Exception) {
+            clearPreviewState(releasePlayer = true)
+        }
+    }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            viewModel.startLiveShazamRecognition(context, boostMode = latestBoostEnabled)
+        } else {
+            Toast.makeText(context, "Microphone permission is required to listen", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun requestMicListening() {
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            viewModel.startLiveShazamRecognition(context, boostMode = isBoostEnabled)
+        } else {
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    fun runSoundtrackSearch(rawQuery: String) {
+        val query = rawQuery.trim()
+        if (query.isEmpty()) return
+        viewModel.loadSoundtracks(query)
+    }
+
+    LaunchedEffect(videoTitle) {
+        viewModel.loadSoundtracks(videoTitle)
+    }
+
+    // Polling loop for audio preview playback progress bar
+    LaunchedEffect(playingPreviewUrl, isPreviewPlaying, isPreviewPreparing) {
+        while (playingPreviewUrl != null && isPreviewPlaying && !isPreviewPreparing) {
+            try {
+                previewPlayer?.let { mp ->
+                    if (mp.isPlaying) {
+                        previewCurrentPositionMs = mp.currentPosition.toLong().coerceAtLeast(0L)
+                        val dur = mp.duration.toLong()
+                        if (dur > 0L) previewDurationMs = dur
+                    }
+                }
+            } catch (_: Exception) {
+                // Ignore transient state errors while polling
+            }
+            delay(200L)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            clearPreviewState(releasePlayer = true)
         }
     }
 
@@ -331,279 +399,521 @@ fun SoundtrackFinderBottomSheet(
             onDismiss()
         },
         sheetState = sheetState,
-        containerColor = AnthropicBrand.Dark,
-        dragHandle = null
+        containerColor = FamPlayerMonochrome.Surface1.copy(alpha = 0.96f),
+        scrimColor = Color.Black.copy(alpha = 0.35f),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 10.dp, bottom = 6.dp)
+                    .size(width = 38.dp, height = 4.dp)
+                    .clip(CircleShape)
+                    .background(FamPlayerMonochrome.Handle),
+            )
+        },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 20.dp)
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 26.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // Top Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(AnthropicBrand.Coral.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = FamPlayerMonochrome.Surface2,
+                        border = BorderStroke(0.7.dp, FamPlayerMonochrome.BorderSubtle),
+                        modifier = Modifier.size(40.dp),
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_soundtrack_custom),
-                            contentDescription = null,
-                            tint = AnthropicBrand.Coral,
-                            modifier = Modifier.size(24.dp)
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_soundtrack_custom),
+                                contentDescription = null,
+                                tint = FamPlayerMonochrome.White,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
+
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = "Shazam & Soundtracks",
-                            style = MaterialTheme.typography.titleLarge,
+                            fontFamily = JioHotstarFontFamily,
                             fontWeight = FontWeight.Bold,
-                            color = AnthropicBrand.Light
+                            fontSize = 19.sp,
+                            letterSpacing = (-0.3).sp,
+                            color = FamPlayerMonochrome.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "Apple Music • High-Gain Audio Boost • 30s Preview",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = AnthropicBrand.MidGray
+                            text = "High-Gain Audio Boost • 30s Preview",
+                            fontFamily = JioHotstarFontFamily,
+                            fontSize = 12.sp,
+                            color = FamPlayerMonochrome.Muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
 
-                Surface(
-                    shape = CircleShape,
-                    color = AnthropicBrand.CardDark,
-                    border = BorderStroke(1.dp, AnthropicBrand.BorderDark),
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clickable {
-                            stopAudioPreview()
-                            onDismiss()
-                        }
+                IconButton(
+                    onClick = {
+                        stopAudioPreview()
+                        onDismiss()
+                    },
+                    modifier = Modifier.size(34.dp),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
-                            tint = AnthropicBrand.MidGray,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Navigation Tabs (Shazam Live Recognition vs Movie Soundtracks)
-            TabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = AnthropicBrand.CardDark,
-                contentColor = AnthropicBrand.Coral,
-                indicator = { tabPositions ->
-                    TabRowDefaults.SecondaryIndicator(
-                        modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
-                        color = AnthropicBrand.Coral,
-                        height = 3.dp
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Close",
+                        tint = FamPlayerMonochrome.Silver,
+                        modifier = Modifier.size(19.dp),
                     )
                 }
-            ) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Filled.Bolt,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = if (selectedTab == 0) AnthropicBrand.Coral else AnthropicBrand.MidGray
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                "Shazam Audio",
-                                fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Normal,
-                                color = if (selectedTab == 0) AnthropicBrand.Light else AnthropicBrand.MidGray
-                            )
-                        }
-                    }
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    text = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Filled.Movie,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = if (selectedTab == 1) AnthropicBrand.Coral else AnthropicBrand.MidGray
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                "Movie Soundtracks",
-                                fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Normal,
-                                color = if (selectedTab == 1) AnthropicBrand.Light else AnthropicBrand.MidGray
-                            )
-                        }
-                    }
-                )
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            // Sleek Monochrome Pill Tab Selector
+            MonochromeTabSelector(
+                selectedTab = selectedTab,
+                onSelectTab = { index ->
+                    if (selectedTab != index) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        selectedTab = index
+                    }
+                },
+            )
 
+            // Tab Content
             when (selectedTab) {
                 0 -> {
-                    // Shazam Real-Time Recognition View
                     ShazamLiveRecognitionView(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false),
                         state = shazamState,
                         hasVideoUri = videoUri != null,
                         isBoostEnabled = isBoostEnabled,
-                        onToggleBoost = { isBoostEnabled = it },
+                        onToggleBoost = { enabled ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            isBoostEnabled = enabled
+                        },
                         playingPreviewUrl = playingPreviewUrl,
                         isPreviewPlaying = isPreviewPlaying,
-                        previewPositionMs = previewCurrentPositionMs,
-                        previewDurationMs = previewDurationMs,
-                        previewTrackInfo = previewTrackInfo,
+                        isPreviewPreparing = isPreviewPreparing,
                         onPlayPreview = { url, trackTitle, artist, coverUrl ->
                             playAudioPreview(url, trackTitle, artist, coverUrl)
                         },
                         onPauseResumePreview = { pauseResumeAudioPreview() },
-                        onStopPreview = { stopAudioPreview() },
-                        onSeekPreview = { targetPos -> seekAudioPreview(targetPos) },
                         onRecognizeVideoScene = {
                             if (videoUri != null) {
                                 viewModel.startVideoAudioShazamRecognition(
                                     context = context,
                                     videoUri = videoUri,
                                     positionMs = currentPositionMs,
-                                    boostMode = isBoostEnabled
+                                    boostMode = isBoostEnabled,
                                 )
+                            } else {
+                                requestMicListening()
                             }
                         },
-                        onStartMicListening = {
-                            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        onRescanWithBoost = {
+                            isBoostEnabled = true
+                            if (videoUri != null) {
+                                viewModel.startVideoAudioShazamRecognition(
+                                    context = context,
+                                    videoUri = videoUri,
+                                    positionMs = currentPositionMs,
+                                    boostMode = true,
+                                )
+                            } else {
+                                requestMicListening()
+                            }
                         },
+                        onStartMicListening = { requestMicListening() },
                         onReset = {
                             stopAudioPreview()
                             viewModel.resetShazamState()
-                        }
+                        },
                     )
                 }
+
                 1 -> {
-                    // Movie Soundtracks List View
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Search movie soundtrack or song...", color = AnthropicBrand.MidGray) },
-                        leadingIcon = {
-                            Icon(imageVector = Icons.Filled.Search, contentDescription = null, tint = AnthropicBrand.MidGray)
-                        },
-                        trailingIcon = {
-                            if (searchQuery.isNotBlank()) {
-                                IconButton(onClick = { viewModel.loadSoundtracks(searchQuery) }) {
-                                    Icon(imageVector = Icons.Filled.Search, contentDescription = "Search", tint = AnthropicBrand.Coral)
-                                }
-                            }
-                        },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { viewModel.loadSoundtracks(searchQuery) }),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = AnthropicBrand.Coral,
-                            unfocusedBorderColor = AnthropicBrand.BorderDark,
-                            focusedTextColor = AnthropicBrand.Light,
-                            unfocusedTextColor = AnthropicBrand.Light,
-                            focusedContainerColor = AnthropicBrand.CardDark,
-                            unfocusedContainerColor = AnthropicBrand.CardDark
-                        )
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    when (val s = soundtrackState) {
-                        is SoundtrackUiState.Loading -> {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(260.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    CircularProgressIndicator(color = AnthropicBrand.Coral)
-                                    Text(
-                                        text = "Finding official soundtracks and songs...",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = AnthropicBrand.MidGray
-                                    )
-                                }
-                            }
-                        }
-                        is SoundtrackUiState.Error -> {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(260.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Text(
-                                        text = s.message,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = AnthropicBrand.MidGray,
-                                        textAlign = TextAlign.Center
-                                    )
-                                    OutlinedButton(
-                                        onClick = { viewModel.loadSoundtracks(searchQuery) },
-                                        border = BorderStroke(1.dp, AnthropicBrand.BorderDark)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        // Search Bar
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            textStyle = TextStyle(
+                                fontFamily = JioHotstarFontFamily,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = FamPlayerMonochrome.White,
+                            ),
+                            placeholder = {
+                                Text(
+                                    text = "Search movie soundtrack or song...",
+                                    fontFamily = JioHotstarFontFamily,
+                                    fontSize = 13.5.sp,
+                                    color = FamPlayerMonochrome.Muted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.Search,
+                                    contentDescription = null,
+                                    tint = FamPlayerMonochrome.Muted,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            },
+                            trailingIcon = {
+                                if (searchQuery.isNotBlank()) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(end = 4.dp),
                                     ) {
-                                        Icon(imageVector = Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp), tint = AnthropicBrand.Light)
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Try Again", color = AnthropicBrand.Light)
+                                        IconButton(
+                                            onClick = { searchQuery = "" },
+                                            modifier = Modifier.size(32.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = "Clear search",
+                                                tint = FamPlayerMonochrome.Muted,
+                                                modifier = Modifier.size(17.dp),
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { runSoundtrackSearch(searchQuery) },
+                                            modifier = Modifier.size(32.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Search,
+                                                contentDescription = "Search",
+                                                tint = FamPlayerMonochrome.White,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = { runSoundtrackSearch(searchQuery) },
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = FamPlayerMonochrome.White,
+                                unfocusedBorderColor = FamPlayerMonochrome.BorderSubtle,
+                                focusedTextColor = FamPlayerMonochrome.White,
+                                unfocusedTextColor = FamPlayerMonochrome.White,
+                                cursorColor = FamPlayerMonochrome.White,
+                                focusedContainerColor = FamPlayerMonochrome.Surface2,
+                                unfocusedContainerColor = FamPlayerMonochrome.Surface2,
+                            ),
+                        )
+
+                        when (val s = soundtrackState) {
+                            is SoundtrackUiState.Loading -> {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(240.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        CircularProgressIndicator(
+                                            color = FamPlayerMonochrome.White,
+                                            trackColor = FamPlayerMonochrome.Surface3,
+                                            strokeWidth = 3.dp,
+                                            modifier = Modifier.size(34.dp),
+                                        )
+                                        Text(
+                                            text = "Finding official soundtracks and songs...",
+                                            fontFamily = JioHotstarFontFamily,
+                                            fontSize = 13.sp,
+                                            color = FamPlayerMonochrome.Muted,
+                                        )
                                     }
                                 }
                             }
-                        }
-                        is SoundtrackUiState.Success -> {
-                            val distinctTracks = remember(s.tracks) { s.tracks.distinctBy { it.id } }
-                            LazyColumn(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(340.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                itemsIndexed(distinctTracks, key = { index, track -> "${track.id}_$index" }) { _, track ->
-                                    SoundtrackItemRow(
-                                        track = track,
-                                        isPlaying = playingPreviewUrl == track.previewUrl && isPreviewPlaying,
-                                        onPlayClick = {
-                                            track.previewUrl?.let { url ->
-                                                playAudioPreview(url, track.title, track.artist, track.coverUrl)
+
+                            is SoundtrackUiState.Error -> {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(240.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                                        modifier = Modifier.padding(horizontal = 20.dp),
+                                    ) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = FamPlayerMonochrome.Surface2,
+                                            border = BorderStroke(0.7.dp, FamPlayerMonochrome.BorderSubtle),
+                                            modifier = Modifier.size(48.dp),
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Audiotrack,
+                                                    contentDescription = null,
+                                                    tint = FamPlayerMonochrome.Muted,
+                                                    modifier = Modifier.size(22.dp),
+                                                )
                                             }
                                         }
+                                        Text(
+                                            text = s.message,
+                                            fontFamily = JioHotstarFontFamily,
+                                            fontSize = 13.sp,
+                                            color = FamPlayerMonochrome.Muted,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                        OutlinedButton(
+                                            onClick = {
+                                                runSoundtrackSearch(searchQuery.ifBlank { videoTitle })
+                                            },
+                                            shape = RoundedCornerShape(14.dp),
+                                            colors = ButtonDefaults.outlinedButtonColors(
+                                                containerColor = FamPlayerMonochrome.Surface2,
+                                                contentColor = FamPlayerMonochrome.White,
+                                            ),
+                                            border = BorderStroke(0.7.dp, FamPlayerMonochrome.BorderSubtle),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Refresh,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                                tint = FamPlayerMonochrome.White,
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "Try Again",
+                                                fontFamily = JioHotstarFontFamily,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 13.sp,
+                                                color = FamPlayerMonochrome.White,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            is SoundtrackUiState.Success -> {
+                                val distinctTracks = remember(s.tracks) { s.tracks.distinctBy { it.id } }
+                                if (distinctTracks.isEmpty()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(240.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Audiotrack,
+                                                contentDescription = null,
+                                                tint = FamPlayerMonochrome.Muted,
+                                                modifier = Modifier.size(30.dp),
+                                            )
+                                            Text(
+                                                text = "No soundtracks found",
+                                                fontFamily = JioHotstarFontFamily,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 14.sp,
+                                                color = FamPlayerMonochrome.White,
+                                            )
+                                            Text(
+                                                text = "Try searching by movie or song title",
+                                                fontFamily = JioHotstarFontFamily,
+                                                fontSize = 12.sp,
+                                                color = FamPlayerMonochrome.Muted,
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    LazyColumn(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(max = 340.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        itemsIndexed(
+                                            items = distinctTracks,
+                                            key = { index, track -> "${track.id}_$index" },
+                                        ) { _, track ->
+                                            val previewUrl = track.previewUrl
+                                            val isCurrentTrack = !previewUrl.isNullOrBlank() &&
+                                                playingPreviewUrl == previewUrl
+                                            SoundtrackItemRow(
+                                                track = track,
+                                                isPlaying = isCurrentTrack && isPreviewPlaying,
+                                                isPreparing = isCurrentTrack && isPreviewPreparing,
+                                                onPlayClick = {
+                                                    if (!previewUrl.isNullOrBlank()) {
+                                                        playAudioPreview(
+                                                            url = previewUrl,
+                                                            title = track.title,
+                                                            artist = track.artist,
+                                                            coverUrl = track.coverUrl,
+                                                        )
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            SoundtrackUiState.Idle -> {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(200.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = "Search a movie or track title",
+                                        fontFamily = JioHotstarFontFamily,
+                                        fontSize = 13.sp,
+                                        color = FamPlayerMonochrome.Muted,
                                     )
                                 }
                             }
-                        }
-                        SoundtrackUiState.Idle -> {
-                            Box(modifier = Modifier.fillMaxWidth().height(200.dp))
                         }
                     }
                 }
             }
+
+            // Shared Floating "Now Previewing" Audio Player Bar (visible on both tabs)
+            AnimatedVisibility(visible = playingPreviewUrl != null && previewTrackInfo != null) {
+                previewTrackInfo?.let { info ->
+                    NowPreviewingBar(
+                        info = info,
+                        isPlaying = isPreviewPlaying,
+                        isPreparing = isPreviewPreparing,
+                        positionMs = previewCurrentPositionMs,
+                        durationMs = previewDurationMs,
+                        onPauseResume = { pauseResumeAudioPreview() },
+                        onStop = { stopAudioPreview() },
+                        onSeek = { targetPos -> seekAudioPreview(targetPos) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonochromeTabSelector(
+    selectedTab: Int,
+    onSelectTab: (Int) -> Unit,
+) {
+    Surface(
+        shape = CircleShape,
+        color = FamPlayerMonochrome.Surface2,
+        border = BorderStroke(0.7.dp, FamPlayerMonochrome.BorderSubtle),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            MonochromeTabPill(
+                label = "Shazam Audio",
+                icon = Icons.Filled.Bolt,
+                selected = selectedTab == 0,
+                onClick = { onSelectTab(0) },
+                modifier = Modifier.weight(1f),
+            )
+            MonochromeTabPill(
+                label = "Movie Soundtracks",
+                icon = Icons.Filled.Movie,
+                selected = selectedTab == 1,
+                onClick = { onSelectTab(1) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MonochromeTabPill(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bg by animateColorAsState(
+        targetValue = if (selected) FamPlayerMonochrome.White else Color.Transparent,
+        animationSpec = spring(stiffness = 500f),
+        label = "tabPillBg",
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) FamPlayerMonochrome.InkOnWhite else FamPlayerMonochrome.Silver,
+        animationSpec = spring(stiffness = 500f),
+        label = "tabPillFg",
+    )
+
+    Surface(
+        shape = CircleShape,
+        color = bg,
+        modifier = modifier
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = fg,
+                modifier = Modifier.size(15.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                fontFamily = JioHotstarFontFamily,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                fontSize = 12.5.sp,
+                color = fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -616,127 +926,197 @@ private fun ShazamLiveRecognitionView(
     onToggleBoost: (Boolean) -> Unit,
     playingPreviewUrl: String?,
     isPreviewPlaying: Boolean,
-    previewPositionMs: Long,
-    previewDurationMs: Long,
-    previewTrackInfo: ShazamPreviewInfo?,
+    isPreviewPreparing: Boolean,
     onPlayPreview: (String, String, String, String?) -> Unit,
     onPauseResumePreview: () -> Unit,
-    onStopPreview: () -> Unit,
-    onSeekPreview: (Long) -> Unit,
     onRecognizeVideoScene: () -> Unit,
+    onRescanWithBoost: () -> Unit,
     onStartMicListening: () -> Unit,
-    onReset: () -> Unit
+    onReset: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val infiniteTransition = rememberInfiniteTransition(label = "RadarTransition")
     val pulseScale by infiniteTransition.animateFloat(
         initialValue = 1f,
-        targetValue = 1.35f,
+        targetValue = 1.24f,
         animationSpec = infiniteRepeatable(
             animation = tween(1200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
+            repeatMode = RepeatMode.Reverse,
         ),
-        label = "PulseScale"
+        label = "PulseScale",
+    )
+    val outerPulseScale by infiniteTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.42f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "OuterPulseScale",
     )
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = if (state is ShazamRecognitionUiState.Success) Arrangement.Top else Arrangement.Center
+        verticalArrangement = if (state is ShazamRecognitionUiState.Success) Arrangement.Top else Arrangement.Center,
     ) {
         when (state) {
             is ShazamRecognitionUiState.Idle -> {
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Monochrome Radar Tap Target
                 Box(
-                    modifier = Modifier
-                        .size(110.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.radialGradient(
-                                listOf(AnthropicBrand.Coral, Color(0xFFB85D3D))
-                            )
-                        )
-                        .clickable {
-                            if (hasVideoUri) onRecognizeVideoScene() else onStartMicListening()
-                        },
-                    contentAlignment = Alignment.Center
+                    modifier = Modifier.size(138.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_soundtrack_custom),
-                        contentDescription = "Tap to Shazam",
-                        tint = AnthropicBrand.Light,
-                        modifier = Modifier.size(52.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(134.dp)
+                            .clip(CircleShape)
+                            .border(
+                                width = 1.dp,
+                                color = FamPlayerMonochrome.White.copy(alpha = 0.08f),
+                                shape = CircleShape,
+                            ),
                     )
+                    Box(
+                        modifier = Modifier
+                            .size(114.dp)
+                            .clip(CircleShape)
+                            .background(FamPlayerMonochrome.Surface2)
+                            .border(
+                                width = 0.8.dp,
+                                color = FamPlayerMonochrome.White.copy(alpha = 0.16f),
+                                shape = CircleShape,
+                            ),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(92.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.radialGradient(
+                                    listOf(
+                                        FamPlayerMonochrome.White,
+                                        FamPlayerMonochrome.Silver,
+                                    ),
+                                ),
+                            )
+                            .clickable {
+                                if (hasVideoUri) onRecognizeVideoScene() else onStartMicListening()
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_soundtrack_custom),
+                            contentDescription = "Tap to Shazam",
+                            tint = FamPlayerMonochrome.InkOnWhite,
+                            modifier = Modifier.size(44.dp),
+                        )
+                    }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 Text(
                     text = "Identify Playing Music",
-                    style = MaterialTheme.typography.titleLarge,
+                    fontFamily = JioHotstarFontFamily,
                     fontWeight = FontWeight.Bold,
-                    color = AnthropicBrand.Light
+                    fontSize = 18.sp,
+                    letterSpacing = (-0.2).sp,
+                    color = FamPlayerMonochrome.White,
                 )
                 Text(
-                    text = "Bit-for-bit digital audio extraction at current playback position",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = AnthropicBrand.MidGray,
+                    text = if (hasVideoUri) {
+                        "Bit-for-bit audio extraction at current playback position"
+                    } else {
+                        "Listen through your microphone to identify nearby music"
+                    },
+                    fontFamily = JioHotstarFontFamily,
+                    fontSize = 12.5.sp,
+                    color = FamPlayerMonochrome.Muted,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                // High-Gain Audio Boost Toggle
-                Card(
+                // High-Gain Audio Boost Toggle Card
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = FamPlayerMonochrome.Surface2,
+                    border = BorderStroke(
+                        0.7.dp,
+                        if (isBoostEnabled) {
+                            FamPlayerMonochrome.White.copy(alpha = 0.22f)
+                        } else {
+                            FamPlayerMonochrome.BorderSubtle
+                        },
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = AnthropicBrand.CardDark),
-                    border = BorderStroke(1.dp, AnthropicBrand.BorderDark)
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onToggleBoost(!isBoostEnabled) },
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp),
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
                                     .background(
-                                        if (isBoostEnabled) AnthropicBrand.Coral.copy(alpha = 0.2f)
-                                        else AnthropicBrand.BorderDark
+                                        if (isBoostEnabled) {
+                                            FamPlayerMonochrome.White
+                                        } else {
+                                            FamPlayerMonochrome.Surface3
+                                        },
                                     ),
-                                contentAlignment = Alignment.Center
+                                contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Bolt,
                                     contentDescription = null,
-                                    tint = if (isBoostEnabled) AnthropicBrand.Coral else AnthropicBrand.MidGray,
-                                    modifier = Modifier.size(20.dp)
+                                    tint = if (isBoostEnabled) {
+                                        FamPlayerMonochrome.InkOnWhite
+                                    } else {
+                                        FamPlayerMonochrome.Muted
+                                    },
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
-                            Column {
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                 Text(
                                     text = "Dynamic Audio Boost (+18dB AGC)",
+                                    fontFamily = JioHotstarFontFamily,
                                     fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = AnthropicBrand.Light
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = FamPlayerMonochrome.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     text = "Amplifies quiet background music & isolates speech",
+                                    fontFamily = JioHotstarFontFamily,
                                     fontSize = 11.sp,
-                                    color = AnthropicBrand.MidGray
+                                    color = FamPlayerMonochrome.Muted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
@@ -745,54 +1125,137 @@ private fun ShazamLiveRecognitionView(
                             checked = isBoostEnabled,
                             onCheckedChange = onToggleBoost,
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = AnthropicBrand.Light,
-                                checkedTrackColor = AnthropicBrand.Coral,
-                                uncheckedThumbColor = AnthropicBrand.MidGray,
-                                uncheckedTrackColor = AnthropicBrand.ButtonDark
-                            )
+                                checkedThumbColor = FamPlayerMonochrome.InkOnWhite,
+                                checkedTrackColor = FamPlayerMonochrome.White,
+                                checkedBorderColor = FamPlayerMonochrome.White,
+                                uncheckedThumbColor = FamPlayerMonochrome.Silver,
+                                uncheckedTrackColor = FamPlayerMonochrome.Surface3,
+                                uncheckedBorderColor = FamPlayerMonochrome.BorderSubtle,
+                            ),
                         )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Button(
-                        onClick = onRecognizeVideoScene,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = AnthropicBrand.Coral)
+                if (hasVideoUri) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(imageVector = Icons.Filled.Bolt, contentDescription = null, tint = AnthropicBrand.Light)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Shazam Current Scene", color = AnthropicBrand.Light, fontWeight = FontWeight.Bold)
-                    }
+                        Button(
+                            onClick = onRecognizeVideoScene,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = FamPlayerMonochrome.White,
+                                contentColor = FamPlayerMonochrome.InkOnWhite,
+                            ),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Bolt,
+                                contentDescription = null,
+                                tint = FamPlayerMonochrome.InkOnWhite,
+                                modifier = Modifier.size(17.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Shazam Scene",
+                                fontFamily = JioHotstarFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = FamPlayerMonochrome.InkOnWhite,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
 
-                    OutlinedButton(
+                        OutlinedButton(
+                            onClick = onStartMicListening,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = FamPlayerMonochrome.Surface2,
+                                contentColor = FamPlayerMonochrome.White,
+                            ),
+                            border = BorderStroke(0.7.dp, FamPlayerMonochrome.BorderSubtle),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Mic,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = FamPlayerMonochrome.White,
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Mic Listen",
+                                fontFamily = JioHotstarFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                                color = FamPlayerMonochrome.White,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                } else {
+                    Button(
                         onClick = onStartMicListening,
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, AnthropicBrand.BorderDark)
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = FamPlayerMonochrome.White,
+                            contentColor = FamPlayerMonochrome.InkOnWhite,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Icon(imageVector = Icons.Filled.Mic, contentDescription = null, modifier = Modifier.size(16.dp), tint = AnthropicBrand.Light)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Mic Listen", color = AnthropicBrand.Light)
+                        Icon(
+                            imageVector = Icons.Filled.Mic,
+                            contentDescription = null,
+                            modifier = Modifier.size(17.dp),
+                            tint = FamPlayerMonochrome.InkOnWhite,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Listen with Microphone",
+                            fontFamily = JioHotstarFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.5.sp,
+                            color = FamPlayerMonochrome.InkOnWhite,
+                        )
                     }
                 }
+
+                Spacer(modifier = Modifier.height(6.dp))
             }
 
             is ShazamRecognitionUiState.Listening -> {
+                val amp = state.amplitude.coerceIn(0f, 1f)
+                Spacer(modifier = Modifier.height(12.dp))
+
                 Box(
-                    modifier = Modifier.size(130.dp),
-                    contentAlignment = Alignment.Center
+                    modifier = Modifier.size(160.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(120.dp)
-                            .scale(pulseScale)
+                            .size(110.dp)
+                            .scale(outerPulseScale + amp * 0.12f)
                             .clip(CircleShape)
-                            .background(AnthropicBrand.Coral.copy(alpha = 0.25f))
+                            .background(FamPlayerMonochrome.White.copy(alpha = 0.06f))
+                            .border(
+                                width = 0.8.dp,
+                                color = FamPlayerMonochrome.White.copy(alpha = 0.16f),
+                                shape = CircleShape,
+                            ),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(96.dp)
+                            .scale(pulseScale + amp * 0.08f)
+                            .clip(CircleShape)
+                            .background(FamPlayerMonochrome.White.copy(alpha = 0.14f)),
                     )
                     Box(
                         modifier = Modifier
@@ -800,16 +1263,19 @@ private fun ShazamLiveRecognitionView(
                             .clip(CircleShape)
                             .background(
                                 Brush.radialGradient(
-                                    listOf(AnthropicBrand.Coral, Color(0xFFB85D3D))
-                                )
+                                    listOf(
+                                        FamPlayerMonochrome.White,
+                                        FamPlayerMonochrome.Silver,
+                                    ),
+                                ),
                             ),
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.Filled.GraphicEq,
                             contentDescription = "Listening",
-                            tint = AnthropicBrand.Light,
-                            modifier = Modifier.size(38.dp)
+                            tint = FamPlayerMonochrome.InkOnWhite,
+                            modifier = Modifier.size(36.dp),
                         )
                     }
                 }
@@ -818,37 +1284,49 @@ private fun ShazamLiveRecognitionView(
 
                 Text(
                     text = "Listening to audio...",
-                    style = MaterialTheme.typography.titleMedium,
+                    fontFamily = JioHotstarFontFamily,
                     fontWeight = FontWeight.Bold,
-                    color = AnthropicBrand.Light
+                    fontSize = 16.sp,
+                    color = FamPlayerMonochrome.White,
                 )
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "Sampling audio fingerprint with ShazamKit Engine",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = AnthropicBrand.MidGray,
-                    textAlign = TextAlign.Center
+                    fontFamily = JioHotstarFontFamily,
+                    fontSize = 12.5.sp,
+                    color = FamPlayerMonochrome.Muted,
+                    textAlign = TextAlign.Center,
                 )
+                Spacer(modifier = Modifier.height(16.dp))
             }
 
             is ShazamRecognitionUiState.Analyzing -> {
+                Spacer(modifier = Modifier.height(24.dp))
                 CircularProgressIndicator(
                     modifier = Modifier.size(46.dp),
-                    color = AnthropicBrand.Coral,
-                    strokeWidth = 3.5.dp
+                    color = FamPlayerMonochrome.White,
+                    trackColor = FamPlayerMonochrome.Surface3,
+                    strokeWidth = 3.dp,
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(18.dp))
                 Text(
-                    text = "Extracting Video Audio & Querying Shazam...",
-                    style = MaterialTheme.typography.titleMedium,
+                    text = "Extracting Audio & Querying Shazam...",
+                    fontFamily = JioHotstarFontFamily,
                     fontWeight = FontWeight.Bold,
-                    color = AnthropicBrand.Light
+                    fontSize = 15.5.sp,
+                    color = FamPlayerMonochrome.White,
+                    textAlign = TextAlign.Center,
                 )
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Normalized with dynamic gain boost • Matching 100M+ global music catalog",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = AnthropicBrand.MidGray,
-                    textAlign = TextAlign.Center
+                    text = "Normalized with dynamic gain boost • Matching global music catalog",
+                    fontFamily = JioHotstarFontFamily,
+                    fontSize = 12.5.sp,
+                    color = FamPlayerMonochrome.Muted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 16.dp),
                 )
+                Spacer(modifier = Modifier.height(24.dp))
             }
 
             is ShazamRecognitionUiState.Success -> {
@@ -858,23 +1336,28 @@ private fun ShazamLiveRecognitionView(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .padding(bottom = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    // 1. Large Hero Album Art with Circular Share Button
+                    // 1. Hero Album Art with Floating Share Button
                     Box(
                         modifier = Modifier
-                            .size(200.dp)
+                            .size(196.dp)
                             .clip(RoundedCornerShape(20.dp))
-                            .background(AnthropicBrand.CardDark),
-                        contentAlignment = Alignment.BottomEnd
+                            .background(FamPlayerMonochrome.Surface2)
+                            .border(
+                                width = 0.7.dp,
+                                color = FamPlayerMonochrome.BorderSubtle,
+                                shape = RoundedCornerShape(20.dp),
+                            ),
+                        contentAlignment = Alignment.BottomEnd,
                     ) {
                         if (!track.coverUrl.isNullOrBlank()) {
                             AsyncImage(
                                 model = track.coverUrl,
                                 contentDescription = track.title,
                                 contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
+                                modifier = Modifier.fillMaxSize(),
                             )
                         } else {
                             Box(
@@ -882,47 +1365,42 @@ private fun ShazamLiveRecognitionView(
                                     .fillMaxSize()
                                     .background(
                                         Brush.verticalGradient(
-                                            listOf(AnthropicBrand.CardDark, AnthropicBrand.ButtonDark)
-                                        )
+                                            listOf(
+                                                FamPlayerMonochrome.Surface2,
+                                                FamPlayerMonochrome.Surface3,
+                                            ),
+                                        ),
                                     ),
-                                contentAlignment = Alignment.Center
+                                contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Audiotrack,
                                     contentDescription = null,
-                                    tint = AnthropicBrand.Coral,
-                                    modifier = Modifier.size(64.dp)
+                                    tint = FamPlayerMonochrome.Silver,
+                                    modifier = Modifier.size(62.dp),
                                 )
                             }
                         }
 
-                        // Floating Circular Share Button in bottom right corner
                         Surface(
                             shape = CircleShape,
-                            color = Color(0xCC141413),
-                            border = BorderStroke(1.dp, Color(0x40FAF9F5)),
+                            color = FamPlayerMonochrome.Surface1.copy(alpha = 0.85f),
+                            border = BorderStroke(0.8.dp, FamPlayerMonochrome.White.copy(alpha = 0.25f)),
                             modifier = Modifier
                                 .padding(10.dp)
                                 .size(36.dp)
+                                .clip(CircleShape)
                                 .clickable {
                                     val shareUrl = track.shareUrl ?: track.appleMusicUrl ?: "https://www.shazam.com"
-                                    val sendIntent = Intent().apply {
-                                        action = Intent.ACTION_SEND
-                                        putExtra(
-                                            Intent.EXTRA_TEXT,
-                                            "Check out \"${track.title}\" by ${track.subtitle}: $shareUrl"
-                                        )
-                                        type = "text/plain"
-                                    }
-                                    context.startActivity(Intent.createChooser(sendIntent, "Share Track"))
-                                }
+                                    shareTrackSafely(context, track.title, track.subtitle, shareUrl)
+                                },
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Filled.Share,
                                     contentDescription = "Share",
-                                    tint = AnthropicBrand.Light,
-                                    modifier = Modifier.size(18.dp)
+                                    tint = FamPlayerMonochrome.White,
+                                    modifier = Modifier.size(17.dp),
                                 )
                             }
                         }
@@ -933,109 +1411,120 @@ private fun ShazamLiveRecognitionView(
                     // 2. Song Title & Artist Heading
                     Text(
                         text = track.title,
-                        fontSize = 24.sp,
+                        fontFamily = JioHotstarFontFamily,
+                        fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
-                        color = AnthropicBrand.Light,
+                        letterSpacing = (-0.3).sp,
+                        color = FamPlayerMonochrome.White,
                         textAlign = TextAlign.Center,
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
                     )
 
                     Spacer(modifier = Modifier.height(4.dp))
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clickable {
-                            val searchUrl = "https://www.google.com/search?q=${Uri.encode("${track.subtitle} artist")}"
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(searchUrl)))
-                        }
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable {
+                                val searchUrl = "https://www.google.com/search?q=${Uri.encode("${track.subtitle} artist")}"
+                                openUrlSafely(context, searchUrl)
+                            }
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
                     ) {
                         Text(
                             text = track.subtitle,
-                            fontSize = 15.sp,
+                            fontFamily = JioHotstarFontFamily,
+                            fontSize = 14.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = AnthropicBrand.MidGray
+                            color = FamPlayerMonochrome.Silver,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Icon(
                             imageVector = Icons.Rounded.ChevronRight,
                             contentDescription = null,
-                            tint = AnthropicBrand.MidGray,
-                            modifier = Modifier.size(18.dp)
+                            tint = FamPlayerMonochrome.Muted,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
 
                     Spacer(modifier = Modifier.height(4.dp))
 
-                    // Metadata line (Shazam count • Genre • Year)
+                    // Metadata line
+                    val metadataParts = listOfNotNull(
+                        track.shazamCount?.takeIf { it.isNotBlank() }?.let { "$it Shazams" },
+                        track.genre?.takeIf { it.isNotBlank() },
+                        track.releaseDate?.take(4)?.takeIf { it.isNotBlank() },
+                    )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_soundtrack_custom),
                             contentDescription = null,
-                            tint = AnthropicBrand.Coral,
-                            modifier = Modifier.size(13.dp)
+                            tint = FamPlayerMonochrome.Silver,
+                            modifier = Modifier.size(13.dp),
                         )
-                        val shazamCountText = track.shazamCount ?: "94,292"
-                        val genreText = track.genre ?: "Soundtrack"
-                        val yearText = track.releaseDate?.take(4) ?: "2024"
                         Text(
-                            text = "$shazamCountText Shazams • $genreText • $yearText",
+                            text = if (metadataParts.isNotEmpty()) metadataParts.joinToString(" • ") else "Recognized Track",
+                            fontFamily = JioHotstarFontFamily,
                             fontSize = 12.sp,
-                            color = AnthropicBrand.MidGray
+                            color = FamPlayerMonochrome.Muted,
                         )
                     }
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    // 3. Action Bar: Open in Apple Music pill, 3-dots, Circular Play/Pause Preview
+                    // 3. Action Bar: Primary Apple Music Pill, Overflow Menu, Circular Preview Control
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // Open in Apple Music Button
                         Surface(
                             onClick = {
                                 val url = track.appleMusicUrl ?: track.spotifyUrl ?: track.youtubeSearchUrl
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                openUrlSafely(context, url)
                             },
                             shape = RoundedCornerShape(26.dp),
-                            color = AnthropicBrand.CardDark,
-                            border = BorderStroke(1.dp, AnthropicBrand.BorderDark),
-                            modifier = Modifier.height(48.dp)
+                            color = FamPlayerMonochrome.White,
+                            modifier = Modifier.height(48.dp),
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .size(24.dp)
                                         .clip(RoundedCornerShape(6.dp))
-                                        .background(Color(0xFFFC3C44)),
-                                    contentAlignment = Alignment.Center
+                                        .background(FamPlayerMonochrome.InkOnWhite),
+                                    contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Audiotrack,
                                         contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(14.dp)
+                                        tint = FamPlayerMonochrome.White,
+                                        modifier = Modifier.size(14.dp),
                                     )
                                 }
                                 Column {
                                     Text(
                                         text = "Open in Apple Music",
+                                        fontFamily = JioHotstarFontFamily,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = AnthropicBrand.Light
+                                        color = FamPlayerMonochrome.InkOnWhite,
                                     )
                                     Text(
-                                        text = "Get up to 1 month free",
+                                        text = "Stream full track",
+                                        fontFamily = JioHotstarFontFamily,
                                         fontSize = 10.sp,
-                                        color = AnthropicBrand.MidGray
+                                        color = FamPlayerMonochrome.InkOnWhite.copy(alpha = 0.65f),
                                     )
                                 }
                             }
@@ -1043,228 +1532,313 @@ private fun ShazamLiveRecognitionView(
 
                         Spacer(modifier = Modifier.width(10.dp))
 
-                        // Three-dots overflow button with dropdown menu
                         Box {
                             Surface(
                                 shape = CircleShape,
-                                color = AnthropicBrand.CardDark,
-                                border = BorderStroke(1.dp, AnthropicBrand.BorderDark),
+                                color = FamPlayerMonochrome.Surface2,
+                                border = BorderStroke(0.7.dp, FamPlayerMonochrome.BorderSubtle),
                                 modifier = Modifier
                                     .size(46.dp)
-                                    .clickable { showMoreMenu = true }
+                                    .clip(CircleShape)
+                                    .clickable { showMoreMenu = true },
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Rounded.MoreVert,
                                         contentDescription = "More Options",
-                                        tint = AnthropicBrand.Light,
-                                        modifier = Modifier.size(20.dp)
+                                        tint = FamPlayerMonochrome.White,
+                                        modifier = Modifier.size(20.dp),
                                     )
                                 }
                             }
 
                             DropdownMenu(
                                 expanded = showMoreMenu,
-                                onDismissRequest = { showMoreMenu = false }
+                                onDismissRequest = { showMoreMenu = false },
+                                shape = RoundedCornerShape(14.dp),
+                                containerColor = FamPlayerMonochrome.Surface2,
+                                border = BorderStroke(0.7.dp, FamPlayerMonochrome.BorderSubtle),
                             ) {
                                 DropdownMenuItem(
-                                    text = { Text("Open in YouTube") },
+                                    text = {
+                                        Text(
+                                            text = "Open in YouTube",
+                                            fontFamily = JioHotstarFontFamily,
+                                            color = FamPlayerMonochrome.White,
+                                        )
+                                    },
                                     onClick = {
                                         showMoreMenu = false
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(track.youtubeSearchUrl)))
-                                    }
+                                        openUrlSafely(context, track.youtubeSearchUrl)
+                                    },
                                 )
-                                if (track.spotifyUrl != null) {
+                                val spotifyUrl = track.spotifyUrl
+                                if (!spotifyUrl.isNullOrBlank()) {
                                     DropdownMenuItem(
-                                        text = { Text("Open in Spotify") },
+                                        text = {
+                                            Text(
+                                                text = "Open in Spotify",
+                                                fontFamily = JioHotstarFontFamily,
+                                                color = FamPlayerMonochrome.White,
+                                            )
+                                        },
                                         onClick = {
                                             showMoreMenu = false
-                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(track.spotifyUrl)))
-                                        }
+                                            openUrlSafely(context, spotifyUrl)
+                                        },
                                     )
                                 }
                                 DropdownMenuItem(
-                                    text = { Text("Copy Song Name") },
+                                    text = {
+                                        Text(
+                                            text = "Copy Song Name",
+                                            fontFamily = JioHotstarFontFamily,
+                                            color = FamPlayerMonochrome.White,
+                                        )
+                                    },
                                     onClick = {
                                         showMoreMenu = false
                                         clipboardManager.setText(AnnotatedString("${track.title} - ${track.subtitle}"))
                                         Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
-                                    }
+                                    },
                                 )
                             }
                         }
 
-                        // Circular 30s Preview Play/Pause button
-                        val previewUrl = track.previewUrl
-                        if (!previewUrl.isNullOrBlank()) {
-                            Spacer(modifier = Modifier.width(10.dp))
-                            val isThisPreviewPlaying = playingPreviewUrl == previewUrl && isPreviewPlaying
+                        Spacer(modifier = Modifier.width(10.dp))
 
-                            Surface(
-                                shape = CircleShape,
-                                color = AnthropicBrand.Light,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clickable {
-                                        if (isThisPreviewPlaying) {
-                                            onPauseResumePreview()
-                                        } else {
-                                            onPlayPreview(previewUrl, track.title, track.subtitle, track.coverUrl)
-                                        }
+                        val previewUrl = track.previewUrl
+                        val hasPreview = !previewUrl.isNullOrBlank()
+                        val isThisTrackCurrent = hasPreview && playingPreviewUrl == previewUrl
+                        val isThisPreviewPlaying = isThisTrackCurrent && isPreviewPlaying
+                        val isThisPreviewPreparing = isThisTrackCurrent && isPreviewPreparing
+
+                        Surface(
+                            shape = CircleShape,
+                            color = when {
+                                !hasPreview -> FamPlayerMonochrome.Surface2
+                                isThisPreviewPlaying -> FamPlayerMonochrome.White
+                                else -> FamPlayerMonochrome.Surface3
+                            },
+                            border = BorderStroke(
+                                0.7.dp,
+                                when {
+                                    isThisPreviewPlaying -> FamPlayerMonochrome.White
+                                    else -> FamPlayerMonochrome.BorderSubtle
+                                },
+                            ),
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(CircleShape)
+                                .clickable(enabled = hasPreview && !isThisPreviewPreparing) {
+                                    if (isThisTrackCurrent) {
+                                        onPauseResumePreview()
+                                    } else if (previewUrl != null) {
+                                        onPlayPreview(previewUrl, track.title, track.subtitle, track.coverUrl)
                                     }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
+                                },
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                if (isThisPreviewPreparing) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        color = FamPlayerMonochrome.White,
+                                        strokeWidth = 2.dp,
+                                    )
+                                } else {
                                     Icon(
                                         imageVector = if (isThisPreviewPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                        contentDescription = if (isThisPreviewPlaying) "Pause Preview" else "Play Preview",
-                                        tint = AnthropicBrand.Dark,
-                                        modifier = Modifier.size(26.dp)
+                                        contentDescription = when {
+                                            !hasPreview -> "Preview unavailable"
+                                            isThisPreviewPlaying -> "Pause Preview"
+                                            else -> "Play Preview"
+                                        },
+                                        tint = when {
+                                            !hasPreview -> FamPlayerMonochrome.Disabled
+                                            isThisPreviewPlaying -> FamPlayerMonochrome.InkOnWhite
+                                            else -> FamPlayerMonochrome.White
+                                        },
+                                        modifier = Modifier.size(24.dp),
                                     )
                                 }
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(18.dp))
 
                     // 4. "Song Details" Section Card
-                    Card(
+                    Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = AnthropicBrand.CardDark),
-                        border = BorderStroke(1.dp, AnthropicBrand.BorderDark)
+                        color = FamPlayerMonochrome.Surface2,
+                        border = BorderStroke(0.7.dp, FamPlayerMonochrome.BorderSubtle),
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
                                 text = "Song Details",
-                                fontSize = 17.sp,
+                                fontFamily = JioHotstarFontFamily,
+                                fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = AnthropicBrand.Light
+                                color = FamPlayerMonochrome.White,
                             )
 
-                            Spacer(modifier = Modifier.height(8.dp))
+                            val albumName = track.album?.takeIf { it.isNotBlank() }
+                            val releaseDateStr = track.releaseDate?.takeIf { it.isNotBlank() }
+                            val labelStr = track.label?.takeIf { it.isNotBlank() }
 
-                            // Summary paragraph
-                            val albumName = track.album ?: "${track.title} - Single"
-                            val releaseDateStr = track.releaseDate ?: "2024"
-                            val labelStr = track.label ?: "Universal Music Group"
+                            val summaryText = buildString {
+                                append(track.title)
+                                if (releaseDateStr != null) append(" was released on $releaseDateStr")
+                                if (labelStr != null) {
+                                    append(if (releaseDateStr != null) " by $labelStr" else " via $labelStr")
+                                }
+                                if (albumName != null) append(" on the album $albumName")
+                                append(".")
+                            }
+
+                            Spacer(modifier = Modifier.height(6.dp))
+
                             Text(
-                                text = "${track.title} was released on $releaseDateStr by $labelStr as a part of the album $albumName.",
-                                fontSize = 13.sp,
-                                color = AnthropicBrand.MidGray,
-                                lineHeight = 18.sp
+                                text = summaryText,
+                                fontFamily = JioHotstarFontFamily,
+                                fontSize = 12.5.sp,
+                                color = FamPlayerMonochrome.Muted,
+                                lineHeight = 18.sp,
                             )
+
+                            if (albumName != null || releaseDateStr != null || labelStr != null) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                if (albumName != null) {
+                                    DetailRow(label = "Album", value = albumName)
+                                }
+                                if (releaseDateStr != null) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    DetailRow(label = "Release Date", value = releaseDateStr)
+                                }
+                                if (labelStr != null) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    DetailRow(label = "Label", value = labelStr)
+                                }
+                            }
 
                             Spacer(modifier = Modifier.height(14.dp))
+                            HorizontalDivider(
+                                thickness = 0.7.dp,
+                                color = FamPlayerMonochrome.BorderSubtle.copy(alpha = 0.75f),
+                            )
+                            Spacer(modifier = Modifier.height(14.dp))
 
-                            // Metadata rows
-                            DetailRow(label = "Album", value = albumName)
-                            Spacer(modifier = Modifier.height(6.dp))
-                            DetailRow(label = "Release Date", value = releaseDateStr)
-                            Spacer(modifier = Modifier.height(6.dp))
-                            DetailRow(label = "Label", value = labelStr)
-
-                            Spacer(modifier = Modifier.height(16.dp))
-
-                            // Audio Characteristic Sliders / Meters
+                            // Audio Characteristic Meters
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = FamPlayerMonochrome.Surface3,
+                                    border = BorderStroke(0.7.dp, FamPlayerMonochrome.BorderSubtle),
                                 ) {
-                                    Text(
-                                        text = "BPM",
-                                        fontSize = 13.sp,
-                                        color = AnthropicBrand.MidGray
-                                    )
-                                    Text(
-                                        text = "${track.bpm}",
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = AnthropicBrand.Light
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
+                                        Text(
+                                            text = "BPM",
+                                            fontFamily = JioHotstarFontFamily,
+                                            fontSize = 11.5.sp,
+                                            color = FamPlayerMonochrome.Muted,
+                                        )
+                                        Text(
+                                            text = "${track.bpm}",
+                                            style = TextStyle(
+                                                fontFamily = JioHotstarFontFamily,
+                                                fontSize = 13.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                fontFeatureSettings = "tnum",
+                                            ),
+                                            color = FamPlayerMonochrome.White,
+                                        )
+                                    }
                                 }
 
                                 CharacteristicMeterBar(
                                     label = "Melodicness",
                                     value = track.melodicness,
                                     infoExplanation = "Ratio of melodic pitches to percussive elements",
-                                    context = context
+                                    context = context,
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
 
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 CharacteristicMeterBar(
                                     label = "Acousticness",
                                     value = track.acousticness,
                                     infoExplanation = "Confidence measure whether the track is acoustic",
                                     context = context,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f),
                                 )
-                                Spacer(modifier = Modifier.width(12.dp))
                                 CharacteristicMeterBar(
                                     label = "Valence",
                                     value = track.valence,
                                     infoExplanation = "Musical positiveness conveyed by track (happy vs sad)",
                                     context = context,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
 
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 CharacteristicMeterBar(
                                     label = "Danceability",
                                     value = track.danceability,
                                     infoExplanation = "How suitable a track is for dancing based on tempo & beat strength",
                                     context = context,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f),
                                 )
-                                Spacer(modifier = Modifier.width(12.dp))
                                 CharacteristicMeterBar(
                                     label = "Energy",
                                     value = track.energy,
                                     infoExplanation = "Perceptual measure of intensity, activity, and loudness",
                                     context = context,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
 
                             Spacer(modifier = Modifier.height(16.dp))
 
-                            // "More Details" button
                             Surface(
                                 onClick = {
                                     val shareUrl = track.shareUrl ?: track.appleMusicUrl ?: "https://www.shazam.com"
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(shareUrl)))
+                                    openUrlSafely(context, shareUrl)
                                 },
-                                shape = RoundedCornerShape(20.dp),
-                                color = AnthropicBrand.ButtonDark,
-                                border = BorderStroke(1.dp, AnthropicBrand.BorderDark),
-                                modifier = Modifier.fillMaxWidth()
+                                shape = RoundedCornerShape(14.dp),
+                                color = FamPlayerMonochrome.Surface3,
+                                border = BorderStroke(0.7.dp, FamPlayerMonochrome.BorderSubtle),
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Box(
                                     modifier = Modifier.padding(vertical = 10.dp),
-                                    contentAlignment = Alignment.Center
+                                    contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
                                         text = "More Details",
+                                        fontFamily = JioHotstarFontFamily,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = AnthropicBrand.Light
+                                        color = FamPlayerMonochrome.White,
                                     )
                                 }
                             }
@@ -1274,25 +1848,28 @@ private fun ShazamLiveRecognitionView(
                     // Lyrics Preview (if available)
                     if (track.lyrics.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(12.dp))
-                        Card(
+                        Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = AnthropicBrand.CardDark),
-                            border = BorderStroke(1.dp, AnthropicBrand.BorderDark)
+                            shape = RoundedCornerShape(16.dp),
+                            color = FamPlayerMonochrome.Surface2,
+                            border = BorderStroke(0.7.dp, FamPlayerMonochrome.BorderSubtle),
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
                                 Text(
                                     text = "LYRICS PREVIEW",
+                                    fontFamily = JioHotstarFontFamily,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = AnthropicBrand.Coral
+                                    letterSpacing = 0.8.sp,
+                                    color = FamPlayerMonochrome.Silver,
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
                                     text = track.lyrics.take(3).joinToString("\n"),
+                                    fontFamily = JioHotstarFontFamily,
                                     fontSize = 13.sp,
-                                    color = AnthropicBrand.Light,
-                                    lineHeight = 18.sp
+                                    color = FamPlayerMonochrome.White,
+                                    lineHeight = 19.sp,
                                 )
                             }
                         }
@@ -1300,252 +1877,363 @@ private fun ShazamLiveRecognitionView(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // "Shazam Another Scene" Button
                     OutlinedButton(
                         onClick = onReset,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, AnthropicBrand.BorderDark)
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = FamPlayerMonochrome.Surface2,
+                            contentColor = FamPlayerMonochrome.White,
+                        ),
+                        border = BorderStroke(0.7.dp, FamPlayerMonochrome.BorderSubtle),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Refresh,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
-                            tint = AnthropicBrand.Light
+                            tint = FamPlayerMonochrome.White,
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Shazam Another Scene", color = AnthropicBrand.Light)
+                        Text(
+                            text = "Shazam Another Scene",
+                            fontFamily = JioHotstarFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                            color = FamPlayerMonochrome.White,
+                        )
                     }
                 }
             }
 
             is ShazamRecognitionUiState.Error -> {
-                Box(
-                    modifier = Modifier.size(80.dp),
-                    contentAlignment = Alignment.Center
+                Spacer(modifier = Modifier.height(12.dp))
+                Surface(
+                    shape = CircleShape,
+                    color = FamPlayerMonochrome.Surface2,
+                    border = BorderStroke(0.7.dp, FamPlayerMonochrome.BorderSubtle),
+                    modifier = Modifier.size(68.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Bolt,
-                        contentDescription = null,
-                        tint = AnthropicBrand.Coral,
-                        modifier = Modifier.size(48.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.Bolt,
+                            contentDescription = null,
+                            tint = FamPlayerMonochrome.Silver,
+                            modifier = Modifier.size(32.dp),
+                        )
+                    }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 Text(
                     text = "No Song Detected",
-                    style = MaterialTheme.typography.titleMedium,
+                    fontFamily = JioHotstarFontFamily,
                     fontWeight = FontWeight.Bold,
-                    color = AnthropicBrand.Light
+                    fontSize = 17.sp,
+                    color = FamPlayerMonochrome.White,
                 )
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = state.message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = AnthropicBrand.MidGray,
+                    fontFamily = JioHotstarFontFamily,
+                    fontSize = 12.5.sp,
+                    color = FamPlayerMonochrome.Muted,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 24.dp)
+                    modifier = Modifier.padding(horizontal = 24.dp),
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Column(
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Button(
-                        onClick = onRecognizeVideoScene,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = AnthropicBrand.Coral)
-                    ) {
-                        Icon(imageVector = Icons.Filled.Bolt, contentDescription = null, tint = AnthropicBrand.Light)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Re-scan with High Boost (+18dB)", color = AnthropicBrand.Light, fontWeight = FontWeight.Bold)
-                    }
+                    if (hasVideoUri) {
+                        Button(
+                            onClick = onRescanWithBoost,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = FamPlayerMonochrome.White,
+                                contentColor = FamPlayerMonochrome.InkOnWhite,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Bolt,
+                                contentDescription = null,
+                                tint = FamPlayerMonochrome.InkOnWhite,
+                                modifier = Modifier.size(17.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Re-scan with High Boost (+18dB)",
+                                fontFamily = JioHotstarFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = FamPlayerMonochrome.InkOnWhite,
+                            )
+                        }
 
-                    OutlinedButton(
-                        onClick = onStartMicListening,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, AnthropicBrand.BorderDark)
-                    ) {
-                        Icon(imageVector = Icons.Filled.Mic, contentDescription = null, modifier = Modifier.size(16.dp), tint = AnthropicBrand.Light)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Use Microphone", color = AnthropicBrand.Light)
+                        OutlinedButton(
+                            onClick = onStartMicListening,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = FamPlayerMonochrome.Surface2,
+                                contentColor = FamPlayerMonochrome.White,
+                            ),
+                            border = BorderStroke(0.7.dp, FamPlayerMonochrome.BorderSubtle),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Mic,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = FamPlayerMonochrome.White,
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Use Microphone",
+                                fontFamily = JioHotstarFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                                color = FamPlayerMonochrome.White,
+                            )
+                        }
+                    } else {
+                        Button(
+                            onClick = onStartMicListening,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = FamPlayerMonochrome.White,
+                                contentColor = FamPlayerMonochrome.InkOnWhite,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Mic,
+                                contentDescription = null,
+                                modifier = Modifier.size(17.dp),
+                                tint = FamPlayerMonochrome.InkOnWhite,
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Use Microphone",
+                                fontFamily = JioHotstarFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = FamPlayerMonochrome.InkOnWhite,
+                            )
+                        }
                     }
                 }
+                Spacer(modifier = Modifier.height(6.dp))
             }
         }
     }
+}
 
-    // 5. Floating Bottom "Now Previewing" Audio Player Bar
-    AnimatedVisibility(visible = playingPreviewUrl != null && previewTrackInfo != null) {
-        previewTrackInfo?.let { info ->
-            Spacer(modifier = Modifier.height(8.dp))
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = AnthropicBrand.Light,
-                shadowElevation = 8.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp)
+@Composable
+private fun NowPreviewingBar(
+    info: ShazamPreviewInfo,
+    isPlaying: Boolean,
+    isPreparing: Boolean,
+    positionMs: Long,
+    durationMs: Long,
+    onPauseResume: () -> Unit,
+    onStop: () -> Unit,
+    onSeek: (Long) -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = FamPlayerMonochrome.SurfaceElevated,
+        border = BorderStroke(0.7.dp, FamPlayerMonochrome.White.copy(alpha = 0.18f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            if (!info.coverUrl.isNullOrBlank()) {
-                                AsyncImage(
-                                    model = info.coverUrl,
-                                    contentDescription = info.title,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                )
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xFF262522)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Audiotrack,
-                                        contentDescription = null,
-                                        tint = AnthropicBrand.Coral,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-
-                            Column {
-                                Text(
-                                    text = "Now Previewing",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Color(0xFF706E66)
-                                )
-                                Text(
-                                    text = info.title,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = AnthropicBrand.Dark,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = info.artist,
-                                    fontSize = 11.sp,
-                                    color = Color(0xFF706E66),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-
-                        // Apple Music Badge
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = AnthropicBrand.Dark,
-                            modifier = Modifier.padding(horizontal = 6.dp)
-                        ) {
-                            Text(
-                                text = "\uF8FFMusic",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = AnthropicBrand.Light,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-
-                        // Play/Pause Control
-                        IconButton(
-                            onClick = onPauseResumePreview,
-                            modifier = Modifier.size(32.dp)
+                    if (!info.coverUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = info.coverUrl,
+                            contentDescription = info.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(8.dp)),
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(FamPlayerMonochrome.Surface2),
+                            contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = if (isPreviewPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                contentDescription = if (isPreviewPlaying) "Pause" else "Play",
-                                tint = AnthropicBrand.Dark,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-
-                        // Close Button
-                        IconButton(
-                            onClick = onStopPreview,
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = "Close Preview",
-                                tint = Color(0xFF706E66),
-                                modifier = Modifier.size(18.dp)
+                                imageVector = Icons.Filled.Audiotrack,
+                                contentDescription = null,
+                                tint = FamPlayerMonochrome.Silver,
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    // Progress indicator with time labels
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = formatMillis(previewPositionMs),
-                            fontSize = 10.sp,
+                            text = if (isPreparing) "LOADING PREVIEW" else "NOW PREVIEWING",
+                            fontFamily = JioHotstarFontFamily,
+                            fontSize = 9.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF706E66)
+                            letterSpacing = 0.6.sp,
+                            color = FamPlayerMonochrome.Muted,
+                            maxLines = 1,
                         )
-
-                        val progressFraction = if (previewDurationMs > 0) {
-                            (previewPositionMs.toFloat() / previewDurationMs.toFloat()).coerceIn(0f, 1f)
-                        } else 0f
-
-                        var barWidthPx by remember { mutableFloatStateOf(1f) }
-
-                        LinearProgressIndicator(
-                            progress = { progressFraction },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(14.dp)
-                                .padding(vertical = 5.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .onSizeChanged { barWidthPx = it.width.toFloat().coerceAtLeast(1f) }
-                                .pointerInput(previewDurationMs) {
-                                    detectTapGestures { offset ->
-                                        if (barWidthPx > 0f && previewDurationMs > 0L) {
-                                            val fraction = (offset.x / barWidthPx).coerceIn(0f, 1f)
-                                            val targetMs = (fraction * previewDurationMs).toLong()
-                                            onSeekPreview(targetMs)
-                                        }
-                                    }
-                                },
-                            color = AnthropicBrand.Coral,
-                            trackColor = Color(0xFFE8E6DC)
-                        )
-
                         Text(
-                            text = formatMillis(previewDurationMs),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF706E66)
+                            text = info.title,
+                            fontFamily = JioHotstarFontFamily,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = FamPlayerMonochrome.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = info.artist,
+                            fontFamily = JioHotstarFontFamily,
+                            fontSize = 11.sp,
+                            color = FamPlayerMonochrome.Muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.width(6.dp))
+
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = FamPlayerMonochrome.Surface2,
+                    border = BorderStroke(0.7.dp, FamPlayerMonochrome.BorderSubtle),
+                ) {
+                    Text(
+                        text = "30s",
+                        fontFamily = JioHotstarFontFamily,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = FamPlayerMonochrome.Silver,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(6.dp))
+
+                Surface(
+                    shape = CircleShape,
+                    color = FamPlayerMonochrome.White,
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .clickable(enabled = !isPreparing, onClick = onPauseResume),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (isPreparing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                color = FamPlayerMonochrome.InkOnWhite,
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = if (isPlaying) "Pause" else "Play",
+                                tint = FamPlayerMonochrome.InkOnWhite,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                    }
+                }
+
+                IconButton(
+                    onClick = onStop,
+                    modifier = Modifier.size(28.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Close Preview",
+                        tint = FamPlayerMonochrome.Muted,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+            }
+
+            // Progress indicator with tabular time labels
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = formatMillis(positionMs),
+                    style = TextStyle(
+                        fontFamily = JioHotstarFontFamily,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = FamPlayerMonochrome.Muted,
+                )
+
+                val progressFraction = if (durationMs > 0L) {
+                    (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
+
+                var barWidthPx by remember { mutableFloatStateOf(1f) }
+
+                LinearProgressIndicator(
+                    progress = { progressFraction },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(14.dp)
+                        .padding(vertical = 5.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .onSizeChanged { barWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+                        .pointerInput(durationMs, isPreparing) {
+                            detectTapGestures { offset ->
+                                if (!isPreparing && barWidthPx > 0f && durationMs > 0L) {
+                                    val fraction = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                                    val targetMs = (fraction * durationMs).toLong()
+                                    onSeek(targetMs)
+                                }
+                            }
+                        },
+                    color = FamPlayerMonochrome.White,
+                    trackColor = FamPlayerMonochrome.White.copy(alpha = 0.18f),
+                )
+
+                Text(
+                    text = formatMillis(durationMs),
+                    style = TextStyle(
+                        fontFamily = JioHotstarFontFamily,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = FamPlayerMonochrome.Muted,
+                )
             }
         }
     }
@@ -1556,20 +2244,26 @@ private fun DetailRow(label: String, value: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = label,
+            fontFamily = JioHotstarFontFamily,
             fontSize = 12.sp,
-            color = AnthropicBrand.MidGray
+            color = FamPlayerMonochrome.Muted,
         )
         Text(
             text = value,
+            fontFamily = JioHotstarFontFamily,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
-            color = AnthropicBrand.Light,
+            color = FamPlayerMonochrome.White,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.End,
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .padding(start = 16.dp),
         )
     }
 }
@@ -1579,50 +2273,54 @@ private fun CharacteristicMeterBar(
     label: String,
     value: Float,
     infoExplanation: String,
-    context: android.content.Context,
-    modifier: Modifier = Modifier
+    context: Context,
+    modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
                 text = label,
-                fontSize = 12.sp,
-                color = AnthropicBrand.MidGray
+                fontFamily = JioHotstarFontFamily,
+                fontSize = 11.5.sp,
+                color = FamPlayerMonochrome.Muted,
             )
             Icon(
                 imageVector = Icons.Rounded.Info,
                 contentDescription = "$label info",
-                tint = AnthropicBrand.MidGray,
+                tint = FamPlayerMonochrome.Muted,
                 modifier = Modifier
                     .size(13.dp)
                     .clickable {
                         Toast.makeText(context, "$label: $infoExplanation", Toast.LENGTH_SHORT).show()
-                    }
+                    },
             )
         }
 
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(5.dp))
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(8.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(AnthropicBrand.ButtonDark)
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(FamPlayerMonochrome.Surface3),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(fraction = value.coerceIn(0.05f, 1f))
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp))
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
                     .background(
                         Brush.horizontalGradient(
-                            listOf(AnthropicBrand.Coral, AnthropicBrand.SkyBlue)
-                        )
-                    )
+                            listOf(
+                                FamPlayerMonochrome.Silver,
+                                FamPlayerMonochrome.White,
+                            ),
+                        ),
+                    ),
             )
         }
     }
@@ -1632,25 +2330,34 @@ private fun CharacteristicMeterBar(
 private fun SoundtrackItemRow(
     track: SoundtrackItem,
     isPlaying: Boolean,
-    onPlayClick: () -> Unit
+    isPreparing: Boolean,
+    onPlayClick: () -> Unit,
 ) {
     val context = LocalContext.current
     val preview = track.previewUrl
+    val hasPreview = !preview.isNullOrBlank()
     val cover = track.coverUrl
     val webUrl = track.spotifyUrl ?: track.youtubeUrl
 
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = AnthropicBrand.CardDark),
-        border = if (isPlaying) BorderStroke(1.dp, AnthropicBrand.Coral) else BorderStroke(1.dp, AnthropicBrand.BorderDark)
+        color = FamPlayerMonochrome.Surface2,
+        border = BorderStroke(
+            0.7.dp,
+            if (isPlaying || isPreparing) {
+                FamPlayerMonochrome.White.copy(alpha = 0.55f)
+            } else {
+                FamPlayerMonochrome.BorderSubtle
+            },
+        ),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // Album Art
             if (!cover.isNullOrBlank()) {
@@ -1659,86 +2366,114 @@ private fun SoundtrackItemRow(
                     contentDescription = track.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(54.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .size(52.dp)
+                        .clip(RoundedCornerShape(10.dp)),
                 )
             } else {
                 Box(
                     modifier = Modifier
-                        .size(54.dp)
+                        .size(52.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(AnthropicBrand.Coral.copy(alpha = 0.15f)),
-                    contentAlignment = Alignment.Center
+                        .background(FamPlayerMonochrome.Surface3),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Audiotrack,
                         contentDescription = null,
-                        tint = AnthropicBrand.Coral,
-                        modifier = Modifier.size(28.dp)
+                        tint = FamPlayerMonochrome.Silver,
+                        modifier = Modifier.size(24.dp),
                     )
                 }
             }
 
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
                 Text(
                     text = track.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = AnthropicBrand.Light,
+                    fontFamily = JioHotstarFontFamily,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = FamPlayerMonochrome.White,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = track.artist,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = AnthropicBrand.MidGray,
+                    fontFamily = JioHotstarFontFamily,
+                    fontSize = 12.sp,
+                    color = FamPlayerMonochrome.Silver,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
                 )
                 val album = track.album
                 if (!album.isNullOrBlank()) {
                     Text(
                         text = album,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = AnthropicBrand.MidGray.copy(alpha = 0.7f),
+                        fontFamily = JioHotstarFontFamily,
+                        fontSize = 11.sp,
+                        color = FamPlayerMonochrome.Muted,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
 
-            // Preview Play / Pause Button
-            if (!preview.isNullOrBlank()) {
-                IconButton(
-                    onClick = onPlayClick,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(if (isPlaying) AnthropicBrand.Coral else AnthropicBrand.ButtonDark)
-                ) {
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (isPlaying) "Pause Preview" else "Play Preview",
-                        tint = if (isPlaying) AnthropicBrand.Light else AnthropicBrand.Light,
-                        modifier = Modifier.size(20.dp)
-                    )
+            // Preview Play / Pause Button (properly disabled when previewUrl is null/blank)
+            Surface(
+                shape = CircleShape,
+                color = when {
+                    !hasPreview -> FamPlayerMonochrome.Surface2
+                    isPlaying -> FamPlayerMonochrome.White
+                    else -> FamPlayerMonochrome.Surface3
+                },
+                border = BorderStroke(
+                    0.7.dp,
+                    if (isPlaying) FamPlayerMonochrome.White else FamPlayerMonochrome.BorderSubtle,
+                ),
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .clickable(enabled = hasPreview && !isPreparing, onClick = onPlayClick),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    if (isPreparing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            color = FamPlayerMonochrome.White,
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            contentDescription = when {
+                                !hasPreview -> "Preview unavailable"
+                                isPlaying -> "Pause Preview"
+                                else -> "Play Preview"
+                            },
+                            tint = when {
+                                !hasPreview -> FamPlayerMonochrome.Disabled
+                                isPlaying -> FamPlayerMonochrome.InkOnWhite
+                                else -> FamPlayerMonochrome.White
+                            },
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
 
             // Open in External / Web
             if (!webUrl.isNullOrBlank()) {
                 IconButton(
-                    onClick = {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(webUrl))
-                        context.startActivity(intent)
-                    },
-                    modifier = Modifier.size(32.dp)
+                    onClick = { openUrlSafely(context, webUrl) },
+                    modifier = Modifier.size(32.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.OpenInNew,
                         contentDescription = "Open",
-                        tint = AnthropicBrand.MidGray,
-                        modifier = Modifier.size(18.dp)
+                        tint = FamPlayerMonochrome.Muted,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }

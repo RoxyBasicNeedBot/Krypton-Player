@@ -365,14 +365,6 @@ private fun LyricsPreferencesContent(
                         checked = prefs.lyricsClickToSeek,
                         onCheckedChange = { onEvent(LyricsPreferencesUiEvent.ToggleLyricsClickToSeek) },
                     ),
-                    mochySwitchEntry(
-                        key = "romanize_lyrics",
-                        title = "Romanize Lyrics",
-                        description = "Show phonetic reading for Japanese, Korean, Chinese & Hindi songs",
-                        iconRes = SettingsR.drawable.mochy10_translate,
-                        checked = prefs.lyricsRomanize,
-                        onCheckedChange = { onEvent(LyricsPreferencesUiEvent.ToggleLyricsRomanize) },
-                    ),
                 ),
             )
         }

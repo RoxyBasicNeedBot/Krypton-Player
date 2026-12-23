@@ -110,7 +110,7 @@ import kotlin.math.abs
 import kotlin.math.absoluteValue
 import kotlin.math.floor
 
-// Exact Mochy Music v10.4.0 phone mini pill constants
+// Phone mini pill constants
 private val MiniPillHeight = 64.dp
 private val MiniPillCornerRadius = 20.dp
 private val MiniPillShape = RoundedCornerShape(MiniPillCornerRadius)
@@ -167,7 +167,7 @@ private val MiniIconSwap = (
     fadeOut(tween(120)) + scaleOut(tween(160), targetScale = 0.6f)
     )
 
-// Exact vector paths from Mochy Music res/drawable/transport_play.xml & transport_skip.xml
+// Vector paths from Mochy Music transport_play.xml & transport_skip.xml
 private const val PLAY_TRIANGLE_PATH =
     "M501.5 62.3135C515.5 70.3964 515.5 90.6036 501.5 98.6865L424.25 143.287C410.25 151.37 392.75 141.266 392.75 125.1L392.75 35.8997C392.75 19.7339 410.25 9.63025 424.25 17.7132L501.5 62.3135Z"
 private const val SKIP_TRIANGLE_PATH =
@@ -240,11 +240,11 @@ private class MiniPillPressState {
 
 /**
  * Floating frosted-glass mini player ported from Mochy Music v10.4.0:
- * - No close/cross button: swipe **down** (>= 48.dp, strictly vertical) to dismiss and stop.
+ * - Swipe **down** (>= 48.dp, strictly vertical) to dismiss and stop.
  * - Swipe **up** (or tap) to open the full player.
  * - Swipe **left/right** with resistance and velocity detection to skip next / previous.
  * - 3D press tilt anchored at the finger contact point.
- * - Exact Mochy squashing Play/Pause and twin-triangle Skip glyphs, plus right-edge text fade.
+ * - Squashing play/pause and twin-triangle skip glyphs, plus right-edge text fade.
  */
 @Composable
 fun MochyMiniPlayerPill(
@@ -469,7 +469,7 @@ fun MochyMiniPlayerPill(
                 )
             }
 
-            // Frosted-glass pill with Mochy's 3D press tilt, vertical dismiss fade, and NO close button
+            // Frosted-glass pill with 3D press tilt and vertical dismiss fade
             MochyFrostedGlass(
                 modifier = Modifier
                     .fillMaxSize()
@@ -532,7 +532,7 @@ fun MochyMiniPlayerPill(
                             .fillMaxSize()
                             .padding(start = 8.dp, end = 12.dp),
                     ) {
-                        // 1. 48dp squircle cover art (8dp inset from pill edges — exact Mochy geometry)
+                        // 48dp squircle cover art (8dp inset from pill edges)
                         MochyMiniThumbnail(
                             item = currentItem,
                             isBuffering = isBuffering,
@@ -625,7 +625,7 @@ fun MochyMiniPlayerPill(
 
                         Spacer(modifier = Modifier.width(8.dp))
 
-                        // 4. Skip Next twin-triangle glyph (NO close/cross button)
+                        // Skip next twin-triangle glyph
                         val skipEnabled = playbackState.hasNext
                         MochyMiniIconButton(
                             contentDescription = "Next",

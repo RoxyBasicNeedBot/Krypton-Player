@@ -1,28 +1,14 @@
-Krypton Player is a native video player written in Kotlin and Jetpack Compose by Developer Roxy. It provides a sleek and easy-to-use interface for users to play videos on their Android devices.
-
-Supported formats:
-
- * Audio: Vorbis, Opus, FLAC, ALAC, PCM/WAVE (μ-law, A-law), MP1, MP2, MP3, AMR (NB, WB), AAC (LC, ELD, HE; xHE on Android 9+), AC-3, E-AC-3, DTS, DTS-HD, TrueHD
- * Video: H.263, H.264 AVC (Baseline Profile; Main Profile on Android 6+), H.265 HEVC, MPEG-4 SP, VP8, VP9, AV1
- * Streaming: DASH, HLS, RTSP
- * Subtitles: SRT, SSA, ASS, TTML, VTT
+Krypton Player is a free, ad-free, open-source media player for Android built with Kotlin, Jetpack Compose, and libmpv.
 
 Key Features:
 
- * Native Android app with modern Material 3 Expressive interface
- * Completely free and open source under GNU AGPLv3
- * Material 3 dynamic theming support
- * Audio/Subtitle track selection
- * Vertical swipe to change brightness (left) / volume (right)
- * Horizontal swipe to seek through video
- * Media picker with tree, folder and file view modes
- * Playback speed control
- * Pinch to zoom in and zoom out
- * Resize (fit/stretch/crop/100%)
- * Volume boost
- * External subtitle support (long press subtitle icon)
- * Controls lock
- * Picture in picture mode
+ * Hardware-accelerated local video and audio playback via libmpv
+ * Full subtitle support (SRT, SSA, ASS, TTML, VTT) with live styling and on-device translation
+ * Swipe gestures for brightness, volume, and seeking, plus pinch-to-zoom and playback speed controls
+ * Telegram Cloud streaming with organized channel browsing, offline caching, and Continue Watching sync
+ * Network Stream playback (direct links, HLS, VK Video, Streamtape, DoodStream) with resumable background downloads
+ * Picture-in-Picture, background audio play, audio boost, equalizer, and controls lock
+ * Free and open source under GNU AGPLv3
 
 Project Repo: https://github.com/RoxyBasicNeedBot/Krypton-Player
-Developer: Developer Roxy (RoxyBasicNeedBot)
+Developer: RoxyBasicNeedBot

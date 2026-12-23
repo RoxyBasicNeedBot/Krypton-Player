@@ -110,9 +110,7 @@ def main():
                 _stream.reconfigure(encoding="utf-8", errors="replace")
             except Exception:
                 pass
-    print("=" * 60)
-    print("🛡️  Krypton Player Credential Leak & Security Auditor")
-    print("=" * 60)
+    print("Krypton Player Credential Leak & Security Auditor")
 
     try:
         tracked_files = subprocess.check_output(
@@ -131,7 +129,7 @@ def main():
             all_issues.extend(issues)
 
     if all_issues:
-        print(f"\n❌ FOUND {len(all_issues)} POTENTIAL CREDENTIAL LEAKS / RISKS:")
+        print(f"\nFOUND {len(all_issues)} POTENTIAL CREDENTIAL LEAKS / RISKS:")
         for file_path, line_no, rule, matches, snippet in all_issues:
             print(f"  - [{rule}] in {file_path}:{line_no}")
             print(f"    Matches: {matches}")
@@ -139,7 +137,7 @@ def main():
         print("\nAudit status: FAILED. Please remove secrets before committing.")
         sys.exit(1)
     else:
-        print("\n✅ AUDIT PASSED: Zero credentials, tokens, or private secrets found in tracked code.")
+        print("\nAUDIT PASSED: Zero credentials, tokens, or private secrets found in tracked code.")
         sys.exit(0)
 
 if __name__ == "__main__":

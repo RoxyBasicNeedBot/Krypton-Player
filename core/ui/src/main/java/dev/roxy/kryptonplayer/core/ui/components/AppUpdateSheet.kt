@@ -273,7 +273,7 @@ fun AppUpdateSheet(
                     .padding(top = 6.dp, bottom = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                // ── Header Row ────────────────────────────────────────────────
+                // Header row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -341,7 +341,7 @@ fun AppUpdateSheet(
                     }
                 }
 
-                // ── Version Comparison Card ───────────────────────────────────
+                // Version comparison card
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(22.dp),
@@ -415,7 +415,7 @@ fun AppUpdateSheet(
                     }
                 }
 
-                // ── Metadata Chip Strip ───────────────────────────────────────
+                // Metadata chip strip
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -477,7 +477,7 @@ fun AppUpdateSheet(
                     }
                 }
 
-                // ── APK Build Variant Selector (when multiple APKs exist) ─────
+                // APK build variant selector (when multiple APKs exist)
                 if (info.apkAssets.size > 1 && onDownloadAsset != null) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
@@ -547,7 +547,7 @@ fun AppUpdateSheet(
                     }
                 }
 
-                // ── Inline Error Banner ───────────────────────────────────────
+                // Inline error banner
                 AnimatedVisibility(visible = isError, enter = fadeIn(), exit = fadeOut()) {
                     val errorMsg = (updateState as? UpdateState.Error)?.message
                         ?: "Failed to complete update."
@@ -577,7 +577,7 @@ fun AppUpdateSheet(
                     }
                 }
 
-                // ── Inline Verification Banner ────────────────────────────────
+                // Inline verification banner
                 AnimatedVisibility(visible = isVerifying, enter = fadeIn(), exit = fadeOut()) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -605,7 +605,7 @@ fun AppUpdateSheet(
                     }
                 }
 
-                // ── Changelog Card ────────────────────────────────────────────
+                // Changelog card
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -684,7 +684,7 @@ fun AppUpdateSheet(
                 }
             }
 
-            // ── Sticky Bottom Action Bar ──────────────────────────────────────
+            // Sticky bottom action bar
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,

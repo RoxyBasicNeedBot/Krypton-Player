@@ -162,7 +162,8 @@ fn render_tdlib_auth_box(
 
         match &state.tg_auth_state.clone() {
             TdlibAuthState::NativeMissing { reason } => {
-                ui.label(RichText::new(format!("tdjson.dll unavailable: {reason}")).color(Color32::from_rgb(248, 113, 113)));
+                let lib_name = if cfg!(windows) { "tdjson.dll" } else { "libtdjson.so" };
+                ui.label(RichText::new(format!("{lib_name} unavailable: {reason}")).color(Color32::from_rgb(248, 113, 113)));
             }
             TdlibAuthState::Idle | TdlibAuthState::Closed | TdlibAuthState::Error { .. } => {
                 if let TdlibAuthState::Error { message } = &state.tg_auth_state {

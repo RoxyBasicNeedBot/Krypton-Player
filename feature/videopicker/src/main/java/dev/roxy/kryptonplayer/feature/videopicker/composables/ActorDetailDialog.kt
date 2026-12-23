@@ -385,7 +385,7 @@ fun ActorDetailDialog(
                             .fillMaxSize()
                             .background(Color(0xFF0E0F14))
                     ) {
-                        // ── 1. Blurred Ambient Aura Background ─────────────────────
+                        // Blurred ambient aura background
                         val currentAuraUrl = allStills.getOrNull(posterPagerState.currentPage)?.fullUrl ?: profileUrl
                         if (!currentAuraUrl.isNullOrEmpty()) {
                             Box(
@@ -420,7 +420,7 @@ fun ActorDetailDialog(
                             }
                         }
 
-                        // ── 2. Scrollable Content ──────────────────────────────────
+                        // Scrollable content
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -474,7 +474,7 @@ fun ActorDetailDialog(
 
                             Spacer(modifier = Modifier.height(12.dp))
 
-                            // ── 3. Centered Squircle Portrait Card ───────────────────
+                            // Centered squircle portrait card
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalAlignment = Alignment.CenterHorizontally
@@ -522,7 +522,7 @@ fun ActorDetailDialog(
                                                 }
                                             }
 
-                                            // Bottom-center Swipe Counter Pill (e.g. 📸 1/35)
+                                            // Bottom-center swipe counter pill
                                             if (allStills.size > 1) {
                                                 Surface(
                                                     shape = RoundedCornerShape(12.dp),
@@ -610,7 +610,7 @@ fun ActorDetailDialog(
 
                                 Spacer(modifier = Modifier.height(18.dp))
 
-                                // ── 4. Action Pill Container (SVG Icons, NO Emoji) ───
+                                // Action pill container
                                 Surface(
                                     shape = RoundedCornerShape(32.dp),
                                     color = Color(0xFF1B1E27).copy(alpha = 0.95f),
@@ -684,7 +684,7 @@ fun ActorDetailDialog(
 
                                 Spacer(modifier = Modifier.height(14.dp))
 
-                                // ── 5. Stats Badges Row (SVG Icons, NO Emoji) ────────
+                                // Stats badges row
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     verticalAlignment = Alignment.CenterVertically
@@ -741,7 +741,7 @@ fun ActorDetailDialog(
                                 }
                             }
 
-                            // ── 6. Location Pin Row (SVG Icon, NO Emoji) ─────────────
+                            // Location pin row
                             if (!data.placeOfBirth.isNullOrBlank()) {
                                 Spacer(modifier = Modifier.height(18.dp))
                                 Row(
@@ -768,7 +768,7 @@ fun ActorDetailDialog(
                                 }
                             }
 
-                            // ── 7. Expandable Biography ─────────────────────────────
+                            // Expandable biography
                             if (!data.biography.isNullOrBlank()) {
                                 Spacer(modifier = Modifier.height(14.dp))
                                 Column(
@@ -800,7 +800,7 @@ fun ActorDetailDialog(
                                 }
                             }
 
-                            // ── 7.5. Photos & Wallpapers Section (DuckDuckGo Unlimited Stream) ───
+                            // Photos and wallpapers section (DuckDuckGo stream)
                             if (allStills.size > 1 || isLoadingMoreImages) {
                                 Spacer(modifier = Modifier.height(20.dp))
                                 Row(
@@ -922,7 +922,7 @@ fun ActorDetailDialog(
                                 }
                             }
 
-                            // ── 8. Filmography Header & Filter Chips ─────────────────
+                            // Filmography header and filter chips
                             Spacer(modifier = Modifier.height(24.dp))
                             Row(
                                 modifier = Modifier
@@ -1063,7 +1063,7 @@ fun ActorDetailDialog(
                                 }
                             }
 
-                            // ── 9. Trivia / Relationships Section if available ──────
+                            // Trivia and relationships section
                             if (data.trivia.isNotEmpty()) {
                                 Spacer(modifier = Modifier.height(24.dp))
                                 var triviaExpanded by remember { mutableStateOf(false) }

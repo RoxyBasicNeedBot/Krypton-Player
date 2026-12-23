@@ -154,7 +154,7 @@ fun StorageControlBottomSheet(
                 modifier = Modifier.padding(top = 4.dp)
             )
 
-            // ==================== 1. STORAGE DIAGRAM CARD (NAGRAM STYLE) ====================
+            // Storage diagram card
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
@@ -227,7 +227,7 @@ fun StorageControlBottomSheet(
                 }
             }
 
-            // ==================== TDLib MTProto Stream Cache Section ====================
+            // TDLib MTProto stream cache section
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -300,7 +300,7 @@ fun StorageControlBottomSheet(
                 }
             }
 
-            // ==================== 2. DOWNLOADED MEDIA & CACHED FILES (NAGRAM EXPLORER) ====================
+            // Downloaded media and cached files
             NagramSectionTitle("DOWNLOADED & CACHED MEDIA (${cachedItems.size})")
 
             // Category Filter Row
@@ -594,7 +594,7 @@ fun StorageControlBottomSheet(
                 }
             }
 
-            // ==================== 3. AUTO-DELETE CACHED MEDIA (KEEP MEDIA SLIDER) ====================
+            // Auto-delete cached media slider
             NagramSectionTitle("AUTO-DELETE CACHED MEDIA")
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -651,7 +651,7 @@ fun StorageControlBottomSheet(
                 }
             }
 
-            // ==================== 4. MAXIMUM CACHE SIZE SLIDER ====================
+            // Maximum cache size slider
             NagramSectionTitle("MAXIMUM CACHE SIZE")
             Card(
                 modifier = Modifier.fillMaxWidth(),

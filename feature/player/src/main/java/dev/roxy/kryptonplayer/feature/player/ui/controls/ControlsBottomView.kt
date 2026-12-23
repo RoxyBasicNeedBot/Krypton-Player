@@ -157,6 +157,8 @@ fun ControlsBottomView(
     audioOutputDevice: AudioOutputDevice? = null,
     onAudioOutputClick: () -> Unit = {},
     skipSegments: List<SkipSegment> = emptyList(),
+    showRemainingTime: Boolean = false,
+    onToggleRemainingTime: ((Boolean) -> Unit)? = null,
 ) {
 
     val systemBarsPadding = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
@@ -176,12 +178,14 @@ fun ControlsBottomView(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            var showPendingPosition by rememberSaveable { mutableStateOf(false) }
+            var showPendingPosition by rememberSaveable(showRemainingTime) { mutableStateOf(showRemainingTime) }
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.noRippleClickable {
-                    showPendingPosition = !showPendingPosition
+                    val next = !showPendingPosition
+                    showPendingPosition = next
+                    onToggleRemainingTime?.invoke(next)
                 },
             ) {
                 Text(

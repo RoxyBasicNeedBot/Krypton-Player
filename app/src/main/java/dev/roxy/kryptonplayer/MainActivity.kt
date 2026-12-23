@@ -103,6 +103,7 @@ import dev.roxy.kryptonplayer.navigation.settingsNavGraph
 import dev.roxy.kryptonplayer.onboarding.KryptonOnboardingFlow
 import dev.roxy.kryptonplayer.onboarding.KryptonOnboardingSheetShell
 import dev.roxy.kryptonplayer.settings.MochyNavTransitions
+import dev.roxy.kryptonplayer.settings.screens.audio.AudioLabEngine
 import dev.roxy.kryptonplayer.settings.navigation.navigateToSettings
 import dev.roxy.kryptonplayer.settings.navigation.settingsNavigationRoute
 import kotlinx.coroutines.Dispatchers
@@ -175,6 +176,7 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalPermissionsApi::class, ExperimentalSharedTransitionApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AudioLabEngine.init(applicationContext)
         mediaService.initialize(this@MainActivity)
         handleIntent(intent)
 

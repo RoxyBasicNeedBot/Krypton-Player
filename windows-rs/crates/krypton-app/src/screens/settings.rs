@@ -619,12 +619,18 @@ fn render_storage_about_tab(
                     ))
                     .strong(),
                 );
-                if let Some(ref url) = rel.windows_download_url {
-                    if accent_pill_button(ui, "Download Latest Windows Installer", resolved).clicked() {
-                        let _ = open::that(url);
+                if cfg!(windows) {
+                    if let Some(ref url) = rel.windows_download_url {
+                        if accent_pill_button(ui, "Download Latest Windows Installer", resolved).clicked() {
+                            let _ = open::that(url);
+                        }
+                    } else if !rel.release_url.is_empty() {
+                        if tonal_pill_button(ui, "Open Release Page", false, resolved).clicked() {
+                            let _ = open::that(&rel.release_url);
+                        }
                     }
                 } else if !rel.release_url.is_empty() {
-                    if tonal_pill_button(ui, "Open Release Page", false, resolved).clicked() {
+                    if accent_pill_button(ui, "Open Latest Release Page", resolved).clicked() {
                         let _ = open::that(&rel.release_url);
                     }
                 }

@@ -62,9 +62,7 @@ import dev.roxy.kryptonplayer.feature.videopicker.screens.mediapicker.ExploreIte
 import java.text.NumberFormat
 import java.util.Locale
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Utility Formatting Functions
-// ─────────────────────────────────────────────────────────────────────────────
+// Utility formatting functions
 
 fun countryCodeToEmoji(countryCode: String?): String {
     if (countryCode == null || countryCode.length != 2) return "🌐"
@@ -128,9 +126,7 @@ fun languageCodeToDisplayName(code: String?): String {
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 1. Multi-Source Ratings Badges Row (TMDB, IMDb, Rotten Tomatoes)
-// ─────────────────────────────────────────────────────────────────────────────
+// Multi-source ratings badges row (TMDB, IMDb, Rotten Tomatoes)
 
 @Composable
 fun TmdbMultiRatingsRow(
@@ -266,9 +262,7 @@ fun TmdbMultiRatingsRow(
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 2. Action Pill Capsule (+, Bookmark, Heart, Star, ...)
-// ─────────────────────────────────────────────────────────────────────────────
+// Action pill capsule (+, Bookmark, Heart, Star, ...)
 
 @Composable
 fun TmdbActionCapsule(
@@ -385,9 +379,7 @@ fun TmdbActionCapsule(
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 3. Comments Preview Card & Full Comments Sheet (Screenshot 1 & 2)
-// ─────────────────────────────────────────────────────────────────────────────
+// Comments preview card and full comments sheet
 
 @Composable
 fun TmdbCommentsPreviewCard(
@@ -572,7 +564,7 @@ fun TmdbFullCommentsDialog(
 
                 HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
 
-                // Scrollable Reviews List (Screenshot 1 Exact Reproduction)
+                // Scrollable reviews list
                 LazyColumn(
                     modifier = Modifier
                         .weight(1f)
@@ -720,7 +712,7 @@ fun TmdbFullCommentsDialog(
                                     )
                                 }
 
-                                // Star Rating Badge on right (e.g. 5★, 7★)
+                                // Star rating badge on right
                                 val ratingVal = review.author_details?.rating?.toInt() ?: 5
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -744,7 +736,7 @@ fun TmdbFullCommentsDialog(
                     }
                 }
 
-                // Floating Nav Dock Preview matching Screenshot 1 bottom
+                // Floating nav dock preview
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -805,9 +797,7 @@ fun TmdbFullCommentsDialog(
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 4. Information Section (Screenshot 3 Exact Reproduction)
-// ─────────────────────────────────────────────────────────────────────────────
+// Information section
 
 @Composable
 fun TmdbInformationSection(
@@ -866,7 +856,7 @@ fun TmdbInformationSection(
 
         Spacer(modifier = Modifier.height(18.dp))
 
-        // 2-Column Key-Value Grid (Screenshot 3)
+        // 2-column key-value grid
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             // Row 1: Runtime | Status
             Row(modifier = Modifier.fillMaxWidth()) {
@@ -1243,9 +1233,7 @@ fun TmdbInformationSection(
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 5. Cast & Crew Section (Screenshot 4 Exact Reproduction)
-// ─────────────────────────────────────────────────────────────────────────────
+// Cast and crew section
 
 @Composable
 fun TmdbCastAndCrewSection(
@@ -1400,9 +1388,7 @@ fun TmdbCastAndCrewSection(
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 6. Media Section & Community Lists (Screenshot 5 Exact Reproduction)
-// ─────────────────────────────────────────────────────────────────────────────
+// Media section and community lists
 
 @Composable
 fun TmdbMediaSection(
@@ -1645,9 +1631,7 @@ data class CommunityListSample(
     val itemsCount: Int
 )
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 7. Related & Recommended Horizontal Carousels
-// ─────────────────────────────────────────────────────────────────────────────
+// Related and recommended horizontal carousels
 
 @Composable
 fun TmdbExploreItemsCarousel(
@@ -1774,9 +1758,7 @@ private data class Quintuple<A, B, C, D, E>(
     val fifth: E
 )
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 10. In-App Trailer Video Player (Seamless Embedded YouTube Player)
-// ─────────────────────────────────────────────────────────────────────────────
+// In-app trailer video player
 
 @Composable
 fun TmdbInAppTrailerPlayerDialog(

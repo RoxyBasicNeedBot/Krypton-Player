@@ -128,17 +128,17 @@ fun rememberFolderPaletteColors(imageUrl: Any?): Triple<Color, Color, Color> {
 
 
 /**
- * Liquid Glass UI 1:1 Match with Reference (YouTube Music / Apple Music Playlist Style):
- * - Top Navigation: Circular Back button on left, Single connected Capsule Pill [ ♡ | 🔍 | ⋮ ] on right.
+ * Playlist-style liquid glass folder hero header:
+ * - Top navigation: circular back button on left, connected capsule pill (favorite, search, menu) on right.
  * - Backdrop Cover: Dynamic ambient radial glow + smooth gradient melting into dark background.
  * - Center Typography:
  *     - Folder Title (ExtraBold, large)
  *     - Subtitle 1 ("Next Player")
  *     - Subtitle 2 ("Folder • X videos • Y MB")
  * - Center Action Row:
- *     - [ 🔀 ] 48dp Frosted Glass Shuffle Button
- *     - [ ▶ Play ] High-contrast Solid White Capsule Pill Button
- *     - [ 📥 ] 48dp Frosted Glass Download / Reels Button
+ *     - 48dp frosted glass shuffle button
+ *     - High-contrast solid white Play capsule button
+ *     - 48dp frosted glass download / reels button
  * - Description Line: Centered subtle summary / path
  * - Track Count Section Header: Left-aligned "X tracks" right above the media items
  */
@@ -345,7 +345,7 @@ fun FolderHeroHeader(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // Action Cluster Row: [ ♡ ]  [ 🔀 ]  [ ▶ Play ]  [ 🎬 ]
+            // Action cluster row (favorite, shuffle, play, reels)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),

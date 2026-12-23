@@ -8,9 +8,7 @@ use libloading::Library;
 use thiserror::Error;
 use tracing::{debug, info};
 
-// -----------------------------------------------------------------------------
 // libmpv C ABI Constants (client.h / render.h / render_gl.h)
-// -----------------------------------------------------------------------------
 
 pub const MPV_FORMAT_NONE: c_int = 0;
 pub const MPV_FORMAT_STRING: c_int = 1;
@@ -67,9 +65,7 @@ pub const MPV_RENDER_API_TYPE_OPENGL: &CStr = c"opengl";
 pub const MPV_RENDER_API_TYPE_SW: &CStr = c"sw";
 pub const MPV_SW_FORMAT_BGRA: &CStr = c"bgra";
 
-// -----------------------------------------------------------------------------
 // Opaque Handles & #[repr(C)] ABI Structs
-// -----------------------------------------------------------------------------
 
 #[repr(C)]
 pub struct MpvHandle {
@@ -155,9 +151,7 @@ pub struct MpvOpenGlFbo {
     pub internal_format: c_int,
 }
 
-// -----------------------------------------------------------------------------
 // Function Pointer Types
-// -----------------------------------------------------------------------------
 
 pub type MpvCreateFn = unsafe extern "C" fn() -> *mut MpvHandle;
 pub type MpvInitializeFn = unsafe extern "C" fn(ctx: *mut MpvHandle) -> c_int;
@@ -224,9 +218,7 @@ pub type MpvRenderContextRenderFn =
 pub type MpvRenderContextReportSwapFn = unsafe extern "C" fn(ctx: *mut MpvRenderContext);
 pub type MpvRenderContextFreeFn = unsafe extern "C" fn(ctx: *mut MpvRenderContext);
 
-// -----------------------------------------------------------------------------
 // Errors
-// -----------------------------------------------------------------------------
 
 #[derive(Debug, Error)]
 pub enum MpvFfiError {
@@ -250,9 +242,7 @@ pub enum MpvFfiError {
     NullHandle(&'static str),
 }
 
-// -----------------------------------------------------------------------------
 // Dynamic Library Binding Holder
-// -----------------------------------------------------------------------------
 
 /// Dynamically loaded `libmpv-2.dll` / `mpv-2.dll` API table.
 ///
@@ -330,18 +320,37 @@ impl MpvApi {
             if let Some(exe_dir) = exe_path.parent() {
                 dirs.push(exe_dir.to_path_buf());
                 dirs.push(exe_dir.join("windows-x64"));
+                #[cfg(unix)]
+                {
+                    dirs.push(exe_dir.join("linux-x64"));
+                    dirs.push(exe_dir.join("lib"));
+                }
                 dirs.push(exe_dir.join("bin"));
                 if let Some(parent) = exe_dir.parent() {
                     dirs.push(parent.join("windows-x64"));
                     dirs.push(parent.join("resources").join("windows-x64"));
+                    #[cfg(unix)]
+                    {
+                        dirs.push(parent.join("linux-x64"));
+                        dirs.push(parent.join("lib"));
+                    }
                 }
             }
         }
         if let Ok(cwd) = std::env::current_dir() {
             dirs.push(cwd.clone());
             dirs.push(cwd.join("windows-x64"));
+            #[cfg(unix)]
+            dirs.push(cwd.join("linux-x64"));
             dirs.push(cwd.join("resources").join("windows-x64"));
             dirs.push(cwd.join("desktopApp").join("resources").join("windows-x64"));
+        }
+        #[cfg(target_os = "linux")]
+        {
+            dirs.push(PathBuf::from("/usr/lib/x86_64-linux-gnu"));
+            dirs.push(PathBuf::from("/usr/lib64"));
+            dirs.push(PathBuf::from("/usr/lib"));
+            dirs.push(PathBuf::from("/app/lib"));
         }
         Self::load_from_dirs(&dirs)
     }

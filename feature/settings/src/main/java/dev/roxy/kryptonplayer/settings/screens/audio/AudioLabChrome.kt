@@ -163,7 +163,7 @@ private val TopScrimBrush = Brush.verticalGradient(
 private val LabBackdropShapes = Array(61) { step -> RoundedCornerShape((step * 0.5f).dp) }
 
 /**
- * Exact Mochi Audio Lab page frame: fixed GPU-tiled dot-grid header that shrinks, rounds,
+ * Audio Lab page frame: fixed GPU-tiled dot-grid header that shrinks, rounds,
  * dims, and blurs as the pure-black 40dp curved sheet scrolls smoothly over it.
  */
 @Composable
@@ -775,9 +775,7 @@ internal fun LabSegmented(
     }
 }
 
-// =================================================================================================
-// MOCHI AUDIO LAB CANVAS SKETCHES
-// =================================================================================================
+// Audio Lab canvas sketches
 
 @Composable
 internal fun BoxScope.EqualizerSketch(eqEnabled: Boolean, bandsMb: List<Int>) {

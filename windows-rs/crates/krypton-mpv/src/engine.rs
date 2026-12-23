@@ -42,9 +42,7 @@ const SW_MIN_DIM: u32 = 64;
 const SW_MAX_WIDTH: u32 = 3840;
 const SW_MAX_HEIGHT: u32 = 2160;
 
-// -----------------------------------------------------------------------------
 // Public Domain Types & Commands
-// -----------------------------------------------------------------------------
 
 pub type GlGetProcAddressFn = Arc<dyn Fn(&CStr) -> *const c_void + Send + Sync>;
 pub type RenderWakeCallback = Arc<dyn Fn() + Send + Sync>;
@@ -532,9 +530,7 @@ impl MpvSnapshot {
     }
 }
 
-// -----------------------------------------------------------------------------
 // Internal Handle / Render Context Holders
-// -----------------------------------------------------------------------------
 
 #[derive(Copy, Clone)]
 struct SendMpvHandle(*mut MpvHandle);
@@ -584,9 +580,7 @@ struct RuntimeSession {
 unsafe impl Send for RuntimeSession {}
 unsafe impl Sync for RuntimeSession {}
 
-// -----------------------------------------------------------------------------
 // MpvEngine
-// -----------------------------------------------------------------------------
 
 /// Thread-safe pure-Rust `libmpv-2.dll` playback engine with zero-copy OpenGL FBO rendering
 /// and automatic software BGRA fallback for bare VMs.
@@ -1366,9 +1360,7 @@ impl MpvEngine {
         }
     }
 
-    // -------------------------------------------------------------------------
     // Ergonomic Non-Blocking Helpers
-    // -------------------------------------------------------------------------
 
     pub fn load_media(
         &self,
@@ -1516,9 +1508,7 @@ impl MpvEngine {
         self.send(MpvCommand::Stop { clear_playlist })
     }
 
-    // -------------------------------------------------------------------------
     // Deterministic Teardown (Eliminates Exit UAF Crashes)
-    // -------------------------------------------------------------------------
 
     /// Safely stops the render update callback, joins any software render thread,
     /// and calls `mpv_render_context_free`. Must be called on the GL thread BEFORE
@@ -1832,9 +1822,7 @@ impl Drop for MpvEngine {
     }
 }
 
-// -----------------------------------------------------------------------------
 // FFI Trampolines (Panic-Safe)
-// -----------------------------------------------------------------------------
 
 unsafe extern "C" fn gl_get_proc_trampoline(
     ctx: *mut c_void,
@@ -1869,9 +1857,7 @@ unsafe extern "C" fn render_update_trampoline(ctx: *mut c_void) {
     }));
 }
 
-// -----------------------------------------------------------------------------
 // Worker Command & Event Pump Thread
-// -----------------------------------------------------------------------------
 
 struct WorkerState {
     api: Arc<MpvApi>,
@@ -2876,9 +2862,7 @@ fn apply_shaders_and_hdr(
     }
 }
 
-// -----------------------------------------------------------------------------
 // Software Fallback Render Thread
-// -----------------------------------------------------------------------------
 
 fn run_sw_render_loop(
     api: Arc<MpvApi>,
@@ -2972,9 +2956,7 @@ fn run_sw_render_loop(
     }
 }
 
-// -----------------------------------------------------------------------------
 // Pure Helper Functions (Testable Without `libmpv-2.dll`)
-// -----------------------------------------------------------------------------
 
 pub fn is_loopback_stream_uri(uri: &str) -> bool {
     let lower = uri.trim().to_ascii_lowercase();

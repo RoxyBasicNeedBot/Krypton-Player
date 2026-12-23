@@ -20,6 +20,10 @@ pub const KNOWN_NATIVE_DLLS: &[&str] = &[
     "libcrypto-3-x64.dll",
     "libssl-3-x64.dll",
     "zlib1.dll",
+    "libmpv.so.2",
+    "libmpv.so",
+    "libtdjson.so",
+    "libtdjson.so.1",
 ];
 
 static TEMP_FILE_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -122,16 +126,27 @@ impl AppPaths {
             if let Some(exe_dir) = exe_path.parent() {
                 push_dir(exe_dir.to_path_buf());
                 push_dir(exe_dir.join("windows-x64"));
+                #[cfg(unix)]
+                push_dir(exe_dir.join("linux-x64"));
                 push_dir(exe_dir.join("bin"));
                 push_dir(exe_dir.join("lib"));
                 push_dir(exe_dir.join("resources").join("windows-x64"));
+                #[cfg(unix)]
+                push_dir(exe_dir.join("resources").join("linux-x64"));
                 push_dir(exe_dir.join("assets").join("windows-x64"));
+                #[cfg(unix)]
+                push_dir(exe_dir.join("assets").join("linux-x64"));
 
                 let mut ancestor = exe_dir.parent();
                 for _ in 0..4 {
                     if let Some(dir) = ancestor {
                         push_dir(dir.to_path_buf());
                         push_dir(dir.join("windows-x64"));
+                        #[cfg(unix)]
+                        {
+                            push_dir(dir.join("linux-x64"));
+                            push_dir(dir.join("lib"));
+                        }
                         push_dir(dir.join("bin"));
                         push_dir(dir.join("resources").join("windows-x64"));
                         push_dir(dir.join("desktopApp").join("resources").join("windows-x64"));
@@ -146,10 +161,20 @@ impl AppPaths {
         if let Ok(cwd) = std::env::current_dir() {
             push_dir(cwd.clone());
             push_dir(cwd.join("windows-x64"));
+            #[cfg(unix)]
+            push_dir(cwd.join("linux-x64"));
             push_dir(cwd.join("bin"));
             push_dir(cwd.join("resources").join("windows-x64"));
             push_dir(cwd.join("desktopApp").join("resources").join("windows-x64"));
             push_dir(cwd.join("windows-rs").join("assets").join("windows-x64"));
+        }
+
+        #[cfg(target_os = "linux")]
+        {
+            push_dir(PathBuf::from("/usr/lib/x86_64-linux-gnu"));
+            push_dir(PathBuf::from("/usr/lib64"));
+            push_dir(PathBuf::from("/usr/lib"));
+            push_dir(PathBuf::from("/app/lib"));
         }
 
         candidates
@@ -221,6 +246,18 @@ impl AppPaths {
             push_dir(cwd.join("windows-rs").join("assets"));
             push_dir(cwd.join("resources").join("common"));
             push_dir(cwd.join("desktopApp").join("resources").join("common"));
+        }
+
+        #[cfg(target_os = "linux")]
+        {
+            if let Some(xdg) = non_empty_env_path("XDG_DATA_HOME") {
+                push_dir(xdg.join("krypton-player"));
+            } else if let Some(home) = non_empty_env_path("HOME") {
+                push_dir(home.join(".local").join("share").join("krypton-player"));
+            }
+            push_dir(PathBuf::from("/usr/share/krypton-player"));
+            push_dir(PathBuf::from("/usr/local/share/krypton-player"));
+            push_dir(PathBuf::from("/app/share/krypton-player"));
         }
 
         candidates

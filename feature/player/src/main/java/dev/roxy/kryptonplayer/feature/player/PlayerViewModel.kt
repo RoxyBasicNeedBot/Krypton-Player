@@ -117,7 +117,7 @@ class PlayerViewModel @Inject constructor(
         telegramLikedRepository.toggleLike(video, token)
     }
 
-    // ── Instant Synced Karaoke Lyrics State ─────────────────
+    // Instant synced karaoke lyrics state
     val playerPreferences = preferencesRepository.playerPreferences
 
     private val _lyricsState = MutableStateFlow<LyricsUiState>(LyricsUiState.Idle)
@@ -126,7 +126,7 @@ class PlayerViewModel @Inject constructor(
     private val _hasLyrics = MutableStateFlow(false)
     val hasLyrics = _hasLyrics.asStateFlow()
 
-    // ── Anime & TV Intro / Outro / Recap Skip Segments ──────
+    // Anime and TV intro / outro / recap skip segments
     private val _skipSegments = MutableStateFlow<List<dev.roxy.kryptonplayer.core.model.SkipSegment>>(emptyList())
     val skipSegments = _skipSegments.asStateFlow()
 
@@ -317,7 +317,7 @@ class PlayerViewModel @Inject constructor(
         lyricsRepository.clearCache()
     }
 
-    // ── Amazon X-Ray Live Actor & Character State ───────────
+    // Amazon X-Ray live actor and character state
     private val _xRayState = MutableStateFlow<XRayUiState>(XRayUiState.Idle)
     val xRayState = _xRayState.asStateFlow()
 
@@ -587,7 +587,7 @@ class PlayerViewModel @Inject constructor(
         null
     }
 
-    // ── Real-Time Shazam Audio Recognition State ────────────
+    // Real-time audio recognition state
     private val _shazamState = MutableStateFlow<ShazamRecognitionUiState>(ShazamRecognitionUiState.Idle)
     val shazamState: StateFlow<ShazamRecognitionUiState> = _shazamState.asStateFlow()
 
@@ -641,7 +641,7 @@ class PlayerViewModel @Inject constructor(
         _shazamState.value = ShazamRecognitionUiState.Idle
     }
 
-    // ── In-Player Soundtrack & Song Finder State ────────────
+    // In-player soundtrack and song finder state
     private val _soundtrackState = MutableStateFlow<SoundtrackUiState>(SoundtrackUiState.Idle)
     val soundtrackState = _soundtrackState.asStateFlow()
 
@@ -672,7 +672,7 @@ class PlayerViewModel @Inject constructor(
     }
 
 
-    // ── Smart Scene Bookmarks & Time Notes ──────────────────
+    // Smart scene bookmarks and time notes
     private val _currentMediaUri = MutableStateFlow<String?>(null)
 
     val bookmarks: StateFlow<List<dev.roxy.kryptonplayer.core.model.BookmarkItem>> = _currentMediaUri
@@ -717,7 +717,7 @@ class PlayerViewModel @Inject constructor(
     private val _translatingState = MutableStateFlow<TranslationState>(TranslationState.Idle)
     val translatingState = _translatingState.asStateFlow()
 
-    // ── USB PC Cinema Streaming State ─────────────────────────
+    // USB PC cinema streaming state
     val isUsbServerRunning = usbMediaServer.isServerRunning
 
     private val _usbStreamingUrls = MutableStateFlow<List<dev.roxy.kryptonplayer.core.data.server.UsbConnectionHelper.UsbIpInfo>>(emptyList())

@@ -144,9 +144,7 @@ fun YourStuffSection(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // ==========================================
-        // SECTION 1: KEEP WATCHING (Continue Watching)
-        // ==========================================
+        // Keep watching
         if (activeFilter == YourStuffFilter.ALL || activeFilter == YourStuffFilter.KEEP_WATCHING) {
             Column(
                 modifier = Modifier
@@ -299,9 +297,7 @@ fun YourStuffSection(
             }
         }
 
-        // ==========================================
-        // SECTION 2: WATCHLIST
-        // ==========================================
+        // Watchlist
         if (activeFilter == YourStuffFilter.ALL || activeFilter == YourStuffFilter.WATCHLIST) {
             Column(
                 modifier = Modifier
@@ -522,10 +518,7 @@ fun YourStuffSection(
             }
         }
 
-        // ==========================================
-        // SECTION 3: YOUR LIBRARY & DOWNLOADS
-        // (Replacing Google TV's Rentals/Purchases with Next Player Free Media)
-        // ==========================================
+        // Library and downloads (free streaming and device media)
         if (activeFilter == YourStuffFilter.ALL || activeFilter == YourStuffFilter.LIBRARY) {
             Column(
                 modifier = Modifier

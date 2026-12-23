@@ -73,7 +73,7 @@ impl SingleInstanceGuard {
         Self::acquire_named(SINGLE_INSTANCE_MUTEX_NAME)
     }
 
-    /// Attempts to acquire a named single-instance mutex.
+    /// Attempts to acquire a named single-instance mutex (or checks the Unix IPC socket on Linux/macOS).
     pub fn acquire_named(mutex_name: &str) -> Result<SingleInstanceAcquire, IpcError> {
         #[cfg(windows)]
         {
@@ -99,7 +99,17 @@ impl SingleInstanceGuard {
             Ok(SingleInstanceAcquire::Primary(Self { handle }))
         }
 
-        #[cfg(not(windows))]
+        #[cfg(unix)]
+        {
+            use std::os::unix::net::UnixStream;
+            let sock_path = resolve_unix_socket_path(mutex_name);
+            if sock_path.exists() && UnixStream::connect(&sock_path).is_ok() {
+                return Ok(SingleInstanceAcquire::Secondary);
+            }
+            Ok(SingleInstanceAcquire::Primary(Self { _marker: () }))
+        }
+
+        #[cfg(all(not(windows), not(unix)))]
         {
             let _ = mutex_name;
             Ok(SingleInstanceAcquire::Primary(Self { _marker: () }))
@@ -200,7 +210,21 @@ pub fn send_command_to_pipe(pipe_name: &str, cmd: &IpcCommand) -> Result<(), Ipc
         Ok(())
     }
 
-    #[cfg(not(windows))]
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::os::unix::net::UnixStream;
+        use std::time::Duration;
+
+        let sock_path = resolve_unix_socket_path(pipe_name);
+        let mut stream = UnixStream::connect(&sock_path)?;
+        let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
+        stream.write_all(payload.as_bytes())?;
+        stream.flush()?;
+        Ok(())
+    }
+
+    #[cfg(all(not(windows), not(unix)))]
     {
         let _ = (pipe_name, payload);
         Ok(())
@@ -230,7 +254,12 @@ impl IpcServerHandle {
                     std::thread::sleep(std::time::Duration::from_millis(10));
                 }
             }
-            #[cfg(not(windows))]
+            #[cfg(unix)]
+            {
+                let sock_path = resolve_unix_socket_path(&self.pipe_name);
+                let _ = std::os::unix::net::UnixStream::connect(&sock_path);
+            }
+            #[cfg(all(not(windows), not(unix)))]
             let _ = &self.pipe_name;
 
             let _ = handle.join();
@@ -262,12 +291,40 @@ where
     let owned_pipe = pipe_name.to_string();
     let thread_pipe = owned_pipe.clone();
 
+    #[cfg(unix)]
+    let unix_listener = {
+        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::net::{UnixListener, UnixStream};
+
+        let sock_path = resolve_unix_socket_path(pipe_name);
+        if let Some(parent) = sock_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if sock_path.exists() {
+            if UnixStream::connect(&sock_path).is_ok() {
+                return Err(IpcError::Io(io::Error::new(
+                    io::ErrorKind::AddrInUse,
+                    "IPC socket is already active",
+                )));
+            }
+            let _ = std::fs::remove_file(&sock_path);
+        }
+        let listener = UnixListener::bind(&sock_path)?;
+        let _ = std::fs::set_permissions(&sock_path, std::fs::Permissions::from_mode(0o600));
+        (listener, sock_path)
+    };
+
     let join_handle = std::thread::Builder::new()
         .name("krypton-ipc-server".to_string())
         .spawn(move || {
             #[cfg(windows)]
             run_windows_pipe_loop(&thread_pipe, &thread_running, on_command);
-            #[cfg(not(windows))]
+            #[cfg(unix)]
+            {
+                let _ = &thread_pipe;
+                run_unix_socket_loop(unix_listener.0, unix_listener.1, &thread_running, on_command);
+            }
+            #[cfg(all(not(windows), not(unix)))]
             let _ = (thread_pipe, thread_running, on_command);
         })?;
 
@@ -417,6 +474,103 @@ where
             let _ = CloseHandle(pipe);
         }
     }
+}
+
+#[cfg(unix)]
+fn resolve_unix_socket_path(name: &str) -> std::path::PathBuf {
+    use std::path::PathBuf;
+
+    if name.starts_with('/') {
+        return PathBuf::from(name);
+    }
+
+    let base_dir = std::env::var_os("XDG_RUNTIME_DIR")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute() && p.is_dir())
+        .unwrap_or_else(std::env::temp_dir);
+
+    if name == IPC_PIPE_NAME || name == SINGLE_INSTANCE_MUTEX_NAME {
+        let user_raw = std::env::var("USER")
+            .or_else(|_| std::env::var("LOGNAME"))
+            .unwrap_or_else(|_| "user".to_string());
+        let user_clean: String = user_raw
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+            .take(24)
+            .collect();
+        let user_tag = if user_clean.is_empty() {
+            "user"
+        } else {
+            user_clean.as_str()
+        };
+        return base_dir.join(format!("krypton-player-{user_tag}.sock"));
+    }
+
+    let cleaned: String = name
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+        .collect();
+    let suffix = if cleaned.len() > 32 {
+        &cleaned[cleaned.len() - 32..]
+    } else if cleaned.is_empty() {
+        "ipc"
+    } else {
+        cleaned.as_str()
+    };
+    base_dir.join(format!("krypton-{suffix}.sock"))
+}
+
+#[cfg(unix)]
+fn run_unix_socket_loop<F>(
+    listener: std::os::unix::net::UnixListener,
+    sock_path: std::path::PathBuf,
+    running: &AtomicBool,
+    on_command: F,
+) where
+    F: Fn(IpcCommand) + Send + Sync + 'static,
+{
+    use std::io::Read;
+    use std::time::Duration;
+
+    const MAX_FRAME_BYTES: usize = 1_048_576;
+
+    for stream_res in listener.incoming() {
+        if !running.load(Ordering::SeqCst) {
+            break;
+        }
+        let Ok(mut stream) = stream_res else {
+            if !running.load(Ordering::SeqCst) {
+                break;
+            }
+            continue;
+        };
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+        let mut buf = Vec::new();
+        if stream
+            .take((MAX_FRAME_BYTES + 1) as u64)
+            .read_to_end(&mut buf)
+            .is_err()
+        {
+            continue;
+        }
+        if buf.is_empty() || buf.len() > MAX_FRAME_BYTES {
+            continue;
+        }
+        if let Ok(text) = std::str::from_utf8(&buf) {
+            for line in text.lines() {
+                let trimmed = line.trim();
+                if trimmed.is_empty() {
+                    continue;
+                }
+                if let Ok(cmd) = IpcCommand::from_json_line(trimmed) {
+                    on_command(cmd);
+                }
+            }
+        }
+    }
+
+    let _ = std::fs::remove_file(&sock_path);
 }
 
 #[cfg(test)]

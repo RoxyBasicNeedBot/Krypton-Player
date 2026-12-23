@@ -465,7 +465,7 @@ fun HighlightsSection(
                                 color = Color.White.copy(alpha = 0.08f),
                             )
 
-                            // "Related highlights >" section header matching Google TV Screenshot 2
+                            // "Related highlights" section header
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -823,7 +823,7 @@ fun HighlightCinemaCard(
 }
 
 /**
- * Horizontal "Related highlights" card matching Google TV Screenshot 2 in Mochi obsidian surface:
+ * Horizontal "Related highlights" card in monochrome obsidian surface:
  * Headline on the left, compact rounded-square thumbnail on the right, Source • Time + Share at bottom.
  */
 @Composable

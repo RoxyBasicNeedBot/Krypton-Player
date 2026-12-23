@@ -40,6 +40,11 @@ data class PlayerPreferences(
     val useMaterialYouControls: Boolean = false,
     val showSeekbarThumbnails: Boolean = true,
     val showBufferSpeed: Boolean = false,
+    val showRemainingTime: Boolean = false,
+    val showBatteryClockOverlay: Boolean = true,
+    val showSeekButtons: Boolean = true,
+    val showNextPrevButtons: Boolean = true,
+    val keepAwakeAlways: Boolean = true,
 
     // Audio Preferences
     val preferredAudioLanguage: String = "",

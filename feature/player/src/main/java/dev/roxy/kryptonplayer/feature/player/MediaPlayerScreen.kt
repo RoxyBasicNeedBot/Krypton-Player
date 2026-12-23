@@ -226,6 +226,17 @@ fun MediaPlayerScreen(
     val hasLyrics by viewModel.hasLyrics.collectAsStateWithLifecycle()
     val skipSegments by viewModel.skipSegments.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
+    val hostView = androidx.compose.ui.platform.LocalView.current
+
+    androidx.compose.runtime.DisposableEffect(hostView, playerPreferences.keepAwakeAlways) {
+        val previousKeepScreenOn = hostView.keepScreenOn
+        if (playerPreferences.keepAwakeAlways) {
+            hostView.keepScreenOn = true
+        }
+        onDispose {
+            hostView.keepScreenOn = previousKeepScreenOn
+        }
+    }
 
     // Trigger multi-provider Intro / Outro / Recap / Credits / Preview lookup once duration is known
     LaunchedEffect(
@@ -625,7 +636,8 @@ fun MediaPlayerScreen(
                                         localLikeOverride = !isCurrentMediaLiked
                                         val key = currentMediaUriStr.ifEmpty { metadataState.title ?: "Playing Video" }
                                         viewModel.toggleLikeMedia(metadataState.title ?: "Playing Video", key)
-                                    }
+                                    },
+                                    showBatteryClockOverlay = playerPreferences.showBatteryClockOverlay,
                                 )
 
                             }
@@ -638,6 +650,8 @@ fun MediaPlayerScreen(
                                     player = player,
                                     seekDurationSeconds = playerPreferences.seekIncrement,
                                     showBufferSpeed = playerPreferences.showBufferSpeed,
+                                    showSeekButtons = playerPreferences.showSeekButtons,
+                                    showNextPrevButtons = playerPreferences.showNextPrevButtons,
                                     isBuffering = playbackSnapshot.isBuffering,
                                     cacheSpeedBytesPerSec = playbackSnapshot.cacheSpeedBytesPerSec,
                                     cacheDurationSeconds = playbackSnapshot.cacheDurationSeconds,
@@ -720,6 +734,10 @@ fun MediaPlayerScreen(
                                         showAudioOutputSheet = true
                                     },
                                     skipSegments = skipSegments,
+                                    showRemainingTime = playerPreferences.showRemainingTime,
+                                    onToggleRemainingTime = { next ->
+                                        viewModel.updatePlayerPreferences { it.copy(showRemainingTime = next) }
+                                    },
                                 )
                             }
                         },
@@ -1391,6 +1409,8 @@ fun ControlsMiddleView(
     player: PlaybackController,
     seekDurationSeconds: Int = 10,
     showBufferSpeed: Boolean = false,
+    showSeekButtons: Boolean = true,
+    showNextPrevButtons: Boolean = true,
     isBuffering: Boolean = false,
     cacheSpeedBytesPerSec: Long = 0L,
     cacheDurationSeconds: Float = 0f,
@@ -1413,11 +1433,19 @@ fun ControlsMiddleView(
             horizontalArrangement = Arrangement.spacedBy(18.dp, alignment = Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PreviousButton(player = player, modifier = Modifier.size(46.dp))
-            SeekBackButton(player = player, modifier = Modifier.size(50.dp), seekDurationSeconds = seekDurationSeconds, onSeekAnimated = onSeekAnimated)
+            if (showNextPrevButtons) {
+                PreviousButton(player = player, modifier = Modifier.size(46.dp))
+            }
+            if (showSeekButtons) {
+                SeekBackButton(player = player, modifier = Modifier.size(50.dp), seekDurationSeconds = seekDurationSeconds, onSeekAnimated = onSeekAnimated)
+            }
             PlayPauseButton(player = player)
-            SeekForwardButton(player = player, modifier = Modifier.size(50.dp), seekDurationSeconds = seekDurationSeconds, onSeekAnimated = onSeekAnimated)
-            NextButton(player = player, modifier = Modifier.size(46.dp))
+            if (showSeekButtons) {
+                SeekForwardButton(player = player, modifier = Modifier.size(50.dp), seekDurationSeconds = seekDurationSeconds, onSeekAnimated = onSeekAnimated)
+            }
+            if (showNextPrevButtons) {
+                NextButton(player = player, modifier = Modifier.size(46.dp))
+            }
         }
     }
 }

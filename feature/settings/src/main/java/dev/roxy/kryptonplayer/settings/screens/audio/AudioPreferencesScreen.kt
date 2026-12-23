@@ -230,9 +230,7 @@ private fun AudioPreferencesContent(
     }
 }
 
-// =================================================================================================
-// 1. AUDIO LAB HUB (Exact Mochi AudioLabScreen.kt structure)
-// =================================================================================================
+// Audio Lab hub
 
 private fun formatSpeedLabel(speed: Float): String {
     val raw = String.format(Locale.US, "%.2f", speed).trimEnd('0').trimEnd('.')
@@ -351,9 +349,7 @@ private fun AudioLabHubView(
     }
 }
 
-// =================================================================================================
-// 2. EQUALIZER SUB-PAGE (Graph + 5 Bands + Presets + Reset)
-// =================================================================================================
+// Equalizer sub-page (graph, 5 bands, presets, reset)
 
 @Composable
 private fun AudioLabEqualizerView(
@@ -579,9 +575,7 @@ private fun InteractiveEqCurveGraph(
     }
 }
 
-// =================================================================================================
-// 3. AUDIO FX SUB-PAGE (Loudness, Bass Boost, Spatial/Virtualizer, Reverb)
-// =================================================================================================
+// Audio FX sub-page (loudness, bass boost, spatial/virtualizer, reverb)
 
 @Composable
 private fun AudioLabFxView(
@@ -798,9 +792,7 @@ private fun SpatialWaveStage(enabled: Boolean, width: Float) {
     }
 }
 
-// =================================================================================================
-// 4. PLAYBACK & FOCUS SUB-PAGE
-// =================================================================================================
+// Playback and focus sub-page
 
 @Composable
 private fun AudioLabPlaybackFocusView(
@@ -893,9 +885,7 @@ private fun AudioLabPlaybackFocusView(
     }
 }
 
-// =================================================================================================
-// 5. AUDIO PASS SUB-PAGE (Live Output Devices & Gain Status)
-// =================================================================================================
+// Audio Pass sub-page (output devices and gain status)
 
 @Composable
 private fun AudioLabOutputPassView(

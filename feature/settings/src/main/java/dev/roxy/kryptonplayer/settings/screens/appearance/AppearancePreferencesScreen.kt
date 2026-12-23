@@ -198,11 +198,9 @@ private val SliderStyleOptions = listOf(
 
 private enum class CustomiseSection(val title: String, val words: String) {
     FONT("Font", "font typeface system inter typography text"),
-    BLUR("Blur", "blur glass frosted chrome strength radius quality"),
-    NAV_BAR("Navigation Bar", "navigation bar dock pill bottom floating curved"),
     SEEKBAR("Slider Styles", "slider seekbar wavy thick simple standard progress"),
     PURE_BLACK("Pure Black", "pure black amoled oled dark contrast surface"),
-    THEME_MORE("Theme & Colors", "theme colors dynamic palette creator mesh high contrast"),
+    THEME_MORE("Theme & Colors", "theme colors dynamic palette creator high contrast"),
     ;
 
     fun matches(query: String): Boolean {
@@ -282,13 +280,12 @@ private fun AppearancePreferencesContent(
     val listState = rememberLazyListState()
     val pageTitle = stringResource(id = R.string.appearance_name)
 
-    PremiumMeshBackground(enabled = prefs.enableMeshBackground) {
-        Box(
-            contentAlignment = Alignment.TopCenter,
-            modifier = Modifier
-                .fillMaxSize()
-                .background(if (prefs.enableMeshBackground) Color.Transparent else MochySubColors.Canvas),
-        ) {
+    Box(
+        contentAlignment = Alignment.TopCenter,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MochySubColors.Canvas),
+    ) {
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(
@@ -438,7 +435,6 @@ private fun AppearancePreferencesContent(
             onSelectNavigationBarStyle = selectNavStyle,
             onEvent = onEvent,
         )
-    }
 }
 
 @Composable
@@ -465,22 +461,6 @@ private fun RenderCustomiseSection(
             useSystemFont = prefs.useSystemFont,
             onToggle = { onEvent(AppearancePreferencesEvent.ToggleUseSystemFont) },
         )
-        CustomiseSection.BLUR -> BlurCustomiseSection(
-            prefs = prefs,
-            onEvent = onEvent,
-        )
-        CustomiseSection.NAV_BAR -> StylePagerSection(
-            category = "Navigation Bar",
-            caption = "Swipe to browse · tap a card to apply (restarts app)",
-            styles = NavStyleOptions,
-            selected = NavStyleOptions.firstOrNull { it.key == prefs.navigationBarStyle } ?: NavStyleOptions.first(),
-            nameOf = { it.title },
-            onSelect = { onSelectNavStyle(it.key) },
-            bleedMargin = if (bleedPager) MochySubPageMargin else 0.dp,
-            highlightKey = "appearance_nav_style",
-        ) { option ->
-            NavStylePhonePreview(styleKey = option.key)
-        }
         CustomiseSection.SEEKBAR -> {
             val wavePhase = rememberWavePhase()
             val current = SliderStyleOptions.firstOrNull {
@@ -741,15 +721,6 @@ private fun ThemeExtrasSection(
                 keywords = "contrast dark amoled",
                 checked = prefs.useHighContrastDarkTheme,
                 onCheckedChange = { onEvent(AppearancePreferencesEvent.ToggleUseHighContrastDarkTheme) },
-            ),
-            mochySwitchEntry(
-                key = "Mesh background",
-                title = stringResource(id = R.string.premium_mesh_background),
-                description = stringResource(id = R.string.premium_mesh_background_desc),
-                iconRes = SettingsR.drawable.mochy10_gradient,
-                keywords = "mesh gradient glow backdrop",
-                checked = prefs.enableMeshBackground,
-                onCheckedChange = { onEvent(AppearancePreferencesEvent.ToggleEnableMeshBackground) },
             ),
             mochySwitchEntry(
                 key = "Dynamic colors",

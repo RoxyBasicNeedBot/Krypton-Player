@@ -1,6 +1,8 @@
 use std::env;
+#[cfg(windows)]
 use std::path::PathBuf;
 
+#[cfg(windows)]
 fn parse_version_quad(raw: &str) -> (u16, u16, u16, u16) {
     let core = raw
         .trim()
@@ -23,6 +25,9 @@ fn main() {
         .unwrap_or_else(|| env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "0.16.88".to_string()));
     let version = version.trim().trim_start_matches(['v', 'V']).to_string();
 
+    let _ = &version;
+
+    #[cfg(windows)]
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         let (maj, min, pat, bld) = parse_version_quad(&version);
         let ver_u64 =

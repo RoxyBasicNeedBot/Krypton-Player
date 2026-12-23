@@ -166,7 +166,7 @@ fun AccountSwitcherBottomSheet(
                 item {
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    // Add Account Button (Nagram Style Card)
+                    // Add account button
                     Surface(
                         onClick = { showAddAccountDialog = true },
                         shape = RoundedCornerShape(16.dp),

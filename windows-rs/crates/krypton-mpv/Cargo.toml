@@ -11,6 +11,8 @@ anyhow.workspace = true
 thiserror.workspace = true
 libloading.workspace = true
 tracing.workspace = true
-windows-sys.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true

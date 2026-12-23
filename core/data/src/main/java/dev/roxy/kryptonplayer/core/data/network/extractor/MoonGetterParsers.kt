@@ -14,7 +14,7 @@ import javax.crypto.spec.SecretKeySpec
  */
 object MoonGetterParsers {
 
-    // ---------- Google Drive ----------
+    // Google Drive
 
     private val GDRIVE_ID_PATTERNS = listOf(
         Regex("""/file/d/([A-Za-z0-9_-]+)"""),
@@ -51,7 +51,7 @@ object MoonGetterParsers {
         }
     }
 
-    // ---------- Dropbox ----------
+    // Dropbox
 
     fun buildDropboxDirectUrl(rawUrl: String): String? {
         val uri = runCatching { URI(rawUrl) }.getOrNull() ?: return null
@@ -68,7 +68,7 @@ object MoonGetterParsers {
         return "https://www.dropbox.com$path?${queryParts.joinToString("&")}"
     }
 
-    // ---------- Archive.org ----------
+    // Archive.org
 
     fun extractArchiveOrgIdentifier(url: String): String? {
         return Regex("""archive\.org/(?:details|embed|download)/([^/?#]+)""", RegexOption.IGNORE_CASE)
@@ -135,7 +135,7 @@ object MoonGetterParsers {
         return title to sorted
     }
 
-    // ---------- OK.ru ----------
+    // OK.ru
 
     const val OKRU_MOBILE_UA =
         "Mozilla/5.0 (Linux; Android 12; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
@@ -190,7 +190,7 @@ object MoonGetterParsers {
             .distinctBy { it.url }
     }
 
-    // ---------- VK Video ----------
+    // VK Video
 
     data class VkVideoRef(
         val ownerId: String,
@@ -542,7 +542,7 @@ object MoonGetterParsers {
             .distinctBy { it.url }
     }
 
-    // ---------- Mail.ru ----------
+    // Mail.ru
 
     fun extractMailRuEmbedId(url: String): String? =
         Regex("""^https?://(?:www\.)?my\.mail\.ru/video/embed/(\d+)""", RegexOption.IGNORE_CASE)
@@ -609,7 +609,7 @@ object MoonGetterParsers {
         return null
     }
 
-    // ---------- Uqload ----------
+    // Uqload
 
     fun normalizeUqloadEmbedUrl(url: String): String {
         if ("/embed-" in url) return url
@@ -656,7 +656,7 @@ object MoonGetterParsers {
         }
     }
 
-    // ---------- Sendvid ----------
+    // Sendvid
 
     fun parseSendvidHtml(
         pageUrl: String,
@@ -683,7 +683,7 @@ object MoonGetterParsers {
             }
     }
 
-    // ---------- YourUpload ----------
+    // YourUpload
 
     fun parseYourUploadHtml(
         pageUrl: String,
@@ -707,7 +707,7 @@ object MoonGetterParsers {
         )
     }
 
-    // ---------- Fireload ----------
+    // Fireload
 
     data class FireloadTicket(val url: String, val waitSeconds: Long)
 
@@ -766,7 +766,7 @@ object MoonGetterParsers {
             listOf(".mp4", ".webm", ".mkv").any { path.endsWith(it, true) }
     }.getOrDefault(false)
 
-    // ---------- Hexload ----------
+    // Hexload
 
     fun parseHexloadFormData(html: String): Map<String, String> {
         val dataContent = Regex("""data\s*:\s*\{\s*([\s\S]*?)\s*\}""", RegexOption.MULTILINE)
@@ -784,7 +784,7 @@ object MoonGetterParsers {
         return result.get("url")?.takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.startsWith("http") }
     }
 
-    // ---------- 1CloudFile ----------
+    // 1CloudFile
 
     fun parseOneCloudFileSource(html: String): String? {
         val match = Regex("""\b[A-Za-z_$][\w$]*\s*\(\s*["']([0-9a-fA-F]+)["']\s*,\s*["']DOWNLOAD FILE\b""")
@@ -811,7 +811,7 @@ object MoonGetterParsers {
             listOf(".mp4", ".webm", ".mkv").any { path.endsWith(it, true) }
     }.getOrDefault(false)
 
-    // ---------- RPMStream (AES-128-CBC public player protocol) ----------
+    // RPMStream (AES-128-CBC public player protocol)
 
     data class RpmLink(val origin: String, val id: String)
 
@@ -864,7 +864,7 @@ object MoonGetterParsers {
         return source
     }
 
-    // ---------- Savefiles ----------
+    // Savefiles
 
     fun parseSavefilesEmbedCode(url: String): String? {
         val uri = runCatching { URI(url) }.getOrNull() ?: return null
@@ -887,7 +887,7 @@ object MoonGetterParsers {
             }
     }
 
-    // ---------- Vimeos ----------
+    // Vimeos
 
     fun parseVimeosHlsUrl(html: String): String? {
         val combined = JsUnpacker.unpackAll(html).joinToString("\n") + "\n" + html

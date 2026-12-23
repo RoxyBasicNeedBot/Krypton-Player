@@ -188,34 +188,12 @@ private fun SubtitlePreferencesContent(
     )
 
     val appearanceItems = listOf(
-        mochySwitchEntry(
-            key = "System caption style",
-            title = stringResource(R.string.system_caption_style),
-            description = stringResource(R.string.system_caption_style_desc),
-            iconRes = SettingsR.drawable.mochy10_settings,
-            keywords = "android system caption accessibility style",
-            checked = prefs.useSystemCaptionStyle,
-            onCheckedChange = { onEvent(SubtitlePreferencesUiEvent.ToggleUseSystemCaptionStyle) },
-        ),
-        mochyLinkEntry(
-            key = "Open system caption settings",
-            title = "System caption settings",
-            value = "Open Android accessibility caption controls",
-            iconRes = SettingsR.drawable.mochy10_tune,
-            keywords = "android system caption accessibility open settings",
-            isSubOption = true,
-            visible = prefs.useSystemCaptionStyle,
-            onClick = { openSystemCaptionSettings(context) },
-        ),
         mochyLinkEntry(
             key = "Subtitle font",
             title = stringResource(id = R.string.subtitle_font),
             value = fontName,
             iconRes = SettingsR.drawable.mochy10_edit,
             keywords = "font typeface serif monospace sans default",
-            enabled = !prefs.useSystemCaptionStyle,
-            isSubOption = true,
-            visible = !prefs.useSystemCaptionStyle,
             onClick = { onEvent(SubtitlePreferencesUiEvent.ShowDialog(SubtitlePreferenceDialog.SubtitleFontDialog)) },
         ),
         mochySwitchEntry(
@@ -226,7 +204,6 @@ private fun SubtitlePreferencesContent(
             keywords = "bold weight text thick typography",
             checked = prefs.subtitleTextBold,
             onCheckedChange = { onEvent(SubtitlePreferencesUiEvent.ToggleSubtitleTextBold) },
-            subOptionOf = !prefs.useSystemCaptionStyle,
         ),
         mochySwitchEntry(
             key = "Subtitle background",
@@ -236,7 +213,6 @@ private fun SubtitlePreferencesContent(
             keywords = "background box backdrop shadow readability",
             checked = prefs.subtitleBackground,
             onCheckedChange = { onEvent(SubtitlePreferencesUiEvent.ToggleSubtitleBackground) },
-            subOptionOf = !prefs.useSystemCaptionStyle,
         ),
         mochySwitchEntry(
             key = "Embedded styles",
@@ -249,32 +225,10 @@ private fun SubtitlePreferencesContent(
         ),
     ).matchingQuery(query)
 
-    val onlineItems = listOf(
-        mochySwitchEntry(
-            key = "Auto-apply downloaded subtitles",
-            title = "Auto-apply downloaded subtitles",
-            description = "Automatically attach and activate downloaded subtitles into player",
-            iconRes = SettingsR.drawable.mochy10_download,
-            keywords = "auto apply download attach subtitle",
-            checked = prefs.autoApplyDownloadedSubtitles,
-            onCheckedChange = { onEvent(SubtitlePreferencesUiEvent.ToggleAutoApplyDownloadedSubtitles) },
-        ),
-        mochySwitchEntry(
-            key = "Auto-search subtitles",
-            title = "Auto-search subtitles",
-            description = "Automatically lookup subtitles for movies and series in multi-provider engines",
-            iconRes = SettingsR.drawable.mochy10_search_outline,
-            keywords = "auto search online lookup provider movies series",
-            checked = prefs.autoSearchOnlineSubtitles,
-            onCheckedChange = { onEvent(SubtitlePreferencesUiEvent.ToggleAutoSearchOnlineSubtitles) },
-        ),
-    ).matchingQuery(query)
-
     val showTranslationRoute = matchesQuery(
         query,
-        "translation route target language engine ai",
+        "translation route target language ai mlkit",
         currentTargetLang,
-        currentEngine,
     )
     val translationItems = listOf(
         mochyLinkEntry(
@@ -287,20 +241,6 @@ private fun SubtitlePreferencesContent(
                 onEvent(
                     SubtitlePreferencesUiEvent.ShowDialog(
                         SubtitlePreferenceDialog.SubtitleTranslationLanguageDialog,
-                    ),
-                )
-            },
-        ),
-        mochyLinkEntry(
-            key = "Translation engine",
-            title = "Translation Engine",
-            value = currentEngine,
-            iconRes = SettingsR.drawable.mochy10_discover_tune,
-            keywords = "engine google mlkit fast auto translator",
-            onClick = {
-                onEvent(
-                    SubtitlePreferencesUiEvent.ShowDialog(
-                        SubtitlePreferenceDialog.SubtitleTranslationEngineDialog,
                     ),
                 )
             },
@@ -329,7 +269,6 @@ private fun SubtitlePreferencesContent(
     val hasTranslationContent = showTranslationRoute || translationItems.isNotEmpty()
     val hasAnyContent = playbackItems.isNotEmpty() ||
         hasAppearanceContent ||
-        onlineItems.isNotEmpty() ||
         hasTranslationContent ||
         cacheItems.isNotEmpty()
 
@@ -402,7 +341,7 @@ private fun SubtitlePreferencesContent(
                             startLabel = "${MIN_SUBTITLE_SIZE}sp",
                             endLabel = "${MAX_SUBTITLE_SIZE}sp",
                             fraction = sizeFraction,
-                            enabled = !prefs.useSystemCaptionStyle,
+                            enabled = true,
                             onFractionChange = { f ->
                                 val next = (MIN_SUBTITLE_SIZE + f.coerceIn(0f, 1f) * (MAX_SUBTITLE_SIZE - MIN_SUBTITLE_SIZE))
                                     .roundToInt()
@@ -414,8 +353,7 @@ private fun SubtitlePreferencesContent(
                             },
                         )
                         SliderResetRow(
-                            visible = !prefs.useSystemCaptionStyle &&
-                                prefs.subtitleTextSize != PlayerPreferences.DEFAULT_SUBTITLE_TEXT_SIZE,
+                            visible = prefs.subtitleTextSize != PlayerPreferences.DEFAULT_SUBTITLE_TEXT_SIZE,
                             label = "Reset to ${PlayerPreferences.DEFAULT_SUBTITLE_TEXT_SIZE}sp",
                             contentDescription = "Reset subtitle text size",
                             onReset = {
@@ -431,11 +369,6 @@ private fun SubtitlePreferencesContent(
                 }
             }
 
-            MochySettingsSection(
-                title = "Online Subtitles & Download",
-                items = onlineItems,
-            )
-
             if (hasTranslationContent) {
                 Text(
                     text = "AI Subtitle Translation",
@@ -448,7 +381,7 @@ private fun SubtitlePreferencesContent(
                 if (showTranslationRoute) {
                     TranslationRouteStripCard(
                         targetLanguageLabel = currentTargetLang,
-                        engineLabel = currentEngine,
+                        engineLabel = "On-Device (ML Kit)",
                     )
                     if (translationItems.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(12.dp))
@@ -635,11 +568,7 @@ private fun SubtitlePreviewCard(
                     color = MochySubColors.Ink,
                 )
                 Text(
-                    text = if (prefs.useSystemCaptionStyle) {
-                        "Following Android system caption style"
-                    } else {
-                        "$fontLabel · ${prefs.subtitleTextSize}sp · ${if (prefs.subtitleTextBold) "Bold" else "Regular"}"
-                    },
+                    text = "$fontLabel · ${prefs.subtitleTextSize}sp · ${if (prefs.subtitleTextBold) "Bold" else "Regular"}",
                     fontFamily = JioHotstarFontFamily,
                     fontSize = 12.sp,
                     color = MochySubColors.Muted,
@@ -656,11 +585,7 @@ private fun SubtitlePreviewCard(
                     .padding(horizontal = 9.dp, vertical = 5.dp),
             ) {
                 Text(
-                    text = when {
-                        prefs.useSystemCaptionStyle -> "SYSTEM"
-                        prefs.subtitleBackground -> "BACKDROP"
-                        else -> "CLEAN"
-                    },
+                    text = if (prefs.subtitleBackground) "BACKDROP" else "CLEAN",
                     fontFamily = JioHotstarFontFamily,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -695,7 +620,7 @@ private fun SubtitlePreviewCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = if (prefs.useSystemCaptionStyle) "SYSTEM CAPTION" else "16:9 PREVIEW",
+                    text = "16:9 PREVIEW",
                     fontFamily = JioHotstarFontFamily,
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -727,7 +652,6 @@ private fun SubtitlePreviewCard(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 4.dp)
-                    .alpha(if (prefs.useSystemCaptionStyle) 0.72f else 1f)
                     .clip(RoundedCornerShape(8.dp))
                     .background(backdropColor)
                     .border(0.6.dp, backdropBorderColor, RoundedCornerShape(8.dp))
@@ -761,7 +685,7 @@ private fun SubtitlePreviewCard(
         MochyCustomiseSegmented(
             options = listOf("Default", "Sans", "Serif", "Mono"),
             selectedIndex = selectedFontIndex,
-            enabled = !prefs.useSystemCaptionStyle,
+            enabled = true,
             onSelect = { index ->
                 onSelectFont(orderedFonts[index])
             },

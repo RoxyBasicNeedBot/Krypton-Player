@@ -75,7 +75,7 @@ impl KryptonNetClient {
         self.config.write().await.set_gateway_url(gateway_url);
     }
 
-    // ── Low-level Gateway Helpers ────────────────────────────────────────────
+    // Low-level Gateway Helpers
 
     async fn gateway_get<T: DeserializeOwned>(
         &self,
@@ -151,7 +151,7 @@ impl KryptonNetClient {
         ensure_success(resp).await
     }
 
-    // ── Gateway Telegram & Cloud APIs ────────────────────────────────────────
+    // Gateway Telegram & Cloud APIs
 
     pub async fn signup_device(
         &self,
@@ -334,7 +334,7 @@ impl KryptonNetClient {
         .await
     }
 
-    // ── Explore / Metadata APIs (Gateway -> Official Host Failover) ──────────
+    // Explore / Metadata APIs (Gateway -> Official Host Failover)
 
     async fn tmdb_get<T: DeserializeOwned>(
         &self,
@@ -733,7 +733,7 @@ impl KryptonNetClient {
         .await
     }
 
-    // ── Subtitles (OpenSubtitles REST + Stremio + SubDL) & Google Translate ──
+    // Subtitles (OpenSubtitles REST + Stremio + SubDL) & Google Translate
 
     pub async fn search_subtitles(
         &self,
@@ -1406,7 +1406,7 @@ impl KryptonNetClient {
         })
     }
 
-    // ── GitHub Self-Updater ──────────────────────────────────────────────────
+    // GitHub Self-Updater
 
     /// Checks GitHub Releases for a newer Windows release.
     /// Returns `Ok(None)` immediately when `!build_config::ENABLE_SELF_UPDATE`.
@@ -1541,7 +1541,7 @@ impl KryptonNetClient {
     }
 }
 
-// ── Response Helpers ─────────────────────────────────────────────────────────
+// Response Helpers
 
 async fn ensure_success(resp: reqwest::Response) -> Result<()> {
     if resp.status().is_success() {
@@ -1564,7 +1564,7 @@ async fn parse_json_response<T: DeserializeOwned>(resp: reqwest::Response) -> Re
     Ok(resp.json::<T>().await?)
 }
 
-// ── Semver & Release Helpers ─────────────────────────────────────────────────
+// Semver & Release Helpers
 
 /// Strips `windows-v`, `windows-`, `win-v`, `win-`, `linux-v`, `release-`, `release/`, `rel-`, and `v` prefixes.
 pub fn clean_release_tag(raw: &str) -> String {
@@ -1860,7 +1860,7 @@ fn build_release_highlights(
     cards
 }
 
-// ── LRC Timestamp Parser & Song Cleaning ─────────────────────────────────────
+// LRC Timestamp Parser & Song Cleaning
 
 /// Parses LRC (`[mm:ss.xx]`, `[mm:ss:xxx]`, `[mm:ss]`) and basic TTML `<p begin="...">` lyrics into sorted `LyricLine`s.
 pub fn parse_lrc(content: &str) -> Vec<LyricLine> {
@@ -2156,7 +2156,7 @@ fn generate_lyric_candidates(
     out
 }
 
-// ── Subtitle Helpers ─────────────────────────────────────────────────────────
+// Subtitle Helpers
 
 pub fn clean_media_search_query(raw_name: &str) -> String {
     let mut s = raw_name.replace('\\', "/");

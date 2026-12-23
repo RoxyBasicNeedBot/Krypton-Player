@@ -577,7 +577,7 @@ fun MochyNetworkStreamSheet(
     var draftReferer by rememberSaveable { mutableStateOf("") }
     var draftUserAgent by rememberSaveable { mutableStateOf("") }
 
-    // In-window floating toast pill (matches reference prototype)
+    // In-window floating toast pill
     var toastMessage by remember { mutableStateOf<String?>(null) }
     var toastSeq by remember { mutableStateOf(0) }
 
@@ -1020,7 +1020,7 @@ fun MochyNetworkStreamSheet(
                 .onSizeChanged { windowSize = it },
             contentAlignment = Alignment.TopCenter,
         ) {
-            // Receding black dim synced to the exact same Mochy open/close clock as the morphing window
+            // Receding black dim synced to the morphing window open/close clock
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1503,7 +1503,7 @@ fun MochyNetworkStreamSheet(
                             modifier = Modifier.align(Alignment.BottomCenter),
                         )
 
-                        // Floating Toast Pill at top center (matches reference prototype)
+                        // Floating toast pill at top center
                         AnimatedVisibility(
                             visible = toastMessage != null,
                             enter = fadeIn(tween(180)) + slideInVertically(tween(220, easing = MochyMotion.EaseOut)) { -it },
@@ -1543,7 +1543,7 @@ fun MochyNetworkStreamSheet(
                             }
                         }
 
-                        // ••• Stream Options Bottom Sheet overlay (matches reference prototype lines 1106-1202)
+                        // Stream options bottom sheet overlay
                         val sheetEntry = menuEntry
                         AnimatedVisibility(
                             visible = sheetEntry != null,
@@ -1868,9 +1868,7 @@ fun MochyNetworkStreamSheet(
     }
 }
 
-// =================================================================================================
-// TAB 1: STREAM HOME (Full-bleed Hero + Horizontal Snap Carousel + 3-row Horizontal Recent Pager)
-// =================================================================================================
+// Stream Home tab (hero, horizontal snap carousel, 3-row recent pager)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -3102,9 +3100,7 @@ private fun StreamHomeTab(
     }
 }
 
-// =================================================================================================
-// TAB 2: SEARCH & PROTOCOLS
-// =================================================================================================
+// Search and Protocols tab
 
 @Composable
 private fun SearchProtocolsTab(
@@ -3361,9 +3357,7 @@ private fun SearchProtocolsTab(
     }
 }
 
-// =================================================================================================
-// TAB 3: STREAM LIBRARY & DOWNLOADS
-// =================================================================================================
+// Stream Library and Downloads tab
 
 @Composable
 private fun StreamLibraryTab(
@@ -3906,9 +3900,7 @@ private fun StreamLibraryEmptyState(
     }
 }
 
-// =================================================================================================
-// TAB 4: STREAM ENGINE & HEADERS
-// =================================================================================================
+// Stream Engine and Headers tab
 
 @Composable
 private fun StreamEngineHeadersTab(
@@ -4207,9 +4199,7 @@ private fun StreamEngineHeadersTab(
     }
 }
 
-// =================================================================================================
-// BOTTOM DOCK (Mini-Player when active + Floating 4-Slot Capsule Nav)
-// =================================================================================================
+// Bottom dock (mini-player when active + floating 4-slot capsule nav)
 
 @Composable
 private fun StreamBottomDock(
@@ -4296,7 +4286,7 @@ private fun StreamBottomDock(
             )
         }
 
-        // Exact Mochy sliding liquid-pill floating capsule bar adapted to Network Stream's warm obsidian-sage tokens
+        // Sliding liquid-pill floating capsule bar
         MochyFloatingCapsuleBar(
             tabs = dockTabs,
             selectedTabIndex = selectedIndex,
@@ -4411,9 +4401,7 @@ private fun StreamLibraryDownloadBadge(
     }
 }
 
-// =================================================================================================
-// STREAM OPTIONS BOTTOM SHEET (••• menu matching reference prototype)
-// =================================================================================================
+// Stream options bottom sheet
 
 @Composable
 private fun StreamOptionsBottomSheet(
@@ -4614,9 +4602,7 @@ private fun StreamOptionsBottomSheet(
     }
 }
 
-// =================================================================================================
-// SHARED BUILDING BLOCKS
-// =================================================================================================
+// Shared building blocks
 
 @Composable
 private fun GlassCircleButton(

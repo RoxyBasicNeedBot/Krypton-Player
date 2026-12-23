@@ -1048,7 +1048,7 @@ class NetworkStreamHostResolver private constructor(
         )
     }
 
-    // ---------- MoonGetter (Apache-2.0) & Cloud Extractors ----------
+    // MoonGetter (Apache-2.0) and cloud extractors
 
     private fun resolveGoogleDrive(
         url: String,
@@ -1687,7 +1687,7 @@ class NetworkStreamHostResolver private constructor(
         )
     }
 
-    // ---------- Direct Per-Site Social & Creator Extractors ----------
+    // Direct per-site social and creator extractors
 
     private fun resolveTwitter(
         url: String,

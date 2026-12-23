@@ -123,7 +123,6 @@ interface MochySettingsEntryPoint {
 
 /**
  * Pure Material 3 Settings View for Krypton Player.
- * Redesigned from the ground up:
  * - Clean Material 3 typography and dynamic theme color scheme
  * - Pure Material 3 cards grouping settings systematically
  * - Clear, high-usability list rows with leading tonal container icons, titles, subtitles, and interactive controls
@@ -284,9 +283,7 @@ fun MochySettingsView(
             .verticalScroll(rememberScrollState())
             .padding(bottom = 110.dp) // Essential bottom clearance so floating dock never obscures content
     ) {
-        // ==========================================
-        // 1. Clean Material 3 Header
-        // ==========================================
+        // Material 3 header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -329,9 +326,7 @@ fun MochySettingsView(
             }
         }
 
-        // ==========================================
-        // 2. Player & Playback Group
-        // ==========================================
+        // Player and playback group
         SettingsGroup(title = "Player & Playback") {
             SettingsRowItem(
                 title = "Playback speed",
@@ -402,9 +397,7 @@ fun MochySettingsView(
             )
         }
 
-        // ==========================================
-        // 3. Gestures & Controls Group
-        // ==========================================
+        // Gestures and controls group
         SettingsGroup(title = "Gestures & Controls") {
             SettingsSwitchItem(
                 title = "Volume swipe",
@@ -450,9 +443,7 @@ fun MochySettingsView(
             )
         }
 
-        // ==========================================
-        // 4. Audio & Subtitles Group
-        // ==========================================
+        // Audio and subtitles group
         SettingsGroup(title = "Audio & Subtitles") {
             SettingsRowItem(
                 title = "Equalizer",
@@ -506,9 +497,7 @@ fun MochySettingsView(
             )
         }
 
-        // ==========================================
-        // 5. Appearance Group
-        // ==========================================
+        // Appearance group
         SettingsGroup(title = "Appearance") {
             SettingsSwitchItem(
                 title = "Dark theme",
@@ -539,9 +528,7 @@ fun MochySettingsView(
             )
         }
 
-        // ==========================================
-        // 6. Media Library Group
-        // ==========================================
+        // Media library group
         SettingsGroup(title = "Media Library") {
             SettingsSwitchItem(
                 title = "Auto-refresh",
@@ -591,9 +578,7 @@ fun MochySettingsView(
             )
         }
 
-        // ==========================================
-        // 7. Cloud & Network Group
-        // ==========================================
+        // Cloud and network group
         SettingsGroup(title = "Cloud & Network") {
             SettingsRowItem(
                 title = "Network streaming",
@@ -660,9 +645,7 @@ fun MochySettingsView(
             )
         }
 
-        // ==========================================
-        // 8. About Krypton Player Group
-        // ==========================================
+        // About Krypton Player group
         SettingsGroup(title = "About Krypton Player") {
             val versionSubtitle = when (val state = updateState) {
                 is UpdateState.Checking -> "Checking for updates..."
@@ -938,9 +921,7 @@ fun MochySettingsView(
         }
     }
 
-    // ==========================================
-    // Playback Speed Dialog
-    // ==========================================
+    // Playback speed dialog
     if (showSpeedDialog) {
         val speedOptions = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
         AlertDialog(
@@ -999,9 +980,7 @@ fun MochySettingsView(
         )
     }
 
-    // ==========================================
-    // Network Stream Sheet
-    // ==========================================
+    // Network stream sheet
     if (showNetworkStreamDialog) {
         MochyNetworkStreamSheet(
             onDismiss = { showNetworkStreamDialog = false },
@@ -1014,9 +993,7 @@ fun MochySettingsView(
         )
     }
 
-    // ==========================================
-    // Open Source Licenses Dialog
-    // ==========================================
+    // Open source licenses dialog
     if (showLicensesDialog) {
         AlertDialog(
             onDismissRequest = { showLicensesDialog = false },
@@ -1053,9 +1030,7 @@ fun MochySettingsView(
         )
     }
 
-    // ==========================================
-    // Credits Dialog
-    // ==========================================
+    // Credits dialog
     if (showCreditsDialog) {
         AlertDialog(
             onDismissRequest = { showCreditsDialog = false },
@@ -1092,9 +1067,7 @@ fun MochySettingsView(
         )
     }
 
-    // ==========================================
-    // Liquid Glass App Update Sheet
-    // ==========================================
+    // App update sheet
     val effectiveUpdateInfo = (updateState as? UpdateState.Available)?.info
         ?: (updateState as? UpdateState.Downloading)?.info
         ?: (updateState as? UpdateState.ReadyToInstall)?.info

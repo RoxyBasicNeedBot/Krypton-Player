@@ -1044,7 +1044,7 @@ class TelegramPage(Gtk.Box):
         feed_root.append(scroll)
         return feed_root
 
-    # ── Auth & Profile Lifecycle ──────────────────────────────────────────────
+    # Auth & Profile Lifecycle
 
     def sync_auth_state(self) -> None:
         """Keep Telegram strictly locked until a valid token verifies against built-in backend."""
@@ -1293,7 +1293,7 @@ class TelegramPage(Gtk.Box):
             return {"X-Arch-Client-Key": client.client_key}
         return None
 
-    # ── Last Played & Downloads Helpers ───────────────────────────────────────
+    # Last Played & Downloads Helpers
 
     @staticmethod
     def _last_tg_video_path() -> str:
@@ -1383,7 +1383,7 @@ class TelegramPage(Gtk.Box):
                     return v, True
         return self._videos[0], False
 
-    # ── Data Fetching ─────────────────────────────────────────────────────────
+    # Data Fetching
 
     def _fetch_cloud_data(self, force: bool = False) -> None:
         client = self._active_client()
@@ -1756,7 +1756,7 @@ class TelegramPage(Gtk.Box):
         self._render_cloud_list()
         return False
 
-    # ── Rendering & UI Sync ───────────────────────────────────────────────────
+    # Rendering & UI Sync
 
     def _update_hero_ui(self) -> None:
         prof = self._profile
@@ -2116,7 +2116,7 @@ class TelegramPage(Gtk.Box):
         self._load_more_btn.set_visible(self._channel_posts_can_load_more)
         self._channel_feed_stack.set_visible_child_name("list")
 
-    # ── Row & Card Builders ───────────────────────────────────────────────────
+    # Row & Card Builders
 
     def _make_video_menu_actions(
         self,
@@ -2697,7 +2697,7 @@ class TelegramPage(Gtk.Box):
         row.set_child(col)
         return row
 
-    # ── User Actions & Interactions ───────────────────────────────────────────
+    # User Actions & Interactions
 
     def _on_cloud_sub_toggled(self, btn: Gtk.ToggleButton) -> None:
         if not btn.get_active():
@@ -3177,7 +3177,7 @@ class TelegramPage(Gtk.Box):
 
         threading.Thread(target=work, daemon=True, name="krypton-tg-rm-ch").start()
 
-    # ── Public Navigation & Search API ────────────────────────────────────────
+    # Public Navigation & Search API
 
     def can_go_back(self) -> bool:
         return self._selected_channel is not None

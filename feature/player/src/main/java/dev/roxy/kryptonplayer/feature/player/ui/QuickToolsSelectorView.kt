@@ -105,6 +105,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -197,13 +200,6 @@ fun BoxScope.QuickToolsSelectorView(
         }
     }
 
-    // Local appearance toggles
-    var showRemainingTime by remember { mutableStateOf(false) }
-    var showBatteryClockOverlay by remember { mutableStateOf(true) }
-    var showSeekButtons by remember { mutableStateOf(true) }
-    var showNextPrevButtons by remember { mutableStateOf(true) }
-    var keepAwakeAlways by remember { mutableStateOf(true) }
-
     OverlayView(
         modifier = modifier,
         show = show,
@@ -215,15 +211,15 @@ fun BoxScope.QuickToolsSelectorView(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // 6-Tab Signature Bar (matching nosved player)
+            // 6-Tab Signature Bar (strict monochrome OLED)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(
-                        color = Color.White.copy(alpha = 0.08f),
+                        color = FamPlayerMonochrome.Surface2,
                         shape = RoundedCornerShape(14.dp)
                     )
-                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
+                    .border(0.7.dp, FamPlayerMonochrome.BorderSubtle, RoundedCornerShape(14.dp))
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
@@ -239,8 +235,8 @@ fun BoxScope.QuickToolsSelectorView(
 
                 tabs.forEachIndexed { index, (icon, label) ->
                     val isSelected = activeTab == index
-                    val bgSelectedColor = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
-                    val contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else Color.White.copy(alpha = 0.65f)
+                    val bgSelectedColor = if (isSelected) FamPlayerMonochrome.White else Color.Transparent
+                    val contentColor = if (isSelected) FamPlayerMonochrome.InkOnWhite else FamPlayerMonochrome.Muted
 
                     Box(
                         modifier = Modifier
@@ -274,7 +270,8 @@ fun BoxScope.QuickToolsSelectorView(
                 text = tabTitle,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
+                letterSpacing = 0.4.sp,
+                color = FamPlayerMonochrome.Silver,
                 modifier = Modifier.padding(start = 4.dp, top = 2.dp)
             )
 
@@ -320,14 +317,22 @@ fun BoxScope.QuickToolsSelectorView(
                             appPreferences = appPreferences,
                             playerPreferences = playerPreferences,
                             onUpdatePlayerPreferences = onUpdatePlayerPreferences,
-                            showRemainingTime = showRemainingTime,
-                            onToggleRemainingTime = { showRemainingTime = it },
-                            showBatteryClockOverlay = showBatteryClockOverlay,
-                            onToggleBatteryClockOverlay = { showBatteryClockOverlay = it },
-                            showSeekButtons = showSeekButtons,
-                            onToggleSeekButtons = { showSeekButtons = it },
-                            showNextPrevButtons = showNextPrevButtons,
-                            onToggleNextPrevButtons = { showNextPrevButtons = it },
+                            showRemainingTime = playerPreferences.showRemainingTime,
+                            onToggleRemainingTime = { next ->
+                                onUpdatePlayerPreferences { pref -> pref.copy(showRemainingTime = next) }
+                            },
+                            showBatteryClockOverlay = playerPreferences.showBatteryClockOverlay,
+                            onToggleBatteryClockOverlay = { next ->
+                                onUpdatePlayerPreferences { pref -> pref.copy(showBatteryClockOverlay = next) }
+                            },
+                            showSeekButtons = playerPreferences.showSeekButtons,
+                            onToggleSeekButtons = { next ->
+                                onUpdatePlayerPreferences { pref -> pref.copy(showSeekButtons = next) }
+                            },
+                            showNextPrevButtons = playerPreferences.showNextPrevButtons,
+                            onToggleNextPrevButtons = { next ->
+                                onUpdatePlayerPreferences { pref -> pref.copy(showNextPrevButtons = next) }
+                            },
                             isProHudVisible = isProHudVisible,
                             onProHudToggle = onProHudToggle,
                             onShowSeekBarStyleDialog = { showSeekBarStyleDialog = true }
@@ -338,8 +343,10 @@ fun BoxScope.QuickToolsSelectorView(
                         AutomationBehaviourTab(
                             playerPreferences = playerPreferences,
                             onUpdatePlayerPreferences = onUpdatePlayerPreferences,
-                            keepAwakeAlways = keepAwakeAlways,
-                            onToggleKeepAwake = { keepAwakeAlways = it },
+                            keepAwakeAlways = playerPreferences.keepAwakeAlways,
+                            onToggleKeepAwake = { next ->
+                                onUpdatePlayerPreferences { pref -> pref.copy(keepAwakeAlways = next) }
+                            },
                             onShowResumeDialog = { showResumeDialog = true }
                         )
                     }
@@ -648,7 +655,7 @@ fun BoxScope.QuickToolsSelectorView(
     }
 }
 
-// ---------------- TAB 0: PRESS TO TAP CONTROLS ----------------
+// Tab 0: Press-to-tap controls
 
 @Composable
 private fun TapControlsTab(
@@ -746,7 +753,7 @@ private fun TapControlsTab(
     }
 }
 
-// ---------------- TAB 1: LAYOUT & ORIENTATION ----------------
+// Tab 1: Layout and orientation
 
 @Composable
 private fun LayoutOrientationTab(
@@ -829,7 +836,7 @@ private fun LayoutOrientationTab(
     }
 }
 
-// ---------------- TAB 2: PLAYER APPEARANCE ----------------
+// Tab 2: Player appearance
 
 @Composable
 private fun PlayerAppearanceTab(
@@ -925,7 +932,7 @@ private fun PlayerAppearanceTab(
     }
 }
 
-// ---------------- TAB 3: AUTOMATION BEHAVIOUR ----------------
+// Tab 3: Automation behaviour
 
 @Composable
 private fun AutomationBehaviourTab(
@@ -1066,7 +1073,7 @@ private fun AutomationBehaviourTab(
     }
 }
 
-// ---------------- TAB 4: MEDIA INFORMATION ----------------
+// Tab 4: Media information
 
 @Composable
 private fun MediaInformationTab(player: PlaybackController?) {
@@ -1112,11 +1119,10 @@ private fun MediaInformationTab(player: PlaybackController?) {
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // Hero Media Overview Card
-        ElevatedCard(
-            colors = CardDefaults.elevatedCardColors(
-                containerColor = Color.White.copy(alpha = 0.08f)
-            ),
+        Surface(
+            color = FamPlayerMonochrome.Surface2,
             shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(0.7.dp, FamPlayerMonochrome.BorderSubtle),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -1129,7 +1135,7 @@ private fun MediaInformationTab(player: PlaybackController?) {
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = FamPlayerMonochrome.White,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1143,20 +1149,31 @@ private fun MediaInformationTab(player: PlaybackController?) {
                             onClick = {},
                             label = { Text("${width}x$height", style = MaterialTheme.typography.labelSmall) },
                             colors = SuggestionChipDefaults.suggestionChipColors(
-                                containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                                labelColor = MaterialTheme.colorScheme.primary
-                            )
+                                containerColor = FamPlayerMonochrome.White,
+                                labelColor = FamPlayerMonochrome.InkOnWhite
+                            ),
+                            border = BorderStroke(0.7.dp, FamPlayerMonochrome.White),
                         )
                     }
                     if (fps > 0f) {
                         SuggestionChip(
                             onClick = {},
-                            label = { Text("${fps.roundToInt()} fps", style = MaterialTheme.typography.labelSmall) }
+                            label = { Text("${fps.roundToInt()} fps", style = MaterialTheme.typography.labelSmall) },
+                            colors = SuggestionChipDefaults.suggestionChipColors(
+                                containerColor = FamPlayerMonochrome.Surface3,
+                                labelColor = FamPlayerMonochrome.Silver
+                            ),
+                            border = BorderStroke(0.7.dp, FamPlayerMonochrome.BorderSubtle),
                         )
                     }
                     SuggestionChip(
                         onClick = {},
-                        label = { Text(durationStr, style = MaterialTheme.typography.labelSmall) }
+                        label = { Text(durationStr, style = MaterialTheme.typography.labelSmall) },
+                        colors = SuggestionChipDefaults.suggestionChipColors(
+                            containerColor = FamPlayerMonochrome.Surface3,
+                            labelColor = FamPlayerMonochrome.Silver
+                        ),
+                        border = BorderStroke(0.7.dp, FamPlayerMonochrome.BorderSubtle),
                     )
                 }
             }
@@ -1276,8 +1293,8 @@ private fun MediaInformationTab(player: PlaybackController?) {
                 .height(46.dp),
             shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                containerColor = FamPlayerMonochrome.White,
+                contentColor = FamPlayerMonochrome.InkOnWhite
             )
         ) {
             Icon(
@@ -1291,7 +1308,7 @@ private fun MediaInformationTab(player: PlaybackController?) {
     }
 }
 
-// ---------------- TAB 5: SPEED & QUICK TOOLS ----------------
+// Tab 5: Speed and quick tools
 
 @Composable
 private fun SpeedAndToolsTab(
@@ -1321,7 +1338,6 @@ private fun SpeedAndToolsTab(
                 title = "Playback Speed",
                 subtitle = "Adjust playback speed rate (0.25x - 4.0x)",
                 iconRes = R.drawable.ic_speed,
-                accentColor = Color(0xFFAB47BC),
                 onClick = {
                     onDismiss()
                     onPlaybackSpeedClick()
@@ -1337,10 +1353,23 @@ private fun SpeedAndToolsTab(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 listOf("OFF", "A", "B", "C", "A_PLUS", "ARTCNN").forEach { mode ->
+                    val selected = snapState.anime4kMode == mode
                     FilterChip(
-                        selected = snapState.anime4kMode == mode,
+                        selected = selected,
                         onClick = { player.setAnime4KMode(mode) },
-                        label = { Text("Anime4K: $mode") },
+                        label = { Text("Anime4K: $mode", fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = FamPlayerMonochrome.Surface2,
+                            labelColor = FamPlayerMonochrome.Silver,
+                            selectedContainerColor = FamPlayerMonochrome.White,
+                            selectedLabelColor = FamPlayerMonochrome.InkOnWhite,
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selected,
+                            borderColor = FamPlayerMonochrome.BorderSubtle,
+                            selectedBorderColor = FamPlayerMonochrome.White,
+                        ),
                     )
                 }
             }
@@ -1349,10 +1378,23 @@ private fun SpeedAndToolsTab(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 listOf("OFF", "PQ", "HLG", "BT2390", "REINHARD").forEach { hdr ->
+                    val selected = snapState.hdrMode == hdr
                     FilterChip(
-                        selected = snapState.hdrMode == hdr,
+                        selected = selected,
                         onClick = { player.setHdrMode(hdr) },
-                        label = { Text("HDR: $hdr") },
+                        label = { Text("HDR: $hdr", fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = FamPlayerMonochrome.Surface2,
+                            labelColor = FamPlayerMonochrome.Silver,
+                            selectedContainerColor = FamPlayerMonochrome.White,
+                            selectedLabelColor = FamPlayerMonochrome.InkOnWhite,
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selected,
+                            borderColor = FamPlayerMonochrome.BorderSubtle,
+                            selectedBorderColor = FamPlayerMonochrome.White,
+                        ),
                     )
                 }
             }
@@ -1365,7 +1407,6 @@ private fun SpeedAndToolsTab(
                     title = "Picture / Video EQ",
                     subtitle = if (eqModifiedCount > 0) "$eqModifiedCount channels adjusted • Contrast, Brightness, Gamma..." else "Contrast, brightness, gamma, saturation & hue",
                     iconRes = R.drawable.contrast,
-                    accentColor = Color.White,
                     onClick = onVideoEqualizerClick,
                 )
 
@@ -1373,7 +1414,6 @@ private fun SpeedAndToolsTab(
                     title = "Aspect Ratio",
                     subtitle = "Current: ${formatAspectRatioLabel(currentAspectOverride)} • 16:9, 21:9, 2.35:1, 4:3...",
                     iconRes = R.drawable.ic_aspect_ratio,
-                    accentColor = Color.White,
                     onClick = onAspectRatioClick,
                 )
             }
@@ -1381,10 +1421,9 @@ private fun SpeedAndToolsTab(
             QuickToolTile(
                 title = "Live Synced Lyrics",
                 subtitle = "Real-time karaoke lyrics synchronized to playback",
-                accentColor = Color(0xFF00E5FF),
                 customIcon = {
                     LottieLyricsIcon(
-                        size = 24.dp,
+                        size = 22.dp,
                         isPlaying = true
                     )
                 },
@@ -1398,7 +1437,6 @@ private fun SpeedAndToolsTab(
                 title = "Amazon X-Ray",
                 subtitle = "Actors, characters, director, trivia & film info",
                 iconRes = R.drawable.ic_xray_custom,
-                accentColor = Color(0xFFFF9100),
                 onClick = {
                     onDismiss()
                     onXRayClick()
@@ -1409,7 +1447,6 @@ private fun SpeedAndToolsTab(
                 title = "Soundtracks & Shazam",
                 subtitle = "Identify background songs with 30s preview audio",
                 iconRes = R.drawable.ic_soundtrack_custom,
-                accentColor = Color(0xFFE040FB),
                 onClick = {
                     onDismiss()
                     onSoundtrackClick()
@@ -1420,7 +1457,6 @@ private fun SpeedAndToolsTab(
                 title = "10s Clip Maker",
                 subtitle = "Trim, export and share short video clips",
                 iconRes = R.drawable.ic_scissors,
-                accentColor = Color(0xFFFF4081),
                 onClick = {
                     onDismiss()
                     onClipMakerClick()
@@ -1431,7 +1467,6 @@ private fun SpeedAndToolsTab(
                 title = "Ringtone Maker",
                 subtitle = "Trim audio section and export as MP3 ringtone",
                 iconRes = R.drawable.ic_ringtone,
-                accentColor = Color(0xFF00E676),
                 onClick = {
                     onDismiss()
                     onRingtoneMakerClick()
@@ -1442,7 +1477,6 @@ private fun SpeedAndToolsTab(
                 title = "Bookmarks & Notes",
                 subtitle = "Timestamped annotations to jump across video scenes",
                 iconRes = R.drawable.ic_feather_bookmark,
-                accentColor = Color(0xFF448AFF),
                 onClick = {
                     onDismiss()
                     onBookmarkClick()
@@ -1453,7 +1487,6 @@ private fun SpeedAndToolsTab(
                 title = "Playlist Queue",
                 subtitle = "Manage, view, and reorder playlist queue",
                 iconRes = R.drawable.ic_playlist,
-                accentColor = Color(0xFF26A69A),
                 onClick = {
                     onDismiss()
                     onPlaylistClick()
@@ -1464,7 +1497,6 @@ private fun SpeedAndToolsTab(
                 title = "USB & Wireless Cast",
                 subtitle = "Cast to TV, PC, VLC via adb & local network",
                 iconRes = R.drawable.ic_usb_cast_custom,
-                accentColor = Color(0xFF3D5AFE),
                 onClick = {
                     onDismiss()
                     onUsbCastClick()
@@ -1476,7 +1508,6 @@ private fun SpeedAndToolsTab(
                     title = "Video Quality",
                     subtitle = "Switch stream resolution and source quality",
                     iconRes = R.drawable.ic_settings_custom,
-                    accentColor = Color(0xFFFFB74D),
                     onClick = {
                         onDismiss()
                         onQualityClick()
@@ -1487,7 +1518,7 @@ private fun SpeedAndToolsTab(
     }
 }
 
-// ---------------- SPEED SUBCOMPONENT ----------------
+// Speed subcomponent
 
 @Composable
 private fun SpeedSheetContent(player: PlaybackController) {
@@ -1508,7 +1539,7 @@ private fun SpeedSheetContent(player: PlaybackController) {
                 text = String.format(Locale.US, "%.2fx", currentSpeed),
                 fontSize = 42.sp,
                 fontWeight = FontWeight.Black,
-                color = MaterialTheme.colorScheme.primary,
+                color = FamPlayerMonochrome.White,
                 textAlign = TextAlign.Center
             )
 
@@ -1527,6 +1558,10 @@ private fun SpeedSheetContent(player: PlaybackController) {
                         val newSpeed = (currentSpeed - stepSize).coerceAtLeast(minValue)
                         playbackParametersState.setPlaybackSpeed(newSpeed)
                     },
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = FamPlayerMonochrome.Surface3,
+                        contentColor = FamPlayerMonochrome.White
+                    ),
                     modifier = Modifier.size(38.dp)
                 ) {
                     Icon(
@@ -1543,6 +1578,11 @@ private fun SpeedSheetContent(player: PlaybackController) {
                         hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         playbackParametersState.setPlaybackSpeed(it)
                     },
+                    colors = SliderDefaults.colors(
+                        thumbColor = FamPlayerMonochrome.White,
+                        activeTrackColor = FamPlayerMonochrome.White,
+                        inactiveTrackColor = FamPlayerMonochrome.SurfaceElevated
+                    ),
                     modifier = Modifier.weight(1f)
                 )
 
@@ -1551,6 +1591,10 @@ private fun SpeedSheetContent(player: PlaybackController) {
                         val newSpeed = (currentSpeed + stepSize).coerceAtMost(maxValue)
                         playbackParametersState.setPlaybackSpeed(newSpeed)
                     },
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = FamPlayerMonochrome.Surface3,
+                        contentColor = FamPlayerMonochrome.White
+                    ),
                     modifier = Modifier.size(38.dp)
                 ) {
                     Icon(
@@ -1576,12 +1620,12 @@ private fun SpeedSheetContent(player: PlaybackController) {
                                 .height(38.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(
-                                    if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                                    else Color.White.copy(alpha = 0.06f)
+                                    if (isSelected) FamPlayerMonochrome.White
+                                    else FamPlayerMonochrome.Surface3
                                 )
                                 .border(
-                                    width = 1.dp,
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.12f),
+                                    width = 0.7.dp,
+                                    color = if (isSelected) FamPlayerMonochrome.White else FamPlayerMonochrome.BorderSubtle,
                                     shape = RoundedCornerShape(10.dp)
                                 )
                                 .clickable {
@@ -1592,7 +1636,7 @@ private fun SpeedSheetContent(player: PlaybackController) {
                         ) {
                             Text(
                                 text = String.format(Locale.US, "%.2fx", speed),
-                                color = if (isSelected) MaterialTheme.colorScheme.primary else Color.White,
+                                color = if (isSelected) FamPlayerMonochrome.InkOnWhite else FamPlayerMonochrome.White,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 fontSize = 13.sp
                             )
@@ -1624,7 +1668,7 @@ private fun SpeedSheetContent(player: PlaybackController) {
     }
 }
 
-// ---------------- REUSABLE UI ELEMENTS (NOSVED LOOK & FEEL) ----------------
+// Reusable UI elements
 
 @Composable
 private fun SheetSectionLabel(text: String) {
@@ -1632,7 +1676,8 @@ private fun SheetSectionLabel(text: String) {
         text = text,
         style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.primary,
+        letterSpacing = 0.4.sp,
+        color = FamPlayerMonochrome.Muted,
         modifier = Modifier.padding(start = 4.dp)
     )
 }
@@ -1643,10 +1688,10 @@ private fun SheetCard(content: @Composable ColumnScope.() -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = Color.White.copy(alpha = 0.06f),
-            contentColor = Color.White
+            containerColor = FamPlayerMonochrome.Surface2,
+            contentColor = FamPlayerMonochrome.White
         ),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.09f))
+        border = BorderStroke(0.7.dp, FamPlayerMonochrome.BorderSubtle)
     ) {
         Column(content = content)
     }
@@ -1656,7 +1701,8 @@ private fun SheetCard(content: @Composable ColumnScope.() -> Unit) {
 private fun SheetDivider() {
     HorizontalDivider(
         modifier = Modifier.padding(start = 52.dp),
-        color = Color.White.copy(alpha = 0.10f)
+        thickness = 0.75.dp,
+        color = FamPlayerMonochrome.BorderSubtle.copy(alpha = 0.75f)
     )
 }
 
@@ -1679,14 +1725,15 @@ private fun SheetRow(
             modifier = Modifier
                 .size(36.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+                .background(FamPlayerMonochrome.Surface3)
+                .border(0.7.dp, FamPlayerMonochrome.BorderSubtle, RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.primary
+                tint = FamPlayerMonochrome.White
             )
         }
 
@@ -1695,12 +1742,12 @@ private fun SheetRow(
                 text = title,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = Color.White
+                color = FamPlayerMonochrome.White
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.65f)
+                color = FamPlayerMonochrome.Muted
             )
         }
 
@@ -1708,7 +1755,7 @@ private fun SheetRow(
             imageVector = Icons.Rounded.ChevronRight,
             contentDescription = null,
             modifier = Modifier.size(16.dp),
-            tint = Color.White.copy(alpha = 0.45f)
+            tint = FamPlayerMonochrome.Muted
         )
     }
 }
@@ -1733,14 +1780,15 @@ private fun SheetToggleRow(
             modifier = Modifier
                 .size(36.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+                .background(if (checked) FamPlayerMonochrome.White else FamPlayerMonochrome.Surface3)
+                .border(0.7.dp, if (checked) FamPlayerMonochrome.White else FamPlayerMonochrome.BorderSubtle, RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.primary
+                tint = if (checked) FamPlayerMonochrome.InkOnWhite else FamPlayerMonochrome.Silver
             )
         }
 
@@ -1749,12 +1797,12 @@ private fun SheetToggleRow(
                 text = title,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = Color.White
+                color = FamPlayerMonochrome.White
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.65f)
+                color = FamPlayerMonochrome.Muted
             )
         }
 
@@ -1797,12 +1845,13 @@ private fun SpeedInlineSlider(
                     text = String.format(Locale.US, "%.2fx", value),
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    color = FamPlayerMonochrome.White
                 )
                 Surface(
                     onClick = { onValueChange(defaultValue) },
                     shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.12f),
+                    color = FamPlayerMonochrome.Surface3,
+                    border = BorderStroke(0.7.dp, FamPlayerMonochrome.BorderSubtle),
                     modifier = Modifier.size(22.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -1810,7 +1859,7 @@ private fun SpeedInlineSlider(
                             imageVector = Icons.Rounded.Refresh,
                             contentDescription = "Reset",
                             modifier = Modifier.size(12.dp),
-                            tint = Color.White
+                            tint = FamPlayerMonochrome.White
                         )
                     }
                 }
@@ -1860,6 +1909,11 @@ private fun StepSlider(
                 onValueChange(snapped)
             },
             valueRange = valueRange,
+            colors = SliderDefaults.colors(
+                thumbColor = FamPlayerMonochrome.White,
+                activeTrackColor = FamPlayerMonochrome.White,
+                inactiveTrackColor = FamPlayerMonochrome.SurfaceElevated
+            ),
             modifier = Modifier.weight(1f)
         )
 
@@ -1889,9 +1943,10 @@ private fun LongPressStepButton(
             .size(34.dp)
             .clip(CircleShape)
             .background(
-                if (isPressed) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                else Color.White.copy(alpha = 0.10f)
+                if (isPressed) FamPlayerMonochrome.White
+                else FamPlayerMonochrome.Surface3
             )
+            .border(0.7.dp, if (isPressed) FamPlayerMonochrome.White else FamPlayerMonochrome.BorderSubtle, CircleShape)
             .repeatingClickable(
                 initialDelayMillis = 400,
                 delayMillis = 80,
@@ -1904,7 +1959,7 @@ private fun LongPressStepButton(
             imageVector = icon,
             contentDescription = contentDescription,
             modifier = Modifier.size(16.dp),
-            tint = if (isPressed) MaterialTheme.colorScheme.primary else Color.White
+            tint = if (isPressed) FamPlayerMonochrome.InkOnWhite else FamPlayerMonochrome.White
         )
     }
 }
@@ -1929,9 +1984,9 @@ private fun <T> PremiumSelectionDialog(
                 .fillMaxWidth(0.92f)
                 .wrapContentHeight(),
             shape = RoundedCornerShape(24.dp),
-            color = Color(0xFF1A1D27),
-            tonalElevation = 8.dp,
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.15f))
+            color = FamPlayerMonochrome.Surface1,
+            tonalElevation = 0.dp,
+            border = BorderStroke(0.8.dp, FamPlayerMonochrome.BorderSubtle)
         ) {
             Column(
                 modifier = Modifier
@@ -1950,11 +2005,12 @@ private fun <T> PremiumSelectionDialog(
                         text = title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = FamPlayerMonochrome.White
                     )
                     if (onReset != null) {
                         TextButton(
                             onClick = onReset,
+                            colors = ButtonDefaults.textButtonColors(contentColor = FamPlayerMonochrome.Silver),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Icon(
@@ -1969,7 +2025,7 @@ private fun <T> PremiumSelectionDialog(
                 }
 
                 Spacer(Modifier.height(6.dp))
-                HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+                HorizontalDivider(thickness = 0.75.dp, color = FamPlayerMonochrome.BorderSubtle)
 
                 // Options List
                 LazyColumn(
@@ -1982,12 +2038,12 @@ private fun <T> PremiumSelectionDialog(
                     items(options) { option ->
                         val isSelected = option == selectedOption
                         val cardBgColor = if (isSelected) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                            FamPlayerMonochrome.Surface3
                         } else {
                             Color.Transparent
                         }
                         val cardBorderColor = if (isSelected) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                            FamPlayerMonochrome.White.copy(alpha = 0.35f)
                         } else {
                             Color.Transparent
                         }
@@ -1998,7 +2054,7 @@ private fun <T> PremiumSelectionDialog(
                                 .padding(vertical = 4.dp),
                             shape = RoundedCornerShape(14.dp),
                             color = cardBgColor,
-                            border = BorderStroke(1.dp, cardBorderColor),
+                            border = BorderStroke(0.8.dp, cardBorderColor),
                             onClick = { onOptionSelected(option) }
                         ) {
                             Row(
@@ -2011,8 +2067,8 @@ private fun <T> PremiumSelectionDialog(
                                     selected = isSelected,
                                     onClick = null,
                                     colors = RadioButtonDefaults.colors(
-                                        selectedColor = MaterialTheme.colorScheme.primary,
-                                        unselectedColor = Color.White.copy(alpha = 0.5f)
+                                        selectedColor = FamPlayerMonochrome.White,
+                                        unselectedColor = FamPlayerMonochrome.Muted
                                     )
                                 )
                                 Spacer(Modifier.width(14.dp))
@@ -2020,8 +2076,8 @@ private fun <T> PremiumSelectionDialog(
                                     Text(
                                         text = optionLabel(option),
                                         style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = if (isSelected) MaterialTheme.colorScheme.primary else Color.White
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        color = FamPlayerMonochrome.White
                                     )
                                     val desc = optionDescription?.invoke(option)
                                     if (desc != null) {
@@ -2029,7 +2085,7 @@ private fun <T> PremiumSelectionDialog(
                                         Text(
                                             text = desc,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = Color.White.copy(alpha = 0.65f)
+                                            color = FamPlayerMonochrome.Muted
                                         )
                                     }
                                 }
@@ -2038,7 +2094,7 @@ private fun <T> PremiumSelectionDialog(
                     }
                 }
 
-                HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+                HorizontalDivider(thickness = 0.75.dp, color = FamPlayerMonochrome.BorderSubtle)
                 Spacer(Modifier.height(6.dp))
 
                 Row(
@@ -2048,7 +2104,7 @@ private fun <T> PremiumSelectionDialog(
                     horizontalArrangement = Arrangement.End
                 ) {
                     TextButton(onClick = onDismiss) {
-                        Text("Cancel", color = Color.White.copy(alpha = 0.8f))
+                        Text("Cancel", color = FamPlayerMonochrome.Silver)
                     }
                 }
             }
@@ -2080,13 +2136,14 @@ private fun InfoPropertyRow(
             modifier = Modifier
                 .size(32.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
+                .background(FamPlayerMonochrome.Surface3)
+                .border(0.7.dp, FamPlayerMonochrome.BorderSubtle, RoundedCornerShape(8.dp)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = FamPlayerMonochrome.White,
                 modifier = Modifier.size(16.dp)
             )
         }
@@ -2095,14 +2152,14 @@ private fun InfoPropertyRow(
             text = label,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Medium,
-            color = Color.White.copy(alpha = 0.65f),
+            color = FamPlayerMonochrome.Muted,
             modifier = Modifier.width(110.dp)
         )
         Text(
             text = value,
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.SemiBold,
-            color = Color.White,
+            color = FamPlayerMonochrome.White,
             modifier = Modifier.weight(1f),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
@@ -2111,7 +2168,7 @@ private fun InfoPropertyRow(
         Icon(
             imageVector = Icons.Rounded.ContentCopy,
             contentDescription = "Copy",
-            tint = Color.White.copy(alpha = 0.4f),
+            tint = FamPlayerMonochrome.Muted,
             modifier = Modifier.size(14.dp)
         )
     }
@@ -2201,30 +2258,29 @@ private fun QuickToolTile(
     title: String,
     subtitle: String,
     iconRes: Int = 0,
-    accentColor: Color,
     customIcon: (@Composable () -> Unit)? = null,
     onClick: () -> Unit
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
-        color = Color.White.copy(alpha = 0.06f),
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+        shape = RoundedCornerShape(16.dp),
+        color = FamPlayerMonochrome.Surface2,
+        border = BorderStroke(0.7.dp, FamPlayerMonochrome.BorderSubtle),
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(accentColor.copy(alpha = 0.15f)),
+                    .background(FamPlayerMonochrome.Surface3)
+                    .border(0.7.dp, FamPlayerMonochrome.BorderSubtle, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 if (customIcon != null) {
@@ -2233,7 +2289,7 @@ private fun QuickToolTile(
                     Icon(
                         painter = painterResource(id = iconRes),
                         contentDescription = null,
-                        tint = accentColor,
+                        tint = FamPlayerMonochrome.White,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -2244,18 +2300,24 @@ private fun QuickToolTile(
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White
+                    color = FamPlayerMonochrome.White
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.65f),
+                    color = FamPlayerMonochrome.Muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = FamPlayerMonochrome.Muted,
+                modifier = Modifier.size(16.dp)
+            )
         }
     }
 }

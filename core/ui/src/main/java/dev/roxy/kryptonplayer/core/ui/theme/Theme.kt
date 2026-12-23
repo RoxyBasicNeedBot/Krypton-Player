@@ -340,35 +340,57 @@ fun KryptonPlayerTheme(
                         isDark = true,
                         isAmoled = true,
                     )
+                    highContrastDarkTheme -> highContrastDarkColorScheme
                     else -> darkScheme
                 }
             }
             dynamicColor && supportsDynamicTheming() -> {
                 dynamicDarkColorScheme(context)
             }
+            highContrastDarkTheme -> highContrastDarkColorScheme
             else -> darkScheme
         }
     }
 
-    // Pure OLED / AMOLED Pitch Black enforced everywhere across the app with Mochi obsidian cards
+    // Apply OLED pitch-black (#000000) when pureBlack is enabled, or softer obsidian charcoal when off
     val appliedColorScheme = remember(baseColorScheme, highContrastDarkTheme, pureBlack) {
-        baseColorScheme.copy(
-            background = Color(0xFF000000),
-            surface = Color(0xFF000000),
-            surfaceDim = Color(0xFF000000),
-            surfaceBright = Color(0xFF1A1B20),
-            surfaceContainerLowest = Color(0xFF000000),
-            surfaceContainerLow = Color(0xFF0B0B0D),
-            surfaceContainer = Color(0xFF121215),
-            surfaceContainerHigh = Color(0xFF191A1F),
-            surfaceContainerHighest = Color(0xFF23242B),
-            surfaceVariant = Color(0xFF141519),
-            onBackground = Color(0xFFF5F5F7),
-            onSurface = Color(0xFFF5F5F7),
-            onSurfaceVariant = Color(0xFFA1A4AE),
-            outline = Color.White.copy(alpha = 0.16f),
-            outlineVariant = Color.White.copy(alpha = 0.08f),
-        )
+        if (pureBlack) {
+            baseColorScheme.copy(
+                background = Color(0xFF000000),
+                surface = Color(0xFF000000),
+                surfaceDim = Color(0xFF000000),
+                surfaceBright = Color(0xFF1A1B20),
+                surfaceContainerLowest = Color(0xFF000000),
+                surfaceContainerLow = Color(0xFF0B0B0D),
+                surfaceContainer = Color(0xFF121215),
+                surfaceContainerHigh = Color(0xFF191A1F),
+                surfaceContainerHighest = Color(0xFF23242B),
+                surfaceVariant = Color(0xFF141519),
+                onBackground = Color(0xFFF5F5F7),
+                onSurface = Color(0xFFF5F5F7),
+                onSurfaceVariant = if (highContrastDarkTheme) Color(0xFFD2D6E0) else Color(0xFFA1A4AE),
+                outline = Color.White.copy(alpha = if (highContrastDarkTheme) 0.32f else 0.16f),
+                outlineVariant = Color.White.copy(alpha = if (highContrastDarkTheme) 0.18f else 0.08f),
+            )
+        } else {
+            baseColorScheme.copy(
+                background = Color(0xFF0F1014),
+                surface = Color(0xFF0F1014),
+                surfaceDim = Color(0xFF0B0C10),
+                surfaceBright = Color(0xFF2A2C36),
+                surfaceContainerLowest = Color(0xFF0A0B0F),
+                surfaceContainerLow = Color(0xFF15161B),
+                surfaceContainer = Color(0xFF1A1B22),
+                surfaceContainerHigh = Color(0xFF22232B),
+                surfaceContainerHighest = Color(0xFF2B2D37),
+                surfaceVariant = Color(0xFF1D1F27),
+                onBackground = Color(0xFFF5F5F7),
+                onSurface = Color(0xFFF5F5F7),
+                onSurfaceVariant = if (highContrastDarkTheme) Color(0xFFD6DAE4) else Color(0xFFA8ABB6),
+                outline = Color.White.copy(alpha = if (highContrastDarkTheme) 0.34f else 0.18f),
+                outlineVariant = Color.White.copy(alpha = if (highContrastDarkTheme) 0.20f else 0.10f),
+            )
+        }
     }
 
     val finalColorScheme = if (disableAnimations) {
@@ -377,9 +399,11 @@ fun KryptonPlayerTheme(
         animateColorScheme(appliedColorScheme)
     }
 
+    val activeTypography = if (useSystemFont) SystemTypography else Typography
+
     MaterialExpressiveTheme(
         colorScheme = finalColorScheme,
-        typography = Typography,
+        typography = activeTypography,
         shapes = ExpressiveShapes,
         motionScheme = MotionScheme.expressive(),
         content = {
@@ -389,7 +413,7 @@ fun KryptonPlayerTheme(
                     shimmerLine = shimmerLine,
                 ),
                 LocalIsDarkTheme provides true,
-                LocalMeshBackgroundEnabled provides enableMeshBackground,
+                LocalMeshBackgroundEnabled provides false,
                 content = content,
             )
         },

@@ -496,8 +496,16 @@ impl KryptonAppState {
                     let _ = mpv.init_sw_render_context(move || sw_ctx.request_repaint());
                 }
             } else {
-                let wgl_ctx = cc.egui_ctx.clone();
-                if mpv.init_gl_render_context_wgl(move || wgl_ctx.request_repaint()).is_err() {
+                #[cfg(windows)]
+                {
+                    let wgl_ctx = cc.egui_ctx.clone();
+                    if mpv.init_gl_render_context_wgl(move || wgl_ctx.request_repaint()).is_err() {
+                        let sw_ctx = cc.egui_ctx.clone();
+                        let _ = mpv.init_sw_render_context(move || sw_ctx.request_repaint());
+                    }
+                }
+                #[cfg(not(windows))]
+                {
                     let sw_ctx = cc.egui_ctx.clone();
                     let _ = mpv.init_sw_render_context(move || sw_ctx.request_repaint());
                 }

@@ -456,7 +456,7 @@ License    : GNU Affero General Public License v3.0
 | Platform | Tech Stack &amp; UI | Playback &amp; Packaging |
 | :--- | :--- | :--- |
 | <img src="assets/icons/dark/android_play.gif" width="22" height="22" align="center" alt="" /> **Android (8.0+ / TV)** *(Stable)* | Kotlin, Jetpack Compose, Material 3, Floating Capsule Dock | `libmpv` + Media3/FFmpeg, TDLib (`arm64-v8a`, `armeabi-v7a`, `universal` `.apk`) |
-| <img src="assets/icons/dark/windows.gif" width="22" height="22" align="center" alt="" /> **Windows x64** *(Beta)* | React / Compose Desktop &amp; Rust Native Installer | `libmpv-2.dll`, Anime4K + `hdr-toys` shaders (`.exe`, `.msix`, `.zip`) |
+| <img src="assets/icons/dark/windows.gif" width="22" height="22" align="center" alt="" /> **Windows x64** *(Beta)* | Rust + `eframe` (`egui`) &amp; Rust Native Installer | `libmpv-2.dll`, Anime4K + `hdr-toys` shaders (`.exe`, `.msix`, `.zip`) |
 | <img src="assets/icons/dark/linux_tux.webp" width="22" height="22" align="center" alt="" /> **Linux (amd64)** *(Beta)* | GTK4 + Libadwaita Native Shell | Hardware-accelerated `libmpv` (`.flatpak` bundle &amp; Ubuntu `.snap`) |
 
     </td>

@@ -200,7 +200,11 @@ fn render_main_shell(
                 m3_glass_frame(resolved, 0.94).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(
-                            RichText::new("Crash Telemetry Active: Anonymized Win32 SEH & crash traces go to Sentry (paths & tokens scrubbed).")
+                            RichText::new(if cfg!(windows) {
+                                "Crash Telemetry Active: Anonymized Win32 SEH & crash traces go to Sentry (paths & tokens scrubbed)."
+                            } else {
+                                "Crash Telemetry Active: Anonymized crash traces go to Sentry (paths & tokens scrubbed)."
+                            })
                                 .size(12.5)
                                 .color(to_color32(resolved.on_surface, 255)),
                         );
@@ -309,6 +313,7 @@ fn main() {
 
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Krypton Player")
+        .with_app_id("io.github.roxybasicneedbot.Krypton-Player")
         .with_inner_size([1240.0, 780.0])
         .with_min_inner_size([840.0, 540.0])
         .with_decorations(true)

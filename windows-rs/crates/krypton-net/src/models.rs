@@ -26,7 +26,7 @@ where
     })
 }
 
-// ── Telegram & Gateway DTOs ──────────────────────────────────────────────────
+// Telegram & Gateway DTOs
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct CreateShareRequest {
@@ -267,7 +267,7 @@ pub struct ChannelStatsResponse {
     pub audio: i32,
 }
 
-// ── Watch Party Sync DTOs ────────────────────────────────────────────────────
+// Watch Party Sync DTOs
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct CreateSyncRoomRequest {
@@ -345,7 +345,7 @@ pub enum SyncEvent {
     Disconnected,
 }
 
-// ── TMDB DTOs ────────────────────────────────────────────────────────────────
+// TMDB DTOs
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TmdbResponse<T> {
@@ -932,7 +932,7 @@ pub struct TmdbPersonTvCredits {
     pub cast: Option<Vec<TmdbTvShow>>,
 }
 
-// ── Fanart.tv DTOs ───────────────────────────────────────────────────────────
+// Fanart.tv DTOs
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FanartImage {
@@ -992,7 +992,7 @@ pub struct FanartTvResponse {
     pub tvthumb: Option<Vec<FanartImage>>,
 }
 
-// ── IMDb (api.imdbapi.dev) DTOs ──────────────────────────────────────────────
+// IMDb (api.imdbapi.dev) DTOs
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1265,7 +1265,7 @@ pub struct ImdbOpeningWeekendGross {
     pub weekend_end_date: ImdbPrecisionDate,
 }
 
-// ── Subtitles DTOs ───────────────────────────────────────────────────────────
+// Subtitles DTOs
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SubtitleSearchItem {
@@ -1439,7 +1439,7 @@ pub struct StremioSubtitleItem {
     pub format: Option<String>,
 }
 
-// ── Lyrics DTOs ──────────────────────────────────────────────────────────────
+// Lyrics DTOs
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct LyricLine {
@@ -1480,7 +1480,7 @@ pub struct LrcLibResponse {
     pub synced_lyrics: Option<String>,
 }
 
-// ── GitHub Update & Highlights DTOs ──────────────────────────────────────────
+// GitHub Update & Highlights DTOs
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct GitHubReleaseDto {

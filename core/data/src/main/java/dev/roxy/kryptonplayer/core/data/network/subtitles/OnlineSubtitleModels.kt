@@ -16,7 +16,7 @@ data class OnlineSubtitleItem(
     val format: String = "srt"
 )
 
-// ── OpenSubtitles.com REST API v1 Models ──────────────────
+// OpenSubtitles.com REST API v1 models
 
 data class OpenSubtitlesSearchResponse(
     @SerializedName("total_pages") val totalPages: Int? = null,
@@ -66,7 +66,7 @@ data class OpenSubtitlesDownloadResponse(
     @SerializedName("message") val message: String? = null
 )
 
-// ── SubDL API Models (Multi-Language Provider for all media) ──────
+// SubDL API models
 
 data class SubdlSearchResponse(
     @SerializedName("status") val status: Boolean? = null,
@@ -82,7 +82,7 @@ data class SubdlSubtitleItem(
     @SerializedName("hi") val hearingImpaired: Boolean? = null
 )
 
-// ── IMDb Suggestion API Models ────────────────────────────
+// IMDb suggestion API models
 
 data class ImdbSuggestResponse(
     @SerializedName("d") val d: List<ImdbSuggestItem>? = null,
@@ -103,7 +103,7 @@ data class ImdbSuggestImage(
     @SerializedName("imageUrl") val imageUrl: String? = null
 )
 
-// ── Stremio OpenSubtitles v3 Engine Models ───────────────
+// Stremio OpenSubtitles v3 engine models
 
 data class StremioSubtitleResponse(
     @SerializedName("subtitles") val subtitles: List<StremioSubtitleItem>? = null

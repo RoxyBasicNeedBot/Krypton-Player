@@ -39,7 +39,7 @@ def register_update_in_worker(update_data):
 
 async def upload_with_pyrogram(api_id, api_hash, bot_token, owner_ids, file_path, caption):
     from pyrogram import Client
-    print("=== 🚀 Initializing Pyrogram MTProto 2.0 Client (Bypassing 50MB HTTP limit, supports up to 2GB) ===")
+    print("Initializing Pyrogram MTProto client...")
     app = Client(
         "arch_bot_uploader",
         api_id=int(api_id),

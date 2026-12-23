@@ -2001,7 +2001,7 @@ internal fun MediaPickerScreen(
  * - Extra-large rounded pill (`RoundedCornerShape(24.dp)`), Material 3 `primaryContainer` tonal surface with subtle border and elevation
  * - Leading circular badge with pulsing rocket/download icon
  * - Text: "Update Available" with target version badge (e.g. `v0.16.3`), and subtitle "Tap to review & install"
- * - Trailing close (✕) button that snoozes the prompt for 24 hours (saving snooze timestamp)
+ * - Trailing close button that snoozes the prompt for 24 hours (saving snooze timestamp)
  * - Smooth animated entrance: `slideInVertically() + fadeIn()` when update is discovered
  * - Branded strictly for "Krypton Player"
  */
@@ -2166,7 +2166,7 @@ private fun HomeScreenUpdatePill(
                 )
             }
 
-            // Trailing Close (✕) Button that Snoozes for 24 Hours
+            // Trailing close button that snoozes for 24 hours
             IconButton(
                 onClick = onSnooze,
                 modifier = Modifier

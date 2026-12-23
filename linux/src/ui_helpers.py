@@ -90,7 +90,7 @@ def make_page_header(
     leading: list[Gtk.Widget] | None = None,
     subtitle: str = "",
 ) -> tuple[Gtk.Box, Gtk.Label]:
-    """Screenbox & Antigravity-inspired page header strip: bold title + subtitle on left, actions on right."""
+    """Screenbox-inspired page header strip: bold title + subtitle on left, actions on right."""
     bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
     bar.add_css_class("krypton-page-header")
 

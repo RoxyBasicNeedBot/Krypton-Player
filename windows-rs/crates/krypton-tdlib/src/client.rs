@@ -1,9 +1,9 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, RwLock as StdRwLock};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use krypton_core::build_config;
 use krypton_core::telemetry::{capture_anyhow, record_breadcrumb, Level};
@@ -762,7 +762,7 @@ impl TdlibController {
         }
     }
 
-    // ── Auth State Actions ───────────────────────────────────────────────────
+    // Auth State Actions
 
     pub async fn await_ready(&self, timeout: Duration) -> bool {
         if self.is_ready() {
@@ -831,7 +831,7 @@ impl TdlibController {
         Ok(())
     }
 
-    // ── Chats, Saved Messages & Media Discovery ──────────────────────────────
+    // Chats, Saved Messages & Media Discovery
 
     pub async fn get_me(&self) -> Result<Value> {
         let res = self
@@ -1237,7 +1237,7 @@ impl TdlibController {
         Ok(None)
     }
 
-    // ── File Download & Range Control ────────────────────────────────────────
+    // File Download & Range Control
 
     pub async fn get_file(&self, file_id: i32) -> Result<TdlibFile> {
         let val = self
@@ -1353,7 +1353,7 @@ impl TdlibController {
         }
     }
 
-    // ── Streaming Lease Management ───────────────────────────────────────────
+    // Streaming Lease Management
 
     pub fn acquire_streaming_lease(&self, file_id: i32) -> usize {
         self.keep_streaming_download(file_id);
@@ -1462,7 +1462,7 @@ impl TdlibController {
             .unwrap_or(false)
     }
 
-    // ── Concurrent Max-2 Download Manager ────────────────────────────────────
+    // Concurrent Max-2 Download Manager
 
     /// Enqueues a full file download capped at 2 concurrent active transfers via `Semaphore(2)`.
     /// Returns the `task_key` that can be passed to `cancel_full_download`.
@@ -1727,7 +1727,7 @@ impl TdlibController {
         self.publish_diagnostics();
     }
 
-    // ── Non-Blocking Sign Out & Shutdown ─────────────────────────────────────
+    // Non-Blocking Sign Out & Shutdown
 
     /// Logs out of the active Telegram account asynchronously without blocking the UI thread.
     pub fn sign_out(self: &Arc<Self>) {
@@ -1839,7 +1839,7 @@ impl TdlibController {
         self.publish_diagnostics();
     }
 
-    // ── Internal Helpers ─────────────────────────────────────────────────────
+    // Internal Helpers
 
     pub fn optimize_network_for_download(&self, force: bool) {
         let Ok(client_id) = self.current_client_id() else {
@@ -2220,9 +2220,3 @@ pub fn normalize_remote_file_id(remote_file_id: &str) -> String {
         .trim_end_matches('=')
         .to_string()
 }
-
-// Keep unused imports clean if Instant/AtomicUsize aren't used directly elsewhere
-const _KEEP_ALIVE_TYPES: fn() = || {
-    let _ = Instant::now();
-    let _ = AtomicUsize::new(0);
-};

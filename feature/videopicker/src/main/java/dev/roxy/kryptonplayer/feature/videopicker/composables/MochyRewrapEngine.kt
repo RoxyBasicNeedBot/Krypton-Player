@@ -488,9 +488,7 @@ private inline fun DrawScope.rwRollingGlyph(
     translate(left = x) { glyph(1f) }
 }
 
-// =================================================================================================
-// FluidLiquidBackdrop — double-domain warped silk shader (API 33+) + matching Canvas fallback
-// =================================================================================================
+// FluidLiquidBackdrop: double-domain warped silk shader (API 33+) with Canvas fallback
 
 @Immutable
 internal data class RewrapFluidPalette(
@@ -722,9 +720,7 @@ half4 main(float2 fragCoord) {
 }
 """
 
-// =================================================================================================
-// RewrapSky / RewarpBackdrop — slanted 4-tone color wash + streaked panning thumbnails + grain
-// =================================================================================================
+// RewrapSky / RewrapBackdrop: slanted 4-tone color wash, panning thumbnails, and grain
 
 @Immutable
 internal class RewrapTone(
@@ -1108,9 +1104,7 @@ half4 main(float2 fragCoord) {
 }
 """
 
-// =================================================================================================
-// Single-clock chapter timeline with beat gliding & overlap mount ranges
-// =================================================================================================
+// Single-clock chapter timeline with beat gliding and overlap mount ranges
 
 internal enum class RewrapChapter(val durationSec: Float, val beats: FloatArray) {
     INTRO(13.2f, floatArrayOf(1.4f, 6.8f, 10.8f)),

@@ -739,9 +739,7 @@ private fun RewrapShareRow(
     }
 }
 
-// =================================================================================================
-// Backdrop color transitions & panning streaked photos per chapter
-// =================================================================================================
+// Backdrop color transitions and panning streaked photos per chapter
 
 private fun rewrapSkyAt(
     stats: KryptonRecapStats,
@@ -800,9 +798,7 @@ private fun rewrapSkyAt(
     out.settle()
 }
 
-// =================================================================================================
-// Story Chrome (RecapStoryChrome.kt)
-// =================================================================================================
+// Story chrome (RecapStoryChrome.kt)
 
 @Composable
 private fun RewrapProgressBar(
@@ -933,9 +929,7 @@ private fun RewrapRotatePhoneOverlay() {
     }
 }
 
-// =================================================================================================
 // Gestures (tap 22% back / 78% next glide, double-tap pause, hold-to-squeeze share)
-// =================================================================================================
 
 private fun Modifier.rewrapStoryGestures(
     enabled: Boolean,
@@ -991,9 +985,7 @@ private fun Modifier.rewrapStoryGestures(
         )
     }
 
-// =================================================================================================
-// Chapters Host & All 9 Mochy Kinetic Scenes
-// =================================================================================================
+// Chapters host and kinetic scenes
 
 @Composable
 private fun RewrapChaptersHost(
@@ -1027,7 +1019,7 @@ private fun RewrapChaptersHost(
     }
 }
 
-// --- 1. INTRO: Krypton mark + "Rewrap" + giant "2026" -> 4 sliding rows + white "Rewrap" band ---
+// Intro: Krypton mark + "Rewrap" + "2026" -> 4 sliding rows + white "Rewrap" band
 private class RwYearRow(val baseline: Float, val alpha: Float, val start: Float, val speed: Float, val gap: Float, val gap2: Float)
 
 private fun rwYearRows(year: Int): List<RwYearRow> {
@@ -1163,7 +1155,7 @@ private fun RwIntroScene(stats: KryptonRecapStats, m: RewrapMock, seconds: () ->
     }
 }
 
-// --- 2. SMALL_PART ---
+// Small part
 @Composable
 private fun RwSmallPartScene(m: RewrapMock, seconds: () -> Float) {
     val density = LocalDensity.current
@@ -1188,7 +1180,7 @@ private fun RwSmallPartScene(m: RewrapMock, seconds: () -> Float) {
     }
 }
 
-// --- 3. MINUTES: giant sweeping "MINUTES" + rolling odometer + biggest day ---
+// Minutes: sweeping "MINUTES" + rolling odometer + biggest day
 @Composable
 private fun RwMinutesScene(stats: KryptonRecapStats, m: RewrapMock, seconds: () -> Float) {
     val density = LocalDensity.current
@@ -1272,7 +1264,7 @@ private fun RwMinutesScene(stats: KryptonRecapStats, m: RewrapMock, seconds: () 
     }
 }
 
-// --- 4. TOP_FOLDER (Mochy RewarpArtistScene): rising bubble cloud + #1 circle ---
+// Top folder (RewarpArtistScene): rising bubble cloud + #1 circle
 private val RwBubbleSpots = arrayOf(
     floatArrayOf(195f, 22f, 181f), floatArrayOf(40f, 287f, 155f), floatArrayOf(207f, 352f, 181f),
     floatArrayOf(63f, 473f, 155f), floatArrayOf(233f, 643f, 155f), floatArrayOf(55f, 762f, 181f),
@@ -1379,7 +1371,7 @@ private fun RwTopFolderScene(stats: KryptonRecapStats, m: RewrapMock, seconds: (
     }
 }
 
-// --- 5. FOLDER_LIST: winner circle hands off into rank 1 while 2..5 fly on zigzag arc ---
+// Folder list: winner circle hands off into rank 1 while 2..5 fly on zigzag arc
 @Composable
 private fun RwFolderListScene(stats: KryptonRecapStats, m: RewrapMock, seconds: () -> Float) {
     val density = LocalDensity.current
@@ -1443,7 +1435,7 @@ private fun RwFolderListScene(stats: KryptonRecapStats, m: RewrapMock, seconds: 
     }
 }
 
-// --- 6. VIDEOS DECK (Mochy RewarpSongsScene) ---
+// Videos deck (RewarpSongsScene)
 private val RwDeckOrder = intArrayOf(4, 3, -2, 2, -1, 1, 0)
 private fun rwDeckIdx(j: Int): Int = when (j) { 0 -> 0; -1 -> 1; 1 -> 2; -2 -> 3; 2 -> 4; 3 -> 5; else -> 6 }
 private fun rwDeckDrift(pace: Float, s: Float): Float {
@@ -1528,7 +1520,7 @@ private fun RwVideosDeckScene(stats: KryptonRecapStats, m: RewrapMock, seconds: 
     }
 }
 
-// --- 7. TOP_VIDEO (Mochy RewarpTopSongScene) ---
+// Top video (RewarpTopSongScene)
 @Composable
 private fun RwTopVideoScene(stats: KryptonRecapStats, m: RewrapMock, seconds: () -> Float) {
     val hero = stats.topVideo ?: return
@@ -1597,7 +1589,7 @@ private fun RwTopVideoScene(stats: KryptonRecapStats, m: RewrapMock, seconds: ()
     }
 }
 
-// --- 8. RHYTHM REEL (Mochy RewarpGenreScene): vertical mood reel + 8 orbiting covers + 4-card stack ---
+// Rhythm reel (RewarpGenreScene): vertical mood reel + 8 orbiting covers + 4-card stack
 private val RwGenreStack = arrayOf(floatArrayOf(-22f, 135f), floatArrayOf(55f, 197f), floatArrayOf(181f, 292f), floatArrayOf(288f, 405f))
 
 @Composable
@@ -1683,7 +1675,7 @@ private fun RwRhythmReelScene(stats: KryptonRecapStats, m: RewrapMock, seconds: 
     }
 }
 
-// --- 9. OUTRO: "See you next year" + "hold to share..." + giant drifting year ---
+// Outro: "See you next year" + "hold to share..." + drifting year
 @Composable
 private fun RwOutroScene(stats: KryptonRecapStats, m: RewrapMock, seconds: () -> Float) {
     val density = LocalDensity.current

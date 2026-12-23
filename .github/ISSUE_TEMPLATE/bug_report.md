@@ -23,10 +23,10 @@ A clear and concise description of what you expected to happen.
 **Screenshots**
 If applicable, add screenshots to help explain your problem.
 
-**Device info (please complete the following information):**
- - Device: [e.g. Google Pixel 3]
- - Android version: [e.g. 12]
- - App version: [e.g. v0.1.1 (2)]
+**Environment (please complete the following information):**
+ - Platform: [Android / Windows x64 / Linux]
+ - Device / OS version: [e.g. Pixel 8 / Android 15, Windows 11, Ubuntu 24.04]
+ - App version: [e.g. v0.16.143]
 
 **Additional context**
 Add any other context about the problem here.

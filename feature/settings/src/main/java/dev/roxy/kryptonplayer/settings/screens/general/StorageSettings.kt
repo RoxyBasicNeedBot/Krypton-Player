@@ -166,6 +166,13 @@ class StorageSettingsViewModel @Inject constructor(
         }
     }
 
+    fun clearMetadataCache(onDone: () -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            telegramCacheManager.clearMetadataCache()
+            withContext(Dispatchers.Main) { onDone() }
+        }
+    }
+
     fun clearAllCache(onDone: () -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
             telegramCacheManager.clearAll()
@@ -324,28 +331,6 @@ fun StorageSettingsScreen(
         }
         Spacer(modifier = Modifier.height(14.dp))
 
-        MochyStorageCard(
-            modifier = Modifier.mochyHighlightTarget("storage_cache", cornerRadius = 24.dp),
-        ) {
-            StorageStepControl(
-                iconRes = SettingsR.drawable.mochy10_cached,
-                title = "Maximum cache size",
-                labels = MaxCacheLabels,
-                selectedIndex = preferences.maxCacheSizeIndex,
-                onIndexChange = viewModel::updateMaxCacheSizeIndex,
-            )
-            Spacer(modifier = Modifier.height(18.dp))
-            HorizontalDivider(thickness = 0.6.dp, color = Color.White.copy(alpha = 0.08f))
-            Spacer(modifier = Modifier.height(18.dp))
-            StorageStepControl(
-                iconRes = SettingsR.drawable.mochy10_history,
-                title = "Keep unused media",
-                labels = KeepMediaLabels,
-                selectedIndex = preferences.keepMediaIndex,
-                onIndexChange = viewModel::updateKeepMediaIndex,
-            )
-        }
-
         Spacer(modifier = Modifier.height(12.dp))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             MochyStorageActionButton(
@@ -396,52 +381,6 @@ fun StorageSettingsScreen(
                 onClick = { showClearBottomSheet = true },
             )
         }
-
-        // 4. Save to Gallery & Auto-download (exact Mochy grouped rows)
-        Spacer(modifier = Modifier.height(26.dp))
-        MochySettingsSection(
-            title = "Save to gallery",
-            items = listOf(
-                mochySwitchEntry(
-                    key = "Save videos",
-                    title = "Save videos to gallery",
-                    description = "Copy downloaded videos into Movies/KryptonPlayer",
-                    iconRes = SettingsR.drawable.mochy10_sd_card,
-                    checked = preferences.autoSaveVideosToGallery,
-                    onCheckedChange = viewModel::updateAutoSaveVideos,
-                ),
-                mochySwitchEntry(
-                    key = "Save photos",
-                    title = "Save photos to gallery",
-                    description = "Copy downloaded photos into Pictures/KryptonPlayer",
-                    iconRes = SettingsR.drawable.mochy10_insert_photo,
-                    checked = preferences.autoSavePhotosToGallery,
-                    onCheckedChange = viewModel::updateAutoSavePhotos,
-                ),
-            ),
-        )
-
-        MochySettingsSection(
-            title = "Automatic downloads",
-            items = listOf(
-                mochySwitchEntry(
-                    key = "Wi-Fi auto download",
-                    title = "When connected to Wi-Fi",
-                    description = "Pre-fetch media metadata and previews on Wi-Fi",
-                    iconRes = SettingsR.drawable.mochy10_download,
-                    checked = preferences.autoDownloadWifi,
-                    onCheckedChange = viewModel::updateAutoDownloadWifi,
-                ),
-                mochySwitchEntry(
-                    key = "Mobile data auto download",
-                    title = "When using mobile data",
-                    description = "Allow automatic pre-fetching over cellular networks",
-                    iconRes = SettingsR.drawable.mochy10_smartphone,
-                    checked = preferences.autoDownloadMobileData,
-                    onCheckedChange = viewModel::updateAutoDownloadMobile,
-                ),
-            ),
-        )
     }
 
     if (showClearBottomSheet) {
@@ -454,7 +393,7 @@ fun StorageSettingsScreen(
                 coroutineScope.launch(Dispatchers.IO) {
                     if (clearVideos) viewModel.clearVideosCache {}
                     if (clearPhotos) viewModel.clearThumbnailsCache {}
-                    if (clearMetadata) viewModel.clearAllCache {}
+                    if (clearMetadata) viewModel.clearMetadataCache {}
                     withContext(Dispatchers.Main) {
                         Toast.makeText(context, "Selected cache cleared", Toast.LENGTH_SHORT).show()
                         refreshSizes()

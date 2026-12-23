@@ -596,7 +596,7 @@ pub fn run_self_delete_helper(target_dir: &Path) {
     }
 }
 
-// ── Windows Registry & COM IShellLinkW Helpers ───────────────────────────────
+// Windows Registry & COM IShellLinkW Helpers
 
 #[cfg(windows)]
 fn to_wide(s: &str) -> Vec<u16> {

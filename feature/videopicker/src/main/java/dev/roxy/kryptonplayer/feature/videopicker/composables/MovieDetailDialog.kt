@@ -845,7 +845,7 @@ fun MovieDetailDialog(
                             .fillMaxSize()
                             .background(Color(0xFF0E0F14))
                     ) {
-                        // ── 1. Blurred Ambient Aura Backdrop (Screenshot 2) ───────────────────
+                        // Blurred ambient aura backdrop
                         val ambientModel = backdropUrl ?: posterUrl
                         if (ambientModel != null) {
                             Box(
@@ -880,7 +880,7 @@ fun MovieDetailDialog(
                             }
                         }
 
-                        // ── 2. Scrollable Content ──────────────────────────────────────────────
+                        // Scrollable content
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -988,7 +988,7 @@ fun MovieDetailDialog(
 
                             Spacer(modifier = Modifier.height(8.dp))
 
-                            // ── 3. Centered Squircle Poster Card with Play Badge (Screenshot 2) ─────────
+                            // Centered squircle poster card with play badge
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalAlignment = Alignment.CenterHorizontally
@@ -1045,7 +1045,7 @@ fun MovieDetailDialog(
                                             }
                                         }
 
-                                        // Play Badge Overlay at bottom-right of poster (Screenshot 2)
+                                        // Play badge overlay at bottom-right of poster
                                         Box(
                                             modifier = Modifier
                                                 .align(Alignment.BottomEnd)
@@ -1078,7 +1078,7 @@ fun MovieDetailDialog(
 
                                 Spacer(modifier = Modifier.height(14.dp))
 
-                                // ── Studio / Network Branding Pill (Above Title) ───────────────
+                                // Studio / network branding pill above title
                                 val primaryStudio = data.studios.firstOrNull { !it.logo_path.isNullOrBlank() }
                                     ?: data.networks.firstOrNull { !it.logo_path.isNullOrBlank() }
                                 if (primaryStudio != null) {
@@ -1108,7 +1108,7 @@ fun MovieDetailDialog(
                                     }
                                 }
 
-                                // ── Official Movie / Show Title Logo (TMDB or Fanart.tv ClearLogo) or Text Title ──
+                                // Official title logo (TMDB or Fanart.tv ClearLogo) or text title
                                 val titleLogoUrl = remember(data.logoPath, mediaStills) {
                                     data.logoPath?.let { dev.roxy.kryptonplayer.core.data.network.NetworkConfig.tmdbImageUrl("w500", it) }
                                         ?: mediaStills.firstOrNull { it.source == StillSource.FANART && it.mediaKind == "logo" }?.fullUrl
@@ -1143,7 +1143,7 @@ fun MovieDetailDialog(
                                     )
                                 }
 
-                                // ── Studio Logos Row (Top Studios & Networks Strip) ────────────
+                                // Studio logos row
                                 val studioLogos = (data.studios + data.networks).filter { !it.logo_path.isNullOrBlank() }.distinctBy { it.id }
                                 if (studioLogos.size > 1) {
                                     Spacer(modifier = Modifier.height(4.dp))
@@ -1360,7 +1360,7 @@ fun MovieDetailDialog(
 
                                 Spacer(modifier = Modifier.height(14.dp))
 
-                                // ── 4. Multi-Source Ratings Badges Row (TMDB + Real IMDb + Metascore) ──────────
+                                // Multi-source ratings badges row (TMDB, IMDb, Metascore)
                                 TmdbMultiRatingsRow(
                                     rating = data.rating,
                                     imdbRating = data.imdbRating,
@@ -1371,7 +1371,7 @@ fun MovieDetailDialog(
 
                                 Spacer(modifier = Modifier.height(14.dp))
 
-                                // ── 5. Action Pill Capsule (Screenshot 2) ─────────────────────
+                                // Action pill capsule
                                 TmdbActionCapsule(
                                     movieTitle = data.title,
                                     onMoreClick = { showMoreOptionsSheet = true },
@@ -1381,13 +1381,13 @@ fun MovieDetailDialog(
 
                             Spacer(modifier = Modifier.height(24.dp))
 
-                            // ── 6. Tagline, Expandable Overview, & Genre Chips ─────────────────
+                            // Tagline, expandable overview, and genre chips
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 20.dp)
                             ) {
-                                // Tagline (Screenshot 2)
+                                // Tagline
                                 if (!data.tagline.isNullOrBlank()) {
                                     Text(
                                         text = data.tagline,
@@ -1399,7 +1399,7 @@ fun MovieDetailDialog(
                                     Spacer(modifier = Modifier.height(10.dp))
                                 }
 
-                                // Overview with Collapsible MORE / LESS toggle (Screenshot 2)
+                                // Overview with collapsible MORE / LESS toggle
                                 if (!data.overview.isNullOrBlank()) {
                                     var isOverviewExpanded by remember { mutableStateOf(false) }
                                     Text(
@@ -1423,7 +1423,7 @@ fun MovieDetailDialog(
                                     Spacer(modifier = Modifier.height(16.dp))
                                 }
 
-                                // Genre Chips Row (Screenshot 2)
+                                // Genre chips row
                                 if (data.genres.isNotEmpty()) {
                                     LazyRow(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1608,7 +1608,7 @@ fun MovieDetailDialog(
                                     Spacer(modifier = Modifier.height(24.dp))
                                 }
 
-                                // ── 7. Information Section (Screenshot 3) ──────────────────────
+                                // Information section
                                 TmdbInformationSection(
                                     runtime = data.runtime,
                                     status = data.status,
@@ -1626,7 +1626,7 @@ fun MovieDetailDialog(
 
                                 Spacer(modifier = Modifier.height(28.dp))
 
-                                // ── 8. Cast & Crew Section (Screenshot 4) ──────────────────────
+                                // Cast and crew section
                                 TmdbCastAndCrewSection(
                                     cast = data.cast,
                                     crew = data.crew,
@@ -1636,7 +1636,7 @@ fun MovieDetailDialog(
                                     }
                                 )
 
-                                // ── IMDb Awards, Critic Reviews & Parents' Guide ────────────────
+                                // IMDb awards, critic reviews, and parents' guide
                                 if (data.isLoadingImdbExtras) {
                                     Spacer(modifier = Modifier.height(22.dp))
                                     Row(
@@ -1703,7 +1703,7 @@ fun MovieDetailDialog(
 
                                 Spacer(modifier = Modifier.height(28.dp))
 
-                                // ── 9. Related Carousel (Screenshot 4) ─────────────────────────
+                                // Related carousel
                                 val relatedList = data.similar.ifEmpty { data.recommendations }
                                 if (relatedList.isNotEmpty()) {
                                     TmdbExploreItemsCarousel(
@@ -1714,7 +1714,7 @@ fun MovieDetailDialog(
                                     Spacer(modifier = Modifier.height(28.dp))
                                 }
 
-                                // ── 10. Recommended Carousel (Screenshot 5) ───────────────────
+                                // Recommended carousel
                                 val recommendedList = data.recommendations.ifEmpty { data.similar }
                                 if (recommendedList.isNotEmpty()) {
                                     TmdbExploreItemsCarousel(
@@ -1725,7 +1725,7 @@ fun MovieDetailDialog(
                                     Spacer(modifier = Modifier.height(28.dp))
                                 }
 
-                                // ── 11. Media Section ───────────────────────────────────────────
+                                // Media section
                                 TmdbMediaSection(
                                     postersCount = posterStills.size.coerceAtLeast(1),
                                     backdropsCount = backdropStills.size.coerceAtLeast(1),

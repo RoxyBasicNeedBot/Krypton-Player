@@ -62,7 +62,8 @@ fun ControlsTopView(
     onDecoderClick: () -> Unit = {},
     showLikeButton: Boolean = true,
     isLiked: Boolean = false,
-    onToggleLike: () -> Unit = {}
+    onToggleLike: () -> Unit = {},
+    showBatteryClockOverlay: Boolean = true,
 ) {
     val systemBarsPadding = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
 
@@ -151,6 +152,10 @@ fun ControlsTopView(
                     isPlaying = true
                 )
             }
+        }
+
+        if (showBatteryClockOverlay) {
+            BatteryAndClockOverlay()
         }
 
         // Lottie Heart Like Button (Top Bar)

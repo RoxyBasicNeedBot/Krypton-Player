@@ -56,6 +56,14 @@ impl TdJsonLibrary {
                 push_unique(exe_dir.join("resources"));
                 push_unique(exe_dir.join("resources").join("tdlib"));
                 push_unique(exe_dir.join("resources").join("windows-x64"));
+                #[cfg(unix)]
+                {
+                    push_unique(exe_dir.join("linux-x64"));
+                    push_unique(exe_dir.join("lib"));
+                    if let Some(parent) = exe_dir.parent() {
+                        push_unique(parent.join("lib"));
+                    }
+                }
                 push_unique(exe_dir.join("bin"));
             }
         }
@@ -66,6 +74,8 @@ impl TdJsonLibrary {
             push_unique(cwd.join("resources"));
             push_unique(cwd.join("resources").join("tdlib"));
             push_unique(cwd.join("resources").join("windows-x64"));
+            #[cfg(unix)]
+            push_unique(cwd.join("resources").join("linux-x64"));
         }
 
         if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
@@ -75,6 +85,29 @@ impl TdJsonLibrary {
                 push_unique(base.join("tdlib"));
                 push_unique(base.join("bin"));
             }
+        }
+
+        #[cfg(target_os = "linux")]
+        {
+            if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
+                if !xdg.trim().is_empty() {
+                    push_unique(PathBuf::from(xdg.trim()).join("KryptonPlayer").join("tdlib"));
+                }
+            } else if let Ok(home) = std::env::var("HOME") {
+                if !home.trim().is_empty() {
+                    push_unique(
+                        PathBuf::from(home.trim())
+                            .join(".local")
+                            .join("share")
+                            .join("KryptonPlayer")
+                            .join("tdlib"),
+                    );
+                }
+            }
+            push_unique(PathBuf::from("/usr/lib/x86_64-linux-gnu"));
+            push_unique(PathBuf::from("/usr/lib64"));
+            push_unique(PathBuf::from("/usr/lib"));
+            push_unique(PathBuf::from("/app/lib"));
         }
 
         dirs.into_iter().filter(|d| d.is_dir()).collect()

@@ -26,7 +26,7 @@ object SocialStreamParsers {
     const val TWITCH_PUBLIC_CLIENT_ID = "kimne78kx3ncx6brgo4mv6wki5h1ko"
     const val KRYPTON_API_UA = "KryptonPlayer/1.0 (+https://github.com/RoxyBasicNeedBot/Krypton-Player)"
 
-    // ---------- X / Twitter (BetterTwitFix / FixTweet / MoonGetter twdown.net) ----------
+    // X / Twitter (BetterTwitFix / FixTweet / MoonGetter twdown.net)
 
     data class TwitterStatusRef(val user: String, val statusId: String)
 
@@ -189,7 +189,7 @@ object SocialStreamParsers {
         }
     }
 
-    // ---------- TikTok (TikWM / SSSTik) ----------
+    // TikTok (TikWM / SSSTik)
 
     fun parseTikWmJson(jsonBody: String, originalUrl: String): ResolvedStreamResult {
         val root = parseJsonObject(jsonBody)
@@ -272,7 +272,7 @@ object SocialStreamParsers {
         }
     }
 
-    // ---------- Facebook (ResolveURL embed / MoonGetter fdown.net) ----------
+    // Facebook (ResolveURL embed / MoonGetter fdown.net)
 
     fun extractFacebookVideoId(url: String): String? {
         val patterns = listOf(
@@ -356,7 +356,7 @@ object SocialStreamParsers {
         }
     }
 
-    // ---------- Dailymotion (ResolveURL metadata JSON) ----------
+    // Dailymotion (ResolveURL metadata JSON)
 
     fun extractDailymotionVideoId(url: String): String? {
         val patterns = listOf(
@@ -423,7 +423,7 @@ object SocialStreamParsers {
         }
     }
 
-    // ---------- Vimeo (ResolveURL playerConfig / player config JSON) ----------
+    // Vimeo (ResolveURL playerConfig / player config JSON)
 
     data class VimeoTarget(val id: String, val unlistedHash: String? = null)
 
@@ -522,7 +522,7 @@ object SocialStreamParsers {
         }
     }
 
-    // ---------- Twitch (Official public GQL PlaybackAccessToken -> Usher HLS / Clip MP4) ----------
+    // Twitch (Official public GQL PlaybackAccessToken -> Usher HLS / Clip MP4)
 
     sealed interface TwitchTarget {
         data class Live(val channel: String) : TwitchTarget
@@ -647,7 +647,7 @@ object SocialStreamParsers {
         }
     }
 
-    // ---------- Bilibili (Public pagelist + HTML5 playurl JSON) ----------
+    // Bilibili (Public pagelist + HTML5 playurl JSON)
 
     data class BilibiliVideoId(val bvid: String? = null, val aid: String? = null)
 
@@ -728,7 +728,7 @@ object SocialStreamParsers {
         }
     }
 
-    // ---------- Reddit (RapidSave / Reddit .json / v.redd.it HLS) ----------
+    // Reddit (RapidSave / Reddit .json / v.redd.it HLS)
 
     fun buildRedditJsonUrl(url: String): String? {
         val clean = url.substringBefore("?").substringBefore("#").trimEnd('/')
@@ -805,7 +805,7 @@ object SocialStreamParsers {
         )
     }
 
-    // ---------- Instagram (Embed captioned / video_versions / og:video) ----------
+    // Instagram (Embed captioned / video_versions / og:video)
 
     fun extractInstagramShortcode(url: String): String? =
         Regex("""instagram\.com/(?:reel|reels|p|tv)/([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE)
@@ -854,7 +854,7 @@ object SocialStreamParsers {
         }
     }
 
-    // ---------- Streamable (Public API JSON / ResolveURL videoObject) ----------
+    // Streamable (Public API JSON / ResolveURL videoObject)
 
     fun extractStreamableId(url: String): String? =
         Regex("""streamable\.com/(?:[se]/)?([A-Za-z0-9]+)""", RegexOption.IGNORE_CASE)
@@ -904,7 +904,7 @@ object SocialStreamParsers {
         }
     }
 
-    // ---------- Helpers ----------
+    // Helpers
 
     private fun parseJsonObject(raw: String): JsonObject? =
         runCatching { JsonParser.parseString(raw).asJsonObject }.getOrNull()

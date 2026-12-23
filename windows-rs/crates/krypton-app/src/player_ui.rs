@@ -243,7 +243,11 @@ fn paint_video_canvas(
             ui.painter().text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
-                "libmpv renderer unavailable — check libmpv-2.dll beside Krypton Player.exe",
+                if cfg!(windows) {
+                    "libmpv renderer unavailable — check libmpv-2.dll beside Krypton Player.exe"
+                } else {
+                    "libmpv renderer unavailable — install libmpv (libmpv.so.2) or place it in lib/"
+                },
                 egui::FontId::proportional(15.0),
                 Color32::from_gray(180),
             );
