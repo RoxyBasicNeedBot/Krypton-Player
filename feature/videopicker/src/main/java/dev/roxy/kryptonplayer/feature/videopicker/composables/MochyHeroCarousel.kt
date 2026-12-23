@@ -34,6 +34,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -70,9 +71,11 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -121,12 +124,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
 import androidx.core.net.toUri
@@ -238,7 +243,7 @@ private sealed interface HeroCard {
     data object Rewrap : HeroCard
 }
 
-private enum class HeroPillKind { Play, Roll, Rolling, Summon, Random, Picking, Rewrap }
+private enum class HeroPillKind { Play, Roll, Rolling, Summon, Random, Picking, Rewrap, Share }
 
 /** Exact Mochy GachaSounds: dry wooden tick per cover and chime on winner using SoundPool. */
 private class GachaSounds(private val context: Context) {
@@ -360,12 +365,15 @@ fun MochyHeroCarousel(
     // Exact Mochi HeroHeightFraction (0.60f of viewport) with bottom tuck into the first Home section.
     val heroHeightDp: Dp = (screenHeight * 0.60f).coerceIn(360.dp, 580.dp) + (topInsetPadding * 0.35f)
 
-    val lastPlayed = remember(videos) {
-        videos.filter { it.lastPlayedAt != null }.maxByOrNull { it.lastPlayedAt?.time ?: 0L }
-            ?: videos.first()
+    val playableVideos = remember(videos) { videos.filter { it.playableUri() != null } }
+    val sourceVideos = if (playableVideos.isNotEmpty()) playableVideos else videos
+
+    val lastPlayed = remember(sourceVideos) {
+        sourceVideos.filter { it.lastPlayedAt != null }.maxByOrNull { it.lastPlayedAt?.time ?: 0L }
+            ?: sourceVideos.first()
     }
-    val quickPicks = remember(videos) {
-        videos.sortedWith(
+    val quickPicks = remember(sourceVideos) {
+        sourceVideos.sortedWith(
             compareByDescending<Video> { it.lastPlayedAt?.time ?: 0L }
                 .thenByDescending { it.playedPercentage.coerceIn(0f, 1f) }
                 .thenByDescending { it.dateModified },
@@ -406,12 +414,13 @@ fun MochyHeroCarousel(
     DisposableEffect(sounds) { onDispose { sounds.release() } }
     var showQuickPicksSheet by remember { mutableStateOf(false) }
     var activeRecapMode by remember { mutableStateOf<RecapStoryMode?>(null) }
+    var showRewrapCardSheet by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
 
-    LaunchedEffect(videos) {
+    LaunchedEffect(sourceVideos) {
         if (gacha.phase != MochyGachaPhase.Idle) return@LaunchedEffect
-        val unique = videos.distinctBy { it.id }
+        val unique = sourceVideos.distinctBy { it.id }
         if (gacha.candidates.isEmpty() || (gacha.candidates.size < GachaCandidates && unique.size > gacha.candidates.size)) {
             gacha.candidates = unique.shuffled().take(GachaCandidates)
         }
@@ -443,7 +452,7 @@ fun MochyHeroCarousel(
             gacha.phase = MochyGachaPhase.Rolling
             sounds.prepare()
             try {
-                gacha.candidates = refreshHiddenCandidates(gacha, videos)
+                gacha.candidates = refreshHiddenCandidates(gacha, sourceVideos)
                 val candidates = gacha.candidates
                 val count = candidates.size
                 val winner = Random.nextInt(count)
@@ -470,6 +479,9 @@ fun MochyHeroCarousel(
                     gacha.burst.animateTo(1f, tween(1100, easing = CubicBezierEasing(0.2f, 0.7f, 0.3f, 1f)))
                     gacha.burst.snapTo(0f)
                 }
+                // Brief beat so user sees "You got <title>", win pop & burst ring before launching player
+                delay(520L)
+                won.playableUri()?.let(onVideoClick)
             } finally {
                 if (gacha.phase == MochyGachaPhase.Rolling) gacha.phase = MochyGachaPhase.Idle
             }
@@ -510,7 +522,7 @@ fun MochyHeroCarousel(
                 sounds = sounds,
                 onVideoClick = { video ->
                     showQuickPicksSheet = false
-                    onVideoClick(video.uriString.toUri())
+                    video.playableUri()?.let(onVideoClick)
                 },
                 onOpenMonthlyRewind = {
                     showQuickPicksSheet = false
@@ -528,8 +540,16 @@ fun MochyHeroCarousel(
         val recapStats = remember(videos, mode) { computeKryptonRecapStats(videos, mode) }
         MochyRecapStoryDialog(
             stats = recapStats,
-            onPlayVideo = { video -> onVideoClick(video.uriString.toUri()) },
+            onPlayVideo = { video -> video.playableUri()?.let(onVideoClick) },
             onDismiss = { activeRecapMode = null },
+        )
+    }
+
+    if (showRewrapCardSheet) {
+        val rewrapStats = remember(videos) { computeKryptonRecapStats(videos, RecapStoryMode.REWRAP_2026) }
+        MochyRewrapCardSheet(
+            stats = rewrapStats,
+            onDismiss = { showRewrapCardSheet = false },
         )
     }
 
@@ -556,7 +576,7 @@ fun MochyHeroCarousel(
                         video = card.video,
                         pageOffset = pageOffsetProvider,
                         wipeCurve = { wipeCurveState.value },
-                        onPlayClick = { onVideoClick(card.video.uriString.toUri()) },
+                        onPlayClick = { card.video.playableUri()?.let(onVideoClick) },
                     )
                 }
                 is HeroCard.Summon -> {
@@ -575,17 +595,18 @@ fun MochyHeroCarousel(
                         onShown = { sounds.prepare() },
                         onRoll = onRoll,
                         onPlayResult = {
-                            gacha.result?.let { onVideoClick(it.uriString.toUri()) }
+                            gacha.result?.playableUri()?.let(onVideoClick)
                         },
                     )
                 }
                 HeroCard.Rewrap -> {
                     RewrapHeroPage(
-                        topVideo = lastPlayed,
+                        covers = quickPicks.take(4).mapNotNull { it.thumbnailModel() },
+                        year = 2026,
                         pageOffset = pageOffsetProvider,
                         wipeCurve = { wipeCurveState.value },
-                        onOpenRewrap = { activeRecapMode = RecapStoryMode.REWRAP_2026 },
-                        onOpenMonthly = { activeRecapMode = RecapStoryMode.MONTHLY },
+                        onView = { activeRecapMode = RecapStoryMode.REWRAP_2026 },
+                        onShare = { showRewrapCardSheet = true },
                     )
                 }
             }
@@ -1181,51 +1202,109 @@ private fun GachaPage(
     }
 }
 
+// Exact Mochy RewrapHero.kt teal-to-peach wash & staircase geometry
+private val RewrapYearBrush = Brush.linearGradient(
+    listOf(Color(0xFFA9E1E6).copy(alpha = 0.92f), Color(0xFFE6B07A).copy(alpha = 0.78f)),
+)
+private val RewrapStairSteps = arrayOf(
+    floatArrayOf(0.90f, 0.23f),
+    floatArrayOf(0.75f, 0.33f),
+    floatArrayOf(0.55f, 0.45f),
+    floatArrayOf(0.38f, 0.58f),
+)
+private const val RewrapStairShare = 0.62f
+
 @Composable
 private fun RewrapHeroPage(
-    topVideo: Video,
+    covers: List<String>,
+    year: Int,
     pageOffset: () -> Float,
     wipeCurve: () -> Float,
-    onOpenRewrap: () -> Unit,
-    onOpenMonthly: () -> Unit,
+    onView: () -> Unit,
+    onShare: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val thumb = remember(topVideo) { topVideo.thumbnailModel() }
-    var tint by remember(thumb) { mutableStateOf(Color(0xFF282834)) }
-    LaunchedEffect(thumb) {
-        if (thumb != null) extractDarkCoverTint(context, thumb)?.let { tint = it }
+    val time = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        var last = -1L
+        while (isActive) {
+            if (abs(pageOffset()) >= 0.999f) {
+                last = -1L
+                snapshotFlow { abs(pageOffset()) < 0.999f }.first { it }
+                continue
+            }
+            withInfiniteAnimationFrameNanos { now ->
+                if (last >= 0L) time.floatValue += ((now - last) / 1_000_000_000f).coerceAtMost(0.05f)
+                last = now
+            }
+        }
     }
-    val topColor by animateColorAsState(
-        targetValue = Color(ColorUtils.blendARGB(tint.toArgb(), android.graphics.Color.BLACK, 0.35f)),
-        animationSpec = tween(700),
-        label = "rewrapHeroTop",
-    )
+    val seconds = { time.floatValue }
+    val density = LocalDensity.current
 
     MochyPageFrame(pageOffset = pageOffset, curve = wipeCurve) {
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClick = onOpenRewrap,
+                    onClick = onView,
                 )
-                .mochyMediaDrift(pageOffset)
-                .drawBehind {
-                    drawRect(Brush.verticalGradient(listOf(topColor, Color(0xFF141418), Color.Black)))
-                },
+                .mochyMediaDrift(pageOffset),
         ) {
-            Text(
-                text = "2026",
-                fontSize = 148.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = (-8).sp,
-                color = Color.White.copy(alpha = 0.08f),
-                maxLines = 1,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = 24.dp, y = 44.dp),
+            val w = maxWidth
+            val h = maxHeight
+            val yearStyle = remember(w) {
+                TextStyle(
+                    fontFamily = RewrapInterFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = with(density) { (w * 0.78f).toSp() },
+                    letterSpacing = (-0.06).em,
+                    brush = RewrapYearBrush,
+                )
+            }
+            RewrapFluidBackdrop(
+                palette = { RewrapFluidPalette.RewrapHero },
+                seconds = seconds,
+                modifier = Modifier.fillMaxSize(),
             )
+            BasicText(
+                text = (year % 100).toString().padStart(2, '0'),
+                style = yearStyle,
+                softWrap = false,
+                overflow = TextOverflow.Visible,
+                modifier = Modifier
+                    .offset(x = -w * 0.07f, y = h * 0.25f - w * 0.2f)
+                    .graphicsLayer {
+                        val t = seconds()
+                        translationX = sin(t * 0.22f) * 6.dp.toPx()
+                        alpha = rwSmoothSeg(t, 0f, 0.9f)
+                    },
+            )
+            val stair = w * RewrapStairShare
+            val shape = remember(stair) { RoundedCornerShape(stair * 0.12f) }
+            val blank = remember { ColorPainter(Color(0xFFD9D9D9)) }
+            RewrapStairSteps.forEachIndexed { k, step ->
+                AsyncImage(
+                    model = covers.getOrNull(k % covers.size.coerceAtLeast(1)),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    placeholder = blank,
+                    error = blank,
+                    fallback = blank,
+                    modifier = Modifier
+                        .offset(x = w * step[0], y = h * step[1])
+                        .requiredSize(stair)
+                        .graphicsLayer {
+                            val t = seconds()
+                            val e = rwSmoothSeg(t, 0.15f + 0.12f * k, 1.15f + 0.12f * k)
+                            alpha = e
+                            translationX = (1f - e) * 40.dp.toPx()
+                            translationY = (1f - e) * 30.dp.toPx() + sin(t * 0.6f + k * 1.1f) * 3.dp.toPx()
+                        }
+                        .clip(shape),
+                )
+            }
         }
 
         MochyHeroScrims()
@@ -1241,13 +1320,7 @@ private fun RewrapHeroPage(
                     .padding(start = HeroContentInset, end = HeroContentInset, bottom = 64.dp),
             ) {
                 Text(
-                    text = "Your cinema story",
-                    style = HeroLabelStyle,
-                    color = HeroLabelColor,
-                    maxLines = 1,
-                )
-                Text(
-                    text = "2026 Rewrap",
+                    text = "Your yearly\nrewrap is here",
                     style = HeroTitleStyle,
                     color = Color.White,
                     maxLines = 2,
@@ -1256,13 +1329,13 @@ private fun RewrapHeroPage(
                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     MochyHeroPill(
                         kind = HeroPillKind.Rewrap,
-                        label = "Open Rewrap",
-                        onClick = onOpenRewrap,
+                        label = "View",
+                        onClick = onView,
                     )
                     MochyHeroPill(
-                        kind = HeroPillKind.Summon,
-                        label = "Monthly",
-                        onClick = onOpenMonthly,
+                        kind = HeroPillKind.Share,
+                        label = "Share",
+                        onClick = onShare,
                     )
                 }
             }
@@ -1554,6 +1627,7 @@ private fun MochyHeroPill(
                     .padding(
                         start = when (current) {
                             HeroPillKind.Play, HeroPillKind.Rewrap -> 19.dp
+                            HeroPillKind.Share -> 16.dp
                             HeroPillKind.Summon -> 17.dp
                             HeroPillKind.Roll, HeroPillKind.Rolling, HeroPillKind.Random, HeroPillKind.Picking -> 11.dp
                         },
@@ -1567,6 +1641,15 @@ private fun MochyHeroPill(
                             contentDescription = null,
                             tint = HeroPillContent,
                             modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(7.dp))
+                    }
+                    HeroPillKind.Share -> {
+                        Icon(
+                            imageVector = Icons.Rounded.Share,
+                            contentDescription = null,
+                            tint = HeroPillContent,
+                            modifier = Modifier.size(15.dp),
                         )
                         Spacer(Modifier.width(7.dp))
                     }
@@ -1715,6 +1798,12 @@ private fun <S> AnimatedContentTransitionScope<S>.heroLabelSwap(): ContentTransf
     (slideInVertically(spring(dampingRatio = 0.8f, stiffness = 420f)) { it / 3 } + fadeIn(tween(220)))
         .togetherWith(slideOutVertically(tween(160)) { -it / 3 } + fadeOut(tween(140)))
         .using(SizeTransform(clip = false))
+
+private fun Video.playableUri(): Uri? {
+    uriString.takeIf { it.isNotBlank() }?.let { return runCatching { it.toUri() }.getOrNull() }
+    path.takeIf { it.isNotBlank() }?.let { return Uri.fromFile(File(it)) }
+    return null
+}
 
 private fun Video.thumbnailModel(): String? =
     artworkUri?.takeIf { it.isNotBlank() }
