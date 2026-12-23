@@ -192,45 +192,350 @@ object MoonGetterParsers {
 
     // ---------- VK Video ----------
 
+    data class VkVideoRef(
+        val ownerId: String,
+        val videoId: String,
+        val hash: String? = null,
+        val listId: String? = null,
+    )
+
+    data class VkParsedPayload(
+        val title: String? = null,
+        val thumbnailUrl: String? = null,
+        val sources: List<ResolvedStreamSource> = emptyList(),
+        val subtitles: List<ResolvedSubtitleTrack> = emptyList(),
+        val errorMessage: String? = null,
+        val loginRequired: Boolean = false,
+        val challengeDetected: Boolean = false,
+    )
+
+    private val VK_EMBED_OID_REGEX = Regex("""[?&]oid=(-?\d+)""")
+    private val VK_EMBED_ID_REGEX = Regex("""[?&]id=(\d+)""")
+    private val VK_VIDEO_PAIR_REGEX = Regex("""(?:video|clip)(-?\d+)_(\d+)""")
+    private val VK_HASH_REGEX = Regex("""[?&]hash=([A-Za-z0-9_-]+)""")
+    private val VK_LIST_REGEX = Regex("""[?&]list=([A-Za-z0-9_-]+)""")
+    private val VK_GUEST_TOKEN_REGEX = Regex(""""access_token"\s*:\s*"([^"]+)"""")
+    private val VK_ANON_TOKEN_REGEX = Regex("""anonym\.eyJ[\w.\-]+""")
+    private val VK_HTML_TAG_REGEX = Regex("""<[^>]+>""")
+
+    fun extractVkVideoRef(url: String): VkVideoRef? {
+        val hash = VK_HASH_REGEX.find(url)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+        val listId = VK_LIST_REGEX.find(url)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+        if ("video_ext.php" in url) {
+            val oid = VK_EMBED_OID_REGEX.find(url)?.groupValues?.getOrNull(1)
+            val id = VK_EMBED_ID_REGEX.find(url)?.groupValues?.getOrNull(1)
+            if (!oid.isNullOrBlank() && !id.isNullOrBlank()) {
+                return VkVideoRef(ownerId = oid, videoId = id, hash = hash, listId = listId)
+            }
+        }
+        val m = VK_VIDEO_PAIR_REGEX.find(url) ?: return null
+        return VkVideoRef(
+            ownerId = m.groupValues[1],
+            videoId = m.groupValues[2],
+            hash = hash,
+            listId = listId,
+        )
+    }
+
     fun normalizeVkEmbedUrl(url: String): String {
         if ("video_ext.php" in url) return url
-        val m = Regex("""video(-?\d+)_(\d+)""").find(url) ?: return url
-        val oid = m.groupValues[1]
-        val id = m.groupValues[2]
-        return "https://vk.com/video_ext.php?oid=$oid&id=$id"
+        val ref = extractVkVideoRef(url) ?: return url
+        return buildString {
+            append("https://vk.com/video_ext.php?oid=${ref.ownerId}&id=${ref.videoId}")
+            if (!ref.hash.isNullOrBlank()) append("&hash=${ref.hash}")
+        }
     }
+
+    fun isVkChallengeResponse(body: String, finalUrl: String = ""): Boolean {
+        val lowerUrl = finalUrl.lowercase()
+        if ("/challenge.html" in lowerUrl || "/429.html" in lowerUrl) return true
+        return "hash429" in body || "challenge.html" in body
+    }
+
+    fun extractVkGuestAccessToken(html: String): String? =
+        VK_GUEST_TOKEN_REGEX.find(html)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+            ?: VK_ANON_TOKEN_REGEX.find(html)?.value?.takeIf { it.isNotBlank() }
+
+    private fun cleanVkUrl(raw: String): String {
+        val unescaped = raw
+            .replace("\\/", "/")
+            .replace("\\u0026", "&")
+            .replace("\\u003d", "=")
+            .replace("\\u003a", ":")
+            .replace("\\u003f", "?")
+            .replace("\\u002f", "/")
+            .replace("&amp;", "&")
+            .replace("&quot;", "\"")
+            .trim()
+        return when {
+            unescaped.startsWith("//") -> "https:$unescaped"
+            else -> unescaped
+        }
+    }
+
+    private fun addVkSourceFromEntry(
+        key: String,
+        rawUrl: String,
+        headers: Map<String, String>,
+        out: MutableList<Pair<Int, ResolvedStreamSource>>,
+    ) {
+        val cleanUrl = cleanVkUrl(rawUrl)
+        if (!cleanUrl.startsWith("http://", ignoreCase = true) && !cleanUrl.startsWith("https://", ignoreCase = true)) {
+            return
+        }
+        val lowerKey = key.lowercase()
+        val lowerUrl = cleanUrl.lowercase()
+        if (lowerKey == "hls_live_playback" || lowerKey == "dash_live_playback" || lowerKey == "dash_uni") return
+        val heightMatch = Regex("""^(?:url|cache|mp4_)(\d+)$""").find(lowerKey)
+        if (heightMatch != null) {
+            val q = heightMatch.groupValues[1].toIntOrNull() ?: 0
+            out.add(
+                q to ResolvedStreamSource(
+                    url = cleanUrl,
+                    label = if (q > 0) "VK ${q}p" else "VK MP4",
+                    qualityLabel = if (q > 0) "${q}p" else "MP4",
+                    isHls = ".m3u8" in lowerUrl,
+                    isDash = ".mpd" in lowerUrl,
+                    headers = headers,
+                ),
+            )
+            return
+        }
+        when (lowerKey) {
+            "postlive_mp4", "live_mp4", "extra_data" -> {
+                out.add(
+                    150 to ResolvedStreamSource(
+                        url = cleanUrl,
+                        label = "VK MP4",
+                        qualityLabel = "MP4",
+                        isHls = ".m3u8" in lowerUrl,
+                        isDash = ".mpd" in lowerUrl,
+                        headers = headers,
+                    ),
+                )
+            }
+            "hls_ondemand", "hls", "hls_fmp4", "hls_live" -> {
+                val rank = when (lowerKey) {
+                    "hls_ondemand" -> 100
+                    "hls" -> 99
+                    "hls_fmp4" -> 98
+                    else -> 95
+                }
+                out.add(
+                    rank to ResolvedStreamSource(
+                        url = cleanUrl,
+                        label = "VK HLS Auto",
+                        qualityLabel = "HLS",
+                        isHls = true,
+                        headers = headers,
+                    ),
+                )
+            }
+            "dash_ondemand", "dash_sep", "dash_webm", "dash" -> {
+                val rank = when (lowerKey) {
+                    "dash_ondemand" -> 50
+                    "dash_sep" -> 49
+                    "dash_webm" -> 48
+                    else -> 45
+                }
+                out.add(
+                    rank to ResolvedStreamSource(
+                        url = cleanUrl,
+                        label = "VK DASH Auto",
+                        qualityLabel = "DASH",
+                        isDash = true,
+                        headers = headers,
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun extractVkTitle(obj: JsonObject?): String? {
+        if (obj == null) return null
+        return listOf("md_title", "title")
+            .firstNotNullOfOrNull { key ->
+                obj.get(key)?.takeIf { it.isJsonPrimitive }?.asString?.trim()?.takeIf { it.isNotEmpty() }
+            }
+            ?.let { it.replace(VK_HTML_TAG_REGEX, "").trim() }
+            ?.takeIf { it.isNotEmpty() }
+    }
+
+    private fun extractVkPoster(obj: JsonObject?): String? {
+        if (obj == null) return null
+        for (key in listOf("jpg", "thumb")) {
+            val raw = obj.get(key)?.takeIf { it.isJsonPrimitive }?.asString
+            if (!raw.isNullOrBlank()) {
+                val cleaned = cleanVkUrl(raw)
+                if (cleaned.startsWith("http")) return cleaned
+            }
+        }
+        val imageEl = obj.get("image") ?: return null
+        if (imageEl.isJsonPrimitive) {
+            val cleaned = cleanVkUrl(imageEl.asString)
+            if (cleaned.startsWith("http")) return cleaned
+        } else if (imageEl.isJsonArray) {
+            val best = imageEl.asJsonArray
+                .mapNotNull { el ->
+                    val o = el.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+                    val url = o.get("url")?.takeIf { it.isJsonPrimitive }?.asString ?: return@mapNotNull null
+                    val width = o.get("width")?.takeIf { it.isJsonPrimitive }?.runCatching { asInt }?.getOrNull() ?: 0
+                    width to cleanVkUrl(url)
+                }
+                .filter { it.second.startsWith("http") }
+                .maxByOrNull { it.first }
+            if (best != null) return best.second
+        }
+        return null
+    }
+
+    fun parseVkAlVideoJson(
+        rawBody: String,
+        headers: Map<String, String>,
+    ): VkParsedPayload {
+        if (isVkChallengeResponse(rawBody)) {
+            return VkParsedPayload(
+                challengeDetected = true,
+                errorMessage = "VK Video returned an anti-bot/rate-limit challenge for this network",
+            )
+        }
+        val start = rawBody.indexOf('{')
+        if (start < 0) return VkParsedPayload()
+        val root = runCatching { JsonParser.parseString(rawBody.substring(start)).asJsonObject }.getOrNull()
+            ?: return VkParsedPayload()
+        val payloadArr = root.getAsJsonArray("payload") ?: return VkParsedPayload()
+        if (payloadArr.size() < 2) return VkParsedPayload()
+
+        val code = payloadArr.get(0)?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+        val inner = payloadArr.get(1)?.takeIf { it.isJsonArray }?.asJsonArray
+        if (code != "0") {
+            return when (code) {
+                "3" -> VkParsedPayload(
+                    loginRequired = true,
+                    errorMessage = "VK Video requires signing in to watch this video",
+                )
+                "8" -> {
+                    val rawMsg = inner?.getOrNull(0)?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+                    val cleanedMsg = rawMsg.trim('"').replace(VK_HTML_TAG_REGEX, " ")
+                        .replace(Regex("""\s+"""), " ").trim()
+                    VkParsedPayload(
+                        errorMessage = cleanedMsg.ifBlank { "VK Video is unavailable or removed" },
+                    )
+                }
+                else -> VkParsedPayload(
+                    errorMessage = "VK Video refused the request (code=$code)",
+                )
+            }
+        }
+        if (inner == null || inner.size() == 0) return VkParsedPayload()
+
+        var opts: JsonObject? = null
+        for (i in inner.size() - 1 downTo 0) {
+            val candidate = inner.get(i)?.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+            if (candidate.has("player") || candidate.has("mvData") || candidate.has("player_unavailable")) {
+                opts = candidate
+                break
+            }
+        }
+        if (opts == null) return VkParsedPayload()
+        val unavailablePrim = opts.get("player_unavailable")?.takeIf { it.isJsonPrimitive }?.asJsonPrimitive
+        if (unavailablePrim != null && (
+                (unavailablePrim.isBoolean && unavailablePrim.asBoolean) ||
+                    (unavailablePrim.isNumber && unavailablePrim.asInt == 1)
+                )
+        ) {
+            return VkParsedPayload(errorMessage = "VK Video player is unavailable for this item")
+        }
+
+        val params = opts.getAsJsonObject("player")
+            ?.getAsJsonArray("params")
+            ?.takeIf { it.size() > 0 }
+            ?.get(0)
+            ?.takeIf { it.isJsonObject }
+            ?.asJsonObject
+            ?: return VkParsedPayload()
+        val mvData = opts.getAsJsonObject("mvData")
+
+        val sources = mutableListOf<Pair<Int, ResolvedStreamSource>>()
+        params.entrySet().forEach { (key, value) ->
+            if (value.isJsonPrimitive && value.asJsonPrimitive.isString) {
+                addVkSourceFromEntry(key, value.asString, headers, sources)
+            }
+        }
+        val subtitles = params.getAsJsonArray("subs")?.mapNotNull { el ->
+            val subObj = el.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+            val subUrl = subObj.get("url")?.takeIf { it.isJsonPrimitive }?.asString?.let(::cleanVkUrl)
+                ?: return@mapNotNull null
+            if (!subUrl.startsWith("http")) return@mapNotNull null
+            val lang = subObj.get("lang")?.takeIf { it.isJsonPrimitive }?.asString
+            val label = subObj.get("title")?.takeIf { it.isJsonPrimitive }?.asString
+                ?: lang?.uppercase()
+                ?: "Subtitle"
+            ResolvedSubtitleTrack(url = subUrl, label = label, language = lang)
+        }.orEmpty()
+
+        return VkParsedPayload(
+            title = extractVkTitle(params) ?: extractVkTitle(mvData),
+            thumbnailUrl = extractVkPoster(params) ?: extractVkPoster(mvData),
+            sources = sources.sortedByDescending { it.first }.map { it.second }.distinctBy { it.url },
+            subtitles = subtitles,
+        )
+    }
+
+    fun parseVkEmbedApiJson(
+        rawBody: String,
+        headers: Map<String, String>,
+    ): VkParsedPayload {
+        val root = runCatching { JsonParser.parseString(rawBody).asJsonObject }.getOrNull()
+            ?: return VkParsedPayload()
+        val errorMsg = root.getAsJsonObject("error")
+            ?.get("error_msg")
+            ?.takeIf { it.isJsonPrimitive }
+            ?.asString
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        if (errorMsg != null) {
+            return VkParsedPayload(errorMessage = "VK Video: $errorMsg")
+        }
+        val response = root.getAsJsonObject("response") ?: return VkParsedPayload()
+        val video = response.getAsJsonObject("video")
+            ?: response.getAsJsonArray("items")?.takeIf { it.size() > 0 }?.get(0)
+                ?.takeIf { it.isJsonObject }?.asJsonObject
+            ?: return VkParsedPayload()
+
+        val files = video.getAsJsonObject("files") ?: return VkParsedPayload(
+            title = extractVkTitle(video),
+            thumbnailUrl = extractVkPoster(video),
+        )
+        val sources = mutableListOf<Pair<Int, ResolvedStreamSource>>()
+        files.entrySet().forEach { (key, value) ->
+            if (value.isJsonPrimitive && value.asJsonPrimitive.isString) {
+                addVkSourceFromEntry(key, value.asString, headers, sources)
+            }
+        }
+        return VkParsedPayload(
+            title = extractVkTitle(video),
+            thumbnailUrl = extractVkPoster(video),
+            sources = sources.sortedByDescending { it.first }.map { it.second }.distinctBy { it.url },
+        )
+    }
+
+    private fun com.google.gson.JsonArray.getOrNull(index: Int) =
+        if (index in 0 until size()) get(index) else null
 
     fun parseVkHtml(
         html: String,
         headers: Map<String, String>,
     ): List<ResolvedStreamSource> {
         val sources = mutableListOf<Pair<Int, ResolvedStreamSource>>()
-        Regex(""""url(\d+)"\s*:\s*"([^"]+)"""").findAll(html).forEach { m ->
-            val q = m.groupValues[1].toIntOrNull() ?: 0
-            val cleanUrl = m.groupValues[2].replace("\\/", "/").replace("\\u0026", "&").replace("&amp;", "&")
-            if (cleanUrl.startsWith("http")) {
-                sources.add(
-                    q to ResolvedStreamSource(
-                        url = cleanUrl,
-                        label = "VK ${q}p",
-                        qualityLabel = "${q}p",
-                        isHls = ".m3u8" in cleanUrl.lowercase(),
-                        headers = headers,
-                    ),
-                )
-            }
+        Regex(""""((?:url|cache|mp4_)\d+|postlive_mp4|live_mp4)"\s*:\s*"([^"]+)"""").findAll(html).forEach { m ->
+            addVkSourceFromEntry(m.groupValues[1], m.groupValues[2], headers, sources)
         }
-        Regex(""""hls"\s*:\s*"(https?:[^"]+\.m3u8[^"]*)"""").findAll(html).forEach { m ->
-            val cleanUrl = m.groupValues[1].replace("\\/", "/").replace("\\u0026", "&").replace("&amp;", "&")
-            sources.add(
-                10000 to ResolvedStreamSource(
-                    url = cleanUrl,
-                    label = "VK HLS Auto",
-                    qualityLabel = "HLS",
-                    isHls = true,
-                    headers = headers,
-                ),
-            )
+        Regex(""""(hls_ondemand|hls_fmp4|hls_live|hls)"\s*:\s*"((?:https?:|//)[^"]+)"""").findAll(html).forEach { m ->
+            addVkSourceFromEntry(m.groupValues[1], m.groupValues[2], headers, sources)
+        }
+        Regex(""""(dash_ondemand|dash_sep|dash_webm|dash)"\s*:\s*"((?:https?:|//)[^"]+)"""").findAll(html).forEach { m ->
+            addVkSourceFromEntry(m.groupValues[1], m.groupValues[2], headers, sources)
         }
         return sources.sortedByDescending { it.first }
             .map { it.second }

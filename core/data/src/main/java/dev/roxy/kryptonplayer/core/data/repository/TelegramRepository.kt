@@ -86,9 +86,7 @@ class TelegramRepository @Inject constructor(
                     isImage = isImage
                 )
             }
-            if (videos.isNotEmpty()) {
-                telegramCacheManager.saveCloudVideos(videos, token)
-            }
+            telegramCacheManager.saveCloudVideos(videos, token)
             emit(videos)
         } catch (e: Exception) {
             e.printStackTrace()
@@ -148,9 +146,7 @@ class TelegramRepository @Inject constructor(
     suspend fun getChannels(token: String): List<dev.roxy.kryptonplayer.core.data.network.models.ChannelResponse> {
         return try {
             val channels = telegramApi.getChannels(token).channels
-            if (channels.isNotEmpty()) {
-                telegramCacheManager.saveChannels(channels, token)
-            }
+            telegramCacheManager.saveChannels(channels, token)
             channels
         } catch (e: Exception) {
             e.printStackTrace()

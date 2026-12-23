@@ -244,7 +244,8 @@ object StreamHostDetector {
             hostMatches(host, "dropbox.com") -> StreamHostKind.DROPBOX
             hostMatches(host, "archive.org") && ("/details/" in lower || "/embed/" in lower) -> StreamHostKind.ARCHIVE_ORG
             OKRU_HOSTS.any { hostMatches(host, it) } -> StreamHostKind.OKRU
-            VK_HOSTS.any { hostMatches(host, it) } && ("video" in lower) -> StreamHostKind.VK
+            VK_HOSTS.any { hostMatches(host, it) } &&
+                ("video" in lower || "/clip" in lower || "z=clip" in lower || "z=video" in lower) -> StreamHostKind.VK
             hostMatches(host, "my.mail.ru") && "/video/" in lower -> StreamHostKind.MAILRU
             VIDMOLY_HOSTS.any { it in host } -> StreamHostKind.VIDMOLY
             UQLOAD_HOSTS.any { it in host } -> StreamHostKind.UQLOAD

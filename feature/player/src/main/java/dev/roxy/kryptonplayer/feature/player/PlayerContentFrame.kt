@@ -111,6 +111,20 @@ fun PlayerContentFrame(
         mpvViewRef?.applyHdrMode(screenMode, toysProfile)
     }
 
+    LaunchedEffect(
+        snapshot.isInitialized,
+        playerPreferences.preferredSubtitleLanguage,
+        playerPreferences.subtitleFont,
+        playerPreferences.subtitleTextSize,
+        playerPreferences.subtitleTextBold,
+        playerPreferences.subtitleBackground,
+        playerPreferences.applyEmbeddedStyles,
+        playerPreferences.subtitleTextEncoding,
+    ) {
+        if (!PlaybackSession.isInitialized) return@LaunchedEffect
+        MPVView.applySubtitlePreferences(playerPreferences)
+    }
+
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,

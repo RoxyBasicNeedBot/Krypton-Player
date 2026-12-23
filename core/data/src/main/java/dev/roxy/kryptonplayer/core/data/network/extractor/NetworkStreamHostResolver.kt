@@ -1190,31 +1190,191 @@ class NetworkStreamHostResolver private constructor(
         scopedHttp: OkHttpClient,
         allowPrivate: Boolean,
     ): ResolvedStreamResult {
+        val ref = MoonGetterParsers.extractVkVideoRef(url)
         val embedUrl = MoonGetterParsers.normalizeVkEmbedUrl(url)
-        val reqHeaders = mapOf(
-            "User-Agent" to CHROME_UA,
-            "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-            "Origin" to "https://vk.com",
-            "Referer" to "https://vk.com/",
-        )
-        val resp = fetchPage(embedUrl, reqHeaders, scopedHttp, allowPrivate)
         val playHeaders = mapOf(
             "User-Agent" to CHROME_UA,
+            "Accept" to "*/*",
             "Origin" to "https://vk.com",
             "Referer" to "https://vk.com/",
         )
-        val sources = if (resp != null && resp.code in 200..299) {
-            MoonGetterParsers.parseVkHtml(resp.body, playHeaders)
-        } else {
-            emptyList()
+        var diagnostic: String? = null
+        var challengeHit = false
+        var bestTitle: String? = null
+        var bestThumb: String? = null
+        var embedPageBody: String? = null
+        var embedPageChallenged = false
+
+        fun tryAlVideo(): ResolvedStreamResult? {
+            if (ref == null) return null
+            val form = buildMap {
+                put("act", "show")
+                put("al", "1")
+                put("video", "${ref.ownerId}_${ref.videoId}")
+                if (!ref.listId.isNullOrBlank()) put("list", ref.listId)
+            }
+            val alHeaders = mapOf(
+                "User-Agent" to CHROME_UA,
+                "Accept" to "*/*",
+                "Accept-Language" to "en-US,en;q=0.9,ru;q=0.8",
+                "Accept-Encoding" to "identity",
+                "X-Requested-With" to "XMLHttpRequest",
+                "Origin" to "https://vk.com",
+                "Referer" to "https://vk.com/al_video.php",
+            )
+            val alResp = postForm(
+                url = "https://vk.com/al_video.php",
+                params = form,
+                headers = alHeaders,
+                scopedHttp = scopedHttp,
+                allowPrivate = allowPrivate,
+                defaultCharset = runCatching { java.nio.charset.Charset.forName("windows-1251") }.getOrDefault(Charsets.UTF_8),
+            ) ?: return null
+            if (alResp.code == 429 || MoonGetterParsers.isVkChallengeResponse(alResp.body, alResp.finalUrl)) {
+                challengeHit = true
+                diagnostic = "VK Video returned an anti-bot/rate-limit challenge for this network — try again later"
+                return null
+            }
+            if (alResp.code !in 200..299) return null
+            val parsed = MoonGetterParsers.parseVkAlVideoJson(alResp.body, playHeaders)
+            if (parsed.challengeDetected) challengeHit = true
+            if (bestTitle == null) bestTitle = parsed.title
+            if (bestThumb == null) bestThumb = parsed.thumbnailUrl
+            if (parsed.sources.isNotEmpty()) {
+                return ResolvedStreamResult(
+                    originalUrl = url,
+                    hostKind = StreamHostKind.VK,
+                    hostDisplayName = StreamHostKind.VK.displayName,
+                    title = parsed.title,
+                    thumbnailUrl = parsed.thumbnailUrl,
+                    sources = parsed.sources,
+                    subtitles = parsed.subtitles,
+                )
+            }
+            if (parsed.errorMessage != null && diagnostic == null) {
+                diagnostic = parsed.errorMessage
+            }
+            return null
         }
+
+        fun tryEmbedApi(): ResolvedStreamResult? {
+            val reqHeaders = mapOf(
+                "User-Agent" to CHROME_UA,
+                "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                "Accept-Language" to "en-US,en;q=0.9",
+                "Origin" to "https://vk.com",
+                "Referer" to "https://vk.com/",
+            )
+            val resp = fetchPage(embedUrl, reqHeaders, scopedHttp, allowPrivate) ?: return null
+            if (resp.code == 429 || MoonGetterParsers.isVkChallengeResponse(resp.body, resp.finalUrl)) {
+                challengeHit = true
+                embedPageChallenged = true
+                diagnostic = "VK Video returned an anti-bot/rate-limit challenge for this network — try again later"
+                return null
+            }
+            if (resp.code !in 200..299) return null
+            embedPageBody = resp.body
+            if (bestTitle == null) bestTitle = JsUnpacker.extractHtmlTitle(resp.body)
+
+            // Modern VK embed player (Dec 2026): fetch guest access_token from video_ext.php,
+            // then call api.vk.com/method/video.getEmbed?v=5.293.
+            val token = MoonGetterParsers.extractVkGuestAccessToken(resp.body)
+            if (ref != null && !token.isNullOrBlank()) {
+                val apiForm = buildMap {
+                    put("owner_id", ref.ownerId)
+                    put("video_id", ref.videoId)
+                    put("access_token", token)
+                    if (!ref.hash.isNullOrBlank()) put("hash", ref.hash)
+                }
+                val apiResp = postForm(
+                    url = "https://api.vk.com/method/video.getEmbed?v=5.293",
+                    params = apiForm,
+                    headers = playHeaders,
+                    scopedHttp = scopedHttp,
+                    allowPrivate = allowPrivate,
+                )
+                if (apiResp != null && apiResp.code in 200..299) {
+                    val apiParsed = MoonGetterParsers.parseVkEmbedApiJson(apiResp.body, playHeaders)
+                    if (bestTitle == null) bestTitle = apiParsed.title
+                    if (bestThumb == null) bestThumb = apiParsed.thumbnailUrl
+                    if (apiParsed.sources.isNotEmpty()) {
+                        return ResolvedStreamResult(
+                            originalUrl = url,
+                            hostKind = StreamHostKind.VK,
+                            hostDisplayName = StreamHostKind.VK.displayName,
+                            title = apiParsed.title ?: bestTitle,
+                            thumbnailUrl = apiParsed.thumbnailUrl ?: bestThumb,
+                            sources = apiParsed.sources,
+                        )
+                    }
+                    if (apiParsed.errorMessage != null) {
+                        diagnostic = apiParsed.errorMessage
+                    }
+                }
+            }
+            return null
+        }
+
+        // Hashed/unlisted embed links require video.getEmbed (al_video.php does not take hash);
+        // public video & clip links try al_video.php first, then fall back to video.getEmbed.
+        if (ref?.hash != null) {
+            tryEmbedApi()?.let { return it }
+            if (!challengeHit) {
+                tryAlVideo()?.let { return it }
+            }
+        } else {
+            tryAlVideo()?.let { return it }
+            if (!challengeHit) {
+                tryEmbedApi()?.let { return it }
+            }
+        }
+
+        // Legacy HTML fallback on already-fetched embed page
+        embedPageBody?.let { body ->
+            val htmlSources = MoonGetterParsers.parseVkHtml(body, playHeaders)
+            if (htmlSources.isNotEmpty()) {
+                return ResolvedStreamResult(
+                    originalUrl = url,
+                    hostKind = StreamHostKind.VK,
+                    hostDisplayName = StreamHostKind.VK.displayName,
+                    title = bestTitle ?: JsUnpacker.extractHtmlTitle(body),
+                    thumbnailUrl = bestThumb,
+                    sources = htmlSources,
+                )
+            }
+        }
+
+        // Final fallback: direct watch page HTML (only when not rate-limited/challenged)
+        if (!embedPageChallenged && !challengeHit && ref != null) {
+            val watchUrl = "https://vk.com/video${ref.ownerId}_${ref.videoId}"
+            val watchResp = fetchPage(watchUrl, buildHtmlHeaders(watchUrl, "https://vk.com/"), scopedHttp, allowPrivate)
+            if (watchResp != null && watchResp.code in 200..299) {
+                if (MoonGetterParsers.isVkChallengeResponse(watchResp.body, watchResp.finalUrl)) {
+                    diagnostic = "VK Video returned an anti-bot/rate-limit challenge for this network — try again later"
+                } else {
+                    val watchSources = MoonGetterParsers.parseVkHtml(watchResp.body, playHeaders)
+                    if (watchSources.isNotEmpty()) {
+                        return ResolvedStreamResult(
+                            originalUrl = url,
+                            hostKind = StreamHostKind.VK,
+                            hostDisplayName = StreamHostKind.VK.displayName,
+                            title = bestTitle ?: JsUnpacker.extractHtmlTitle(watchResp.body),
+                            thumbnailUrl = bestThumb,
+                            sources = watchSources,
+                        )
+                    }
+                }
+            }
+        }
+
         return ResolvedStreamResult(
             originalUrl = url,
             hostKind = StreamHostKind.VK,
             hostDisplayName = StreamHostKind.VK.displayName,
-            title = resp?.body?.let { JsUnpacker.extractHtmlTitle(it) },
-            sources = sources,
-            diagnosticMessage = if (sources.isEmpty()) "VK Video did not expose playable streams (login-gated or removed)" else null,
+            title = bestTitle,
+            thumbnailUrl = bestThumb,
+            sources = emptyList(),
+            diagnosticMessage = diagnostic ?: "VK Video did not expose playable streams (private, login-gated, or removed)",
         )
     }
 
@@ -2471,6 +2631,7 @@ class NetworkStreamHostResolver private constructor(
         headers: Map<String, String>,
         scopedHttp: OkHttpClient,
         allowPrivate: Boolean,
+        defaultCharset: java.nio.charset.Charset = Charsets.UTF_8,
     ): HttpPageResponse? {
         if (StreamSecurityGuard.inspectRequestUrl(url, blockPrivateNetwork = !allowPrivate).isBlocked) {
             return null
@@ -2483,17 +2644,22 @@ class NetworkStreamHostResolver private constructor(
         return runCatching {
             scopedHttp.newCall(builder.build()).execute().use { resp ->
                 val finalUrl = resp.request.url.toString()
+                val ctHeader = resp.header("Content-Type").orEmpty()
                 if (StreamSecurityGuard.inspectRequestUrl(finalUrl, blockPrivateNetwork = !allowPrivate).isBlocked ||
-                    StreamSecurityGuard.isDangerousPayloadResponse(resp.header("Content-Type"), resp.header("Content-Disposition"), finalUrl)
+                    StreamSecurityGuard.isDangerousPayloadResponse(ctHeader, resp.header("Content-Disposition"), finalUrl)
                 ) {
                     return@use null
                 }
+                val responseCharset = Regex("""charset=([A-Za-z0-9._-]+)""", RegexOption.IGNORE_CASE)
+                    .find(ctHeader)?.groupValues?.getOrNull(1)
+                    ?.let { runCatching { java.nio.charset.Charset.forName(it) }.getOrNull() }
+                    ?: defaultCharset
                 HttpPageResponse(
                     code = resp.code,
                     finalUrl = finalUrl,
-                    body = readBoundedBody(resp.body),
+                    body = readBoundedBody(resp.body, charset = responseCharset),
                     setCookies = resp.headers("Set-Cookie"),
-                    contentType = resp.header("Content-Type").orEmpty(),
+                    contentType = ctHeader,
                 )
             }
         }.getOrNull()
@@ -2532,7 +2698,11 @@ class NetworkStreamHostResolver private constructor(
         }
     }
 
-    private fun readBoundedBody(body: okhttp3.ResponseBody?, maxBytes: Int = MAX_HTML_BYTES): String {
+    private fun readBoundedBody(
+        body: okhttp3.ResponseBody?,
+        maxBytes: Int = MAX_HTML_BYTES,
+        charset: java.nio.charset.Charset = Charsets.UTF_8,
+    ): String {
         if (body == null) return ""
         return runCatching {
             body.byteStream().use { input ->
@@ -2546,7 +2716,7 @@ class NetworkStreamHostResolver private constructor(
                     out.write(buffer, 0, n)
                     total += n
                 }
-                out.toString(Charsets.UTF_8.name())
+                out.toString(charset.name())
             }
         }.getOrDefault("")
     }

@@ -167,7 +167,9 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
                     nativeCoreCreated = true
                     runCatching { MPVLib.setThumbnailJavaVM(appCtx) }
                 }
-                MPVLib.setOptionString("config", "no")
+                // Keep config=yes so libmpv preserves config-dir (mpv/options/path.c clears
+                // global->configdir when config=no), allowing libass to find subfont.ttf / fonts.conf.
+                MPVLib.setOptionString("config", "yes")
                 MPVLib.setOptionString("ytdl", "no")
                 MPVLib.setOptionString("load-scripts", "no")
                 MPVLib.setOptionString("config-dir", configDir)
@@ -176,7 +178,7 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
                 runCatching {
                     MPVLib.setOptionString(
                         "msg-level",
-                        "all=warn,cplayer=info,vo=info,vd=info,ad=info,ffmpeg=warn,demux=info",
+                        "all=warn,cplayer=info,vo=info,vd=info,ad=info,sub=info,ffmpeg=warn,demux=info",
                     )
                 }
                 MPVLib.removeLogObserver(mpvLogObserver)
@@ -368,6 +370,7 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
         val loadOptions = buildList {
             add("pause=yes")
             add("vid=auto")
+            add("sid=auto")
             initialPos?.let { add("start=$it") }
         }.joinToString(",")
 

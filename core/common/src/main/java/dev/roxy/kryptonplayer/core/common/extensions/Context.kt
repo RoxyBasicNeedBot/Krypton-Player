@@ -377,7 +377,7 @@ private fun detectCharsetFromStream(inputStream: InputStream): Charset {
         }
 
         UniversalDetector(null).run {
-            handleData(data, 0, data.size)
+            handleData(data, 0, bytesRead)
             dataEnd()
             Charset.forName(detectedCharset ?: StandardCharsets.UTF_8.name())
         }

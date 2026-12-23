@@ -682,15 +682,29 @@ internal fun TelegramScreen(
         )
     }
 
-    // 2. Security verdict re-checked on every resume
+    // 2. Security verdict re-checked on every resume + refresh counts/recents on return
     var securityVerdict by remember { 
         mutableStateOf(dev.roxy.kryptonplayer.core.common.AppSecurityManager.verifyTelegramCloudAccess(context)) 
     }
+    var hasSeenInitialResume by remember { mutableStateOf(false) }
+    var lastResumeRefreshMs by remember { mutableLongStateOf(0L) }
+    val currentOnRefresh by rememberUpdatedState(onRefresh)
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 securityVerdict = dev.roxy.kryptonplayer.core.common.AppSecurityManager.verifyTelegramCloudAccess(context)
+                if (hasSeenInitialResume) {
+                    viewModel.refreshDownloadedVideos()
+                    val now = System.currentTimeMillis()
+                    if (now - lastResumeRefreshMs >= 10_000L) {
+                        lastResumeRefreshMs = now
+                        currentOnRefresh()
+                    }
+                } else {
+                    hasSeenInitialResume = true
+                    lastResumeRefreshMs = System.currentTimeMillis()
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -823,7 +837,11 @@ internal fun TelegramScreen(
     }
 
     val downloadedKeys by viewModel.downloadedKeys.collectAsState()
+    val playbackProgressMap by viewModel.playbackProgress.collectAsState()
     val activeDownloadTasks by viewModel.activeDownloadTasks.collectAsState()
+    var cachedFullCloudCount by remember { mutableIntStateOf(0) }
+    var cachedFullCloudDownloadedCount by remember { mutableIntStateOf(0) }
+    var cachedFullCloudBytes by remember { mutableLongStateOf(0L) }
     // Keep the last cards above the download bar and floating navigation.
     val listBottomPadding = 24.dp
     val cloudLazyListState = rememberLazyListState()
@@ -1378,11 +1396,23 @@ internal fun TelegramScreen(
                                                     val formattedSubs = remember(selectedChannel.member_count) {
                                                         formatTelegramCountCompact(selectedChannel.member_count)
                                                     }
+                                                    val displayVideoCount = if (channelVideos.isNotEmpty()) {
+                                                        maxOf(selectedChannel.video_count, channelVideos.size)
+                                                    } else {
+                                                        selectedChannel.video_count
+                                                    }
+                                                    val channelHeaderSubtitle = if (displayVideoCount > 0) {
+                                                        "$formattedSubs subscribers • $displayVideoCount ${if (displayVideoCount == 1) "video" else "videos"}"
+                                                    } else {
+                                                        "$formattedSubs subscribers"
+                                                    }
                                                     Text(
-                                                        text = "$formattedSubs subscribers",
+                                                        text = channelHeaderSubtitle,
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        fontSize = 10.sp
+                                                        fontSize = 10.sp,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
                                                     )
                                                 }
                                             }
@@ -1898,12 +1928,18 @@ internal fun TelegramScreen(
             } else {
                 viewModel.likedVideos.collectAsState().value.isNotEmpty() || currentVideos2.isNotEmpty()
             }
+            val resolvedCloudRecent2 = remember(currentVideos2, playbackProgressMap) {
+                resolveTelegramRecentOrContinue(currentVideos2, playbackProgressMap)
+            }
+            val resolvedChannelRecent2 = remember(channelVideos, playbackProgressMap) {
+                resolveTelegramRecentOrContinue(channelVideos, playbackProgressMap)
+            }
             val continueWatchingVideo2 = if (selectedTabIndex == 0) {
-                continueWatchingCloudVideo ?: currentVideos2.firstOrNull()
+                resolvedCloudRecent2?.first ?: continueWatchingCloudVideo ?: currentVideos2.firstOrNull()
             } else if (selectedTabIndex == 1) {
-                continueWatchingChannelVideo ?: channelVideos.firstOrNull()
+                resolvedChannelRecent2?.first ?: continueWatchingChannelVideo ?: channelVideos.firstOrNull()
             } else {
-                continueWatchingCloudVideo ?: currentVideos2.firstOrNull()
+                resolvedCloudRecent2?.first ?: continueWatchingCloudVideo ?: currentVideos2.firstOrNull()
             }
 
             val density = androidx.compose.ui.platform.LocalDensity.current
@@ -2378,19 +2414,48 @@ internal fun TelegramScreen(
                                             distinctVideos
                                         }
                                     }
-                                    val totalFiles = distinctVideos.size
-                                    val downloadedCount = remember(distinctVideos, downloadedKeys) {
+                                    val currentDownloadedCount = remember(distinctVideos, downloadedKeys) {
                                         distinctVideos.count { viewModel.isVideoDownloaded(it, downloadedKeys) }
                                     }
-                                    val totalBytes = remember(distinctVideos) {
+                                    val currentTotalBytes = remember(distinctVideos) {
                                         distinctVideos.sumOf { it.size.coerceAtLeast(0L) }
+                                    }
+                                    val isUnfilteredCloudList = !showDownloadedOnly && searchQuery.isBlank() && cloudTypedQuery.isBlank()
+                                    LaunchedEffect(isUnfilteredCloudList, distinctVideos.size, currentDownloadedCount, currentTotalBytes) {
+                                        if (isUnfilteredCloudList) {
+                                            cachedFullCloudCount = distinctVideos.size
+                                            cachedFullCloudDownloadedCount = currentDownloadedCount
+                                            cachedFullCloudBytes = currentTotalBytes
+                                        }
+                                    }
+                                    val totalFiles = if (isUnfilteredCloudList || cachedFullCloudCount == 0) {
+                                        distinctVideos.size
+                                    } else {
+                                        cachedFullCloudCount
+                                    }
+                                    val downloadedCount = if (isUnfilteredCloudList) {
+                                        currentDownloadedCount
+                                    } else if (showDownloadedOnly) {
+                                        filteredVideos.size
+                                    } else {
+                                        cachedFullCloudDownloadedCount
+                                    }
+                                    val totalBytes = if (isUnfilteredCloudList || cachedFullCloudBytes == 0L) {
+                                        currentTotalBytes
+                                    } else {
+                                        cachedFullCloudBytes
                                     }
                                     val formattedTotalSize = remember(totalBytes) {
                                         if (totalBytes > 0L) formatCloudBytes(totalBytes) else ""
                                     }
-                                    val featuredVideo = remember(continueWatchingCloudVideo, distinctVideos) {
-                                        continueWatchingCloudVideo ?: distinctVideos.firstOrNull()
+                                    val resolvedCloudSpotlight = remember(distinctVideos, playbackProgressMap) {
+                                        resolveTelegramRecentOrContinue(distinctVideos, playbackProgressMap)
                                     }
+                                    val featuredVideo = remember(resolvedCloudSpotlight, continueWatchingCloudVideo, distinctVideos) {
+                                        resolvedCloudSpotlight?.first ?: continueWatchingCloudVideo ?: distinctVideos.firstOrNull()
+                                    }
+                                    val featuredLabel = resolvedCloudSpotlight?.second
+                                        ?: if (continueWatchingCloudVideo != null) "Continue watching" else "Latest upload"
 
                                     Box(modifier = Modifier.fillMaxSize()) {
                                         if (isMyCloudHeroActive) {
@@ -2594,7 +2659,7 @@ internal fun TelegramScreen(
                                                                     modifier = Modifier.fillMaxWidth(),
                                                                 ) {
                                                                     Text(
-                                                                        text = if (continueWatchingCloudVideo != null) "Continue watching" else "Latest upload",
+                                                                        text = featuredLabel,
                                                                         style = MaterialTheme.typography.labelMedium.copy(
                                                                             fontWeight = FontWeight.SemiBold,
                                                                             fontSize = 12.5.sp,
@@ -6189,4 +6254,93 @@ internal fun formatTelegramChannelStatsSubtitle(
     if (isEmpty()) {
         append(emptyFallback)
     }
+}
+
+/**
+ * Matches Telegram Cloud / Channel videos against saved playback progress using exact URI,
+ * `fileId`, `/api/stream/<id>`, and offline filename so Continue watching & Recently played
+ * still update when `getPlayableUri()` adds `&username=` or switches to an offline `file://` path.
+ */
+private fun resolveTelegramRecentOrContinue(
+    videos: List<Video>,
+    progressMap: Map<String, Pair<Long, Long>>,
+): Pair<Video, String>? {
+    if (videos.isEmpty() || progressMap.isEmpty()) return null
+    val byFileId = HashMap<String, Pair<Long, Long>>()
+    val byFileName = HashMap<String, Pair<Long, Long>>()
+
+    fun putNewer(map: MutableMap<String, Pair<Long, Long>>, key: String, value: Pair<Long, Long>) {
+        val existing = map[key]
+        if (existing == null || value.second > existing.second) {
+            map[key] = value
+        }
+    }
+
+    progressMap.forEach { (uriKey, pair) ->
+        if (pair.second <= 0L) return@forEach
+        val fileId = extractTelegramProgressFileId(uriKey)
+        if (!fileId.isNullOrBlank()) putNewer(byFileId, fileId, pair)
+        if (uriKey.startsWith("file://") || uriKey.startsWith("/")) {
+            val baseName = runCatching {
+                java.net.URLDecoder.decode(uriKey.substringBefore('?').substringAfterLast('/'), "UTF-8")
+            }.getOrElse { uriKey.substringBefore('?').substringAfterLast('/') }.lowercase()
+            if (baseName.length >= 6 && baseName != "video.mp4") {
+                putNewer(byFileName, baseName, pair)
+            }
+        }
+    }
+
+    var bestInProgress: Pair<Video, Long>? = null
+    var bestRecent: Pair<Video, Long>? = null
+    for (video in videos) {
+        val candidates = ArrayList<Pair<Long, Long>>(4)
+        progressMap[video.uriString]?.let(candidates::add)
+        progressMap[video.path]?.let(candidates::add)
+        video.externalId?.takeIf { it.isNotBlank() }?.let { ext ->
+            byFileId[ext]?.let(candidates::add)
+        }
+        extractTelegramProgressFileId(video.uriString)?.let { fid ->
+            byFileId[fid]?.let(candidates::add)
+        }
+        val nameKey = video.nameWithExtension.lowercase()
+        if (nameKey.length >= 6 && nameKey != "video.mp4") {
+            byFileName[nameKey]?.let(candidates::add)
+        }
+        val latest = candidates.filter { it.second > 0L }.maxByOrNull { it.second } ?: continue
+        val pos = latest.first
+        val lastPlayed = latest.second
+        if (bestRecent == null || lastPlayed > bestRecent!!.second) {
+            bestRecent = video.copy(
+                playbackPosition = pos,
+                lastPlayedAt = java.util.Date(lastPlayed),
+            ) to lastPlayed
+        }
+        val isFinished = video.duration > 0L && pos >= video.duration * 0.95f
+        if (pos > 2_000L && !isFinished) {
+            if (bestInProgress == null || lastPlayed > bestInProgress!!.second) {
+                bestInProgress = video.copy(
+                    playbackPosition = pos,
+                    lastPlayedAt = java.util.Date(lastPlayed),
+                ) to lastPlayed
+            }
+        }
+    }
+
+    return when {
+        bestInProgress != null -> bestInProgress!!.first to "Continue watching"
+        bestRecent != null -> bestRecent!!.first to "Recently played"
+        else -> null
+    }
+}
+
+private fun extractTelegramProgressFileId(rawUri: String): String? {
+    if ("fileId=" in rawUri) {
+        return rawUri.substringAfter("fileId=").substringBefore('&').substringBefore('#')
+            .takeIf { it.isNotBlank() }
+    }
+    if ("/api/stream/" in rawUri) {
+        return rawUri.substringAfter("/api/stream/").substringBefore('?').substringBefore('/')
+            .takeIf { it.isNotBlank() }
+    }
+    return null
 }

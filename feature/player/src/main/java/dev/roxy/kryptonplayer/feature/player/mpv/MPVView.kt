@@ -258,6 +258,7 @@ class MPVView(
             if (preferences.preferredAudioLanguage.isNotBlank()) {
                 PlaybackSession.setOptionString("alang", preferences.preferredAudioLanguage)
             }
+            PlaybackSession.setOptionString("sub-visibility", "yes")
             if (preferences.preferredSubtitleLanguage.isNotBlank()) {
                 PlaybackSession.setOptionString("slang", preferences.preferredSubtitleLanguage)
             }
@@ -268,9 +269,14 @@ class MPVView(
             PlaybackSession.setOptionString("sub-font", preferences.subtitleFont.toMpvFontName())
             PlaybackSession.setOptionString("sub-font-size", (preferences.subtitleTextSize * 2).coerceIn(16, 120).toString())
             PlaybackSession.setOptionString("sub-bold", if (preferences.subtitleTextBold) "yes" else "no")
-            if (preferences.subtitleBackground) {
-                PlaybackSession.setOptionString("sub-back-color", "#80000000")
-            }
+            PlaybackSession.setOptionString(
+                "sub-border-style",
+                if (preferences.subtitleBackground) "background-box" else "outline-and-shadow",
+            )
+            PlaybackSession.setOptionString(
+                "sub-back-color",
+                if (preferences.subtitleBackground) "#80000000" else "#00000000",
+            )
             if (preferences.subtitleTextEncoding.isNotBlank()) {
                 PlaybackSession.setOptionString("sub-codepage", preferences.subtitleTextEncoding)
             }
@@ -278,6 +284,34 @@ class MPVView(
                 applyAnime4KStabilityOptions(backend == MpvRenderBackend.VULKAN_GPU_NEXT)
             }
             HdrScreenOutput.applyOptions(hdrMode, pipelineReady = gpuNextEnabled)
+        }
+
+        fun applySubtitlePreferences(preferences: PlayerPreferences) {
+            if (!PlaybackSession.isInitialized) return
+            PlaybackSession.setPropertyString("sub-visibility", "yes")
+            PlaybackSession.setPropertyString("slang", preferences.preferredSubtitleLanguage.trim())
+            PlaybackSession.setPropertyString(
+                "sub-ass-override",
+                if (preferences.applyEmbeddedStyles) "no" else "force",
+            )
+            PlaybackSession.setPropertyString("sub-font", preferences.subtitleFont.toMpvFontName())
+            PlaybackSession.setPropertyString(
+                "sub-font-size",
+                (preferences.subtitleTextSize * 2).coerceIn(16, 120).toString(),
+            )
+            PlaybackSession.setPropertyString("sub-bold", if (preferences.subtitleTextBold) "yes" else "no")
+            PlaybackSession.setPropertyString(
+                "sub-border-style",
+                if (preferences.subtitleBackground) "background-box" else "outline-and-shadow",
+            )
+            PlaybackSession.setPropertyString(
+                "sub-back-color",
+                if (preferences.subtitleBackground) "#80000000" else "#00000000",
+            )
+            PlaybackSession.setPropertyString(
+                "sub-codepage",
+                preferences.subtitleTextEncoding.trim().ifBlank { "auto" },
+            )
         }
 
         fun observeDefaultProperties() {

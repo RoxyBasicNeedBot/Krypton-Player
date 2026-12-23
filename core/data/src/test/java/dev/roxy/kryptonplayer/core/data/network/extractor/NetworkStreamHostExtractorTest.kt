@@ -960,4 +960,80 @@ class NetworkStreamHostExtractorTest {
         assertEquals("720p", stRes.sources.first().qualityLabel)
         assertEquals("https://cdn-cf.streamable.com/video/mp4/abc.mp4", stRes.sources.first().url)
     }
+
+    @Test
+    fun `VK Video detects clips, parses al_video and video_getEmbed, and preserves hashes`() = runBlocking {
+        assertEquals(StreamHostKind.VK, StreamHostDetector.detectHostKind("https://vk.com/clip-74006511_456247211"))
+        assertEquals(StreamHostKind.VK, StreamHostDetector.detectHostKind("https://vksport.vkvideo.ru/video-124096712_456240773"))
+        assertEquals(StreamHostKind.VK, StreamHostDetector.detectHostKind("https://vk.ru/video_ext.php?oid=-12345&id=67890&hash=abc123"))
+
+        val ref = MoonGetterParsers.extractVkVideoRef("https://vk.com/video_ext.php?oid=-12345&id=67890&hash=deadbeef&list=ln-xyz")!!
+        assertEquals("-12345", ref.ownerId)
+        assertEquals("67890", ref.videoId)
+        assertEquals("deadbeef", ref.hash)
+        assertEquals("ln-xyz", ref.listId)
+        assertEquals(
+            "https://vk.com/video_ext.php?oid=-12345&id=67890&hash=deadbeef",
+            MoonGetterParsers.normalizeVkEmbedUrl("https://vk.com/video-12345_67890?hash=deadbeef"),
+        )
+
+        val alJson = """<!--{"payload":[0,["title",{"player":{"params":[{"md_title":"Sample VK","jpg":"https:\/\/cdn.vk.com\/poster.jpg","url1080":"https:\/\/cdn.vk.com\/1080.mp4?a=1\u0026b=2","url720":"https:\/\/cdn.vk.com\/720.mp4","hls_ondemand":"https:\/\/cdn.vk.com\/master.m3u8","dash_sep":"https:\/\/cdn.vk.com\/manifest.mpd","subs":[{"lang":"en","title":"English","url":"https:\/\/cdn.vk.com\/en.srt"}]}]}}]]}"""
+        val alParsed = MoonGetterParsers.parseVkAlVideoJson(alJson, emptyMap())
+        assertEquals("Sample VK", alParsed.title)
+        assertEquals("https://cdn.vk.com/poster.jpg", alParsed.thumbnailUrl)
+        assertEquals(listOf("1080p", "720p", "HLS", "DASH"), alParsed.sources.map { it.qualityLabel })
+        assertEquals("https://cdn.vk.com/1080.mp4?a=1&b=2", alParsed.sources.first().url)
+        assertTrue(alParsed.sources[2].isHls)
+        assertTrue(alParsed.sources[3].isDash)
+        assertEquals(1, alParsed.subtitles.size)
+
+        val loginErr = MoonGetterParsers.parseVkAlVideoJson("""{"payload":["3",[]]}""", emptyMap())
+        assertTrue(loginErr.loginRequired)
+        val removedErr = MoonGetterParsers.parseVkAlVideoJson("""{"payload":["8",["\"Video deleted\""]]}""", emptyMap())
+        assertEquals("Video deleted", removedErr.errorMessage)
+
+        val embedToken = MoonGetterParsers.extractVkGuestAccessToken("""<script>var cfg={"access_token":"anonym.eyJhbGciOiJub25lIn0.test"};</script>""")
+        assertEquals("anonym.eyJhbGciOiJub25lIn0.test", embedToken)
+        val embedApiJson = """{"response":{"video":{"title":"Embed Title","image":[{"width":320,"url":"https:\/\/i.vk.com\/small.jpg"},{"width":1280,"url":"https:\/\/i.vk.com\/big.jpg"}],"files":{"mp4_720":"https:\/\/cdn.vk.com\/e720.mp4","mp4_1080":"https:\/\/cdn.vk.com\/e1080.mp4","hls":"https:\/\/cdn.vk.com\/ehls.m3u8"}}}}"""
+        val embedParsed = MoonGetterParsers.parseVkEmbedApiJson(embedApiJson, emptyMap())
+        assertEquals("Embed Title", embedParsed.title)
+        assertEquals("https://i.vk.com/big.jpg", embedParsed.thumbnailUrl)
+        assertEquals(listOf("1080p", "720p", "HLS"), embedParsed.sources.map { it.qualityLabel })
+
+        val apiErr = MoonGetterParsers.parseVkEmbedApiJson("""{"error":{"error_msg":"Access denied"}}""", emptyMap())
+        assertEquals("VK Video: Access denied", apiErr.errorMessage)
+        assertTrue(MoonGetterParsers.isVkChallengeResponse("ok", "https://vk.com/challenge.html?hash429=abc"))
+
+        // End-to-end resolver check: hashed embed calls video_ext.php -> api.vk.com/method/video.getEmbed
+        val mp4Magic = byteArrayOf(0, 0, 0, 0x18, 'f'.code.toByte(), 't'.code.toByte(), 'y'.code.toByte(), 'p'.code.toByte())
+        val mockClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val reqUrl = chain.request().url.toString()
+                when {
+                    reqUrl.startsWith("https://vk.com/video_ext.php") -> Response.Builder()
+                        .request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                        .body("""<html><script>{"access_token":"tok123"}</script></html>""".toResponseBody("text/html".toMediaType()))
+                        .build()
+                    reqUrl.startsWith("https://api.vk.com/method/video.getEmbed") -> Response.Builder()
+                        .request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                        .body("""{"response":{"video":{"title":"Hashed VK","files":{"mp4_1080":"https://vkvd1.okcdn.ru/v1080.mp4"}}}}""".toResponseBody("application/json".toMediaType()))
+                        .build()
+                    reqUrl == "https://vkvd1.okcdn.ru/v1080.mp4" -> Response.Builder()
+                        .request(chain.request()).protocol(Protocol.HTTP_1_1).code(206).message("Partial Content")
+                        .header("Content-Type", "video/mp4")
+                        .body(mp4Magic.toResponseBody("video/mp4".toMediaType()))
+                        .build()
+                    else -> Response.Builder()
+                        .request(chain.request()).protocol(Protocol.HTTP_1_1).code(404).message("Not Found")
+                        .body("".toResponseBody("text/plain".toMediaType()))
+                        .build()
+                }
+            }
+            .build()
+        val resolved = NetworkStreamHostResolver(mockClient).resolve("https://vk.com/video_ext.php?oid=-12345&id=67890&hash=abc123")
+        assertTrue(resolved.isResolved)
+        assertEquals("Hashed VK", resolved.title)
+        assertEquals("https://vkvd1.okcdn.ru/v1080.mp4", resolved.sources.single().url)
+        assertTrue(resolved.sources.single().isMediaVerified)
+    }
 }
