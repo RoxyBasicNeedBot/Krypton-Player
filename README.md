@@ -479,7 +479,7 @@ License    : GNU Affero General Public License v3.0
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **24** | **12** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 23, 2026 • 12:53 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 23, 2026 • 13:09 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -490,11 +490,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`12f31b2`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/12f31b2ff5cb0134f1d7f5e702174035bf9d89b3) | fix(subtitles,vk,telegram): restore mpv subtitle rendering, fix VK Vi... | `@RoxyBasicNeedBot` | Dec 23, 2026 |
+| [`51e036f`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/51e036f5a24d6c6fec9f71d90c16be6522dc047e) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 23, 2026 |
 | [`51c7778`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/51c7778fa5723b05f5fcece57b3c203c2c90ad0f) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 23, 2026 |
 | [`24c30c5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/24c30c5d8cb2576aa8115f6c1baae01ebcaf4c69) | feat(telegram): monochrome Cloud pairing & 3-zone guide sheet; fix Re... | `@RoxyBasicNeedBot` | Dec 23, 2026 |
 | [`197dcc3`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/197dcc31efb89198baae8b385cca362872a74fa0) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 23, 2026 |
-| [`c0f35b9`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c0f35b9791fe09804f545461ca8100a25527a944) | feat(home): exact Mochy 2026 Rewrap port & auto-play on Gacha Roll | `@RoxyBasicNeedBot` | Dec 23, 2026 |
-| [`062da36`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/062da362081682a939ad4fefcc5e68ce94cbb3d7) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 23, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
@@ -508,7 +508,7 @@ License    : GNU Affero General Public License v3.0
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>145 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>146 commits</sub></td>
     <td align="center" width="120"><a href="https://github.com/Zwitter01"><img src="https://avatars.githubusercontent.com/u/190810210?v=4&s=96" width="56" height="56" alt="Zwitter01" /><br /><sub><b>@Zwitter01</b></sub></a><br /><sub>1 commits</sub></td>
   </tr>
 </table>
