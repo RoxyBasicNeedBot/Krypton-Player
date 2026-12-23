@@ -479,7 +479,7 @@ License    : GNU Affero General Public License v3.0
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **24** | **12** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 23, 2026 • 14:14 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 23, 2026 • 14:32 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -490,11 +490,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`8aa780d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8aa780ddc5a383a41c7d365a126203aa55479ead) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 23, 2026 |
 | [`8ed1746`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8ed17465e69fbef5600f9dafae309904e405e824) | fix(ui): clamp animated bottom padding to prevent negative padding crash | `@RoxyBasicNeedBot` | Dec 23, 2026 |
 | [`741479a`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/741479a3a8516b2e30a41b38bd7ad7818da7aef8) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 23, 2026 |
 | [`802f7b4`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/802f7b41cfcb7d44db090472831c5b7180c54bf0) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 23, 2026 |
 | [`0f29676`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/0f296769e3539b0ab9957760c9d6dbb0f3525a6a) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 23, 2026 |
-| [`12f31b2`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/12f31b2ff5cb0134f1d7f5e702174035bf9d89b3) | fix(subtitles,vk,telegram): restore mpv subtitle rendering, fix VK Vi... | `@RoxyBasicNeedBot` | Dec 23, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
