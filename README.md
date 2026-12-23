@@ -425,7 +425,7 @@
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **24** | **12** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub><i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 23, 2026 • 16:56 UTC</i></sub>
+<sub><i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 23, 2026 • 18:05 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -436,11 +436,11 @@
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`8cd08bc`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8cd08bc8c04dd34700827ab6589d13cce89d62ab) | docs(readme): tone down icons, animations, and badge colors | `@RoxyBasicNeedBot` | Dec 23, 2026 |
+| [`00fbf6f`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/00fbf6f492c9520b2eef701110990cd70f97e572) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 23, 2026 |
 | [`1618ef2`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/1618ef2e85a77b45d5fda1c2eb25131995891eaf) | refactor: redesign quick tools, clean dead settings, add linux rust b... | `@RoxyBasicNeedBot` | Dec 23, 2026 |
 | [`ec3ebc0`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/ec3ebc0594aff840ef27c6a848bc58007fedd576) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 23, 2026 |
 | [`0183638`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/0183638f132900cfbe980286f859facbcd7aafa7) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 23, 2026 |
-| [`b4d6ff4`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/b4d6ff472e90fce538c694e14c88694c59b400c3) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 23, 2026 |
-| [`8aa780d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8aa780ddc5a383a41c7d365a126203aa55479ead) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 23, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
@@ -454,7 +454,7 @@
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>148 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>149 commits</sub></td>
     <td align="center" width="120"><a href="https://github.com/Zwitter01"><img src="https://avatars.githubusercontent.com/u/190810210?v=4&s=96" width="56" height="56" alt="Zwitter01" /><br /><sub><b>@Zwitter01</b></sub></a><br /><sub>1 commits</sub></td>
   </tr>
 </table>
