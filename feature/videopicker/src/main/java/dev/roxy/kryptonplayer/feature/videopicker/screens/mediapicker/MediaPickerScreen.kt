@@ -734,7 +734,7 @@ internal fun MediaPickerScreen(
                         val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
                         Box(
                             modifier = Modifier
-                                .padding(bottom = reelsFabBottomPadding)
+                                .padding(bottom = reelsFabBottomPadding.coerceAtLeast(0.dp))
                                 .size(56.dp)
                                 .shadow(
                                     elevation = 8.dp,

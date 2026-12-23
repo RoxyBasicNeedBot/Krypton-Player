@@ -723,7 +723,7 @@ class MainActivity : ComponentActivity() {
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
                                     .navigationBarsPadding()
-                                    .padding(bottom = miniPlayerBottomPadding),
+                                    .padding(bottom = miniPlayerBottomPadding.coerceAtLeast(0.dp)),
                             ) {
                                 val renderState = displayPlaybackState ?: return@AnimatedVisibility
                                 MiniPlayer(
