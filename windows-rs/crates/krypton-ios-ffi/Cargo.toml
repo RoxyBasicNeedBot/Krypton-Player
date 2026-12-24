@@ -1,0 +1,17 @@
+[package]
+name = "krypton-ios-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lib]
+name = "krypton_ios_ffi"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+krypton-core = { path = "../krypton-core" }
+krypton-net = { path = "../krypton-net" }
+once_cell.workspace = true
+serde_json.workspace = true
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "sync", "time"] }

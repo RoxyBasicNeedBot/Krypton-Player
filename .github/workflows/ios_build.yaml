@@ -1,6 +1,23 @@
 name: Build iOS (SwiftUI)
 
 on:
+  workflow_call:
+    inputs:
+      version:
+        description: "Unified version passed from parent workflow (e.g. 0.16.147)"
+        required: false
+        type: string
+        default: ""
+      tag_name:
+        description: "Unified GitHub release tag passed from parent workflow (e.g. v0.16.147)"
+        required: false
+        type: string
+        default: ""
+      release_id:
+        description: "Existing unified GitHub Release ID to attach iOS IPA assets to"
+        required: false
+        type: string
+        default: ""
   workflow_dispatch:
   push:
     branches: [ main ]
@@ -13,11 +30,14 @@ on:
       - 'ios/**'
       - '.github/workflows/ios_build.yaml'
 
+permissions:
+  contents: write
+
 jobs:
   build-ios:
     name: Build Unsigned iOS IPA
     runs-on: macos-15
-    timeout-minutes: 25
+    timeout-minutes: 35
 
     steps:
       - name: Checkout repository
@@ -38,13 +58,58 @@ jobs:
             echo "GOOGLE_SERVICE_INFO_PLIST secret not configured; building without Firebase config."
           fi
 
+      - name: Inject Secrets.plist from GitHub Secrets
+        env:
+          ARCH_API_URL: ${{ secrets.ARCH_API_URL }}
+          ARCH_CLIENT_KEY: ${{ secrets.ARCH_CLIENT_KEY }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          FANART_API_KEY: ${{ secrets.FANART_API_KEY }}
+          OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
+          DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          API_ID: ${{ secrets.API_ID }}
+          API_HASH: ${{ secrets.API_HASH }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, plistlib
+          keys = [
+              "ARCH_API_URL",
+              "ARCH_CLIENT_KEY",
+              "TMDB_API_KEY",
+              "FANART_API_KEY",
+              "OPENSUBTITLES_API_KEY",
+              "DISCORD_CLIENT_ID",
+              "SENTRY_DSN",
+              "API_ID",
+              "API_HASH",
+          ]
+          payload = {k: os.environ.get(k, "").strip() for k in keys if os.environ.get(k, "").strip()}
+          out = "ios/KryptonPlayer/Secrets.plist"
+          with open(out, "wb") as f:
+              plistlib.dump(payload, f, fmt=plistlib.FMT_XML)
+          print(f"Generated {out} with {len(payload)} configured keys.")
+          PY
+
       - name: Generate Xcode project
         working-directory: ios
         run: xcodegen generate
 
       - name: Build unsigned Release app (iOS device)
         working-directory: ios
+        env:
+          UNIFIED_VERSION: ${{ inputs.version || '' }}
         run: |
+          EXTRA_ARGS=()
+          if [ -n "$UNIFIED_VERSION" ]; then
+            CLEAN_VER="${UNIFIED_VERSION#v}"
+            CLEAN_VER="${CLEAN_VER%%-*}"
+            if [[ "$CLEAN_VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              EXTRA_ARGS+=("MARKETING_VERSION=${CLEAN_VER}")
+              BUILD_NUM="${CLEAN_VER##*.}"
+              EXTRA_ARGS+=("CURRENT_PROJECT_VERSION=${BUILD_NUM}")
+            fi
+          fi
           xcodebuild \
             -project KryptonPlayer.xcodeproj \
             -scheme KryptonPlayer \
@@ -55,6 +120,7 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            "${EXTRA_ARGS[@]}" \
             build
 
       - name: Package unsigned IPA
@@ -68,9 +134,62 @@ jobs:
           shasum -a 256 KryptonPlayer-ios-unsigned.ipa > KryptonPlayer-ios.sha256
           ls -lh
 
-      - name: Remove injected GoogleService-Info.plist
+      - name: Remove injected secret plists
         if: always()
-        run: rm -f ios/KryptonPlayer/GoogleService-Info.plist
+        run: rm -f ios/KryptonPlayer/GoogleService-Info.plist ios/KryptonPlayer/Secrets.plist
+
+      - name: Attach iOS IPA Directly to Unified Release
+        if: inputs.release_id != ''
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RELEASE_ID: ${{ inputs.release_id }}
+        run: |
+          python3 - <<'PY'
+          import glob, json, os, sys, time, urllib.error, urllib.parse, urllib.request
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          release_id = os.environ["RELEASE_ID"]
+          token = os.environ["GITHUB_TOKEN"]
+          headers_json = {
+              "Authorization": f"Bearer {token}",
+              "Accept": "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28",
+          }
+
+          assets_url = f"https://api.github.com/repos/{repo}/releases/{release_id}/assets?per_page=100"
+          req = urllib.request.Request(assets_url, headers=headers_json)
+          with urllib.request.urlopen(req, timeout=60) as resp:
+              existing = {a["name"]: a["id"] for a in json.loads(resp.read().decode("utf-8"))}
+
+          files = sorted(glob.glob("ios/dist/*"))
+          if not files:
+              sys.exit("No iOS release assets found in ios/dist/")
+
+          for path in files:
+              name = os.path.basename(path)
+              if name in existing:
+                  del_url = f"https://api.github.com/repos/{repo}/releases/assets/{existing[name]}"
+                  del_req = urllib.request.Request(del_url, headers=headers_json, method="DELETE")
+                  with urllib.request.urlopen(del_req, timeout=60):
+                      pass
+
+              upload_url = f"https://uploads.github.com/repos/{repo}/releases/{release_id}/assets?name={urllib.parse.quote(name)}"
+              with open(path, "rb") as fh:
+                  data = fh.read()
+              up_headers = {**headers_json, "Content-Type": "application/octet-stream"}
+              for attempt in range(1, 4):
+                  try:
+                      up_req = urllib.request.Request(upload_url, data=data, headers=up_headers, method="POST")
+                      with urllib.request.urlopen(up_req, timeout=300) as resp:
+                          print(f"Uploaded {name} ({len(data)} bytes) to unified release {release_id} -> HTTP {resp.status}")
+                      break
+                  except urllib.error.HTTPError as exc:
+                      body = exc.read().decode("utf-8", errors="replace")
+                      if attempt == 3 or exc.code < 500:
+                          raise RuntimeError(f"Failed uploading {name}: HTTP {exc.code} {body}") from exc
+                      time.sleep(attempt * 3)
+          PY
 
       - name: Upload iOS IPA artifact
         uses: actions/upload-artifact@v4

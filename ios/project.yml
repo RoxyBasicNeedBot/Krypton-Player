@@ -18,6 +18,12 @@ packages:
   Firebase:
     url: https://github.com/firebase/firebase-ios-sdk.git
     from: "11.0.0"
+  MPVKit:
+    url: https://github.com/mpvkit/MPVKit.git
+    exactVersion: "1.1.1"
+  TDLibFramework:
+    url: https://github.com/Swiftgram/TDLibFramework.git
+    exactVersion: "1.8.71-96f502d3"
 targets:
   KryptonPlayer:
     type: application
@@ -31,6 +37,10 @@ targets:
         product: FirebaseCore
       - package: Firebase
         product: FirebaseCrashlytics
+      - package: MPVKit
+        product: MPVKit
+      - package: TDLibFramework
+        product: TDLibFramework
     postBuildScripts:
       - name: Upload Crashlytics dSYMs
         script: |

@@ -35,6 +35,10 @@ google-services.json
 *google-services*.json
 GoogleService-Info.plist
 *GoogleService-Info*.plist
+Secrets.plist
+*Secrets*.plist
+ios/RustBridge/KryptonFFI.xcframework
+ios/build/
 google-oauth-client.json
 *google-oauth*.json
 *service-account*.json

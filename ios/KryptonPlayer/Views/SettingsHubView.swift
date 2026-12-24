@@ -26,11 +26,11 @@ enum SettingsDestination: String, Identifiable, Hashable {
         case .decoder: return "Decoder"
         case .audio: return "Audio & EQ"
         case .subtitle: return "Subtitles"
-        case .lyrics: return "Lyrics"
+        case .lyrics: return "Lyrics Studio"
         case .gestures: return "Gestures"
         case .appearance: return "Appearance"
         case .mediaLibrary: return "Media Library"
-        case .general: return "General"
+        case .general: return "General & APIs"
         case .discord: return "Discord RPC"
         case .watchParty: return "Watch Party"
         case .storage: return "Storage"
@@ -43,20 +43,20 @@ enum SettingsDestination: String, Identifiable, Hashable {
 
     var subtitle: String {
         switch self {
-        case .player: return "Speed, seek & resume"
-        case .decoder: return "VideoToolbox & HW"
-        case .audio: return "Tracks & background"
-        case .subtitle: return "Style & language"
-        case .lyrics: return "Synced lyrics studio"
+        case .player: return "Speed, aspect & resume"
+        case .decoder: return "MPVKit, Metal & HDR"
+        case .audio: return "Boost & background"
+        case .subtitle: return "Style, delay & online"
+        case .lyrics: return "LRCLIB synced lyrics"
         case .gestures: return "Double-tap & swipes"
-        case .appearance: return "AMOLED & font"
-        case .mediaLibrary: return "Files & folders"
-        case .general: return "Profile & TMDB key"
+        case .appearance: return "AMOLED & layout"
+        case .mediaLibrary: return "Files & sorting"
+        case .general: return "Profile & Keychain keys"
         case .discord: return "Live watching status"
-        case .watchParty: return "Synced rooms"
+        case .watchParty: return "Synced WebSocket rooms"
         case .storage: return "Cache & history"
-        case .stats: return "Watch duration"
-        case .backup: return "Export & import"
+        case .stats: return "Cinema Pass metrics"
+        case .backup: return "JSON export & restore"
         case .updates: return "Release channel"
         case .about: return "Licenses & links"
         }
@@ -87,6 +87,7 @@ enum SettingsDestination: String, Identifiable, Hashable {
 struct SettingsHubView: View {
     @EnvironmentObject private var store: KryptonStore
     @State private var searchText: String = ""
+    @State private var passFlipped: Bool = false
 
     private let sections: [(String, [SettingsDestination])] = [
         ("Playback", [.player, .decoder, .audio, .subtitle, .lyrics, .gestures]),
@@ -103,10 +104,19 @@ struct SettingsHubView: View {
     var body: some View {
         NavigationStack {
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 20) {
-                    Text("Settings")
-                        .font(.largeTitle.weight(.bold))
-                        .foregroundStyle(.white)
+                VStack(alignment: .leading, spacing: 18) {
+                    HStack {
+                        Text("Settings")
+                            .font(.largeTitle.weight(.bold))
+                            .foregroundStyle(.white)
+                        Spacer()
+                        layoutSwitcherPill
+                    }
+
+                    if searchText.isEmpty {
+                        cinemaMemberIDCard
+                        apiHealthBanner
+                    }
 
                     HStack(spacing: 10) {
                         Image(systemName: "magnifyingglass")
@@ -123,24 +133,31 @@ struct SettingsHubView: View {
                     }
                     .padding(.horizontal, 14)
                     .frame(height: 44)
-                    .kryptonCard(cornerRadius: 16, fill: KryptonTheme.settingsCard, border: KryptonTheme.settingsCardBorder)
-
-                    if searchText.isEmpty && !store.hideSettingsRecommendations {
-                        quickSetupCard
-                    }
+                    .kryptonCard(cornerRadius: 16, fill: Color(hex: 0x131313), border: KryptonTheme.settingsCardBorder)
 
                     ForEach(filteredSections, id: \.0) { sectionTitle, items in
                         VStack(alignment: .leading, spacing: 10) {
                             Text(sectionTitle)
-                                .font(.system(size: 14, weight: .medium))
+                                .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(KryptonTheme.textSection)
 
-                            LazyVGrid(columns: columns, spacing: KryptonTheme.settingsGridGap) {
-                                ForEach(items) { destination in
-                                    NavigationLink(value: destination) {
-                                        settingsGridCard(destination)
+                            if store.gridSettingsLayout {
+                                LazyVGrid(columns: columns, spacing: KryptonTheme.settingsGridGap) {
+                                    ForEach(items) { destination in
+                                        NavigationLink(value: destination) {
+                                            settingsGridCard(destination)
+                                        }
+                                        .buttonStyle(.plain)
                                     }
-                                    .buttonStyle(.plain)
+                                }
+                            } else {
+                                VStack(spacing: 8) {
+                                    ForEach(items) { destination in
+                                        NavigationLink(value: destination) {
+                                            settingsListRow(destination)
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
                                 }
                             }
                         }
@@ -148,13 +165,128 @@ struct SettingsHubView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
-                .padding(.bottom, 112)
+                .padding(.bottom, 118)
             }
             .background(KryptonTheme.appBackground(pureBlack: store.pureBlackTheme).ignoresSafeArea())
             .navigationDestination(for: SettingsDestination.self) { destination in
                 SettingsDetailView(destination: destination)
             }
         }
+    }
+
+    private var layoutSwitcherPill: some View {
+        HStack(spacing: 2) {
+            Button {
+                withAnimation(.spring(response: 0.25, dampingFraction: 0.84)) { store.gridSettingsLayout = true }
+            } label: {
+                Image(systemName: "square.grid.2x2")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(store.gridSettingsLayout ? .white : KryptonTheme.textMuted)
+                    .frame(width: 34, height: 28)
+                    .background(Capsule().fill(store.gridSettingsLayout ? Color(hex: 0x3E3E42) : .clear))
+            }
+            Button {
+                withAnimation(.spring(response: 0.25, dampingFraction: 0.84)) { store.gridSettingsLayout = false }
+            } label: {
+                Image(systemName: "list.bullet")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(!store.gridSettingsLayout ? .white : KryptonTheme.textMuted)
+                    .frame(width: 34, height: 28)
+                    .background(Capsule().fill(!store.gridSettingsLayout ? Color(hex: 0x3E3E42) : .clear))
+            }
+        }
+        .padding(3)
+        .background(Capsule().fill(Color(hex: 0x232325)))
+    }
+
+    private var cinemaMemberIDCard: some View {
+        Button {
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
+                passFlipped.toggle()
+            }
+        } label: {
+            ZStack {
+                if !passFlipped {
+                    HStack(spacing: 14) {
+                        Image("KryptonLogo")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 44, height: 44)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("CINEMA MEMBER")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .tracking(1.3)
+                                .foregroundStyle(KryptonTheme.textMuted)
+                            Text(store.displayName)
+                                .font(.headline.weight(.bold))
+                                .foregroundStyle(.white)
+                            Text(store.memberBio)
+                                .font(.caption)
+                                .foregroundStyle(KryptonTheme.textSecondary)
+                        }
+                        Spacer()
+                        Text("TAP")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(KryptonTheme.textMuted)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(Color(hex: 0x222222)))
+                    }
+                } else {
+                    HStack {
+                        let mins = Int(store.totalWatchedSeconds / 60)
+                        statMini("WATCHED", mins >= 60 ? "\(mins / 60)h \(mins % 60)m" : "\(mins)m")
+                        Spacer()
+                        statMini("LIBRARY", "\(store.localLibrary.count)")
+                        Spacer()
+                        statMini("STREAMS", "\(store.streamHistory.count)")
+                        Spacer()
+                        statMini("ENGINE", "MPV/AV")
+                    }
+                }
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 88)
+            .kryptonCard(cornerRadius: 22, fill: Color(hex: 0x171717), border: KryptonTheme.settingsCardBorder)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func statMini(_ label: String, _ value: String) -> some View {
+        VStack(spacing: 4) {
+            Text(value).font(.headline.monospacedDigit().weight(.bold)).foregroundStyle(.white)
+            Text(label).font(.system(size: 9, weight: .bold)).tracking(0.8).foregroundStyle(KryptonTheme.textMuted)
+        }
+    }
+
+    private var apiHealthBanner: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                statusDotPill("Firebase", active: KryptonConfig.hasBundledFirebase)
+                statusDotPill("Gateway", active: KryptonConfig.hasBundledArchAPI)
+                statusDotPill("TMDB", active: KryptonConfig.hasBundledTMDB || !store.effectiveTMDBKey.isEmpty)
+                statusDotPill("Fanart", active: KryptonConfig.hasBundledFanart || !KryptonConfig.fanartApiKey.isEmpty)
+                statusDotPill("OpenSub", active: KryptonConfig.hasBundledOpenSubtitles || !KryptonConfig.openSubtitlesApiKey.isEmpty)
+                statusDotPill("Discord", active: KryptonConfig.hasBundledDiscord)
+                statusDotPill("Telegram", active: KryptonConfig.hasBundledTelegram || !(KeychainStore.string(for: "krypton_approval_token") ?? "").isEmpty)
+            }
+        }
+    }
+
+    private func statusDotPill(_ label: String, active: Bool) -> some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(active ? KryptonTheme.updateBadge : KryptonTheme.textDisabled)
+                .frame(width: 6, height: 6)
+            Text(label)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(active ? .white : KryptonTheme.textMuted)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .kryptonCard(cornerRadius: 14, fill: Color(hex: 0x131313), border: KryptonTheme.settingsCardBorder)
     }
 
     private var filteredSections: [(String, [SettingsDestination])] {
@@ -169,51 +301,10 @@ struct SettingsHubView: View {
         }
     }
 
-    private var quickSetupCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Quick Setup")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(KryptonTheme.textSection)
-                Spacer()
-                Button("Hide") {
-                    withAnimation {
-                        store.hideSettingsRecommendations = true
-                    }
-                }
-                .font(.caption.weight(.medium))
-                .foregroundStyle(KryptonTheme.textSecondary)
-            }
-
-            HStack(spacing: 12) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
-                    .background(Circle().fill(Color.white.opacity(0.08)))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("iOS Phase 1 Build")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                    Text("AVPlayer active now. Add your TMDB key in General to enable Explore.")
-                        .font(.caption)
-                        .foregroundStyle(KryptonTheme.textSecondary)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
-            .kryptonCard(
-                cornerRadius: KryptonTheme.settingsCardCornerRadius,
-                fill: KryptonTheme.settingsCard,
-                border: KryptonTheme.settingsCardBorder
-            )
-        }
-    }
-
     private func settingsGridCard(_ destination: SettingsDestination) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Image(systemName: destination.icon)
-                .font(.system(size: 21, weight: .medium))
+                .font(.system(size: 20, weight: .medium))
                 .foregroundStyle(.white)
             Spacer()
             VStack(alignment: .leading, spacing: 2) {
@@ -235,5 +326,23 @@ struct SettingsHubView: View {
             fill: KryptonTheme.settingsCard,
             border: KryptonTheme.settingsCardBorder
         )
+    }
+
+    private func settingsListRow(_ destination: SettingsDestination) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: destination.icon)
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(.white)
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(Color.white.opacity(0.08)))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(destination.title).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                Text(destination.subtitle).font(.caption).foregroundStyle(KryptonTheme.textSecondary)
+            }
+            Spacer()
+            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(KryptonTheme.textMuted)
+        }
+        .padding(12)
+        .kryptonCard(cornerRadius: 16, fill: Color(hex: 0x131313), border: KryptonTheme.settingsCardBorder)
     }
 }

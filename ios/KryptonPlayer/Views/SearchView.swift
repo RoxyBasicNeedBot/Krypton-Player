@@ -1,19 +1,32 @@
 import SwiftUI
 
+private enum SearchFilter: String, CaseIterable, Identifiable {
+    case all = "All"
+    case local = "Local"
+    case streams = "Streams"
+    case tmdb = "TMDB"
+
+    var id: String { rawValue }
+}
+
 struct SearchView: View {
     @EnvironmentObject private var store: KryptonStore
     @State private var query: String = ""
+    @State private var filter: SearchFilter = .all
     @State private var remoteResults: [TMDBTitle] = []
+    @State private var trendingSeed: [TMDBTitle] = []
     @State private var isSearchingRemote: Bool = false
     @State private var selectedTitle: TMDBTitle?
 
     private var filteredLocal: [MediaItem] {
+        guard filter == .all || filter == .local else { return [] }
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return store.localLibrary }
         return store.localLibrary.filter { $0.title.localizedCaseInsensitiveContains(q) }
     }
 
     private var filteredStreams: [StreamHistoryEntry] {
+        guard filter == .all || filter == .streams else { return [] }
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return store.streamHistory }
         return store.streamHistory.filter {
@@ -24,7 +37,7 @@ struct SearchView: View {
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 16) {
                 Text("Search")
                     .font(.largeTitle.weight(.bold))
                     .foregroundStyle(.white)
@@ -53,6 +66,27 @@ struct SearchView: View {
                 .padding(.horizontal, 14)
                 .frame(height: 46)
                 .kryptonCard(cornerRadius: 16, fill: KryptonTheme.cardSurface)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(SearchFilter.allCases) { tab in
+                            let active = (filter == tab)
+                            Button {
+                                withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                                    filter = tab
+                                }
+                            } label: {
+                                Text(tab.rawValue)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(active ? KryptonTheme.inkOnWhite : .white)
+                                    .padding(.horizontal, 14)
+                                    .frame(height: 32)
+                                    .background(Capsule().fill(active ? Color.white : KryptonTheme.cardSurface))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
 
                 if !filteredLocal.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
@@ -90,7 +124,7 @@ struct SearchView: View {
                             .foregroundStyle(KryptonTheme.textSection)
                         ForEach(filteredStreams) { entry in
                             Button {
-                                _ = store.playStreamURL(entry.urlString, customTitle: entry.title)
+                                store.playStreamURL(entry.urlString, customTitle: entry.title, headers: entry.headers)
                             } label: {
                                 HStack(spacing: 12) {
                                     Image(systemName: "link")
@@ -114,69 +148,81 @@ struct SearchView: View {
                     }
                 }
 
-                if isSearchingRemote {
-                    ProgressView()
-                        .tint(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                } else if !remoteResults.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("TMDB Results")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(KryptonTheme.textSection)
-                        ForEach(remoteResults, id: \.uniqueKey) { title in
-                            Button {
-                                selectedTitle = title
-                            } label: {
-                                HStack(spacing: 12) {
-                                    AsyncImage(url: title.posterURL) { img in
-                                        img.resizable().scaledToFill()
-                                    } placeholder: {
-                                        Rectangle().fill(KryptonTheme.elevatedSurface)
-                                    }
-                                    .frame(width: 44, height: 64)
-                                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                if filter == .all || filter == .tmdb {
+                    let displayRemote = remoteResults.isEmpty && query.isEmpty ? trendingSeed : remoteResults
+                    if isSearchingRemote {
+                        ProgressView()
+                            .tint(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding()
+                    } else if !displayRemote.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(remoteResults.isEmpty && query.isEmpty ? "Trending on TMDB" : "TMDB Results")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(KryptonTheme.textSection)
+                            ForEach(displayRemote, id: \.uniqueKey) { title in
+                                Button {
+                                    selectedTitle = title
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        AsyncImage(url: title.posterURL) { img in
+                                            img.resizable().scaledToFill()
+                                        } placeholder: {
+                                            Rectangle().fill(KryptonTheme.elevatedSurface)
+                                        }
+                                        .frame(width: 44, height: 64)
+                                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
 
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(title.title)
-                                            .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(.white)
-                                            .lineLimit(1)
-                                        Text("\(title.isTVShow ? "TV Series" : "Movie") • \(title.yearText) • ★ \(title.ratingText)")
-                                            .font(.caption)
-                                            .foregroundStyle(KryptonTheme.textSecondary)
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(title.title)
+                                                .font(.subheadline.weight(.semibold))
+                                                .foregroundStyle(.white)
+                                                .lineLimit(1)
+                                            Text("\(title.isTVShow ? "TV Series" : "Movie") • \(title.yearText) • ★ \(title.ratingText)")
+                                                .font(.caption)
+                                                .foregroundStyle(KryptonTheme.textSecondary)
+                                        }
+                                        Spacer()
                                     }
-                                    Spacer()
+                                    .padding(10)
+                                    .kryptonCard(cornerRadius: 16, fill: KryptonTheme.settingsCard, border: KryptonTheme.settingsCardBorder)
                                 }
-                                .padding(10)
-                                .kryptonCard(cornerRadius: 16, fill: KryptonTheme.settingsCard, border: KryptonTheme.settingsCardBorder)
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
-                } else if filteredLocal.isEmpty && filteredStreams.isEmpty {
-                    Text(query.isEmpty ? "Import a video or enter a search query." : "No matching videos or streams.")
+                }
+
+                if filteredLocal.isEmpty && filteredStreams.isEmpty && remoteResults.isEmpty && !isSearchingRemote {
+                    Text(query.isEmpty ? "Import a video or search any movie, show, or stream." : "No matching videos or streams.")
                         .font(.subheadline)
                         .foregroundStyle(KryptonTheme.textSecondary)
                         .frame(maxWidth: .infinity)
-                        .padding(.top, 36)
+                        .padding(.top, 28)
                 }
             }
             .padding(.horizontal, 16)
             .padding(.top, 12)
-            .padding(.bottom, 112)
+            .padding(.bottom, 118)
         }
         .background(KryptonTheme.appBackground(pureBlack: store.pureBlackTheme).ignoresSafeArea())
+        .task(id: store.configRevision) {
+            guard store.canUseExplore, trendingSeed.isEmpty else { return }
+            trendingSeed = (try? await TMDBService.shared.fetchTrendingHero(fallbackKey: store.effectiveTMDBKey))?.prefix(10).map { $0 } ?? []
+        }
         .sheet(item: $selectedTitle) { title in
             TitleDetailSheet(title: title)
         }
     }
 
     private func performRemoteSearch() async {
-        guard !store.tmdbApiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        guard store.canUseExplore else {
+            store.showToast("Configure Gateway or TMDB key in Settings")
+            return
+        }
         isSearchingRemote = true
         defer { isSearchingRemote = false }
-        if let results = try? await TMDBService.shared.searchTitles(query: query, apiKey: store.tmdbApiKey) {
+        if let results = try? await TMDBService.shared.searchTitles(query: query, fallbackKey: store.effectiveTMDBKey) {
             remoteResults = results
         }
     }

@@ -52,6 +52,11 @@ struct RootView: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
         }
+        .sheet(isPresented: $store.isShowingTelegramSheet) {
+            TelegramCloudView()
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+        }
         .fileImporter(
             isPresented: $store.isShowingFileImporter,
             allowedContentTypes: [.movie, .video, .mpeg4Movie, .quickTimeMovie, .audiovisualContent],

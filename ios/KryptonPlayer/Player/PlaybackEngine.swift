@@ -69,7 +69,12 @@ final class AVPlayerPlaybackEngine: ObservableObject, PlaybackEngine {
 
         configureAudioSession(backgroundAudio: backgroundAudio)
 
-        let asset = AVURLAsset(url: url)
+        let asset: AVURLAsset
+        if item.isRemote && !item.httpHeaders.isEmpty {
+            asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": item.httpHeaders])
+        } else {
+            asset = AVURLAsset(url: url)
+        }
         let playerItem = AVPlayerItem(asset: asset)
         player.replaceCurrentItem(with: playerItem)
         player.automaticallyWaitsToMinimizeStalling = true

@@ -1,4 +1,4 @@
-name: Build Krypton Player (APK + Linux + Windows)
+name: Build Krypton Player (Android + Linux + Windows + iOS)
 
 on:
   workflow_dispatch:
@@ -323,7 +323,7 @@ jobs:
           body: |
             ### ⚡ KryptonPlayer ${{ steps.app_version.outputs.tag_name }} (Silent Draft Build)
             - Uploaded silently as a **Draft** so users & GitHub watchers are **not** notified without your permission.
-            - Includes **Android APKs** + **Linux Flatpak (`KryptonPlayer-linux-x86_64.flatpak`)** + **Ubuntu Snap (`krypton-player_*_amd64.snap`)** + **Windows x64 (`KryptonPlayer-Setup-x64.exe` & `KryptonPlayer-x64.msix`)**.
+            - Includes **Android APKs** + **Linux Flatpak (`KryptonPlayer-linux-x86_64.flatpak`)** + **Ubuntu Snap (`krypton-player_*_amd64.snap`)** + **Windows x64 (`KryptonPlayer-Setup-x64.exe` & `KryptonPlayer-x64.msix`)** + **iOS (`KryptonPlayer-ios-unsigned.ipa`)**.
             - Click **Edit → Publish release** on GitHub whenever you are ready to release to users.
           draft: true
           prerelease: false
@@ -339,12 +339,13 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.app_version.outputs.tag_name }}
-          name: "KryptonPlayer ${{ steps.app_version.outputs.tag_name }} (Android + Linux + Windows)"
+          name: "KryptonPlayer ${{ steps.app_version.outputs.tag_name }} (Android + Linux + Windows + iOS)"
           body: |
             ### ⚡ KryptonPlayer ${{ steps.app_version.outputs.tag_name }} Release
             - **Android APKs**: R8-optimized release builds with verified native TDLib (`libtdjni.so`).
             - **Linux Desktop (`KryptonPlayer-linux-x86_64.flatpak` & `krypton-player_*_amd64.snap`)**: Self-contained GTK4 + Libadwaita + `libmpv` Flatpak & Ubuntu Snap packages.
             - **Windows x64 (`KryptonPlayer-Setup-x64.exe` & `KryptonPlayer-x64.msix`)**: Custom frameless dark Liquid Glass per-user installer + Microsoft Store Desktop Bridge MSIX package.
+            - **iOS (`KryptonPlayer-ios-unsigned.ipa`)**: Native SwiftUI build with MPVKit (Metal/VideoToolbox) & TDLibFramework for sideloading.
           draft: false
           prerelease: false
           make_latest: true
@@ -623,4 +624,21 @@ jobs:
       tag_name: ${{ needs.build.outputs.tag_name }}
       release_id: ${{ needs.build.outputs.release_id }}
       publish_release: ${{ github.event_name == 'workflow_dispatch' && inputs.release == true }}
+    secrets: inherit
+
+  build-ios:
+    name: Build iOS SwiftUI (.ipa Bundle)
+    needs: [build]
+    if: >-
+      needs.build.result == 'success' &&
+      needs.build.outputs.release_id != '' &&
+      github.actor != 'dependabot[bot]' &&
+      github.actor != 'renovate[bot]' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/tags/v'))
+    uses: ./.github/workflows/ios_build.yaml
+    with:
+      version: ${{ needs.build.outputs.version }}
+      tag_name: ${{ needs.build.outputs.tag_name }}
+      release_id: ${{ needs.build.outputs.release_id }}
     secrets: inherit

@@ -3,30 +3,42 @@ import SwiftUI
 
 final class KryptonStore: ObservableObject {
     @AppStorage("displayName") var displayName: String = "Krypton Viewer"
+    @AppStorage("memberBio") var memberBio: String = "OLED Cinema Member"
     @AppStorage("pureBlackTheme") var pureBlackTheme: Bool = true
     @AppStorage("useSystemFont") var useSystemFont: Bool = false
     @AppStorage("highContrastDark") var highContrastDark: Bool = false
     @AppStorage("hideSettingsRecommendations") var hideSettingsRecommendations: Bool = false
+    @AppStorage("gridSettingsLayout") var gridSettingsLayout: Bool = true
+    @AppStorage("libraryGridView") var libraryGridView: Bool = false
+    @AppStorage("librarySortOrder") var librarySortOrderRaw: String = LibrarySortOrder.recent.rawValue
+    @AppStorage("dismissHighlightsIntro") var dismissHighlightsIntro: Bool = false
 
     @AppStorage("defaultPlaybackSpeed") var defaultPlaybackSpeed: Double = 1.0
+    @AppStorage("pressHoldSpeed") var pressHoldSpeed: Double = 2.0
     @AppStorage("seekIncrementSeconds") var seekIncrementSeconds: Double = 10.0
     @AppStorage("resumePlayback") var resumePlayback: Bool = true
     @AppStorage("keepScreenAwake") var keepScreenAwake: Bool = true
     @AppStorage("autoPlayNext") var autoPlayNext: Bool = false
     @AppStorage("backgroundAudio") var backgroundAudio: Bool = true
     @AppStorage("hardwareDecoding") var hardwareDecoding: Bool = true
+    @AppStorage("hdrEnabled") var hdrEnabled: Bool = true
+    @AppStorage("anime4kMode") var anime4kMode: String = "Off"
+    @AppStorage("audioBoostPercent") var audioBoostPercent: Double = 100.0
+    @AppStorage("aspectRatioPreset") var aspectRatioRaw: String = AspectRatioPreset.fit.rawValue
     @AppStorage("showSeekButtons") var showSeekButtons: Bool = true
     @AppStorage("showRemainingTime") var showRemainingTime: Bool = false
     @AppStorage("doubleTapSeekEnabled") var doubleTapSeekEnabled: Bool = true
     @AppStorage("volumeSwipeGesture") var volumeSwipeGesture: Bool = true
     @AppStorage("brightnessSwipeGesture") var brightnessSwipeGesture: Bool = true
+    @AppStorage("seekbarStyle") var seekbarStyle: String = "Minimal"
 
     @AppStorage("preferredSubtitleLanguage") var preferredSubtitleLanguage: String = "en"
     @AppStorage("preferredAudioLanguage") var preferredAudioLanguage: String = ""
-    @AppStorage("subtitleTextSize") var subtitleTextSize: Double = 18.0
+    @AppStorage("subtitleTextSize") var subtitleTextSize: Double = 36.0
     @AppStorage("subtitleBold") var subtitleBold: Bool = false
     @AppStorage("subtitleBackground") var subtitleBackground: Bool = true
     @AppStorage("applyEmbeddedStyles") var applyEmbeddedStyles: Bool = true
+    @AppStorage("subtitleDelaySeconds") var subtitleDelaySeconds: Double = 0.0
 
     @AppStorage("tmdbApiKey") var tmdbApiKey: String = ""
     @AppStorage("tmdbRegion") var tmdbRegion: String = "US"
@@ -35,16 +47,24 @@ final class KryptonStore: ObservableObject {
 
     @Published var localLibrary: [MediaItem] = []
     @Published var streamHistory: [StreamHistoryEntry] = []
+    @Published var favoriteStreamIDs: Set<String> = []
+    @Published var customInterests: [String] = ["Sci-Fi", "Thriller", "Anime", "Cyberpunk"]
     @Published var activePlaybackItem: MediaItem?
     @Published var isShowingStreamSheet: Bool = false
+    @Published var isShowingTelegramSheet: Bool = false
     @Published var isShowingFileImporter: Bool = false
     @Published var selectedTab: KryptonTab = .home
     @Published var totalWatchedSeconds: Double = 0
+    @Published var videosCompletedCount: Int = 0
     @Published var toastMessage: String?
+    @Published var configRevision: Int = 0
 
     private let libraryURL: URL
     private let historyURL: URL
+    private let interestsKey = "krypton_custom_interests"
+    private let favoritesKey = "krypton_favorite_streams"
     private let watchedKey = "totalWatchedSeconds"
+    private let completedKey = "videosCompletedCount"
 
     init() {
         let supportDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -54,8 +74,46 @@ final class KryptonStore: ObservableObject {
         self.libraryURL = kryptonDir.appendingPathComponent("library.json")
         self.historyURL = kryptonDir.appendingPathComponent("stream_history.json")
         self.totalWatchedSeconds = UserDefaults.standard.double(forKey: watchedKey)
+        self.videosCompletedCount = UserDefaults.standard.integer(forKey: completedKey)
+        if let savedInterests = UserDefaults.standard.stringArray(forKey: interestsKey), !savedInterests.isEmpty {
+            self.customInterests = savedInterests
+        }
+        if let savedFavs = UserDefaults.standard.stringArray(forKey: favoritesKey) {
+            self.favoriteStreamIDs = Set(savedFavs)
+        }
         loadPersistedState()
         scanDocumentsFolder()
+    }
+
+    var effectiveTMDBKey: String {
+        let configured = KryptonConfig.tmdbApiKey
+        if !configured.isEmpty { return configured }
+        return tmdbApiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var canUseExplore: Bool {
+        KryptonConfig.hasBundledArchAPI || !effectiveTMDBKey.isEmpty
+    }
+
+    var aspectRatioPreset: AspectRatioPreset {
+        get { AspectRatioPreset(rawValue: aspectRatioRaw) ?? .fit }
+        set { aspectRatioRaw = newValue.rawValue }
+    }
+
+    var librarySortOrder: LibrarySortOrder {
+        get { LibrarySortOrder(rawValue: librarySortOrderRaw) ?? .recent }
+        set { librarySortOrderRaw = newValue.rawValue }
+    }
+
+    var sortedLocalLibrary: [MediaItem] {
+        switch librarySortOrder {
+        case .recent:
+            return localLibrary.sorted { ($0.lastPlayedAt ?? $0.addedAt) > ($1.lastPlayedAt ?? $1.addedAt) }
+        case .titleAZ:
+            return localLibrary.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        case .duration:
+            return localLibrary.sorted { $0.durationSeconds > $1.durationSeconds }
+        }
     }
 
     var continueWatching: [MediaItem] {
@@ -74,6 +132,10 @@ final class KryptonStore: ObservableObject {
         return Self.directorySize(at: cacheURL)
     }
 
+    func notifyConfigChanged() {
+        configRevision += 1
+    }
+
     func play(item: MediaItem) {
         var updated = item
         updated.lastPlayedAt = Date()
@@ -84,7 +146,12 @@ final class KryptonStore: ObservableObject {
         activePlaybackItem = updated
     }
 
-    func playStreamURL(_ rawURL: String, customTitle: String? = nil) -> Bool {
+    @discardableResult
+    func playStreamURL(
+        _ rawURL: String,
+        customTitle: String? = nil,
+        headers: [String: String] = [:]
+    ) -> Bool {
         guard let url = URLValidator.validatedPlayableURL(rawURL) else {
             showToast("Enter a valid http, https, or rtsp URL")
             return false
@@ -96,11 +163,11 @@ final class KryptonStore: ObservableObject {
             ? inferredTitle!
             : (url.lastPathComponent.isEmpty ? host : url.deletingPathExtension().lastPathComponent)
 
-        let entry = StreamHistoryEntry(urlString: normalized, title: title, hostLabel: host)
+        let entry = StreamHistoryEntry(urlString: normalized, title: title, hostLabel: host, headers: headers)
         streamHistory.removeAll { $0.urlString == normalized }
         streamHistory.insert(entry, at: 0)
-        if streamHistory.count > 30 {
-            streamHistory = Array(streamHistory.prefix(30))
+        if streamHistory.count > 40 {
+            streamHistory = Array(streamHistory.prefix(40))
         }
         saveHistory()
 
@@ -109,10 +176,31 @@ final class KryptonStore: ObservableObject {
             urlString: normalized,
             isRemote: true,
             hostLabel: host,
-            lastPlayedAt: Date()
+            lastPlayedAt: Date(),
+            httpHeaders: headers
         )
         activePlaybackItem = item
         return true
+    }
+
+    func toggleFavoriteStream(_ urlString: String) {
+        if favoriteStreamIDs.contains(urlString) {
+            favoriteStreamIDs.remove(urlString)
+        } else {
+            favoriteStreamIDs.insert(urlString)
+        }
+        UserDefaults.standard.set(Array(favoriteStreamIDs), forKey: favoritesKey)
+    }
+
+    func toggleInterest(_ interest: String) {
+        let trimmed = interest.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if let idx = customInterests.firstIndex(where: { $0.caseInsensitiveCompare(trimmed) == .orderedSame }) {
+            customInterests.remove(at: idx)
+        } else {
+            customInterests.append(trimmed)
+        }
+        UserDefaults.standard.set(customInterests, forKey: interestsKey)
     }
 
     func importDocument(url: URL) {
@@ -148,13 +236,17 @@ final class KryptonStore: ObservableObject {
         localLibrary[idx].lastPositionSeconds = max(0, positionSeconds)
         if durationSeconds > 0 {
             localLibrary[idx].durationSeconds = durationSeconds
+            if positionSeconds >= durationSeconds * 0.90 {
+                videosCompletedCount += 1
+                UserDefaults.standard.set(videosCompletedCount, forKey: completedKey)
+            }
         }
         localLibrary[idx].lastPlayedAt = Date()
         saveLibrary()
     }
 
     func addWatchedTime(_ seconds: Double) {
-        guard seconds > 0, seconds < 3600 else { return }
+        guard seconds > 0, seconds < 14_400 else { return }
         totalWatchedSeconds += seconds
         UserDefaults.standard.set(totalWatchedSeconds, forKey: watchedKey)
     }
@@ -182,10 +274,46 @@ final class KryptonStore: ObservableObject {
         saveLibrary()
     }
 
+    func exportBackupJSON() -> Data? {
+        let payload = KryptonBackupPayload(
+            version: 1,
+            exportedAt: Date(),
+            displayName: displayName,
+            customInterests: customInterests,
+            streamHistory: streamHistory,
+            libraryMetadata: localLibrary
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        return try? encoder.encode(payload)
+    }
+
+    func importBackupJSON(_ data: Data) -> Bool {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard let payload = try? decoder.decode(KryptonBackupPayload.self, from: data) else {
+            showToast("Invalid backup file")
+            return false
+        }
+        if !payload.displayName.isEmpty { displayName = payload.displayName }
+        if !payload.customInterests.isEmpty {
+            customInterests = payload.customInterests
+            UserDefaults.standard.set(customInterests, forKey: interestsKey)
+        }
+        var seenURLs = Set(streamHistory.map(\.urlString))
+        for entry in payload.streamHistory where seenURLs.insert(entry.urlString).inserted {
+            streamHistory.append(entry)
+        }
+        saveHistory()
+        showToast("Backup restored")
+        return true
+    }
+
     func scanDocumentsFolder() {
         let fm = FileManager.default
         guard let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
-        let extensions: Set<String> = ["mp4", "mov", "m4v", "mkv", "webm", "avi", "ts"]
+        let extensions: Set<String> = ["mp4", "mov", "m4v", "mkv", "webm", "avi", "ts", "flv"]
         guard let enumerator = fm.enumerator(at: docs, includingPropertiesForKeys: [.isRegularFileKey]) else { return }
         var changed = false
         for case let fileURL as URL in enumerator {
