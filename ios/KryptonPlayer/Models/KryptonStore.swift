@@ -94,7 +94,7 @@ final class KryptonStore: ObservableObject {
         let inferredTitle = customTitle?.trimmingCharacters(in: .whitespacesAndNewlines)
         let title = (inferredTitle?.isEmpty == false)
             ? inferredTitle!
-            : (url.lastPathSegment.isEmpty ? host : url.deletingPathExtension().lastPathSegment)
+            : (url.lastPathComponent.isEmpty ? host : url.deletingPathExtension().lastPathComponent)
 
         let entry = StreamHistoryEntry(urlString: normalized, title: title, hostLabel: host)
         streamHistory.removeAll { $0.urlString == normalized }
@@ -126,9 +126,9 @@ final class KryptonStore: ObservableObject {
             includingResourceValuesForKeys: nil,
             relativeTo: nil
         )
-        let title = url.deletingPathExtension().lastPathSegment
+        let title = url.deletingPathExtension().lastPathComponent
         let item = MediaItem(
-            title: title.isEmpty ? url.lastPathSegment : title,
+            title: title.isEmpty ? url.lastPathComponent : title,
             urlString: url.absoluteString,
             isRemote: false,
             hostLabel: "Files",
@@ -191,10 +191,10 @@ final class KryptonStore: ObservableObject {
         for case let fileURL as URL in enumerator {
             guard extensions.contains(fileURL.pathExtension.lowercased()) else { continue }
             if !localLibrary.contains(where: { $0.urlString == fileURL.absoluteString }) {
-                let title = fileURL.deletingPathExtension().lastPathSegment
+                let title = fileURL.deletingPathExtension().lastPathComponent
                 localLibrary.append(
                     MediaItem(
-                        title: title.isEmpty ? fileURL.lastPathSegment : title,
+                        title: title.isEmpty ? fileURL.lastPathComponent : title,
                         urlString: fileURL.absoluteString,
                         isRemote: false,
                         hostLabel: "On My iPhone"

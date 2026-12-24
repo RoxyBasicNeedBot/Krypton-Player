@@ -8,35 +8,37 @@ on:
         required: false
         type: boolean
         default: false
-  push:
-    branches: [ 'main', 'dev' ]
-    tags: [ 'v*' ]
-    paths-ignore:
-      - 'README.md'
-      - 'docs/**'
-      - 'fastlane/**'
-      - 'assets/**'
-      - 'scripts/build_store_snapshot.py'
-      - 'scripts/test_build_store_snapshot.py'
-      - '.github/**/*.md'
-      - '.github/FUNDING.yml'
-      - '.github/ISSUE_TEMPLATE/**'
-      - '.github/workflows/pages.yml'
-      - '.github/workflows/build_tdlib_windows.yaml'
-  pull_request:
-    branches: [ 'main', 'dev' ]
-    paths-ignore:
-      - 'README.md'
-      - 'docs/**'
-      - 'fastlane/**'
-      - 'assets/**'
-      - 'scripts/build_store_snapshot.py'
-      - 'scripts/test_build_store_snapshot.py'
-      - '.github/**/*.md'
-      - '.github/FUNDING.yml'
-      - '.github/ISSUE_TEMPLATE/**'
-      - '.github/workflows/pages.yml'
-      - '.github/workflows/build_tdlib_windows.yaml'
+  # Paused automatic push/PR triggers while iterating on iOS build.
+  # Uncomment push/pull_request below (or trigger manually via workflow_dispatch) to re-enable.
+  # push:
+  #   branches: [ 'main', 'dev' ]
+  #   tags: [ 'v*' ]
+  #   paths-ignore:
+  #     - 'README.md'
+  #     - 'docs/**'
+  #     - 'fastlane/**'
+  #     - 'assets/**'
+  #     - 'scripts/build_store_snapshot.py'
+  #     - 'scripts/test_build_store_snapshot.py'
+  #     - '.github/**/*.md'
+  #     - '.github/FUNDING.yml'
+  #     - '.github/ISSUE_TEMPLATE/**'
+  #     - '.github/workflows/pages.yml'
+  #     - '.github/workflows/build_tdlib_windows.yaml'
+  # pull_request:
+  #   branches: [ 'main', 'dev' ]
+  #   paths-ignore:
+  #     - 'README.md'
+  #     - 'docs/**'
+  #     - 'fastlane/**'
+  #     - 'assets/**'
+  #     - 'scripts/build_store_snapshot.py'
+  #     - 'scripts/test_build_store_snapshot.py'
+  #     - '.github/**/*.md'
+  #     - '.github/FUNDING.yml'
+  #     - '.github/ISSUE_TEMPLATE/**'
+  #     - '.github/workflows/pages.yml'
+  #     - '.github/workflows/build_tdlib_windows.yaml'
 
 concurrency:
   group: build-${{ github.ref }}

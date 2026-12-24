@@ -7,18 +7,19 @@ on:
         description: "Override version (e.g. 0.16.143)"
         required: false
         default: ""
-  push:
-    branches: [ "main", "dev" ]
-    paths:
-      - "windows-rs/**"
-      - "scripts/version_sync.py"
-      - ".github/workflows/linux_rust_build.yaml"
-  pull_request:
-    branches: [ "main", "dev" ]
-    paths:
-      - "windows-rs/**"
-      - "scripts/version_sync.py"
-      - ".github/workflows/linux_rust_build.yaml"
+  # Paused automatic push/PR triggers while iterating on iOS build.
+  # push:
+  #   branches: [ "main", "dev" ]
+  #   paths:
+  #     - "windows-rs/**"
+  #     - "scripts/version_sync.py"
+  #     - ".github/workflows/linux_rust_build.yaml"
+  # pull_request:
+  #   branches: [ "main", "dev" ]
+  #   paths:
+  #     - "windows-rs/**"
+  #     - "scripts/version_sync.py"
+  #     - ".github/workflows/linux_rust_build.yaml"
 
 concurrency:
   group: linux-rust-build-${{ github.ref }}

@@ -157,18 +157,20 @@ final class AVPlayerPlaybackEngine: ObservableObject, PlaybackEngine {
     private func observe(playerItem: AVPlayerItem, asset: AVURLAsset, startPosition: Double, title: String) {
         let interval = CMTime(seconds: 0.25, preferredTimescale: 600)
         timeObserverToken = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
-            guard let self else { return }
             let sec = CMTimeGetSeconds(time)
-            if sec.isFinite && sec >= 0 {
-                self.currentTime = sec
-            }
-            if let dur = self.player.currentItem?.duration {
-                let d = CMTimeGetSeconds(dur)
-                if d.isFinite && d > 0 {
-                    self.duration = d
+            Task { @MainActor in
+                guard let self else { return }
+                if sec.isFinite && sec >= 0 {
+                    self.currentTime = sec
                 }
+                if let dur = self.player.currentItem?.duration {
+                    let d = CMTimeGetSeconds(dur)
+                    if d.isFinite && d > 0 {
+                        self.duration = d
+                    }
+                }
+                self.updateNowPlaying(title: title)
             }
-            self.updateNowPlaying(title: title)
         }
 
         timeControlObservation = player.observe(\.timeControlStatus, options: [.initial, .new]) { [weak self] player, _ in
