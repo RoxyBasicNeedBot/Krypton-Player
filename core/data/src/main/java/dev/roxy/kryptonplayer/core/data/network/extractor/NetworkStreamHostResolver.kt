@@ -8,6 +8,7 @@ import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.FormBody
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -2486,8 +2487,10 @@ class NetworkStreamHostResolver private constructor(
         if (StreamSecurityGuard.inspectRequestUrl(url, blockPrivateNetwork = !allowPrivate).isBlocked) {
             return DirectProbeOutcome.Blocked("Blocked unsafe or restricted URL")
         }
+        val parsedUrl = url.toHttpUrlOrNull()
+            ?: return DirectProbeOutcome.Blocked("Invalid URL format")
         val requestHeaders = mergeCustomHeaders(mapOf("User-Agent" to CHROME_UA), customHeaders)
-        val reqBuilder = Request.Builder().url(url).head()
+        val reqBuilder = Request.Builder().url(parsedUrl).head()
         requestHeaders.forEach { (k, v) -> reqBuilder.header(k, v) }
         val req = reqBuilder.build()
         val resp = runCatching { scopedHttp.newCall(req).execute() }.getOrNull() ?: return DirectProbeOutcome.NotDirectMedia
@@ -2570,7 +2573,8 @@ class NetworkStreamHostResolver private constructor(
         if (StreamSecurityGuard.inspectRequestUrl(url, blockPrivateNetwork = !allowPrivate).isBlocked) {
             return null
         }
-        val builder = Request.Builder().url(url).get()
+        val parsedUrl = url.toHttpUrlOrNull() ?: return null
+        val builder = Request.Builder().url(parsedUrl).get()
         headers.forEach { (k, v) -> builder.header(k, v) }
         return runCatching {
             scopedHttp.newCall(builder.build()).execute().use { resp ->
@@ -2603,8 +2607,9 @@ class NetworkStreamHostResolver private constructor(
         if (StreamSecurityGuard.inspectRequestUrl(url, blockPrivateNetwork = !allowPrivate).isBlocked) {
             return null
         }
+        val parsedUrl = url.toHttpUrlOrNull() ?: return null
         val body = jsonBody.toRequestBody("application/json; charset=utf-8".toMediaType())
-        val builder = Request.Builder().url(url).post(body)
+        val builder = Request.Builder().url(parsedUrl).post(body)
         headers.forEach { (k, v) -> builder.header(k, v) }
         return runCatching {
             scopedHttp.newCall(builder.build()).execute().use { resp ->
@@ -2636,10 +2641,11 @@ class NetworkStreamHostResolver private constructor(
         if (StreamSecurityGuard.inspectRequestUrl(url, blockPrivateNetwork = !allowPrivate).isBlocked) {
             return null
         }
+        val parsedUrl = url.toHttpUrlOrNull() ?: return null
         val form = FormBody.Builder().apply {
             params.forEach { (k, v) -> add(k, v) }
         }.build()
-        val builder = Request.Builder().url(url).post(form)
+        val builder = Request.Builder().url(parsedUrl).post(form)
         headers.forEach { (k, v) -> builder.header(k, v) }
         return runCatching {
             scopedHttp.newCall(builder.build()).execute().use { resp ->
@@ -2674,7 +2680,8 @@ class NetworkStreamHostResolver private constructor(
         if (StreamSecurityGuard.inspectRequestUrl(url, blockPrivateNetwork = !allowPrivate).isBlocked) {
             return null
         }
-        val headBuilder = Request.Builder().url(url).head()
+        val parsedUrl = url.toHttpUrlOrNull() ?: return null
+        val headBuilder = Request.Builder().url(parsedUrl).head()
         headers.forEach { (k, v) -> headBuilder.header(k, v) }
         val headLocation = runCatching {
             scopedNoRedirect.newCall(headBuilder.build()).execute().use { resp ->
@@ -2682,7 +2689,7 @@ class NetworkStreamHostResolver private constructor(
             }
         }.getOrNull()
         val chosen = headLocation ?: run {
-            val getBuilder = Request.Builder().url(url).get().header("Range", "bytes=0-1")
+            val getBuilder = Request.Builder().url(parsedUrl).get().header("Range", "bytes=0-1")
             headers.forEach { (k, v) -> getBuilder.header(k, v) }
             runCatching {
                 scopedNoRedirect.newCall(getBuilder.build()).execute().use { resp ->

@@ -985,7 +985,9 @@ private fun BestOfRankedMediaCard(
     val fallbackGenres = remember(item.genreIds) { resolveGenreLabels(item.genreIds) }
     val tags = enrichment?.tags?.takeIf { it.isNotEmpty() } ?: fallbackGenres
     val streamingProviders = enrichment?.streamingProviders.orEmpty()
-    val featuringCast = enrichment?.featuringCast.orEmpty()
+    val featuringCast = remember(enrichment?.featuringCast) {
+        enrichment?.featuringCast.orEmpty().distinctBy { it.id }
+    }
     val rankAccent = when (rank) {
         1 -> Color(0xFFFF8A6C)
         2 -> Color(0xFFF5C518)

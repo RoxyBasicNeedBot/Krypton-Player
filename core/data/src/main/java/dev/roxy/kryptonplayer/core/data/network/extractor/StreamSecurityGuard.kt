@@ -1,5 +1,6 @@
 package dev.roxy.kryptonplayer.core.data.network.extractor
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.net.URI
 
 enum class BlockedThreatCategory {
@@ -177,7 +178,22 @@ object StreamSecurityGuard {
             )
         }
 
-        val host = StreamHostDetector.extractHost(trimmed)
+        if (trimmed.any { it == '\n' || it == '\r' || it == '\u0000' }) {
+            return ThreatCheckResult(
+                isBlocked = true,
+                category = BlockedThreatCategory.UNSAFE_SCHEME,
+                reason = "Invalid URL format",
+            )
+        }
+
+        val parsedHttpUrl = trimmed.toHttpUrlOrNull()
+            ?: return ThreatCheckResult(
+                isBlocked = true,
+                category = BlockedThreatCategory.UNSAFE_SCHEME,
+                reason = "Invalid URL format",
+            )
+
+        val host = parsedHttpUrl.host.lowercase().removePrefix("www.")
         if (host.isBlank()) {
             return ThreatCheckResult(true, BlockedThreatCategory.UNSAFE_SCHEME, "Missing host")
         }

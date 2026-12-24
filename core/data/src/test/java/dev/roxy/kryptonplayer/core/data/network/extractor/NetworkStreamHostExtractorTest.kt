@@ -1036,4 +1036,26 @@ class NetworkStreamHostExtractorTest {
         assertEquals("https://vkvd1.okcdn.ru/v1080.mp4", resolved.sources.single().url)
         assertTrue(resolved.sources.single().isMediaVerified)
     }
+
+    @Test
+    fun malformedUrlWithInvalidPortIsBlockedWithoutCrashing() = runBlocking {
+        val badInputs = listOf(
+            "https://example.com:\nARCH-698F91C8",
+            "token:\nARCH-698F91C8",
+            "http://example.com:99999/video.mp4",
+            "https://example.com:abc/stream.m3u8",
+        )
+        val failClient = OkHttpClient.Builder()
+            .addInterceptor { error("Should not execute HTTP request for invalid URL") }
+            .build()
+        val resolver = NetworkStreamHostResolver(failClient)
+
+        for (bad in badInputs) {
+            val check = StreamSecurityGuard.inspectRequestUrl(bad, blockPrivateNetwork = false)
+            assertTrue("Expected blocked for $bad", check.isBlocked)
+            val result = resolver.resolve(bad)
+            assertTrue("Expected unresolved result for $bad", !result.isResolved)
+            assertTrue("Expected diagnostic message for $bad", !result.diagnosticMessage.isNullOrBlank())
+        }
+    }
 }

@@ -1,5 +1,6 @@
 package dev.roxy.kryptonplayer.core.data.network.extractor
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.ByteArrayOutputStream
@@ -41,7 +42,9 @@ object StreamMediaVerifier {
             return MagicHeaderVerdict.Blocked(urlGate.reason ?: "Blocked unsafe stream URL")
         }
 
-        val reqBuilder = Request.Builder().url(source.url).get()
+        val parsedUrl = source.url.toHttpUrlOrNull()
+            ?: return MagicHeaderVerdict.Blocked("Invalid stream URL")
+        val reqBuilder = Request.Builder().url(parsedUrl).get()
         source.headers.forEach { (k, v) -> reqBuilder.header(k, v) }
         if (!source.isHls && !source.isDash) {
             reqBuilder.header("Range", "bytes=0-511")

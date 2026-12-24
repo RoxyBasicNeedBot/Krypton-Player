@@ -5767,7 +5767,8 @@ private fun detectNetworkStreamInfo(raw: String): NetworkStreamDescriptor {
         )
     }
     val lower = trimmed.lowercase(Locale.US)
-    val hasSchemeOrHost = "://" in lower || (trimmed.contains('.') && !trimmed.contains(' '))
+    val hasControlChars = trimmed.any { it == '\n' || it == '\r' || it == '\u0000' }
+    val hasSchemeOrHost = !hasControlChars && ("://" in lower || (trimmed.contains('.') && trimmed.none { it.isWhitespace() }))
     val hostKind = StreamHostDetector.detectHostKind(trimmed)
     val badge = when (hostKind) {
         StreamHostKind.DIRECT -> when {

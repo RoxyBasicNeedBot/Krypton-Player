@@ -33,6 +33,8 @@ debug.keystore
 # Google Services & Firebase Secrets
 google-services.json
 *google-services*.json
+GoogleService-Info.plist
+*GoogleService-Info*.plist
 google-oauth-client.json
 *google-oauth*.json
 *service-account*.json

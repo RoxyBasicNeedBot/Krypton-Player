@@ -614,6 +614,7 @@ class TmdbRepositoryImpl @Inject constructor(
                 val genres = gsonSafeList<TmdbGenre>(tv.genres).map { it.name }.filter { it.isNotBlank() }.take(3)
                 val cast = gsonSafeList<TmdbCastMember>(tv.credits?.cast)
                     .filter { it.id != 0 && it.name.isNotBlank() }
+                    .distinctBy { it.id }
                     .take(4)
                     .map { member ->
                         BestOfCastPreview(
@@ -655,6 +656,7 @@ class TmdbRepositoryImpl @Inject constructor(
                 val genres = gsonSafeList<TmdbGenre>(movie.genres).map { it.name }.filter { it.isNotBlank() }.take(3)
                 val cast = gsonSafeList<TmdbCastMember>(movie.credits?.cast)
                     .filter { it.id != 0 && it.name.isNotBlank() }
+                    .distinctBy { it.id }
                     .take(4)
                     .map { member ->
                         BestOfCastPreview(

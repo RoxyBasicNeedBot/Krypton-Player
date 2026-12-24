@@ -1,0 +1,83 @@
+name: Build iOS (SwiftUI)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios_build.yaml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios_build.yaml'
+
+jobs:
+  build-ios:
+    name: Build Unsigned iOS IPA
+    runs-on: macos-15
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Inject GoogleService-Info.plist from GitHub Secret
+        env:
+          GOOGLE_SERVICE_INFO_PLIST_CONTENT: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST }}
+        shell: bash
+        run: |
+          if [ -n "$GOOGLE_SERVICE_INFO_PLIST_CONTENT" ]; then
+            printf "%s\n" "$GOOGLE_SERVICE_INFO_PLIST_CONTENT" > ios/KryptonPlayer/GoogleService-Info.plist
+            echo "Injected GoogleService-Info.plist for build."
+          else
+            echo "GOOGLE_SERVICE_INFO_PLIST secret not configured; building without Firebase config."
+          fi
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build unsigned Release app (iOS device)
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -project KryptonPlayer.xcodeproj \
+            -scheme KryptonPlayer \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            build
+
+      - name: Package unsigned IPA
+        working-directory: ios
+        run: |
+          mkdir -p dist/Payload
+          cp -R build/Build/Products/Release-iphoneos/KryptonPlayer.app dist/Payload/
+          cd dist
+          zip -r -y KryptonPlayer-ios-unsigned.ipa Payload
+          rm -rf Payload
+          shasum -a 256 KryptonPlayer-ios-unsigned.ipa > KryptonPlayer-ios.sha256
+          ls -lh
+
+      - name: Remove injected GoogleService-Info.plist
+        if: always()
+        run: rm -f ios/KryptonPlayer/GoogleService-Info.plist
+
+      - name: Upload iOS IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KryptonPlayer-iOS-Unsigned-IPA
+          path: |
+            ios/dist/KryptonPlayer-ios-unsigned.ipa
+            ios/dist/KryptonPlayer-ios.sha256
+          if-no-files-found: error
+          retention-days: 14
