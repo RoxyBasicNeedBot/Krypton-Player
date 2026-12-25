@@ -102,7 +102,7 @@ jobs:
           mkdir -p KryptonPlayer.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
           cp Package.resolved KryptonPlayer.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 
-      - name: Build ad-hoc signed Release app (iOS Simulator arm64)
+      - name: Build unsigned Release app (iOS Simulator arm64)
         working-directory: ios
         env:
           UNIFIED_VERSION: ${{ inputs.version || '' }}
@@ -121,7 +121,8 @@ jobs:
           if [ -n "$SENTRY_DSN" ]; then
             EXTRA_ARGS+=("PLOZZ_SENTRY_DSN=${SENTRY_DSN}")
           fi
-          # Keep ad-hoc signing enabled so simulator Keychain entitlements can be embedded.
+          # Unsigned simulator builds launch cleanly on iOS 27 (no TeamIdentifier mismatch).
+          # KeychainStore falls back to a Simulator-only store on errSecMissingEntitlement (-34018).
           xcodebuild \
             -project KryptonPlayer.xcodeproj \
             -scheme KryptonPlayer \
@@ -131,14 +132,14 @@ jobs:
             -derivedDataPath build \
             ARCHS=arm64 \
             ONLY_ACTIVE_ARCH=NO \
-            CODE_SIGNING_ALLOWED=YES \
+            CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGN_IDENTITY="" \
             AD_HOC_CODE_SIGNING_ALLOWED=YES \
             "${EXTRA_ARGS[@]}" \
             build
 
-      - name: Embed DER Keychain entitlements and package Simulator .zip
+      - name: Package Simulator .zip
         working-directory: ios
         run: |
           set -euo pipefail
@@ -147,36 +148,6 @@ jobs:
           ARCHS="$(lipo -archs "$SIM_APP/KryptonPlayer")"
           echo "Simulator app architectures: ${ARCHS}"
           echo "$ARCHS" | grep -qw "arm64"
-
-          ENTS="$(codesign -d --entitlements - --xml "$SIM_APP" 2>/dev/null || true)"
-          echo "Initial simulator entitlements: ${ENTS}"
-          if ! echo "$ENTS" | grep -q "application-identifier"; then
-            cat > build/sim-app.entitlements <<'PLIST'
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-              <key>application-identifier</key>
-              <string>dev.roxy.kryptonplayer.ios</string>
-              <key>keychain-access-groups</key>
-              <array>
-                  <string>dev.roxy.kryptonplayer.ios</string>
-              </array>
-          </dict>
-          </plist>
-          PLIST
-            codesign --force --sign - \
-              --entitlements build/sim-app.entitlements \
-              --generate-entitlement-der \
-              --timestamp=none \
-              "$SIM_APP"
-          fi
-
-          codesign --verify --strict "$SIM_APP"
-          echo "=== Verified Simulator Signature & Entitlements ==="
-          codesign -dv --verbose=2 "$SIM_APP" 2>&1 || true
-          codesign -d --entitlements - --xml "$SIM_APP" 2>&1 || true
-
           rm -rf dist dist-sim && mkdir -p dist dist-sim
           cp -R "$SIM_APP" dist-sim/
           (cd dist-sim && zip -r -y ../dist/KryptonPlayer-iOS-Simulator.zip KryptonPlayer.app)
@@ -230,7 +201,7 @@ jobs:
 
       - name: Remove injected Secrets.local.xcconfig
         if: always()
-        run: rm -f ios/Config/Secrets.local.xcconfig ios/build/sim-app.entitlements
+        run: rm -f ios/Config/Secrets.local.xcconfig
 
       - name: Attach iOS Bundles Directly to Unified Release
         if: inputs.release_id != ''

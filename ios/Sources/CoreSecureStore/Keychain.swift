@@ -85,6 +85,60 @@ final class KeychainReadCache: @unchecked Sendable {
     }
 }
 
+#if targetEnvironment(simulator)
+/// Fallback store used only on unsigned iOS Simulator builds where Security.framework
+/// returns `errSecMissingEntitlement` (-34018). Never compiled into device builds.
+private final class SimulatorKeychainFallback: @unchecked Sendable {
+    static let shared = SimulatorKeychainFallback()
+
+    private let lock = NSLock()
+    private let defaults: UserDefaults
+
+    private init() {
+        self.defaults = UserDefaults(suiteName: "dev.roxy.kryptonplayer.ios.simkeychain") ?? .standard
+    }
+
+    private func prefix(service: String, synchronizable: Bool) -> String {
+        "\(synchronizable ? "sync" : "local").\(service)\u{0}"
+    }
+
+    private func storageKey(service: String, synchronizable: Bool, key: String) -> String {
+        prefix(service: service, synchronizable: synchronizable) + key
+    }
+
+    func setString(_ value: String, service: String, synchronizable: Bool, key: String) {
+        lock.lock(); defer { lock.unlock() }
+        defaults.set(value, forKey: storageKey(service: service, synchronizable: synchronizable, key: key))
+    }
+
+    func insertStringIfAbsent(_ value: String, service: String, synchronizable: Bool, key: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        let fullKey = storageKey(service: service, synchronizable: synchronizable, key: key)
+        if defaults.object(forKey: fullKey) != nil { return false }
+        defaults.set(value, forKey: fullKey)
+        return true
+    }
+
+    func readString(service: String, synchronizable: Bool, key: String) -> String? {
+        lock.lock(); defer { lock.unlock() }
+        return defaults.string(forKey: storageKey(service: service, synchronizable: synchronizable, key: key))
+    }
+
+    func removeValue(service: String, synchronizable: Bool, key: String) {
+        lock.lock(); defer { lock.unlock() }
+        defaults.removeObject(forKey: storageKey(service: service, synchronizable: synchronizable, key: key))
+    }
+
+    func removeAll(service: String, synchronizable: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        let matchPrefix = prefix(service: service, synchronizable: synchronizable)
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(matchPrefix) {
+            defaults.removeObject(forKey: key)
+        }
+    }
+}
+#endif
+
 /// `Security.framework`-backed `SecureStore` using a generic-password item.
 /// On tvOS, user-independent queries reach the shared household partition.
 /// Credential stores may fall back to the current user's partition when the
@@ -190,6 +244,12 @@ public struct KeychainStore: SecureStore {
 
         var status = upsert(useUserIndependent: userIndependent)
         if shouldFallBack(status) { status = upsert(useUserIndependent: false) }
+        #if targetEnvironment(simulator)
+        if status == errSecMissingEntitlement {
+            SimulatorKeychainFallback.shared.setString(value, service: service, synchronizable: synchronizable, key: key)
+            return
+        }
+        #endif
         guard status == errSecSuccess else { throw KeychainError.unexpectedStatus(status) }
     }
 
@@ -213,6 +273,13 @@ public struct KeychainStore: SecureStore {
 
         var status = add(useUserIndependent: userIndependent)
         if shouldFallBack(status) { status = add(useUserIndependent: false) }
+        #if targetEnvironment(simulator)
+        if status == errSecMissingEntitlement {
+            return SimulatorKeychainFallback.shared.insertStringIfAbsent(
+                value, service: service, synchronizable: synchronizable, key: key
+            )
+        }
+        #endif
         switch status {
         case errSecSuccess:
             return true
@@ -272,6 +339,17 @@ public struct KeychainStore: SecureStore {
                 }
                 return nil
             }
+            #if targetEnvironment(simulator)
+            if status == errSecMissingEntitlement {
+                let value = SimulatorKeychainFallback.shared.readString(
+                    service: service, synchronizable: synchronizable, key: key
+                )
+                if let cacheGeneration {
+                    KeychainReadCache.shared.store(value, for: keyForCache, ifGeneration: cacheGeneration)
+                }
+                return value
+            }
+            #endif
             throw KeychainError.unexpectedStatus(status)
         }
         guard status == errSecItemNotFound
@@ -283,6 +361,13 @@ public struct KeychainStore: SecureStore {
         if fallbackStatus == errSecItemNotFound {
             return nil
         }
+        #if targetEnvironment(simulator)
+        if fallbackStatus == errSecMissingEntitlement {
+            return SimulatorKeychainFallback.shared.readString(
+                service: service, synchronizable: synchronizable, key: key
+            )
+        }
+        #endif
         guard fallbackStatus == errSecSuccess, let data = fallbackResult as? Data else {
             throw KeychainError.unexpectedStatus(fallbackStatus)
         }
@@ -323,11 +408,23 @@ public struct KeychainStore: SecureStore {
                 throw KeychainError.unexpectedStatus(status)
             }
             guard perUser == errSecSuccess || perUser == errSecItemNotFound else {
+                #if targetEnvironment(simulator)
+                if perUser == errSecMissingEntitlement {
+                    SimulatorKeychainFallback.shared.removeValue(service: service, synchronizable: synchronizable, key: key)
+                    return
+                }
+                #endif
                 throw KeychainError.unexpectedStatus(perUser)
             }
             return
         }
         guard status == errSecSuccess || status == errSecItemNotFound else {
+            #if targetEnvironment(simulator)
+            if status == errSecMissingEntitlement {
+                SimulatorKeychainFallback.shared.removeValue(service: service, synchronizable: synchronizable, key: key)
+                return
+            }
+            #endif
             throw KeychainError.unexpectedStatus(status)
         }
     }
@@ -355,9 +452,20 @@ public struct KeychainStore: SecureStore {
             let perUser = delete(nil, shared: false)
             recordSourceStatus(.sourceErase, status: perUser, shared: false)
             guard perUser == errSecSuccess || perUser == errSecItemNotFound else {
+                #if targetEnvironment(simulator)
+                if perUser == errSecMissingEntitlement {
+                    SimulatorKeychainFallback.shared.removeAll(service: service, synchronizable: synchronizable)
+                    return
+                }
+                #endif
                 throw KeychainError.unexpectedStatus(perUser)
             }
         }
+        #if targetEnvironment(simulator)
+        if status == errSecMissingEntitlement {
+            SimulatorKeychainFallback.shared.removeAll(service: service, synchronizable: synchronizable)
+        }
+        #endif
 
     }
 
