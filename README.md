@@ -479,7 +479,7 @@ License    : GNU Affero General Public License v3.0
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **26** | **13** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 25, 2026 • 11:45 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 25, 2026 • 12:50 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -490,11 +490,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`28eb20a`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/28eb20ac8131c01af33ac38cc217c118842cd5fa) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 25, 2026 |
 | [`52c1611`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/52c161124f11b9f17e635c1154b01c0bd931242c) | fix(ios): add simulator-only Keychain fallback for unsigned iOS 27 Si... | `@RoxyBasicNeedBot` | Dec 25, 2026 |
 | [`57700af`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/57700af02c0ff5f51a267f65982bc3bb6bfa820c) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 25, 2026 |
 | [`e3e2cc3`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/e3e2cc3dd27d6df5b01110d09935965f138f6994) | ci(ios): drop slow simctl CI boot and raise timeout to 120m | `@RoxyBasicNeedBot` | Dec 25, 2026 |
 | [`c22b6e4`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c22b6e4231287dfcdb7ec1cf463ba48b3c1f8619) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 25, 2026 |
-| [`23755bf`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/23755bf1c6a6b306def2423c5f0e7a811452d2ae) | ci(ios): single xcode-27 job with DER simulator Keychain entitlements... | `@RoxyBasicNeedBot` | Dec 25, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
