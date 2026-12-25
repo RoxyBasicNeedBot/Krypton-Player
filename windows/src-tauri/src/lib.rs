@@ -9,10 +9,12 @@ mod app_cache;
 pub mod app_icon;
 mod audio_capture;
 pub mod audio_filter;
+pub mod build_secrets;
 mod cli_dispatch;
 mod close_handling;
 pub mod commands;
 pub mod crash_reporting;
+pub mod explore;
 mod fonts_bundle;
 mod liquid_glass;
 pub mod logging;
@@ -26,6 +28,7 @@ mod process_job;
 mod startup_profiler;
 mod startup_runtime;
 mod subtitle_position;
+pub mod telegram;
 pub mod upscale;
 pub use logging::log_error;
 mod system_integration;
@@ -329,6 +332,33 @@ pub fn run() {
             analytics::get_analytics_summary,
             analytics::set_analytics_enabled,
             analytics::reset_analytics,
+            // Onboarding & Local Video Library
+            commands::get_onboarding_state,
+            commands::complete_onboarding,
+            commands::reset_onboarding,
+            commands::get_library_folders,
+            commands::add_library_folder,
+            commands::remove_library_folder,
+            commands::scan_local_videos,
+            commands::get_local_video_thumbnail,
+            // Telegram
+            telegram::telegram_get_status,
+            telegram::telegram_link_token,
+            telegram::telegram_disconnect,
+            telegram::telegram_list_videos,
+            telegram::telegram_delete_video,
+            telegram::telegram_list_channels,
+            telegram::telegram_add_channel,
+            telegram::telegram_remove_channel,
+            telegram::telegram_refresh_channel,
+            telegram::telegram_list_channel_videos,
+            telegram::telegram_fetch_thumbnail,
+            telegram::telegram_prepare_stream,
+            // Explore
+            explore::explore_get_feed,
+            explore::explore_search,
+            explore::explore_get_detail,
+            explore::explore_fetch_image,
         ])
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::CloseRequested { api, .. } => {

@@ -17,7 +17,9 @@ import { useOsd } from "./hooks/useOsd";
 import { useAutoUpscale } from "./hooks/useAutoUpscale";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
-import { EmptyScreen } from "./components/player/EmptyScreen";
+import { AppHub } from "./components/hub/AppHub";
+import { OnboardingModal } from "./components/onboarding/OnboardingModal";
+import type { OnboardingState } from "./types/hub";
 import "./index.css";
 import { Titlebar } from "./components/player/Titlebar";
 import { FileDragPreview } from "./components/player/FileDragPreview";
@@ -163,6 +165,45 @@ function App() {
       return false;
     }
   });
+  const [onboardingState, setOnboardingState] = useState<OnboardingState | null>(null);
+  const [onboardingLoaded, setOnboardingLoaded] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    invoke<OnboardingState>("get_onboarding_state")
+      .then((state) => {
+        if (!active) return;
+        setOnboardingState(state);
+        setOnboardingLoaded(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        setOnboardingState({
+          onboarding_completed: true,
+          library_video_folders: [],
+          library_scan_defaults: true,
+          default_folders: [],
+        });
+        setOnboardingLoaded(true);
+      });
+    const handleResetOnboarding = () => {
+      setOnboardingState((prev) =>
+        prev
+          ? { ...prev, onboarding_completed: false }
+          : {
+              onboarding_completed: false,
+              library_video_folders: [],
+              library_scan_defaults: true,
+              default_folders: [],
+            }
+      );
+    };
+    window.addEventListener("krypton-onboarding-reset", handleResetOnboarding);
+    return () => {
+      active = false;
+      window.removeEventListener("krypton-onboarding-reset", handleResetOnboarding);
+    };
+  }, []);
   
   const isPlaybackReady = hasMedia && Boolean(mediaInfo?.video_ready || mediaInfo?.video_track === false);
   useSettingsModulePreload(isPlaybackReady, settingsStyle, hasMedia);
@@ -1082,13 +1123,36 @@ function App() {
         />
 
         {!hasMedia && !startupPending && (
-          <EmptyScreen
-            paused={showSettings || showUpdateModal}
-            onOpenFile={() => void handleOpenFile()}
+          <AppHub
+            onOpenFile={(p?: string) => void handleOpenFile(p)}
             onOpenSettings={openSettings}
+            onReplayOnboarding={() => {
+              void invoke("reset_onboarding").catch(() => {});
+              setOnboardingState((prev) =>
+                prev
+                  ? { ...prev, onboarding_completed: false }
+                  : {
+                      onboarding_completed: false,
+                      library_video_folders: [],
+                      library_scan_defaults: true,
+                      default_folders: [],
+                    }
+              );
+            }}
           />
         )}
       </div>
+
+      {!hasMedia &&
+        !startupPending &&
+        onboardingLoaded &&
+        onboardingState !== null &&
+        !onboardingState.onboarding_completed && (
+          <OnboardingModal
+            initialState={onboardingState}
+            onComplete={(nextState) => setOnboardingState(nextState)}
+          />
+        )}
 
       <LiquidGlassSync
         enabled={hasMedia && playerTheme === "glass"}

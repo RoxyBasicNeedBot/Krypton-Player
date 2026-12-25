@@ -1,15 +1,19 @@
-//! Gradient colorway presets and raster mask/PNG generation for the Krypton Player logo.
+//! Gradient colorway presets and PNG/ICO generation for the Krypton Player logo.
 //!
-//! Shape source is the embedded multi-layer file `src-tauri/icons/icon.ico`
-//! (containing reference PNGs 32x32, 16x16, 24x24, 48x48, 64x64, and 256x256),
-//! while gradient vector geometry matches `assets/app-icon-svg.svg` exactly.
+//! Source artwork is the embedded multi-layer file `src-tauri/icons/icon.ico`
+//! (7 PNG layers: 16x16, 24x24, 32x32, 48x48, 64x64, 128x128, and 256x256),
+//! containing the full-color Krypton badge (opaque white scalloped outer frame,
+//! dark obsidian rounded square, and metallic silver-white play emblem).
+//! Monochrome and Pearl preserve the exact original RGBA pixels losslessly;
+//! all other presets tint only the bright inner emblem while keeping the dark
+//! rounded square and crisp white scalloped frame intact.
 
 use image::{ColorType, ImageEncoder, ImageFormat};
 use std::io::Cursor;
 use std::sync::OnceLock;
 
-/// Default colorway identifier (original `app-icon-svg.svg` gradient).
-pub const DEFAULT_APP_ICON_VARIANT: &str = "aqua";
+/// Default colorway identifier (lossless original Krypton Player monochrome badge).
+pub const DEFAULT_APP_ICON_VARIANT: &str = "monochrome";
 
 /// Icon resource language code in Windows PE header (`en-US`, `0x0409`).
 pub const WIN32_ICON_LANG_ID: u16 = 1033;
@@ -83,7 +87,6 @@ pub const APP_ICON_PRESETS: &[AppIconGradientPreset] = &[
         middle: None,
         end: [0x6e, 0xe7, 0xb7],
     },
-    // 6. Lime
     AppIconGradientPreset {
         id: "lime",
         start: [0x65, 0xa3, 0x0d],
@@ -110,9 +113,9 @@ pub const APP_ICON_PRESETS: &[AppIconGradientPreset] = &[
     },
     AppIconGradientPreset {
         id: "monochrome",
-        start: [0x64, 0x74, 0x8b],
+        start: [0x94, 0xa3, 0xb8],
         middle: None,
-        end: [0xf1, 0xf5, 0xf9],
+        end: [0xff, 0xff, 0xff],
     },
     AppIconGradientPreset::solid("solid_white", [0xff, 0xff, 0xff]),
     AppIconGradientPreset::solid("solid_gray", [0x94, 0xa3, 0xb8]),
@@ -126,13 +129,13 @@ pub const APP_ICON_PRESETS: &[AppIconGradientPreset] = &[
     AppIconGradientPreset::solid("solid_purple", [0x8b, 0x5c, 0xf6]),
 ];
 
-/// Embedded original multi-icon file `icon.ico` (6 resolutions from 16x16 to 256x256).
+/// Embedded original multi-icon file `icon.ico` (7 PNG layers from 16x16 to 256x256).
 static BASE_ICO_BYTES: &[u8] = include_bytes!("../../icons/icon.ico");
 
-/// Decoded alpha mask of a single resolution from `icon.ico`.
+/// Decoded full-color RGBA layer of a single resolution from `icon.ico`.
 #[derive(Debug, Clone)]
-pub struct AlphaIconMask {
-    /// Ordinal resource ID (`1..=6` in `RT_ICON`).
+pub struct IconLayer {
+    /// Ordinal resource ID (`1..=N` in `RT_ICON`).
     pub resource_id: u16,
     /// Image width in pixels.
     pub width: u32,
@@ -142,14 +145,14 @@ pub struct AlphaIconMask {
     pub content_top: u32,
     /// Height of the opaque logo region.
     pub content_height: u32,
-    /// Alpha channel values array (length `width * height`).
-    pub alphas: Vec<u8>,
+    /// Original decoded RGBA pixel bytes (length `width * height * 4`).
+    pub rgba: Vec<u8>,
 }
 
 /// Encoded PNG icon frame ready for writing into PE resources or ICO.
 #[derive(Debug, Clone)]
 pub struct EncodedIconFrame {
-    /// `RT_ICON` resource ID (`1..=6`).
+    /// `RT_ICON` resource ID (`1..=7`).
     pub resource_id: u16,
     /// Width in pixels.
     pub width: u32,
@@ -159,7 +162,7 @@ pub struct EncodedIconFrame {
     pub png_bytes: Vec<u8>,
 }
 
-static CACHED_ICON_MASKS: OnceLock<Vec<AlphaIconMask>> = OnceLock::new();
+static CACHED_ICON_LAYERS: OnceLock<Vec<IconLayer>> = OnceLock::new();
 
 /// Normalizes a colorway identifier, returning a valid preset name.
 pub fn normalize_variant_id(raw: &str) -> &'static str {
@@ -194,9 +197,9 @@ fn read_u32_le(bytes: &[u8], offset: usize) -> Option<u32> {
     Some(u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
 }
 
-/// Decodes all 6 alpha mask resolutions from the embedded `icon.ico` once.
-pub fn get_icon_masks() -> Result<&'static [AlphaIconMask], String> {
-    if let Some(cached) = CACHED_ICON_MASKS.get() {
+/// Decodes all RGBA PNG layers from the embedded `icon.ico` once.
+pub fn get_icon_layers() -> Result<&'static [IconLayer], String> {
+    if let Some(cached) = CACHED_ICON_LAYERS.get() {
         return Ok(cached.as_slice());
     }
 
@@ -204,7 +207,7 @@ pub fn get_icon_masks() -> Result<&'static [AlphaIconMask], String> {
         .ok_or_else(|| "Повреждённый заголовок встроенного icon.ico".to_string())?
         as usize;
 
-    let mut masks = Vec::with_capacity(count);
+    let mut layers = Vec::with_capacity(count);
     for idx in 0..count {
         let entry_off = 6 + idx * 16;
         let data_size = read_u32_le(BASE_ICO_BYTES, entry_off + 8)
@@ -224,15 +227,12 @@ pub fn get_icon_masks() -> Result<&'static [AlphaIconMask], String> {
 
         let width = decoded.width();
         let height = decoded.height();
-        let mut alphas = Vec::with_capacity((width * height) as usize);
         let mut min_y = height;
         let mut max_y = 0u32;
 
         for (y, row) in decoded.rows().enumerate() {
             for px in row {
-                let alpha = px.0[3];
-                alphas.push(alpha);
-                if alpha > 0 {
+                if px.0[3] > 0 {
                     let y_u32 = y as u32;
                     if y_u32 < min_y {
                         min_y = y_u32;
@@ -250,24 +250,24 @@ pub fn get_icon_masks() -> Result<&'static [AlphaIconMask], String> {
             (0, height.max(1))
         };
 
-        masks.push(AlphaIconMask {
+        layers.push(IconLayer {
             resource_id: (idx + 1) as u16,
             width,
             height,
             content_top,
             content_height,
-            alphas,
+            rgba: decoded.into_raw(),
         });
     }
 
-    let _ = CACHED_ICON_MASKS.set(masks);
-    CACHED_ICON_MASKS
+    let _ = CACHED_ICON_LAYERS.set(layers);
+    CACHED_ICON_LAYERS
         .get()
         .map(|v| v.as_slice())
-        .ok_or_else(|| "Не удалось сохранить кэш альфа-масок иконок".to_string())
+        .ok_or_else(|| "Не удалось сохранить кэш слоёв иконок".to_string())
 }
 
-/// Linearly interpolates a color channel and RGB triplet.
+/// Linearly interpolates an RGB triplet.
 #[inline]
 fn lerp_rgb(a: [u8; 3], b: [u8; 3], t: f64) -> [u8; 3] {
     let c = t.clamp(0.0, 1.0);
@@ -275,22 +275,49 @@ fn lerp_rgb(a: [u8; 3], b: [u8; 3], t: f64) -> [u8; 3] {
     [mix(a[0], b[0]), mix(a[1], b[1]), mix(a[2], b[2])]
 }
 
-/// Computes pixel color along the `assets/app-icon-svg.svg` linear gradient vector.
+/// Smooth Hermite interpolation between `edge0` and `edge1`.
+#[inline]
+fn smoothstep(edge0: f64, edge1: f64, x: f64) -> f64 {
+    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Returns `0.0..=1.0` mask strictly inside the inner dark rounded square cutout
+/// (`half = 0.318`, `radius = 0.238` in normalized `[0, 1]` coordinates), keeping
+/// the outer white scalloped frame crisp and untouched when tinting the emblem.
+#[inline]
+fn inner_square_mask(px: u32, py: u32, width: u32, height: u32) -> f64 {
+    const HALF: f64 = 0.318;
+    const RADIUS: f64 = 0.238;
+    const BOX: f64 = HALF - RADIUS;
+
+    let nx = (px as f64 + 0.5) / width.max(1) as f64;
+    let ny = (py as f64 + 0.5) / height.max(1) as f64;
+    let qx = (nx - 0.5).abs() - BOX;
+    let qy = (ny - 0.5).abs() - BOX;
+    let outside = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt();
+    let inside = qx.max(qy).min(0.0);
+    let sdf = outside + inside - RADIUS;
+    1.0 - smoothstep(-0.008, 0.008, sdf)
+}
+
+/// Computes pixel color along the Krypton Player `512x512` diagonal gradient vector
+/// (`(64, 448) -> (448, 64)`), matching `appIcons.ts`.
 #[inline]
 fn sample_gradient(
     preset: &AppIconGradientPreset,
     px: u32,
     py: u32,
-    mask: &AlphaIconMask,
+    layer: &IconLayer,
 ) -> [u8; 3] {
-    let svg_x = (px as f64 + 0.5) * (603.87 / mask.width.max(1) as f64);
-    let svg_y = ((py as f64 + 0.5) - mask.content_top as f64)
-        * (546.58 / mask.content_height.max(1) as f64);
+    let svg_x = (px as f64 + 0.5) * (512.0 / layer.width.max(1) as f64);
+    let svg_y = ((py as f64 + 0.5) - layer.content_top as f64)
+        * (512.0 / layer.content_height.max(1) as f64);
 
-    const X1: f64 = 495.76;
-    const Y1: f64 = 609.0;
-    const DX: f64 = 108.11 - 495.76;
-    const DY: f64 = -62.42 - 609.0;
+    const X1: f64 = 64.0;
+    const Y1: f64 = 448.0;
+    const DX: f64 = 448.0 - 64.0;
+    const DY: f64 = 64.0 - 448.0;
     const LEN_SQ: f64 = DX * DX + DY * DY;
 
     let t = (((svg_x - X1) * DX + (svg_y - Y1) * DY) / LEN_SQ).clamp(0.0, 1.0);
@@ -314,70 +341,90 @@ fn sample_gradient(
     }
 }
 
-/// Tints the given alpha mask with colors of the specified preset, returning an RGBA buffer.
-pub fn render_mask_rgba(mask: &AlphaIconMask, preset: &AppIconGradientPreset) -> Vec<u8> {
-    let mut rgba = Vec::with_capacity((mask.width * mask.height * 4) as usize);
-    if preset.is_solid() {
-        let [r, g, b] = preset.start;
-        for &alpha in &mask.alphas {
-            if alpha == 0 {
-                rgba.extend_from_slice(&[0, 0, 0, 0]);
-            } else {
-                rgba.extend_from_slice(&[r, g, b, alpha]);
-            }
-        }
-        return rgba;
+/// Renders an `IconLayer` for the requested preset without ever flooding the dark badge
+/// or white scalloped frame into a solid blob.
+pub fn render_layer_rgba(layer: &IconLayer, preset: &AppIconGradientPreset) -> Vec<u8> {
+    if preset.id == "monochrome" || preset.id == "pearl" {
+        return layer.rgba.clone();
     }
 
-    for py in 0..mask.height {
-        let row_offset = (py * mask.width) as usize;
-        for px in 0..mask.width {
-            let alpha = mask.alphas[row_offset + px as usize];
-            if alpha == 0 {
+    let mut rgba = Vec::with_capacity(layer.rgba.len());
+    for py in 0..layer.height {
+        for px in 0..layer.width {
+            let offset = ((py * layer.width + px) * 4) as usize;
+            let r = layer.rgba[offset];
+            let g = layer.rgba[offset + 1];
+            let b = layer.rgba[offset + 2];
+            let a = layer.rgba[offset + 3];
+
+            if a == 0 {
                 rgba.extend_from_slice(&[0, 0, 0, 0]);
-            } else {
-                let [r, g, b] = sample_gradient(preset, px, py, mask);
-                rgba.extend_from_slice(&[r, g, b, alpha]);
+                continue;
             }
+
+            let luma = (0.299 * r as f64 + 0.587 * g as f64 + 0.114 * b as f64) / 255.0;
+            let emblem_mask = smoothstep(0.22, 0.38, luma);
+            let region_mask = inner_square_mask(px, py, layer.width, layer.height);
+            let blend = emblem_mask * region_mask;
+
+            if blend <= 0.001 {
+                rgba.extend_from_slice(&[r, g, b, a]);
+                continue;
+            }
+
+            let target = if preset.is_solid() {
+                preset.start
+            } else {
+                sample_gradient(preset, px, py, layer)
+            };
+            let shade = ((luma - 0.12) / 0.80).clamp(0.0, 1.0);
+            let factor = 0.25 + 0.75 * shade;
+            let tinted = [
+                (target[0] as f64 * factor).round().clamp(0.0, 255.0) as u8,
+                (target[1] as f64 * factor).round().clamp(0.0, 255.0) as u8,
+                (target[2] as f64 * factor).round().clamp(0.0, 255.0) as u8,
+            ];
+            let [out_r, out_g, out_b] = lerp_rgb([r, g, b], tinted, blend);
+            rgba.extend_from_slice(&[out_r, out_g, out_b, a]);
         }
     }
     rgba
 }
 
-/// Generates an RGBA buffer for the nearest reference resolution (`16, 24, 32, 48, 64, 256`).
+/// Generates an RGBA buffer for the nearest reference resolution (`16, 24, 32, 48, 64, 128, 256`).
 pub fn render_rgba_for_size(
     variant_id: &str,
     desired_size: u32,
 ) -> Result<(u32, u32, Vec<u8>), String> {
     let preset = find_preset(variant_id);
-    let masks = get_icon_masks()?;
-    let mask = masks
+    let layers = get_icon_layers()?;
+    let layer = layers
         .iter()
         .find(|m| m.width == desired_size)
-        .or_else(|| masks.iter().max_by_key(|m| m.width))
-        .ok_or_else(|| "Отсутствуют маски иконки".to_string())?;
+        .or_else(|| layers.iter().max_by_key(|m| m.width))
+        .ok_or_else(|| "Отсутствуют слои иконки".to_string())?;
 
-    Ok((mask.width, mask.height, render_mask_rgba(mask, preset)))
+    Ok((layer.width, layer.height, render_layer_rgba(layer, preset)))
 }
 
-/// Generates all 6 PNG icon frames (32, 16, 24, 48, 64, 256) for writing into `.exe` resources.
+/// Generates all PNG icon frames from `icon.ico` (7 layers: 16..256) for writing into `.exe` resources.
 pub fn render_icon_frames_png(variant_id: &str) -> Result<Vec<EncodedIconFrame>, String> {
     let preset = find_preset(variant_id);
-    let masks = get_icon_masks()?;
-    let mut frames = Vec::with_capacity(masks.len());
+    let layers = get_icon_layers()?;
+    let mut frames = Vec::with_capacity(layers.len());
 
-    for mask in masks {
-        let rgba = render_mask_rgba(mask, preset);
+    for layer in layers {
+        let rgba = render_layer_rgba(layer, preset);
         let mut png_bytes = Vec::new();
         let encoder = image::codecs::png::PngEncoder::new(Cursor::new(&mut png_bytes));
         encoder
-            .write_image(&rgba, mask.width, mask.height, ColorType::Rgba8.into())
-            .map_err(|e| format!("Ошибка кодирования PNG {}x{}: {e}", mask.width, mask.height))?;
+            .write_image(&rgba, layer.width, layer.height, ColorType::Rgba8.into())
+            .map_err(|e| format!("Ошибка кодирования PNG {}x{}: {e}", layer.width, layer.height))?;
 
         frames.push(EncodedIconFrame {
-            resource_id: mask.resource_id,
-            width: mask.width,
-            height: mask.height,
+            resource_id: layer.resource_id,
+            width: layer.width,
+            height: layer.height,
             png_bytes,
         });
     }
@@ -415,7 +462,7 @@ pub fn build_grp_icon_dir(frames: &[EncodedIconFrame]) -> Vec<u8> {
     out
 }
 
-/// Builds a complete multi-layer `.ico` file (6 PNG layers) for Windows Explorer associations.
+/// Builds a complete multi-layer `.ico` file (7 PNG layers) for Windows Explorer associations.
 pub fn build_ico_bytes(variant_id: &str) -> Result<Vec<u8>, String> {
     let frames = render_icon_frames_png(variant_id)?;
     let header_len = 6 + frames.len() * 16;
@@ -445,14 +492,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn all_twenty_presets_render_six_png_layers_and_group() {
+    fn all_twenty_presets_render_seven_png_layers_and_group() {
+        let layers = get_icon_layers().expect("Слои icon.ico должны декодироваться");
+        assert_eq!(layers.len(), 7);
         assert_eq!(APP_ICON_PRESETS.len(), 20);
         for preset in APP_ICON_PRESETS {
             let frames = render_icon_frames_png(preset.id).expect("PNG слои должны строиться");
-            assert_eq!(frames.len(), 6);
+            assert_eq!(frames.len(), layers.len());
             let grp = build_grp_icon_dir(&frames);
-            assert_eq!(grp.len(), 6 + 6 * 14);
-            // Verify PNG header for each layer
+            assert_eq!(grp.len(), 6 + layers.len() * 14);
             for frame in &frames {
                 assert_eq!(&frame.png_bytes[..4], b"\x89PNG");
             }
@@ -460,19 +508,60 @@ mod tests {
     }
 
     #[test]
-    fn solid_presets_preserve_exact_rgb_color() {
-        let solid = find_preset("solid_red");
-        assert!(solid.is_solid());
-        let (_, _, rgba) = render_rgba_for_size("solid_red", 32).expect("RGBA буфер должен строиться");
-        let opaque_px = rgba
-            .chunks_exact(4)
-            .find(|px| px[3] > 0)
-            .expect("В маске должны быть непрозрачные пиксели");
-        assert_eq!(&opaque_px[..3], &[0xef, 0x44, 0x44]);
+    fn monochrome_preserves_original_dark_square_and_bright_emblem() {
+        let layers = get_icon_layers().expect("Слои icon.ico должны декодироваться");
+        let layer_256 = layers
+            .iter()
+            .find(|l| l.width == 256)
+            .expect("В icon.ico должен быть слой 256x256");
+
+        let (w, h, rgba) =
+            render_rgba_for_size("monochrome", 256).expect("RGBA буфер должен строиться");
+        assert_eq!((w, h), (256, 256));
+        assert_eq!(rgba, layer_256.rgba);
+
+        let pixel = |x: u32, y: u32| -> [u8; 4] {
+            let idx = ((y * w + x) * 4) as usize;
+            [rgba[idx], rgba[idx + 1], rgba[idx + 2], rgba[idx + 3]]
+        };
+
+        // Dark center rounded square must remain dark (never flooded into a uniform blob)
+        let center = pixel(128, 128);
+        assert!(center[0] < 50 && center[1] < 50 && center[2] < 50);
+        // White scalloped outer rim and bright metallic emblem remain bright
+        let rim = pixel(128, 10);
+        assert!(rim[0] > 230 && rim[1] > 230 && rim[2] > 230);
+        let emblem = pixel(170, 128);
+        assert!(emblem[0] > 170 && emblem[1] > 170 && emblem[2] > 170);
     }
 
     #[test]
-    fn unknown_variant_falls_back_to_aqua() {
+    fn solid_presets_tint_emblem_without_flooding_dark_square_or_frame() {
+        let solid = find_preset("solid_red");
+        assert!(solid.is_solid());
+        let (w, _, rgba) =
+            render_rgba_for_size("solid_red", 256).expect("RGBA буфер должен строиться");
+
+        let pixel = |x: u32, y: u32| -> [u8; 4] {
+            let idx = ((y * w + x) * 4) as usize;
+            [rgba[idx], rgba[idx + 1], rgba[idx + 2], rgba[idx + 3]]
+        };
+
+        // Dark center square stays untouched dark obsidian
+        let center = pixel(128, 128);
+        assert!(center[0] < 50 && center[1] < 50 && center[2] < 50);
+        // Outer white scalloped frame stays crisp white
+        let rim = pixel(128, 10);
+        assert!(rim[0] > 230 && rim[1] > 230 && rim[2] > 230);
+        // Bright inner emblem pixel gets tinted red
+        let emblem = pixel(170, 128);
+        assert!(emblem[0] > emblem[1].saturating_add(80));
+        assert!(emblem[0] > emblem[2].saturating_add(80));
+    }
+
+    #[test]
+    fn unknown_variant_falls_back_to_monochrome() {
+        assert_eq!(DEFAULT_APP_ICON_VARIANT, "monochrome");
         assert_eq!(normalize_variant_id("unknown"), DEFAULT_APP_ICON_VARIANT);
         assert_eq!(normalize_variant_id("SUNSET"), "sunset");
     }
@@ -481,7 +570,7 @@ mod tests {
     fn build_ico_bytes_produces_valid_multi_layer_ico() {
         let ico = build_ico_bytes("solid_blue").expect("ICO должен собираться");
         assert!(ico.len() > 1000);
-        // Reserved = 0, Type = 1 (Icon), Count = 6
-        assert_eq!(&ico[0..6], &[0, 0, 1, 0, 6, 0]);
+        // Reserved = 0, Type = 1 (Icon), Count = 7
+        assert_eq!(&ico[0..6], &[0, 0, 1, 0, 7, 0]);
     }
 }

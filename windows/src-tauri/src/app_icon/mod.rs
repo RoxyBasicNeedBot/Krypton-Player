@@ -1,7 +1,7 @@
 //! Dynamic Krypton Player app icon colorway subsystem.
 //!
 //! Responsible for:
-//! - Providing 20 colorways of `assets/app-icon-svg.svg` (10 gradient and 10 solid).
+//! - Providing 20 colorways of the Krypton Player logo (10 gradient and 10 solid).
 //! - Updating system window icons (`WM_SETICON` and `GCLP_HICON`/`GCLP_HICONSM`) for Taskbar and Alt+Tab.
 //! - Updating `.ico` icons for registered Windows Explorer video and audio file associations.
 //! - Atomically updating the PE icon of `krypton-player.exe` (on the fly or on player exit).
@@ -70,7 +70,7 @@ pub fn set_app_icon_variant(app: AppHandle, variant: String) -> Result<String, S
 
     // 3. In the background, update video/audio association .ico files and the exe PE resource on disk
     std::thread::Builder::new()
-        .name("lmpv-assoc-icon".to_string())
+        .name("krypton-assoc-icon".to_string())
         .spawn(move || {
             win_assoc_icon::update_registered_file_associations_icon(normalized);
         })

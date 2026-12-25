@@ -533,3 +533,128 @@ pub fn set_demuxer_cache_setting(
     })
     .map(|_| ())
 }
+
+// ─── Onboarding & Local Video Library Folders ────────────────
+
+/// Onboarding and library folder configuration returned to the frontend.
+#[derive(serde::Serialize, Debug, Clone)]
+pub struct OnboardingState {
+    pub onboarding_completed: bool,
+    pub library_video_folders: Vec<String>,
+    pub library_scan_defaults: bool,
+    pub default_folders: Vec<String>,
+}
+
+fn folder_dedupe_key(path: &str) -> String {
+    let mut normalized = path.trim().replace('/', "\\");
+    while normalized.len() > 3 && normalized.ends_with('\\') {
+        normalized.pop();
+    }
+    normalized.to_lowercase()
+}
+
+fn normalize_folder_list(folders: Vec<String>) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for raw in folders {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let key = folder_dedupe_key(trimmed);
+        if seen.insert(key) {
+            out.push(trimmed.to_string());
+        }
+    }
+    out
+}
+
+/// Returns existing OS default video folders (`%USERPROFILE%\Videos` and `%USERPROFILE%\Downloads`).
+pub fn default_video_folders() -> Vec<String> {
+    let Some(profile) = std::env::var_os("USERPROFILE")
+        .filter(|value| !value.is_empty())
+        .or_else(|| std::env::var_os("HOME").filter(|value| !value.is_empty()))
+    else {
+        return Vec::new();
+    };
+    let base = std::path::PathBuf::from(profile);
+    let candidates = [base.join("Videos"), base.join("Downloads")];
+    let raw = candidates
+        .into_iter()
+        .filter(|path| path.is_dir())
+        .map(|path| path.to_string_lossy().into_owned())
+        .collect();
+    normalize_folder_list(raw)
+}
+
+fn build_onboarding_state(settings: &AppSettings) -> OnboardingState {
+    OnboardingState {
+        onboarding_completed: settings.onboarding_completed,
+        library_video_folders: settings.library_video_folders.clone(),
+        library_scan_defaults: settings.library_scan_defaults,
+        default_folders: default_video_folders(),
+    }
+}
+
+/// Returns the current onboarding state and configured/default video library folders.
+#[tauri::command]
+pub fn get_onboarding_state() -> Result<OnboardingState, String> {
+    let settings = AppSettings::load_portable_result()?;
+    Ok(build_onboarding_state(&settings))
+}
+
+/// Marks onboarding complete and saves the user's selected library folders.
+#[tauri::command]
+pub fn complete_onboarding(
+    folders: Vec<String>,
+    scan_defaults: bool,
+) -> Result<OnboardingState, String> {
+    let normalized = normalize_folder_list(folders);
+    let settings = AppSettings::update_portable(|s| {
+        s.onboarding_completed = true;
+        s.library_video_folders = normalized;
+        s.library_scan_defaults = scan_defaults;
+    })?;
+    Ok(build_onboarding_state(&settings))
+}
+
+/// Resets onboarding completion so the welcome flow is shown again.
+#[tauri::command]
+pub fn reset_onboarding() -> Result<(), String> {
+    AppSettings::update_portable(|s| {
+        s.onboarding_completed = false;
+    })
+    .map(|_| ())
+}
+
+/// Returns the user's saved custom video library folders.
+#[tauri::command]
+pub fn get_library_folders() -> Result<Vec<String>, String> {
+    Ok(AppSettings::load_portable_result()?.library_video_folders)
+}
+
+/// Adds a custom video library folder (deduped & trimmed) and returns the updated list.
+#[tauri::command]
+pub fn add_library_folder(path: String) -> Result<Vec<String>, String> {
+    let trimmed = path.trim().to_string();
+    if trimmed.is_empty() {
+        return Err("Folder path must not be empty".to_string());
+    }
+    let settings = AppSettings::update_portable(|s| {
+        let mut updated = s.library_video_folders.clone();
+        updated.push(trimmed);
+        s.library_video_folders = normalize_folder_list(updated);
+    })?;
+    Ok(settings.library_video_folders)
+}
+
+/// Removes a custom video library folder and returns the updated list.
+#[tauri::command]
+pub fn remove_library_folder(path: String) -> Result<Vec<String>, String> {
+    let target_key = folder_dedupe_key(&path);
+    let settings = AppSettings::update_portable(|s| {
+        s.library_video_folders
+            .retain(|existing| folder_dedupe_key(existing) != target_key);
+    })?;
+    Ok(settings.library_video_folders)
+}

@@ -25,7 +25,8 @@ base64 = "0.23"
 tauri-plugin-single-instance = "2"
 arboard = "3"
 image = "0.25"
-tokio = { version = "1", features = ["time", "fs", "io-util", "process"] }
+tokio = { version = "1", features = ["time", "fs", "io-util", "process", "net", "sync", "rt"] }
+uuid = { version = "1", features = ["v4"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 zip = "2"
 blake3 = "1.8.7"
@@ -57,7 +58,8 @@ windows = { version = "0.52", features = [
     "Win32_Graphics_Dxgi",
     "Win32_Media_Audio",
     "Win32_Storage_FileSystem",
-    "Win32_System_LibraryLoader"
+    "Win32_System_LibraryLoader",
+    "Win32_Security_Cryptography"
 ] }
 
 [profile.release]

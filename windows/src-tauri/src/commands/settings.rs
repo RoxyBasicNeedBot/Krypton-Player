@@ -236,6 +236,18 @@ pub struct AppSettings {
     /// Custom absolute path to logs directory (when `logging_directory_mode == "custom"`).
     #[serde(default)]
     pub logging_custom_path: Option<String>,
+
+    /// Whether the first-run onboarding flow has been completed.
+    #[serde(default)]
+    pub onboarding_completed: bool,
+
+    /// User-configured local video library folders.
+    #[serde(default)]
+    pub library_video_folders: Vec<String>,
+
+    /// Whether OS default video folders (`Videos`, `Downloads`) are included in library scans.
+    #[serde(default = "default_true")]
+    pub library_scan_defaults: bool,
 }
 
 impl Default for AppSettings {
@@ -268,6 +280,9 @@ impl Default for AppSettings {
             process_priority: None,
             logging_directory_mode: None,
             logging_custom_path: None,
+            onboarding_completed: false,
+            library_video_folders: Vec::new(),
+            library_scan_defaults: true,
         }
     }
 }
@@ -365,6 +380,18 @@ impl AppSettings {
                     }
                     if let Some(value) = value.get("last_version").and_then(|item| item.as_str()) {
                         fallback.last_version = value.to_string();
+                    }
+                    if let Some(value) = value.get("onboarding_completed").and_then(|item| item.as_bool()) {
+                        fallback.onboarding_completed = value;
+                    }
+                    if let Some(items) = value.get("library_video_folders").and_then(|item| item.as_array()) {
+                        fallback.library_video_folders = items
+                            .iter()
+                            .filter_map(|item| item.as_str().map(str::to_string))
+                            .collect();
+                    }
+                    if let Some(value) = value.get("library_scan_defaults").and_then(|item| item.as_bool()) {
+                        fallback.library_scan_defaults = value;
                     }
                     return fallback;
                 }

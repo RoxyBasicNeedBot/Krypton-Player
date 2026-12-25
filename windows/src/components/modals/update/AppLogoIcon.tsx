@@ -1,7 +1,7 @@
 import React, { useId } from "react";
 import {
   APP_ICON_GRADIENT_COORDS,
-  APP_ICON_PATH_D,
+  APP_ICON_PATHS,
   APP_ICON_VIEWBOX,
   getAppIconPreset,
   useAppIconVariant,
@@ -18,8 +18,8 @@ interface AppLogoIconProps {
 }
 
 /**
- * Signature L-MPV player logo icon (vector SVG from assets/app-icon-svg.svg).
- * Supports the dynamic gradient colorway selected in settings.
+ * Signature Krypton Player logo icon (exact 4-path monochrome SVG from `krypton-brand-symbolic.svg`).
+ * Supports the dynamic gradient or solid colorway selected in settings.
  */
 export const AppLogoIcon: React.FC<AppLogoIconProps> = React.memo(({
   size = 22,
@@ -29,12 +29,13 @@ export const AppLogoIcon: React.FC<AppLogoIconProps> = React.memo(({
 }) => {
   const activeVariant = useAppIconVariant();
   const gradientRawId = useId();
-  const gradientId = `lmpv-logo-grad-${gradientRawId.replace(/:/g, "")}`;
+  const gradientId = `krypton-logo-grad-${gradientRawId.replace(/:/g, "")}`;
 
   const effectiveVariant = variant ?? activeVariant;
   const preset = getAppIconPreset(effectiveVariant);
   const directSolidColor = Boolean(color) && !variant ? color : preset.solidColor;
   const stops = preset.stops ?? [];
+  const fill = directSolidColor ?? `url(#${gradientId})`;
 
   return (
     <svg
@@ -62,10 +63,15 @@ export const AppLogoIcon: React.FC<AppLogoIconProps> = React.memo(({
           </linearGradient>
         </defs>
       )}
-      <path
-        fill={directSolidColor ?? `url(#${gradientId})`}
-        d={APP_ICON_PATH_D}
-      />
+      {APP_ICON_PATHS.map((item, idx) => (
+        <path
+          key={idx}
+          fill={fill}
+          fillRule={item.fillRule}
+          clipRule={item.fillRule}
+          d={item.d}
+        />
+      ))}
     </svg>
   );
 });

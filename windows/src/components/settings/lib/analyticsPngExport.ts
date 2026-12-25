@@ -4,7 +4,7 @@ import { APP_PLAY_ICON_PATHS } from "../../player/controls/AppPlayIcon";
 import { cacheRingSegments, roundedCacheArc } from "./cacheRingGeometry";
 import {
   APP_ICON_GRADIENT_COORDS,
-  APP_ICON_PATH_D,
+  APP_ICON_PATHS,
   APP_ICON_STORAGE_KEY,
   DEFAULT_APP_ICON_VARIANT,
   getAppIconPreset,
@@ -273,7 +273,7 @@ function formatDateTimeStamp(unixSec: number | null, locale: string): string {
   });
 }
 
-/** Renders the original L-MPV vector logo in the app's active colorway. */
+/** Renders the exact multi-path Krypton Player logo in the app's active colorway. */
 function drawPlayerLogo(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -284,8 +284,8 @@ function drawPlayerLogo(
     localStorage.getItem(APP_ICON_STORAGE_KEY) || DEFAULT_APP_ICON_VARIANT
   ) as AppIconVariantId;
   const preset = getAppIconPreset(rawVariant);
-  const vbW = 603.87;
-  const vbH = 546.58;
+  const vbW = 512;
+  const vbH = 512;
   const scale = targetH / vbH;
 
   ctx.save();
@@ -306,7 +306,9 @@ function drawPlayerLogo(
     }
     ctx.fillStyle = grad;
   }
-  ctx.fill(new Path2D(APP_ICON_PATH_D));
+  for (const item of APP_ICON_PATHS) {
+    ctx.fill(new Path2D(item.d), (item.fillRule ?? "nonzero") as CanvasFillRule);
+  }
   ctx.restore();
 
   return Math.ceil(vbW * scale);
@@ -1248,7 +1250,7 @@ function drawLanguagesPanel(
 }
 
 /**
- * Generates a widescreen PNG poster in signature L-MPV style and prompts for save path.
+ * Generates a widescreen PNG poster in signature Krypton Player style and prompts for save path.
  * Returns `true` if the file was saved, and `false` if the user cancelled the dialog.
  */
 export async function exportAnalyticsToPng({

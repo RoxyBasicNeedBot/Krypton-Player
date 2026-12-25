@@ -114,10 +114,31 @@ jobs:
               --override "v$INPUT_VERSION" \
               --github-env \
               --github-output
-          else
+          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
             python scripts/version_sync.py \
               --run-number "${{ github.run_number }}" \
               --ref "${{ github.ref }}" \
+              --github-env \
+              --github-output
+          else
+            WIN_PATCH="$(
+              git ls-remote --tags origin 'refs/tags/v0.16.*' 2>/dev/null \
+                | tr -d '\r' \
+                | awk '{sub(/.*refs\/tags\/v0\.16\./, "", $2); sub(/\^\{\}$/, "", $2); if ($2 ~ /^[0-9]+$/) print $2}' \
+                | sort -n \
+                | tail -n 1 \
+                || true
+            )"
+            if [ -n "$WIN_PATCH" ]; then
+              NEXT_PATCH=$((WIN_PATCH + 1))
+            else
+              NEXT_PATCH=$((150 + ${{ github.run_number }}))
+            fi
+            echo "Standalone Windows version resolved: v0.16.${NEXT_PATCH} (latest tag patch: ${WIN_PATCH:-none})"
+            python scripts/version_sync.py \
+              --run-number "${{ github.run_number }}" \
+              --ref "${{ github.ref }}" \
+              --override "v0.16.${NEXT_PATCH}" \
               --github-env \
               --github-output
           fi
@@ -207,6 +228,11 @@ jobs:
         shell: pwsh
         env:
           SENTRY_DSN: ${{ secrets.SENTRY_WINDOWS_DSN }}
+          ARCH_API_URL: ${{ secrets.ARCH_API_URL }}
+          ARCH_CLIENT_KEY: ${{ secrets.ARCH_CLIENT_KEY }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          FANART_API_KEY: ${{ secrets.FANART_API_KEY }}
+          OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
         run: |
           npx tauri build --bundles nsis
           if ($LASTEXITCODE -ne 0) { throw "tauri build failed with exit code $LASTEXITCODE" }

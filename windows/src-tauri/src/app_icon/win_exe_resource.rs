@@ -1,6 +1,6 @@
 //! Safe executable icon updating for `krypton-player.exe` in Windows Explorer.
 //!
-//! Updates PE resources `RT_ICON` (#1..#6) and `RT_GROUP_ICON` (#32512)
+//! Updates PE resources `RT_ICON` (#1..#7) and `RT_GROUP_ICON` (#32512)
 //! inside `krypton-player.exe` on disk and notifies Windows Explorer (`SHChangeNotify`).
 //! If the OS or antivirus blocks renaming the running `krypton-player.exe`,
 //! the patched copy is saved as a deferred `.pending.exe` and atomically
@@ -134,7 +134,7 @@ mod windows_impl {
         }
     }
 
-    /// Writes 6 frames and the `#32512` header into an open PE resource handle.
+    /// Writes 7 frames and the `#32512` header into an open PE resource handle.
     fn write_icon_resources(
         handle: HANDLE,
         frames: &[super::super::presets::EncodedIconFrame],
@@ -167,7 +167,7 @@ mod windows_impl {
         .map_err(|e| format!("Ошибка UpdateResourceW RT_GROUP_ICON #32512: {e}"))
     }
 
-    /// Applies 6 PNG frames and the `#32512` header to the specified `.exe` file via Win32 API.
+    /// Applies 7 PNG frames and the `#32512` header to the specified `.exe` file via Win32 API.
     pub fn patch_pe_icon_resources(target_exe: &Path, variant_id: &str) -> Result<(), String> {
         let frames = render_icon_frames_png(variant_id)?;
         let grp_dir = build_grp_icon_dir(&frames);
@@ -385,7 +385,8 @@ mod windows_impl {
             return;
         }
 
-        let variant = fs::read_to_string(&pending_var).unwrap_or_else(|_| "aqua".to_string());
+        let variant = fs::read_to_string(&pending_var)
+            .unwrap_or_else(|_| super::super::presets::DEFAULT_APP_ICON_VARIANT.to_string());
         let script_path = staging_dir.join(format!("{file_name}.icon.apply.ps1"));
         let script_body = r#"param(
   [int]$ParentPid,
