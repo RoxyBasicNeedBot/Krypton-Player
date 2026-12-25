@@ -26,23 +26,30 @@ permissions:
 jobs:
   build-ios:
     name: Build Unsigned iOS IPA
-    runs-on: macos-15
-    timeout-minutes: 45
+    runs-on: xcode-27
+    timeout-minutes: 55
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Select Xcode 16.4 (Swift 6.1) if available
+      - name: Check Xcode & Swift version
         run: |
-          if [ -d "/Applications/Xcode_16.4.app" ]; then
-            sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
-          fi
           xcodebuild -version
           swift --version
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
+      - name: Install XcodeGen if missing
+        run: command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+
+      - name: Cache SwiftPM packages & downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            ios/build/SourcePackages
+          key: spm-${{ runner.os }}-xcode27-${{ hashFiles('ios/Package.resolved', 'ios/Package.swift') }}
+          restore-keys: |
+            spm-${{ runner.os }}-xcode27-
 
       - name: Inject Secrets.local.xcconfig from GitHub Secrets
         env:
