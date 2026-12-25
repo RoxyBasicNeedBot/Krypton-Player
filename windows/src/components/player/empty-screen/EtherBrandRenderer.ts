@@ -1,7 +1,11 @@
 import {
-  EMPTY_SCREEN_BRAND_HYPHEN_D,
-  EMPTY_SCREEN_BRAND_LETTERS_D,
-} from "../emptyScreenBrand";
+  BRAND_WORDMARK_ACCENT_D,
+  BRAND_WORDMARK_FONT_FAMILY,
+  BRAND_WORDMARK_FONT_SIZE,
+  BRAND_WORDMARK_TEXT,
+  BRAND_WORDMARK_X,
+  BRAND_WORDMARK_Y,
+} from "./StaticBrandSvg";
 import type { RgbColor } from "./emptyScreenTypes";
 import {
   BRAND_MASK_ASPECT,
@@ -14,17 +18,13 @@ import {
   buildEtherMaskPixels,
 } from "./etherBrandShader";
 
-let cachedLettersPath: Path2D | null = null;
-let cachedHyphenPath: Path2D | null = null;
+let cachedAccentPath: Path2D | null = null;
 
-function getBrandPath2D(): { letters: Path2D; hyphen: Path2D } {
-  if (!cachedLettersPath) {
-    cachedLettersPath = new Path2D(EMPTY_SCREEN_BRAND_LETTERS_D);
+function getAccentPath2D(): Path2D {
+  if (!cachedAccentPath) {
+    cachedAccentPath = new Path2D(BRAND_WORDMARK_ACCENT_D);
   }
-  if (!cachedHyphenPath) {
-    cachedHyphenPath = new Path2D(EMPTY_SCREEN_BRAND_HYPHEN_D);
-  }
-  return { letters: cachedLettersPath, hyphen: cachedHyphenPath };
+  return cachedAccentPath;
 }
 
 /**
@@ -50,7 +50,7 @@ interface UniformLocations {
 
 /**
  * Low-power WebGL 1 renderer painting Liquid Ether fluid-curl swirls and
- * refractive glowing rims across the L-MPV splash wordmark.
+ * refractive glowing rims across the Krypton Player splash wordmark.
  */
 export class EtherBrandRenderer {
   private readonly canvas: HTMLCanvasElement;
@@ -189,6 +189,11 @@ export class EtherBrandRenderer {
     return this.initializeContext();
   }
 
+  public invalidateMask(): void {
+    this.maskWidth = 0;
+    this.maskHeight = 0;
+  }
+
   private updateMaskTexture(targetWidth: number, targetHeight: number): void {
     const gl = this.gl;
     if (!gl) return;
@@ -208,9 +213,9 @@ export class EtherBrandRenderer {
 
     const scaleX = targetWidth / BRAND_MASK_VB_W;
     const scaleY = targetHeight / BRAND_MASK_VB_H;
-    const { letters, hyphen } = getBrandPath2D();
+    const accentPath = getAccentPath2D();
 
-    const rasterizePath = (path2d: Path2D): Uint8ClampedArray => {
+    const resetAndTransform = (): void => {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, targetWidth, targetHeight);
       ctx.setTransform(
@@ -222,12 +227,18 @@ export class EtherBrandRenderer {
         -BRAND_MASK_VB_Y * scaleY,
       );
       ctx.fillStyle = "#ffffff";
-      ctx.fill(path2d);
-      return ctx.getImageData(0, 0, targetWidth, targetHeight).data;
     };
 
-    const lettersData = rasterizePath(letters);
-    const hyphenData = rasterizePath(hyphen);
+    resetAndTransform();
+    ctx.font = `400 ${BRAND_WORDMARK_FONT_SIZE}px ${BRAND_WORDMARK_FONT_FAMILY}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText(BRAND_WORDMARK_TEXT, BRAND_WORDMARK_X, BRAND_WORDMARK_Y);
+    const lettersData = ctx.getImageData(0, 0, targetWidth, targetHeight).data;
+
+    resetAndTransform();
+    ctx.fill(accentPath);
+    const hyphenData = ctx.getImageData(0, 0, targetWidth, targetHeight).data;
     const packedPixels = buildEtherMaskPixels(
       lettersData,
       hyphenData,

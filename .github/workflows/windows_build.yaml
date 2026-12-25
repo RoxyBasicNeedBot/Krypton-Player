@@ -35,6 +35,35 @@ on:
         required: false
         type: string
         default: ""
+  push:
+    branches: [ 'main', 'dev' ]
+    tags: [ 'v*' ]
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
+      - 'fastlane/**'
+      - 'assets/**'
+      - 'scripts/build_store_snapshot.py'
+      - 'scripts/test_build_store_snapshot.py'
+      - '.github/**/*.md'
+      - '.github/FUNDING.yml'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/workflows/pages.yml'
+      - '.github/workflows/build_tdlib_windows.yaml'
+  pull_request:
+    branches: [ 'main', 'dev' ]
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
+      - 'fastlane/**'
+      - 'assets/**'
+      - 'scripts/build_store_snapshot.py'
+      - 'scripts/test_build_store_snapshot.py'
+      - '.github/**/*.md'
+      - '.github/FUNDING.yml'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/workflows/pages.yml'
+      - '.github/workflows/build_tdlib_windows.yaml'
 
 concurrency:
   group: windows-build-${{ github.ref }}
@@ -176,6 +205,8 @@ jobs:
       - name: Build Tauri v2 Desktop App & NSIS Installer
         working-directory: windows
         shell: pwsh
+        env:
+          SENTRY_DSN: ${{ secrets.SENTRY_WINDOWS_DSN }}
         run: |
           npx tauri build --bundles nsis
           if ($LASTEXITCODE -ne 0) { throw "tauri build failed with exit code $LASTEXITCODE" }
@@ -225,6 +256,44 @@ jobs:
           $hashLines | Set-Content "KryptonPlayer-windows.sha256" -Encoding ASCII
           Get-ChildItem -File | Format-Table Name, Length
           Pop-Location
+
+      - name: Upload Silent Draft Release (Windows x64, No User Notification)
+        if: inputs.release_id == '' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !(github.event_name == 'workflow_dispatch' && inputs.release == true) && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/tags/v'))
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.app_version.outputs.tag_name }}
+          name: "KryptonPlayer ${{ steps.app_version.outputs.tag_name }} (Windows Draft Build)"
+          body: |
+            ### ⚡ KryptonPlayer ${{ steps.app_version.outputs.tag_name }} (Silent Windows Draft Build)
+            - Uploaded silently as a **Draft** so users & GitHub watchers are **not** notified without your permission.
+            - Includes **Windows x64** (`KryptonPlayer-Setup-x64.exe`, `KryptonPlayer-windows-x64-portable.zip`, and `KryptonPlayer-windows.sha256`).
+            - Click **Edit → Publish release** on GitHub whenever you are ready to release to users.
+          draft: true
+          prerelease: false
+          make_latest: false
+          files: |
+            dist-windows/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create Official Windows Release (Manual Approved Dispatch Only)
+        if: inputs.release_id == '' && github.event_name == 'workflow_dispatch' && inputs.release == true && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/tags/v'))
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.app_version.outputs.tag_name }}
+          name: "KryptonPlayer ${{ steps.app_version.outputs.tag_name }} (Windows x64)"
+          body: |
+            ### ⚡ KryptonPlayer ${{ steps.app_version.outputs.tag_name }} Windows x64 Release
+            - **NSIS Installer (`KryptonPlayer-Setup-x64.exe`)**: Per-user Windows x64 desktop installer.
+            - **Portable Archive (`KryptonPlayer-windows-x64-portable.zip`)**: Standalone bundle with `libmpv-2.dll`, `ffmpeg.exe`, `mediainfo.dll`, and embedded `checksums.json`.
+            - **Checksums (`KryptonPlayer-windows.sha256`)**: SHA-256 verification hashes for release assets.
+          draft: false
+          prerelease: false
+          make_latest: true
+          files: |
+            dist-windows/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload Windows Release Assets (with Retry)
         if: inputs.release_id != ''

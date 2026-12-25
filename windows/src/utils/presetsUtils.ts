@@ -1,5 +1,5 @@
 import { saveAmbientSettings } from "./ambientPreviewQueue";
-// ─── L-MPV Settings Presets Management Utilities ──────────────
+// ─── Krypton Player Settings Presets Management Utilities ─────
 // Provides snapshotting of current settings,
 // portable persistence in config/presets.json and localStorage,
 // and instant runtime application of any preset.
@@ -209,7 +209,7 @@ export const BUILT_IN_PRESETS: SettingsPreset[] = [
   // ─── 10 balanced ready-made styles: from pure classic to custom art design ───
   {
     id: "builtin_classic_lmpv",
-    name: "Классический L-MPV",
+    name: "Классический Krypton Player",
     description: "Тёмный графит, лазурно-синий акцент, плавающая панель-остров, формат 00:15 / 24:00 и чистый повседневный интерфейс",
     createdAt: 1700000000001,
     isBuiltIn: true,
@@ -1287,12 +1287,12 @@ export async function saveUserPresets(presets: SettingsPreset[]): Promise<void> 
  */
 export async function exportPresetToFile(preset: SettingsPreset): Promise<string | null> {
   const cleanName = preset.name.replace(/[\\/:*?"<>|]/g, "_").trim() || "preset";
-  const defaultFileName = `l-mpv-preset-${cleanName}.json`;
+  const defaultFileName = `krypton-player-preset-${cleanName}.json`;
 
   return saveTextWithDialog({
     title: `Экспорт пресета «${preset.name}»`,
     defaultFileName,
-    filterName: "Пресет L-MPV (*.json)",
+    filterName: "Пресет Krypton Player (*.json)",
     extensions: ["json"],
     content: JSON.stringify(preset, null, 2),
   });
@@ -1303,12 +1303,12 @@ export async function exportPresetToFile(preset: SettingsPreset): Promise<string
  */
 export async function exportAllPresetsToFile(presets: SettingsPreset[]): Promise<string | null> {
   const userOnly = presets.filter((p) => !p.isBuiltIn);
-  const defaultFileName = `l-mpv-presets-all-${new Date().toISOString().slice(0, 10)}.json`;
+  const defaultFileName = `krypton-player-presets-all-${new Date().toISOString().slice(0, 10)}.json`;
 
   return saveTextWithDialog({
     title: "Экспорт всех пресетов настроек",
     defaultFileName,
-    filterName: "Пресеты L-MPV (*.json)",
+    filterName: "Пресеты Krypton Player (*.json)",
     extensions: ["json"],
     content: JSON.stringify(userOnly, null, 2),
   });

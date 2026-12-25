@@ -1,5 +1,5 @@
 /**
- * English locale for the L-MPV player.
+ * English locale for the Krypton Player player.
  *
  * Written in authentic enthusiast/cinephile/MPV-nerd English —
  * technical jargon where applicable, casual and snappy elsewhere.
@@ -838,7 +838,7 @@ export const en: TranslationDict = {
       builtinLabel: (count) => `Preset styles (${count})`,
       builtinPresets: {
         builtin_classic_lmpv: {
-          name: "Classic L-MPV",
+          name: "Classic Krypton Player",
           description: "Dark graphite, sky-blue accent, floating capsule bar, 00:15 / 24:00 clock, and clean daily UI",
         },
         builtin_crystal_glass: {
@@ -1075,12 +1075,12 @@ export const en: TranslationDict = {
     },
     integrationFields: {
       fileAssocTitle: "File Associations (Windows)",
-      fileAssocSubtitle: "Add L-MPV to “Open with” for video and audio files, then choose it as the default in Windows Settings",
-      fileAssocDesc: "Configure video and audio file associations with L-MPV. This allows opening files directly via double-click in Windows Explorer.",
+      fileAssocSubtitle: "Add Krypton Player to “Open with” for video and audio files, then choose it as the default in Windows Settings",
+      fileAssocDesc: "Configure video and audio file associations with Krypton Player. This allows opening files directly via double-click in Windows Explorer.",
       errReg: (err) => `[ERROR] Failed to register: ${err}`,
       statusLinking: "Linking files…",
       statusLinkingShort: "Linking…",
-      btnLink: "Link media files to L-MPV",
+      btnLink: "Link media files to Krypton Player",
       btnLinkFiles: "Link Files",
       errOpenSettings: (err) => `[ERROR] Failed to open settings: ${err}`,
       btnWindowsSettings: "Windows Settings",
@@ -1091,7 +1091,7 @@ export const en: TranslationDict = {
       statusUnlinkingShort: "Unlinking…",
       btnUnlink: "Remove associations",
       btnUnlinkFiles: "Unlink",
-      btnUnlinkFilesTooltip: "Unregister media file associations from L-MPV",
+      btnUnlinkFilesTooltip: "Unregister media file associations from Krypton Player",
       cmenuTitle: "Explorer Context Menu",
       cmenuActive: "Active",
       cmenuInactive: "Not added",
@@ -1114,7 +1114,7 @@ export const en: TranslationDict = {
       btnRefresh: "Refresh",
       btnRefreshTooltip: "Refresh component diagnostics",
       loadingDiagnostics: "Gathering component information…",
-      coreTitle: "L-MPV Core",
+      coreTitle: "Krypton Player Core",
       libmpvTitle: "libmpv Engine",
       libmpvMissing: "Not found",
       libmpvNotLoaded: "Not loaded",
@@ -1186,12 +1186,12 @@ export const en: TranslationDict = {
       desc: "Configure storage location and failure resilience for player logs (error.log and mpv.log).",
       modePortable: "In player folder (logs/)",
       modePortableDesc: "Default. Logs are written to the local folder next to krypton-player.exe.",
-      modeAppdata: "In user system directory (%LOCALAPPDATA%\\L-MPV\\logs)",
+      modeAppdata: "In user system directory (%LOCALAPPDATA%\\KryptonPlayer\\logs)",
       modeAppdataDesc: "Recommended when installed in protected directories (Program Files) or running without admin rights.",
       modeCustom: "Custom folder",
       modeCustomDesc: "Save logs to a custom directory on your drive.",
       btnBrowse: "Browse…",
-      pickFolderTitle: "Select directory for L-MPV logs",
+      pickFolderTitle: "Select directory for Krypton Player logs",
       currentActiveDir: "Current active log directory:",
       statusActiveOk: "Logging active, directory is writable",
       statusFallbackWarning: "Warning: target directory is not writable, fallback storage active",
@@ -1243,7 +1243,7 @@ export const en: TranslationDict = {
       gpuShort: "GPU",
       cpuShort: "CPU",
       subtitlesLabel: "With subtitles",
-      lmpvThemeLabel: "L-MPV",
+      lmpvThemeLabel: "Krypton Player",
       liquidGlassLabel: "Liquid Glass",
       formatsTableTitle: "Formats & Containers",
       colFormat: "Format",
@@ -1325,7 +1325,7 @@ export const en: TranslationDict = {
       heatmap: "Activity Heatmap",
       heatmapDesc: "Toggle and configure timeline activity heatmap (audio / video bitrate)",
       settings: "Settings",
-      settingsDesc: "Open L-MPV settings window (F2)"
+      settingsDesc: "Open Krypton Player settings window (F2)"
     },
     cmenuUI: {
       repeat: "Repeat",
@@ -1455,7 +1455,7 @@ export const en: TranslationDict = {
       portableEdition: "Portable Edition",
       versionLabel: "Version",
       pickFolderTitle: "Select the folder where mpv.exe is located",
-      fallbackReleaseNotes: (version: string) => `L-MPV update v${version} released`
+      fallbackReleaseNotes: (version: string) => `Krypton Player update v${version} released`
     }
   },
   mediaInfoModal: {
@@ -1676,8 +1676,8 @@ export const en: TranslationDict = {
   updateModal: {
     titleUpgrade: "Update Available",
     titleDowngrade: "Rollback to Previous Version",
-    titleInfo: (version: string) => `Current L-MPV version v${version}`,
-    subtitleUpgrade: (version: string) => `New version of L-MPV media player v${version}`,
+    titleInfo: (version: string) => `Current Krypton Player version v${version}`,
+    subtitleUpgrade: (version: string) => `New version of Krypton Player media player v${version}`,
     subtitleDowngrade: (curVer: string, targetVer: string) => `Rollback from v${curVer} to version v${targetVer}`,
     ariaRestore: "Restore window",
     ariaMaximize: "Maximize window",

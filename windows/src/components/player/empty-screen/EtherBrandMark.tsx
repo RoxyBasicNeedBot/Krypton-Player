@@ -1,7 +1,11 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { EtherBrandRenderer } from "./EtherBrandRenderer";
 import type { EmptyScreenPalette } from "./emptyScreenTypes";
-import { StaticBrandSvg } from "./StaticBrandSvg";
+import {
+  BRAND_WORDMARK_FONT_SIZE,
+  BRAND_WORDMARK_TEXT,
+  StaticBrandSvg,
+} from "./StaticBrandSvg";
 
 const STATIC_POSE_TIME_SECONDS = 2.2;
 const REVEAL_DURATION_SECONDS = 0.85;
@@ -22,7 +26,7 @@ export interface EtherBrandMarkProps {
 }
 
 /**
- * Renders the L-MPV splash wordmark using a low-power WebGL Liquid Ether
+ * Renders the Krypton Player splash wordmark using a low-power WebGL Liquid Ether
  * curl-fluid shader. Starts seamlessly matching the static vector SVG (`u_reveal = 0`)
  * and melts smoothly into flowing Liquid Ether over `REVEAL_DURATION_SECONDS`.
  */
@@ -178,6 +182,19 @@ export const EtherBrandMark = memo(function EtherBrandMark({
     const resizeObserver = new ResizeObserver(measureCanvas);
     resizeObserver.observe(canvas);
 
+    let disposed = false;
+    if (typeof document !== "undefined" && document.fonts) {
+      const fontSpec = `400 ${BRAND_WORDMARK_FONT_SIZE}px 'Permanent Marker'`;
+      void Promise.allSettled([
+        document.fonts.load(fontSpec, BRAND_WORDMARK_TEXT),
+        document.fonts.ready,
+      ]).then(() => {
+        if (disposed || rendererRef.current !== renderer) return;
+        renderer.invalidateMask();
+        renderSingleFrame.current();
+      });
+    }
+
     const handleFocus = () => {
       isWindowFocusedRef.current = true;
       syncLoopState.current();
@@ -215,6 +232,7 @@ export const EtherBrandMark = memo(function EtherBrandMark({
     syncLoopState.current();
 
     return () => {
+      disposed = true;
       stopLoop.current();
       resizeObserver.disconnect();
       canvas.removeEventListener("webglcontextlost", handleContextLost);
@@ -247,7 +265,7 @@ export const EtherBrandMark = memo(function EtherBrandMark({
       ref={canvasRef}
       className="empty-screen__brand-canvas"
       role="img"
-      aria-label="L-MPV"
+      aria-label="Krypton Player"
     />
   );
 });

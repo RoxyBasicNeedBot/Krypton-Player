@@ -104,7 +104,7 @@ const FONT_BRAND = '"Permanent Marker", cursive, sans-serif';
 async function ensureCanvasFonts(): Promise<void> {
   try {
     await Promise.allSettled([
-      document.fonts.load(`400 30px ${FONT_BRAND}`, "L-MPV"),
+      document.fonts.load(`400 30px ${FONT_BRAND}`, "KRYPTON"),
       document.fonts.load(`700 26px ${FONT_SANS}`),
       document.fonts.load(`600 14px ${FONT_SANS}`),
     ]);
@@ -312,7 +312,7 @@ function drawPlayerLogo(
   return Math.ceil(vbW * scale);
 }
 
-/** Draws the report header with app logo, Permanent Marker `L-MPV` brand, and date. */
+/** Draws the report header with app logo, Permanent Marker `KRYPTON` brand, and date. */
 function drawHeader(
   ctx: CanvasRenderingContext2D,
   theme: CanvasTheme,
@@ -331,16 +331,12 @@ function drawHeader(
 
   const cy = y + 26;
   ctx.fillStyle = theme.textPrimary;
-  ctx.fillText("L", textX, cy);
-  const wL = ctx.measureText("L").width;
+  ctx.fillText("KRYPTON", textX, cy);
+  const wBrand = ctx.measureText("KRYPTON").width;
 
   ctx.fillStyle = theme.accent;
-  ctx.fillText("-", textX + wL, cy);
-  const wHyphen = ctx.measureText("-").width;
-
-  ctx.fillStyle = theme.textPrimary;
-  ctx.fillText("MPV", textX + wL + wHyphen, cy);
-  const wBrand = wL + wHyphen + ctx.measureText("MPV").width;
+  roundRectPath(ctx, textX, cy + 13, wBrand, 2.5, 1.25);
+  ctx.fill();
 
   // Divider and section title
   const divX = textX + wBrand + 16;
@@ -1400,8 +1396,8 @@ export async function exportAnalyticsToPng({
   const versionBadge = appVersion ? ` v${appVersion}` : "";
   const isRu = locale === "ru";
   const footerLeft = isRu
-    ? `L-MPV${versionBadge} · Автор: Leo Di\`Sanche · Локальная приватная аналитика`
-    : `L-MPV${versionBadge} · Created by Leo Di\`Sanche · Local Private Analytics`;
+    ? `Krypton Player${versionBadge} · Локальная приватная аналитика`
+    : `Krypton Player${versionBadge} · Local Private Analytics`;
   const footerRight = "github.com/RoxyBasicNeedBot/Krypton-Player";
 
   ctx.fillStyle = theme.textMuted;
@@ -1424,7 +1420,7 @@ export async function exportAnalyticsToPng({
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const savedPath = await saveBinaryWithDialog({
     title: labels.saveDialogTitle,
-    defaultFileName: `l-mpv-analytics-${new Date().toISOString().slice(0, 10)}.png`,
+    defaultFileName: `krypton-player-analytics-${new Date().toISOString().slice(0, 10)}.png`,
     filterName: labels.saveDialogFilter,
     extensions: ["png"],
     bytes,

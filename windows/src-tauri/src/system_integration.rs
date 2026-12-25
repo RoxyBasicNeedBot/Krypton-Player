@@ -1,4 +1,4 @@
-//! Windows OS system integration module for L-MPV.
+//! Windows OS system integration module for Krypton Player.
 //!
 //! Responsible for:
 //! - Registering and removing file associations (ProgID, OpenWith, Default Programs) in the Windows registry.
@@ -14,14 +14,29 @@ use crate::commands::PlayerState;
 
 /// List of supported video formats for Explorer association.
 pub const VIDEO_EXTENSIONS: &[&str] = &[
-    ".mp4", ".mkv", ".avi", ".mov", ".webm", ".ts", ".m4v", ".flv", ".wmv", ".3gp",
-    ".mpeg", ".mpg", ".yuv",
+    ".mp4", ".mkv", ".avi", ".mov", ".webm", ".ts", ".m2ts", ".mts", ".m4v", ".flv",
+    ".wmv", ".3gp", ".mpeg", ".mpg", ".vob", ".ogv", ".divx", ".asf", ".yuv",
 ];
 
 /// List of supported audio formats for Explorer association.
 pub const AUDIO_EXTENSIONS: &[&str] = &[
-    ".mp3", ".flac", ".wav", ".aac", ".ogg", ".m4a", ".opus", ".wma",
+    ".mp3", ".flac", ".wav", ".aac", ".ogg", ".m4a", ".opus", ".wma", ".mka", ".alac",
+    ".ape", ".ac3", ".dts",
 ];
+
+/// Normalizes a Windows icon specification into `"path",index` format without double-quoting.
+#[cfg(any(target_os = "windows", test))]
+fn quote_icon_spec(path_or_spec: &str) -> String {
+    let trimmed = path_or_spec.trim();
+    let (raw_path, index) = match trimmed.rsplit_once(',') {
+        Some((path, idx)) if !idx.trim().is_empty() && idx.trim().parse::<i32>().is_ok() => {
+            (path.trim(), idx.trim())
+        }
+        _ => (trimmed, "0"),
+    };
+    let unquoted = raw_path.trim_matches('"');
+    format!("\"{unquoted}\",{index}")
+}
 
 /// Notifies Windows Shell about updated file associations and icon cache.
 #[cfg(target_os = "windows")]
@@ -29,7 +44,7 @@ fn notify_shell_associations_changed() {
     unsafe {
         windows::Win32::UI::Shell::SHChangeNotify(
             windows::Win32::UI::Shell::SHCNE_ASSOCCHANGED,
-            windows::Win32::UI::Shell::SHCNF_IDLIST,
+            windows::Win32::UI::Shell::SHCNF_IDLIST | windows::Win32::UI::Shell::SHCNF_FLUSH,
             None,
             None,
         );
@@ -91,7 +106,7 @@ impl ExtensionAssociationStore for WinRegAssociationStore<'_> {
     }
 }
 
-/// Lists L-MPV under "Open with" for `ext` without overwriting the extension key's default value.
+/// Lists Krypton Player under "Open with" for `ext` without overwriting the extension key's default value.
 fn offer_for_extension<S: ExtensionAssociationStore>(
     store: &mut S,
     ext: &str,
@@ -100,7 +115,7 @@ fn offer_for_extension<S: ExtensionAssociationStore>(
     store.add_open_with_progid(ext, prog_id)
 }
 
-/// Removes L-MPV entries for `ext`, clearing the default value only when it holds an L-MPV ProgID.
+/// Removes Krypton Player entries for `ext`, clearing the default value only when it holds a Krypton Player ProgID.
 fn withdraw_from_extension<S: ExtensionAssociationStore>(store: &mut S, ext: &str) -> bool {
     if let Some(current) = store.read_default(ext) {
         if LMPV_PROG_IDS.contains(&current.as_str()) {
@@ -131,6 +146,36 @@ pub fn get_windows_accent_color() -> Result<String, String> {
     Ok("#7fc7ff".to_string())
 }
 
+#[cfg(target_os = "windows")]
+fn write_prog_id(
+    classes: &winreg::RegKey,
+    prog_id: &str,
+    description: &str,
+    app_name: &str,
+    app_desc: &str,
+    icon_spec: &str,
+    open_command: &str,
+) -> std::io::Result<()> {
+    let (prog_key, _) = classes.create_subkey(prog_id)?;
+    let _ = prog_key.set_value("", &description);
+    let _ = prog_key.set_value("FriendlyTypeName", &description);
+    if let Ok((icon_key, _)) = prog_key.create_subkey("DefaultIcon") {
+        let _ = icon_key.set_value("", &icon_spec);
+    }
+    if let Ok((open_key, _)) = prog_key.create_subkey("shell\\open") {
+        let _ = open_key.set_value("FriendlyAppName", &app_name);
+        if let Ok((cmd_key, _)) = open_key.create_subkey("command") {
+            let _ = cmd_key.set_value("", &open_command);
+        }
+    }
+    if let Ok((app_key, _)) = prog_key.create_subkey("Application") {
+        let _ = app_key.set_value("ApplicationName", &app_name);
+        let _ = app_key.set_value("ApplicationDescription", &app_desc);
+        let _ = app_key.set_value("ApplicationIcon", &icon_spec);
+    }
+    Ok(())
+}
+
 /// Registers file associations in Windows (Portable and installed versions).
 #[tauri::command]
 pub fn register_file_associations(locale: Option<String>) -> Result<Vec<String>, String> {
@@ -143,6 +188,11 @@ pub fn register_file_associations(locale: Option<String>) -> Result<Vec<String>,
 
         let exe_path = std::env::current_exe().map_err(|e| e.to_string())?;
         let exe_path_str = exe_path.to_str().unwrap_or_default();
+        let exe_filename = exe_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .filter(|n| !n.trim().is_empty())
+            .unwrap_or("krypton-player.exe");
 
         logs.push(if is_ru {
             format!("[INFO] Путь к исполняемому файлу: {}", exe_path_str)
@@ -165,24 +215,40 @@ pub fn register_file_associations(locale: Option<String>) -> Result<Vec<String>,
 
         let video_prog_id = VIDEO_PROG_ID;
         let audio_prog_id = AUDIO_PROG_ID;
+        let app_name = "Krypton Player";
+        let app_desc = if is_ru {
+            "Современный медиаплеер Krypton Player"
+        } else {
+            "Krypton Player Media Player"
+        };
+        let video_desc = if is_ru {
+            "Видеофайл Krypton Player"
+        } else {
+            "Krypton Player Video File"
+        };
+        let audio_desc = if is_ru {
+            "Аудиофайл Krypton Player"
+        } else {
+            "Krypton Player Audio File"
+        };
         let active_variant = crate::app_icon::get_saved_app_icon_variant();
-        let assoc_icon_spec = crate::app_icon::resolve_assoc_icon_spec(active_variant, &exe_path_str);
-        let menu_icon_spec = assoc_icon_spec
-            .strip_suffix(",0")
-            .map(|p| format!("\"{p}\",0"))
-            .unwrap_or_else(|| format!("\"{exe_path_str}\",0"));
+        let assoc_icon_spec = quote_icon_spec(&crate::app_icon::resolve_assoc_icon_spec(
+            active_variant,
+            exe_path_str,
+        ));
+        let open_command = format!("\"{}\" \"%1\"", exe_path_str);
 
         // 1. Create ProgID for video
-        match classes.create_subkey(video_prog_id) {
-            Ok((prog_key, _)) => {
-                let video_desc = if is_ru { "Видеофайл L-MPV" } else { "Krypton Player Video File" };
-                let _ = prog_key.set_value("", &video_desc);
-                if let Ok((icon_key, _)) = prog_key.create_subkey("DefaultIcon") {
-                    let _ = icon_key.set_value("", &assoc_icon_spec);
-                }
-                if let Ok((cmd_key, _)) = prog_key.create_subkey("shell\\open\\command") {
-                    let _ = cmd_key.set_value("", &format!("\"{}\" \"%1\"", exe_path_str));
-                }
+        match write_prog_id(
+            &classes,
+            video_prog_id,
+            video_desc,
+            app_name,
+            app_desc,
+            &assoc_icon_spec,
+            &open_command,
+        ) {
+            Ok(()) => {
                 logs.push(if is_ru {
                     format!("[OK] Зарегистрирован ProgID видео: {}", video_prog_id)
                 } else {
@@ -200,16 +266,16 @@ pub fn register_file_associations(locale: Option<String>) -> Result<Vec<String>,
         }
 
         // 2. Create ProgID for audio
-        match classes.create_subkey(audio_prog_id) {
-            Ok((prog_key, _)) => {
-                let audio_desc = if is_ru { "Аудиофайл L-MPV" } else { "L-MPV Audio File" };
-                let _ = prog_key.set_value("", &audio_desc);
-                if let Ok((icon_key, _)) = prog_key.create_subkey("DefaultIcon") {
-                    let _ = icon_key.set_value("", &assoc_icon_spec);
-                }
-                if let Ok((cmd_key, _)) = prog_key.create_subkey("shell\\open\\command") {
-                    let _ = cmd_key.set_value("", &format!("\"{}\" \"%1\"", exe_path_str));
-                }
+        match write_prog_id(
+            &classes,
+            audio_prog_id,
+            audio_desc,
+            app_name,
+            app_desc,
+            &assoc_icon_spec,
+            &open_command,
+        ) {
+            Ok(()) => {
                 logs.push(if is_ru {
                     format!("[OK] Зарегистрирован ProgID аудио: {}", audio_prog_id)
                 } else {
@@ -227,15 +293,12 @@ pub fn register_file_associations(locale: Option<String>) -> Result<Vec<String>,
 
         // 3. Register Capabilities for Windows 10/11 system settings
         if let Ok((software, _)) = hkcu.create_subkey("Software") {
-            if let Ok((lmpv_key, _)) = software.create_subkey("L-MPV") {
-                if let Ok((cap_key, _)) = lmpv_key.create_subkey("Capabilities") {
-                    let _ = cap_key.set_value("ApplicationName", &"L-MPV");
-                    let app_desc = if is_ru {
-                        "Современный медиаплеер L-MPV"
-                    } else {
-                        "L-MPV Modern Media Player"
-                    };
+            let _ = software.delete_subkey_all("L-MPV");
+            if let Ok((app_key, _)) = software.create_subkey("KryptonPlayer") {
+                if let Ok((cap_key, _)) = app_key.create_subkey("Capabilities") {
+                    let _ = cap_key.set_value("ApplicationName", &app_name);
                     let _ = cap_key.set_value("ApplicationDescription", &app_desc);
+                    let _ = cap_key.set_value("ApplicationIcon", &assoc_icon_spec);
                     if let Ok((assoc_key, _)) = cap_key.create_subkey("FileAssociations") {
                         for &ext in VIDEO_EXTENSIONS {
                             let _ = assoc_key.set_value(ext, &video_prog_id);
@@ -247,7 +310,8 @@ pub fn register_file_associations(locale: Option<String>) -> Result<Vec<String>,
                 }
             }
             if let Ok((reg_apps, _)) = software.create_subkey("RegisteredApplications") {
-                let _ = reg_apps.set_value("L-MPV", &"Software\\KryptonPlayer\\Capabilities");
+                let _ = reg_apps.delete_value("L-MPV");
+                let _ = reg_apps.set_value(app_name, &"Software\\KryptonPlayer\\Capabilities");
                 logs.push(if is_ru {
                     "[OK] Зарегистрировано в 'Приложениях по умолчанию' Windows".to_string()
                 } else {
@@ -256,7 +320,41 @@ pub fn register_file_associations(locale: Option<String>) -> Result<Vec<String>,
             }
         }
 
-        // 4-5. Offer L-MPV in "Open with" for video and audio extensions without overwriting existing defaults
+        // 3b. Register Software\Classes\Applications\<exe_filename> for Windows "Open with" and Default Apps
+        let app_reg_path = format!("Applications\\{exe_filename}");
+        match classes.create_subkey(&app_reg_path) {
+            Ok((app_entry, _)) => {
+                let _ = app_entry.set_value("FriendlyAppName", &app_name);
+                if let Ok((icon_key, _)) = app_entry.create_subkey("DefaultIcon") {
+                    let _ = icon_key.set_value("", &assoc_icon_spec);
+                }
+                if let Ok((open_key, _)) = app_entry.create_subkey("shell\\open") {
+                    let _ = open_key.set_value("FriendlyAppName", &app_name);
+                    if let Ok((cmd_key, _)) = open_key.create_subkey("command") {
+                        let _ = cmd_key.set_value("", &open_command);
+                    }
+                }
+                if let Ok((supported_key, _)) = app_entry.create_subkey("SupportedTypes") {
+                    for &ext in VIDEO_EXTENSIONS.iter().chain(AUDIO_EXTENSIONS.iter()) {
+                        let _ = supported_key.set_value(ext, &"");
+                    }
+                }
+                logs.push(if is_ru {
+                    format!("[OK] Зарегистрировано приложение: {}", app_reg_path)
+                } else {
+                    format!("[OK] Registered application entry: {}", app_reg_path)
+                });
+            }
+            Err(e) => {
+                logs.push(if is_ru {
+                    format!("[WARN] Ошибка регистрации {}: {}", app_reg_path, e)
+                } else {
+                    format!("[WARN] Failed to register {}: {}", app_reg_path, e)
+                });
+            }
+        }
+
+        // 4-5. Offer Krypton Player in "Open with" for video and audio extensions without overwriting existing defaults
         let mut assoc_store = WinRegAssociationStore { classes: &classes };
         let offers = VIDEO_EXTENSIONS
             .iter()
@@ -278,9 +376,10 @@ pub fn register_file_associations(locale: Option<String>) -> Result<Vec<String>,
         }
 
         // 6. Register item in the Windows Explorer context menu
-        if let Ok((shell_key, _)) = classes.create_subkey("*\\shell\\LMPV.MediaInfo") {
+        let _ = classes.delete_subkey_all("*\\shell\\LMPV.MediaInfo");
+        if let Ok((shell_key, _)) = classes.create_subkey("*\\shell\\KryptonPlayer.MediaInfo") {
             let _ = shell_key.set_value("", &"Krypton Player MediaInfo");
-            let _ = shell_key.set_value("Icon", &menu_icon_spec);
+            let _ = shell_key.set_value("Icon", &assoc_icon_spec);
             if let Ok((cmd_key, _)) = shell_key.create_subkey("command") {
                 let _ = cmd_key.set_value("", &format!("\"{}\" --mediainfo \"%1\"", exe_path_str));
             }
@@ -333,15 +432,25 @@ pub fn unregister_file_associations(locale: Option<String>) -> Result<Vec<String
             "[INFO] Starting file association removal...".to_string()
         });
 
+        let exe_filename = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.file_name().and_then(|n| n.to_str()).map(str::to_string))
+            .filter(|n| !n.trim().is_empty());
+
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         if let Ok(classes) = hkcu.open_subkey_with_flags("Software\\Classes", KEY_ALL_ACCESS) {
             let _ = classes.delete_subkey_all("KryptonPlayer.Video");
             let _ = classes.delete_subkey_all("KryptonPlayer.Audio");
+            if let Some(ref name) = exe_filename {
+                let _ = classes.delete_subkey_all(format!("Applications\\{name}"));
+            }
+            let _ = classes.delete_subkey_all("Applications\\krypton-player.exe");
+            let _ = classes.delete_subkey_all("*\\shell\\KryptonPlayer.MediaInfo");
             let _ = classes.delete_subkey_all("*\\shell\\LMPV.MediaInfo");
             logs.push(if is_ru {
-                "[OK] ProgID KryptonPlayer.Video, KryptonPlayer.Audio и пункт меню MediaInfo удалены".to_string()
+                "[OK] ProgID KryptonPlayer.Video, KryptonPlayer.Audio, запись Applications и пункт меню MediaInfo удалены".to_string()
             } else {
-                "[OK] Removed KryptonPlayer.Video, KryptonPlayer.Audio ProgIDs and MediaInfo menu item".to_string()
+                "[OK] Removed KryptonPlayer.Video, KryptonPlayer.Audio ProgIDs, Applications entry and MediaInfo menu item".to_string()
             });
 
             let mut assoc_store = WinRegAssociationStore { classes: &classes };
@@ -357,8 +466,10 @@ pub fn unregister_file_associations(locale: Option<String>) -> Result<Vec<String
         }
 
         if let Ok(software) = hkcu.open_subkey_with_flags("Software", KEY_ALL_ACCESS) {
+            let _ = software.delete_subkey_all("KryptonPlayer");
             let _ = software.delete_subkey_all("L-MPV");
             if let Ok(reg_apps) = software.open_subkey_with_flags("RegisteredApplications", KEY_ALL_ACCESS) {
+                let _ = reg_apps.delete_value("Krypton Player");
                 let _ = reg_apps.delete_value("L-MPV");
             }
             logs.push(if is_ru {
@@ -404,7 +515,9 @@ pub fn is_explorer_context_menu_registered() -> Result<bool, String> {
 
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         if let Ok(classes) = hkcu.open_subkey("Software\\Classes") {
-            if classes.open_subkey("*\\shell\\LMPV.MediaInfo\\command").is_ok() {
+            if classes.open_subkey("*\\shell\\KryptonPlayer.MediaInfo\\command").is_ok()
+                || classes.open_subkey("*\\shell\\LMPV.MediaInfo\\command").is_ok()
+            {
                 return Ok(true);
             }
         }
@@ -441,13 +554,14 @@ pub fn register_explorer_context_menu(locale: Option<String>) -> Result<Vec<Stri
                 }
             })?;
 
+        let _ = classes.delete_subkey_all("*\\shell\\LMPV.MediaInfo");
         let (shell_key, _) = classes
-            .create_subkey("*\\shell\\LMPV.MediaInfo")
+            .create_subkey("*\\shell\\KryptonPlayer.MediaInfo")
             .map_err(|e| {
                 if is_ru {
-                    format!("Ошибка создания ключа *\\shell\\LMPV.MediaInfo: {e}")
+                    format!("Ошибка создания ключа *\\shell\\KryptonPlayer.MediaInfo: {e}")
                 } else {
-                    format!("Failed to create *\\shell\\LMPV.MediaInfo key: {e}")
+                    format!("Failed to create *\\shell\\KryptonPlayer.MediaInfo key: {e}")
                 }
             })?;
 
@@ -521,6 +635,7 @@ pub fn unregister_explorer_context_menu(locale: Option<String>) -> Result<Vec<St
 
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         if let Ok(classes) = hkcu.open_subkey_with_flags("Software\\Classes", KEY_ALL_ACCESS) {
+            let _ = classes.delete_subkey_all("*\\shell\\KryptonPlayer.MediaInfo");
             let _ = classes.delete_subkey_all("*\\shell\\LMPV.MediaInfo");
             logs.push(if is_ru {
                 "[OK] Пункт 'Krypton Player MediaInfo' удален из реестра Windows.".to_string()
@@ -549,7 +664,7 @@ pub fn unregister_explorer_context_menu(locale: Option<String>) -> Result<Vec<St
     Ok(logs)
 }
 
-/// Opens the Windows "Default Apps" system settings window.
+/// Opens the Windows "Default Apps" system settings window, deep-linking to Krypton Player when supported.
 #[tauri::command]
 pub fn open_default_apps_settings() -> Result<(), String> {
     #[cfg(target_os = "windows")]
@@ -559,14 +674,24 @@ pub fn open_default_apps_settings() -> Result<(), String> {
         use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
         unsafe {
-            ShellExecuteW(
+            let result = ShellExecuteW(
                 None,
                 w!("open"),
-                w!("ms-settings:defaultapps"),
+                w!("ms-settings:defaultapps?registeredAppUser=Krypton%20Player"),
                 None,
                 None,
                 SW_SHOWNORMAL,
             );
+            if result.0 as isize <= 32 {
+                ShellExecuteW(
+                    None,
+                    w!("open"),
+                    w!("ms-settings:defaultapps"),
+                    None,
+                    None,
+                    SW_SHOWNORMAL,
+                );
+            }
         }
     }
     Ok(())
@@ -575,7 +700,7 @@ pub fn open_default_apps_settings() -> Result<(), String> {
 /// Structured diagnostic data about all system, player, and OS components.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SystemDiagnosticsInfo {
-    /// L-MPV application version (e.g., "2.7.2")
+    /// Krypton Player application version (e.g., "2.7.2")
     pub app_version: String,
     /// Build architecture ("x86_64")
     pub app_arch: String,
@@ -1418,10 +1543,29 @@ mod association_tests {
 
     #[test]
     fn listed_extensions_are_valid_dotted_names() {
+        let mut seen = BTreeSet::new();
         for ext in VIDEO_EXTENSIONS.iter().chain(AUDIO_EXTENSIONS.iter()) {
             assert!(ext.starts_with('.') && ext.len() > 1, "{ext}");
             assert!(!ext.contains(['\\', '/', ' ']), "{ext}");
+            assert_eq!(*ext, ext.to_ascii_lowercase(), "{ext}");
+            assert!(seen.insert(*ext), "duplicate extension: {ext}");
         }
+        assert!(VIDEO_EXTENSIONS.contains(&".mkv"));
+        assert!(VIDEO_EXTENSIONS.contains(&".m2ts"));
+        assert!(VIDEO_EXTENSIONS.contains(&".mts"));
+        assert!(AUDIO_EXTENSIONS.contains(&".mka"));
+        assert!(AUDIO_EXTENSIONS.contains(&".dts"));
+    }
+
+    #[test]
+    fn quote_icon_spec_avoids_double_quoting_and_handles_spaces() {
+        let path = r"C:\Program Files\Krypton Player\krypton-player.exe";
+        let expected = format!("\"{path}\",0");
+        assert_eq!(quote_icon_spec(path), expected);
+        assert_eq!(quote_icon_spec(&format!("{path},0")), expected);
+        assert_eq!(quote_icon_spec(&expected), expected);
+        assert_eq!(quote_icon_spec(&format!("\"{path}\"")), expected);
+        assert_eq!(quote_icon_spec(r"C:\Dir,1\app.exe"), "\"C:\\Dir,1\\app.exe\",0");
     }
 
     #[test]

@@ -1,8 +1,9 @@
 //! `.ico` icon management for video and audio file associations in Windows Explorer.
 //!
-//! When changing the logo colorway, generates a distinct `lmpv_assoc_<variant>.ico` file
-//! and updates `DefaultIcon` for already registered keys `KryptonPlayer.Video`, `KryptonPlayer.Audio`,
-//! and `*\shell\LMPV.MediaInfo` so Explorer flushes its cache and updates file icons immediately.
+//! When changing the logo colorway, generates a distinct `krypton_assoc_<variant>.ico` file
+//! and updates `DefaultIcon` / `ApplicationIcon` for already registered keys (`KryptonPlayer.Video`,
+//! `KryptonPlayer.Audio`, `Applications\krypton-player.exe`, `Capabilities`, and
+//! `*\shell\KryptonPlayer.MediaInfo`) so Explorer flushes its cache and updates file icons immediately.
 
 #[cfg(target_os = "windows")]
 mod windows_impl {
@@ -13,7 +14,7 @@ mod windows_impl {
     use winreg::enums::*;
     use winreg::RegKey;
 
-    const ASSOC_ICON_PREFIX: &str = "lmpv_assoc_";
+    const ASSOC_ICON_PREFIX: &str = "krypton_assoc_";
 
     /// Selects a writable directory for storing association `.ico` files.
     fn resolve_icons_dir() -> Option<PathBuf> {
@@ -30,7 +31,7 @@ mod windows_impl {
             }
         }
         let local_app = std::env::var_os("LOCALAPPDATA")?;
-        let fallback = PathBuf::from(local_app).join("L-MPV").join("icons");
+        let fallback = PathBuf::from(local_app).join("KryptonPlayer").join("icons");
         fs::create_dir_all(&fallback).ok()?;
         Some(fallback)
     }
@@ -66,46 +67,89 @@ mod windows_impl {
         Some(target_path)
     }
 
-    /// Returns the `DefaultIcon` string for `system_integration::register_file_associations`.
+    /// Returns the quoted `DefaultIcon` string for `system_integration::register_file_associations`.
     pub fn resolve_assoc_icon_spec(variant_id: &str, exe_fallback: &str) -> String {
         if let Some(ico_path) = ensure_assoc_ico_path(variant_id) {
-            return format!("{},0", ico_path.display());
+            return format!("\"{}\",0", ico_path.display());
         }
-        format!("{exe_fallback},0")
+        let unquoted = exe_fallback.trim().trim_matches('"');
+        format!("\"{unquoted}\",0")
     }
 
-    /// Updates `DefaultIcon` on already registered player ProgIDs and notifies Explorer.
+    /// Updates `DefaultIcon` / `ApplicationIcon` on already registered player keys and notifies Explorer.
     pub fn update_registered_file_associations_icon(variant_id: &str) {
         let Some(ico_path) = ensure_assoc_ico_path(variant_id) else {
             return;
         };
-        let icon_spec = format!("{},0", ico_path.display());
-        let menu_icon_spec = format!("\"{}\",0", ico_path.display());
+        let icon_spec = format!("\"{}\",0", ico_path.display());
 
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-        let Ok(classes) = hkcu.open_subkey_with_flags("Software\\Classes", KEY_READ | KEY_WRITE)
-        else {
-            return;
-        };
-
         let mut changed = false;
 
-        for prog_id in ["KryptonPlayer.Video", "KryptonPlayer.Audio"] {
-            if let Ok(prog_key) = classes.open_subkey_with_flags(prog_id, KEY_READ | KEY_WRITE) {
-                if let Ok((icon_key, _)) = prog_key.create_subkey("DefaultIcon") {
-                    let prev: String = icon_key.get_value("").unwrap_or_default();
-                    if prev != icon_spec && icon_key.set_value("", &icon_spec).is_ok() {
+        if let Ok(classes) = hkcu.open_subkey_with_flags("Software\\Classes", KEY_READ | KEY_WRITE) {
+            for prog_id in ["KryptonPlayer.Video", "KryptonPlayer.Audio"] {
+                if let Ok(prog_key) = classes.open_subkey_with_flags(prog_id, KEY_READ | KEY_WRITE) {
+                    if let Ok((icon_key, _)) = prog_key.create_subkey("DefaultIcon") {
+                        let prev: String = icon_key.get_value("").unwrap_or_default();
+                        if prev != icon_spec && icon_key.set_value("", &icon_spec).is_ok() {
+                            changed = true;
+                        }
+                    }
+                    if let Ok(app_key) =
+                        prog_key.open_subkey_with_flags("Application", KEY_READ | KEY_WRITE)
+                    {
+                        let prev: String = app_key.get_value("ApplicationIcon").unwrap_or_default();
+                        if prev != icon_spec
+                            && app_key.set_value("ApplicationIcon", &icon_spec).is_ok()
+                        {
+                            changed = true;
+                        }
+                    }
+                }
+            }
+
+            let mut app_keys = vec!["Applications\\krypton-player.exe".to_string()];
+            if let Some(exe_name) = std::env::current_exe()
+                .ok()
+                .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+            {
+                if !exe_name.is_empty() && !exe_name.eq_ignore_ascii_case("krypton-player.exe") {
+                    app_keys.push(format!("Applications\\{exe_name}"));
+                }
+            }
+            for app_path in app_keys {
+                if let Ok(app_key) = classes.open_subkey_with_flags(&app_path, KEY_READ | KEY_WRITE)
+                {
+                    if let Ok((icon_key, _)) = app_key.create_subkey("DefaultIcon") {
+                        let prev: String = icon_key.get_value("").unwrap_or_default();
+                        if prev != icon_spec && icon_key.set_value("", &icon_spec).is_ok() {
+                            changed = true;
+                        }
+                    }
+                }
+            }
+
+            for shell_path in [
+                "*\\shell\\KryptonPlayer.MediaInfo",
+                "*\\shell\\LMPV.MediaInfo",
+            ] {
+                if let Ok(shell_key) =
+                    classes.open_subkey_with_flags(shell_path, KEY_READ | KEY_WRITE)
+                {
+                    let prev: String = shell_key.get_value("Icon").unwrap_or_default();
+                    if prev != icon_spec && shell_key.set_value("Icon", &icon_spec).is_ok() {
                         changed = true;
                     }
                 }
             }
         }
 
-        if let Ok(shell_key) =
-            classes.open_subkey_with_flags("*\\shell\\LMPV.MediaInfo", KEY_READ | KEY_WRITE)
-        {
-            let prev: String = shell_key.get_value("Icon").unwrap_or_default();
-            if prev != menu_icon_spec && shell_key.set_value("Icon", &menu_icon_spec).is_ok() {
+        if let Ok(cap_key) = hkcu.open_subkey_with_flags(
+            "Software\\KryptonPlayer\\Capabilities",
+            KEY_READ | KEY_WRITE,
+        ) {
+            let prev: String = cap_key.get_value("ApplicationIcon").unwrap_or_default();
+            if prev != icon_spec && cap_key.set_value("ApplicationIcon", &icon_spec).is_ok() {
                 changed = true;
             }
         }
@@ -127,7 +171,8 @@ mod windows_impl {
     }
 
     pub fn resolve_assoc_icon_spec(_variant_id: &str, exe_fallback: &str) -> String {
-        format!("{exe_fallback},0")
+        let unquoted = exe_fallback.trim().trim_matches('"');
+        format!("\"{unquoted}\",0")
     }
 
     pub fn update_registered_file_associations_icon(_variant_id: &str) {}

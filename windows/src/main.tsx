@@ -150,14 +150,17 @@ class GlobalErrorBoundary extends React.Component<
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    console.error("[Krypton Player] Ошибка рендеринга:", error, errorInfo);
+    console.error("[Krypton Player] Render error:", error, errorInfo);
+    const errorStack = error.stack
+      ? error.stack.replace(/\s+/g, " ").slice(0, 600)
+      : "";
     const componentStack = errorInfo.componentStack
       ? errorInfo.componentStack.replace(/\s+/g, " ").slice(0, 400)
       : "";
     reportDiagnostic(
       "ERROR",
       "react-error-boundary",
-      `${error.message}${componentStack ? ` | Stack: ${componentStack}` : ""}`,
+      `${error.message}${errorStack ? ` | Stack: ${errorStack}` : ""}${componentStack ? ` | ComponentStack: ${componentStack}` : ""}`,
     );
   }
 

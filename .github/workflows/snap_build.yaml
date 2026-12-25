@@ -1,8 +1,9 @@
 name: Publish Snap to Ubuntu Store
 
 on:
-  release:
-    types: [published]
+  # Paused automatic Snap publishing while focusing on Windows builds.
+  # release:
+  #   types: [published]
   workflow_dispatch:
     inputs:
       release_channel:

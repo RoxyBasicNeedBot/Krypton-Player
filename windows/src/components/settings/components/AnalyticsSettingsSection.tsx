@@ -182,7 +182,7 @@ export function AnalyticsSettingsSection({
       };
       const savedPath = await saveTextWithDialog({
         title: labels.btnExport,
-        defaultFileName: `l-mpv-analytics-${new Date().toISOString().slice(0, 10)}.json`,
+        defaultFileName: `krypton-player-analytics-${new Date().toISOString().slice(0, 10)}.json`,
         filterName: "JSON (*.json)",
         extensions: ["json"],
         content: JSON.stringify(exportPayload, null, 2),

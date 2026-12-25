@@ -134,7 +134,7 @@ export const Titlebar = memo(function Titlebar({ title, mediaTitle }: TitlebarPr
 
   return (
     <div className="titlebar" data-tauri-drag-region={dragAttr}>
-      {/* Left section: L-MPV logo */}
+      {/* Left section: Krypton Player title */}
       <div className="titlebar__left" data-tauri-drag-region={dragAttr}>
         <span className="titlebar__title" data-tauri-drag-region={dragAttr}>
           {title}

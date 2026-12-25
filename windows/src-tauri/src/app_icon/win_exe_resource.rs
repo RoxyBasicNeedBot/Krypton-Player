@@ -305,7 +305,7 @@ mod windows_impl {
         let path_owned: PathBuf = exe_path;
 
         std::thread::Builder::new()
-            .name("lmpv-exe-icon".to_string())
+            .name("krypton-exe-icon".to_string())
             .spawn(move || {
                 std::thread::sleep(std::time::Duration::from_millis(160));
                 if EXE_ICON_REQUEST_GEN.load(Ordering::SeqCst) != gen {
@@ -409,16 +409,16 @@ for ($i = 0; $i -lt 20; $i++) {
       Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
-public static class LmpvShellNotify {
+public static class KryptonShellNotify {
   [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
   public static extern void SHChangeNotify(int wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
 }
 "@
       $pExe = [System.Runtime.InteropServices.Marshal]::StringToHGlobalUni($TargetExe)
       $pDir = [System.Runtime.InteropServices.Marshal]::StringToHGlobalUni((Split-Path -Parent $TargetExe))
-      [LmpvShellNotify]::SHChangeNotify(0x00002000, 0x1005, $pExe, [IntPtr]::Zero)
-      [LmpvShellNotify]::SHChangeNotify(0x00001000, 0x1005, $pDir, [IntPtr]::Zero)
-      [LmpvShellNotify]::SHChangeNotify(0x08000000, 0x0000, [IntPtr]::Zero, [IntPtr]::Zero)
+      [KryptonShellNotify]::SHChangeNotify(0x00002000, 0x1005, $pExe, [IntPtr]::Zero)
+      [KryptonShellNotify]::SHChangeNotify(0x00001000, 0x1005, $pDir, [IntPtr]::Zero)
+      [KryptonShellNotify]::SHChangeNotify(0x08000000, 0x0000, [IntPtr]::Zero, [IntPtr]::Zero)
       [System.Runtime.InteropServices.Marshal]::FreeHGlobal($pExe)
       [System.Runtime.InteropServices.Marshal]::FreeHGlobal($pDir)
       break

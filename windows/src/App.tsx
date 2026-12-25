@@ -1081,7 +1081,13 @@ function App() {
           videoReady={Boolean(mediaInfo?.video_ready)}
         />
 
-        {!hasMedia && !startupPending && <EmptyScreen paused={showSettings || showUpdateModal} />}
+        {!hasMedia && !startupPending && (
+          <EmptyScreen
+            paused={showSettings || showUpdateModal}
+            onOpenFile={() => void handleOpenFile()}
+            onOpenSettings={openSettings}
+          />
+        )}
       </div>
 
       <LiquidGlassSync

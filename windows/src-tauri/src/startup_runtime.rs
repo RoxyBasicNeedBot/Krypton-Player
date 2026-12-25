@@ -138,7 +138,7 @@ pub fn schedule_maintenance<R: Runtime>(app: &tauri::AppHandle<R>) {
     let started = maintenance.started.clone();
     let playback = Arc::downgrade(&player.mpv);
     if std::thread::Builder::new()
-        .name("lmpv-maintenance".into())
+        .name("krypton-maintenance".into())
         .spawn(move || {
             let deadline = Instant::now() + Duration::from_secs(60);
             let mut window = commands::background_io::ReadWindow::default();

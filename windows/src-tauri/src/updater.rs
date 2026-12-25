@@ -205,7 +205,7 @@ fn get_app_dir() -> Result<std::path::PathBuf, String> {
 /// Creates a configured HTTP client for fast API requests (version checks)
 fn create_http_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
-        .user_agent("L-MPV-Updater")
+        .user_agent("KryptonPlayer-Updater")
         .connect_timeout(std::time::Duration::from_secs(10))
         .timeout(std::time::Duration::from_secs(15))
         .build()
@@ -215,7 +215,7 @@ fn create_http_client() -> Result<reqwest::Client, String> {
 /// Creates an HTTP client with an extended timeout for downloading binary files (dll/exe)
 fn create_download_http_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
-        .user_agent("L-MPV-Updater-Download")
+        .user_agent("KryptonPlayer-Updater-Download")
         .connect_timeout(std::time::Duration::from_secs(15))
         .timeout(std::time::Duration::from_secs(900))
         .build()
@@ -223,7 +223,7 @@ fn create_download_http_client() -> Result<reqwest::Client, String> {
 }
 
 
-/// Converts a GitHubRelease response into the L-MPV UpdateInfo model
+/// Converts a GitHubRelease response into the Krypton Player UpdateInfo model
 fn release_to_update_info(release: GitHubRelease, current_version: &str) -> UpdateInfo {
     let latest_version = release.tag_name.clone();
     let portable_assets: Vec<GitHubAsset> = release
@@ -428,7 +428,7 @@ async fn fetch_latest_release_internal() -> Result<UpdateInfo, String> {
     Ok(release_to_update_info(release, current_version))
 }
 
-/// Fetches the list of all available L-MPV media player releases from GitHub
+/// Fetches the list of all available Krypton Player media player releases from GitHub
 #[tauri::command]
 pub async fn get_available_releases() -> Result<Vec<UpdateInfo>, String> {
     let current_version = env!("CARGO_PKG_VERSION");
@@ -479,7 +479,7 @@ pub async fn check_launch_and_update() -> Result<Option<UpdateInfo>, String> {
                 }
             },
         )?;
-        println!("L-MPV запуск №{}", settings.launch_count);
+        println!("Krypton Player launch #{}", settings.launch_count);
     }
 
     if !should_check {

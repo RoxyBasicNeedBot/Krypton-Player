@@ -187,9 +187,9 @@ export function buildDiagnosticsReportText(
   const vramGb = (diag.gpu_vram_mb / 1024).toFixed(1);
   return [
     "========================================",
-    "=== L-MPV System Diagnostics Report ===",
+    "=== Krypton Player System Diagnostics Report ===",
     "========================================",
-    `Application: L-MPV v${diag.app_version} (${diag.app_arch})`,
+    `Application: Krypton Player v${diag.app_version} (${diag.app_arch})`,
     `Mode: ${diag.is_portable ? "Portable" : "Installed"}`,
     `OS: ${diag.os_name}${diag.os_build ? ` (build ${diag.os_build})` : ""}`,
     `Exe Directory: ${diag.app_exe_dir}${diag.exe_dir_writable === false ? " [READ-ONLY]" : ""}`,

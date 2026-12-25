@@ -15,7 +15,7 @@
 }
 
 /* ─── Idle Splash Screen (No Media) ────────────────────
- * Large L-MPV wordmark (Permanent Marker, hyphen in accent)
+ * Large Krypton Player wordmark (Permanent Marker, hyphen in accent)
  * over a grid of player mini-logos.
  */
 .empty-screen {
@@ -94,7 +94,9 @@
 }
 
 html.no-animations .empty-screen__field,
-html.no-animations .empty-screen__brand--static {
+html.no-animations .empty-screen__brand--static,
+html.no-animations .empty-screen__actions,
+html.no-animations .empty-screen__btn {
   animation: none !important;
   transition: none !important;
 }
@@ -114,6 +116,122 @@ html.no-animations .empty-screen__field--ready {
 
 .empty-screen__hyphen {
   fill: var(--accent-text);
+}
+
+.empty-screen__actions {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + clamp(15px, min(5.15cqw, 8.34cqh), 57px) + clamp(10px, 2.5cqh, 24px));
+  transform: translateX(-50%);
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 32px);
+  pointer-events: auto;
+  animation: emptyScreenBrandReveal 360ms var(--ease-decelerate, cubic-bezier(0.05, 0.7, 0.1, 1)) 60ms both;
+}
+
+.empty-screen__buttons {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.empty-screen__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 18px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-family);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  transition:
+    background var(--t-fast) var(--ease-decelerate),
+    border-color var(--t-fast) var(--ease-decelerate),
+    color var(--t-fast) var(--ease-decelerate),
+    transform var(--t-fast) var(--ease-decelerate),
+    box-shadow var(--t-fast) var(--ease-decelerate);
+}
+
+.empty-screen__btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.empty-screen__btn:active {
+  transform: scale(0.97);
+}
+
+.empty-screen__btn--primary {
+  background: rgba(var(--accent-rgb), 0.16);
+  border: 1px solid rgba(var(--accent-rgb), 0.36);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.empty-screen__btn--primary:hover {
+  background: rgba(var(--accent-rgb), 0.25);
+  border-color: rgba(var(--accent-rgb), 0.56);
+  color: var(--text-primary);
+  transform: translateY(-1px);
+}
+
+.empty-screen__btn--secondary {
+  background: color-mix(in srgb, var(--bg-surface) 64%, transparent);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  box-shadow: var(--shadow-sm);
+}
+
+.empty-screen__btn--secondary:hover {
+  background: color-mix(in srgb, var(--bg-surface) 82%, transparent);
+  border-color: var(--border-hover);
+  color: var(--text-primary);
+  transform: translateY(-1px);
+}
+
+.empty-screen__hint {
+  margin: 0;
+  font-family: var(--font-family);
+  font-size: var(--fs-xs);
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  color: var(--text-secondary);
+  opacity: 0.62;
+  text-align: center;
+  white-space: nowrap;
+}
+
+@container (max-height: 260px) {
+  .empty-screen__hint {
+    display: none;
+  }
+
+  .empty-screen__btn {
+    height: 30px;
+    padding: 0 14px;
+    font-size: var(--fs-xs);
+    gap: 6px;
+  }
+}
+
+@container (max-width: 360px) {
+  .empty-screen__hint {
+    white-space: normal;
+  }
 }
 
 /* ─── Bar Glow Mask Overlays (Ambient Light) ─── */

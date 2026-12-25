@@ -1,4 +1,4 @@
-//! Dynamic L-MPV app icon colorway subsystem.
+//! Dynamic Krypton Player app icon colorway subsystem.
 //!
 //! Responsible for:
 //! - Providing 20 colorways of `assets/app-icon-svg.svg` (10 gradient and 10 solid).

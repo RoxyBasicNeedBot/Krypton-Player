@@ -7,6 +7,7 @@ fn main() {
     println!("cargo:rerun-if-changed=binaries/libmpv-2.dll");
     println!("cargo:rerun-if-changed=../scripts/animejanai-dependencies.json");
     println!("cargo:rerun-if-env-changed=LMPV_FORCE_MPV_HASH_RECALC");
+    println!("cargo:rerun-if-env-changed=SENTRY_DSN");
     // Non-existent virtual marker forces Cargo to recompute the libmpv-2.dll hash
     // on every pass (~90 ms for 122 MB via BLAKE3), preventing any mtime desync.
     println!("cargo:rerun-if-changed=binaries/.always-rehash-libmpv");

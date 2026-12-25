@@ -1,5 +1,5 @@
 /**
- * Russian translation dictionary for L-MPV.
+ * Russian translation dictionary for Krypton Player.
  *
  * Base locale. All UI strings are written in professional Russian
  * using established MPV community terminology.
@@ -842,7 +842,7 @@ export const ru: TranslationDict = {
       builtinLabel: (count) => `Готовые стили (${count})`,
       builtinPresets: {
         builtin_classic_lmpv: {
-          name: "Классический L-MPV",
+          name: "Классический Krypton Player",
           description: "Тёмный графит, лазурно-синий акцент, плавающая панель-остров, формат 00:15 / 24:00 и чистый повседневный интерфейс",
         },
         builtin_crystal_glass: {
@@ -1079,12 +1079,12 @@ export const ru: TranslationDict = {
     },
     integrationFields: {
       fileAssocTitle: "Ассоциации файлов (Windows)",
-      fileAssocSubtitle: "Добавляет L-MPV в «Открыть с помощью» для видео- и аудиофайлов; назначить его приложением по умолчанию можно в параметрах Windows",
-      fileAssocDesc: "Настройте ассоциации видео- и аудиофайлов с L-MPV. Это позволит открывать файлы напрямую по двойному клику в Проводнике Windows.",
+      fileAssocSubtitle: "Добавляет Krypton Player в «Открыть с помощью» для видео- и аудиофайлов; назначить его приложением по умолчанию можно в параметрах Windows",
+      fileAssocDesc: "Настройте ассоциации видео- и аудиофайлов с Krypton Player. Это позволит открывать файлы напрямую по двойному клику в Проводнике Windows.",
       errReg: (err) => `[ERROR] Не удалось зарегистрировать: ${err}`,
       statusLinking: "Связывание файлов…",
       statusLinkingShort: "Связывание…",
-      btnLink: "Связать медиафайлы с L-MPV",
+      btnLink: "Связать медиафайлы с Krypton Player",
       btnLinkFiles: "Связать файлы",
       errOpenSettings: (err) => `[ERROR] Не удалось открыть настройки: ${err}`,
       btnWindowsSettings: "Параметры Windows",
@@ -1095,7 +1095,7 @@ export const ru: TranslationDict = {
       statusUnlinkingShort: "Отвязка…",
       btnUnlink: "Удалить ассоциации",
       btnUnlinkFiles: "Отвязать",
-      btnUnlinkFilesTooltip: "Отвязать медиафайлы от L-MPV",
+      btnUnlinkFilesTooltip: "Отвязать медиафайлы от Krypton Player",
       cmenuTitle: "Контекстное меню Проводника",
       cmenuActive: "Активно",
       cmenuInactive: "Не добавлено",
@@ -1118,7 +1118,7 @@ export const ru: TranslationDict = {
       btnRefresh: "Обновить",
       btnRefreshTooltip: "Обновить данные компонентов",
       loadingDiagnostics: "Сбор информации о компонентах…",
-      coreTitle: "Ядро L-MPV",
+      coreTitle: "Ядро Krypton Player",
       libmpvTitle: "Движок libmpv",
       libmpvMissing: "Не найден",
       libmpvNotLoaded: "Не загружен",
@@ -1190,12 +1190,12 @@ export const ru: TranslationDict = {
       desc: "Настройка расположения и отказоустойчивости лог-файлов плеера (error.log и mpv.log).",
       modePortable: "В папке плеера (logs/)",
       modePortableDesc: "По умолчанию. Логи сохраняются в локальный каталог рядом с krypton-player.exe.",
-      modeAppdata: "В системной папке пользователя (%LOCALAPPDATA%\\L-MPV\\logs)",
+      modeAppdata: "В системной папке пользователя (%LOCALAPPDATA%\\KryptonPlayer\\logs)",
       modeAppdataDesc: "Рекомендуется при установке в защищённые каталоги (Program Files) или при отсутствии прав администратора.",
       modeCustom: "Пользовательская папка",
       modeCustomDesc: "Сохранение логов в произвольный выбранный каталог на диске.",
       btnBrowse: "Выбрать папку…",
-      pickFolderTitle: "Выберите каталог для сохранения логов L-MPV",
+      pickFolderTitle: "Выберите каталог для сохранения логов Krypton Player",
       currentActiveDir: "Текущий рабочий каталог логов:",
       statusActiveOk: "Запись активна, каталог доступен",
       statusFallbackWarning: "Внимание: целевой каталог недоступен, включено резервное сохранение",
@@ -1247,7 +1247,7 @@ export const ru: TranslationDict = {
       gpuShort: "GPU",
       cpuShort: "CPU",
       subtitlesLabel: "С субтитрами",
-      lmpvThemeLabel: "L-MPV",
+      lmpvThemeLabel: "Krypton Player",
       liquidGlassLabel: "Liquid Glass",
       formatsTableTitle: "Форматы и контейнеры",
       colFormat: "Формат",
@@ -1329,7 +1329,7 @@ export const ru: TranslationDict = {
       heatmap: "Тепловая карта",
       heatmapDesc: "Включение и настройка тепловой карты таймлайна (звук / битрейт)",
       settings: "Настройки",
-      settingsDesc: "Открыть окно настроек L-MPV (F2)"
+      settingsDesc: "Открыть окно настроек Krypton Player (F2)"
     },
     cmenuUI: {
       repeat: "Повтор",
@@ -1459,7 +1459,7 @@ export const ru: TranslationDict = {
       portableEdition: "Portable-редакция",
       versionLabel: "Версия",
       pickFolderTitle: "Выберите папку, где расположен mpv.exe",
-      fallbackReleaseNotes: (version: string) => `Вышло обновление L-MPV v${version}`
+      fallbackReleaseNotes: (version: string) => `Вышло обновление Krypton Player v${version}`
     }
   },
   mediaInfoModal: {
@@ -1686,8 +1686,8 @@ export const ru: TranslationDict = {
   updateModal: {
     titleUpgrade: "Доступно обновление",
     titleDowngrade: "Откат к предыдущей версии",
-    titleInfo: (version: string) => `Текущая версия L-MPV v${version}`,
-    subtitleUpgrade: (version: string) => `Новая версия медиаплеера L-MPV v${version}`,
+    titleInfo: (version: string) => `Текущая версия Krypton Player v${version}`,
+    subtitleUpgrade: (version: string) => `Новая версия медиаплеера Krypton Player v${version}`,
     subtitleDowngrade: (curVer: string, targetVer: string) => `Откат с v${curVer} на версию v${targetVer}`,
     ariaRestore: "Восстановить размер",
     ariaMaximize: "Развернуть окно",

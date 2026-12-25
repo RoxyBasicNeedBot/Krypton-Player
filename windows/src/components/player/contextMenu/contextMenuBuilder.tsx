@@ -788,10 +788,10 @@ export function buildContextMenuItems(params: ContextMenuBuilderParams): MenuIte
           { type: "header" as const, label: dict.settings.appearance.interfaceTheme },
           {
             type: "item" as const,
-            label: "L-MPV",
+            label: "Krypton Player",
             active: playerTheme === "lmpv",
             indicator: "dot" as const,
-            action: () => handleSelectPlayerTheme("lmpv", "L-MPV"),
+            action: () => handleSelectPlayerTheme("lmpv", "Krypton Player"),
           },
           {
             type: "item" as const,

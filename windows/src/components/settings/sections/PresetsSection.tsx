@@ -517,7 +517,7 @@ export const PresetsSection: React.FC<PresetsSectionProps> = ({ onPresetApplied 
     const interfaceLabel = data.playerInterfaceTheme
       ? isGlassPreset
         ? "Liquid Glass"
-        : "L-MPV"
+        : "Krypton Player"
       : null;
     const rawBarStyle = isGlassPreset
       ? (data.liquidGlassStyle || data.controlBarStyle)

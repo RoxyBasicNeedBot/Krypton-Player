@@ -180,14 +180,14 @@ export function installMotionDiagnostics(): () => void {
         reportDiagnostic(
           "WARN",
           "animations",
-          "Анимации интерфейса и трансформирующихся иконок отключены системной настройкой ОС (prefers-reduced-motion: reduce), хотя в L-MPV плавные анимации включены по умолчанию.",
+          "UI and morph icon animations are disabled by the OS setting (prefers-reduced-motion: reduce), although smooth animations are enabled by default in Krypton Player.",
           "animations:os-reduced-motion",
         );
       } else if (domDisabled || !appSettingEnabled) {
         reportDiagnostic(
           "INFO",
           "animations",
-          "Анимации интерфейса и трансформирующихся иконок отключены пользовательской настройкой (no-animations / l-mpv-animations-enabled=false).",
+          "UI and morph icon animations are disabled by user setting (no-animations / l-mpv-animations-enabled=false).",
           "animations:user-disabled",
         );
       }
@@ -196,7 +196,7 @@ export function installMotionDiagnostics(): () => void {
       reportDiagnostic(
         "ERROR",
         "animations",
-        `Ошибка диагностики состояния анимаций: ${msg}`,
+        `Animation state diagnostics error: ${msg}`,
         "animations:diag-error",
       );
     }
@@ -232,8 +232,8 @@ export function installGlobalFrontendErrorHandlers(): () => void {
       ? `${event.filename}:${event.lineno}:${event.colno}`
       : "unknown";
     const message = event.error instanceof Error
-      ? `${event.error.message} (${location})`
-      : `${event.message || "Неизвестная ошибка скрипта"} (${location})`;
+      ? `${event.error.message} (${location})${event.error.stack ? ` | Stack: ${event.error.stack.replace(/\s+/g, " ").slice(0, 600)}` : ""}`
+      : `${event.message || "Unknown script error"} (${location})`;
     reportDiagnostic(
       "ERROR",
       "frontend-error",
@@ -244,12 +244,12 @@ export function installGlobalFrontendErrorHandlers(): () => void {
 
   const handleUnhandledRejection = (event: PromiseRejectionEvent): void => {
     const reason = event.reason instanceof Error
-      ? event.reason.message
-      : String(event.reason ?? "Неизвестное отклонение Promise");
+      ? `${event.reason.message}${event.reason.stack ? ` | Stack: ${event.reason.stack.replace(/\s+/g, " ").slice(0, 600)}` : ""}`
+      : String(event.reason ?? "Unknown Promise rejection");
     reportDiagnostic(
       "ERROR",
       "frontend-promise",
-      `Необработанный Promise rejection: ${reason}`,
+      `Unhandled Promise rejection: ${reason}`,
       `unhandled-rejection:${reason}`,
     );
   };

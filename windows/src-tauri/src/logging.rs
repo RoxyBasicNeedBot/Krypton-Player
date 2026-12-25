@@ -1,4 +1,4 @@
-//! Centralized logging, rotation, and crash-handling module for L-MPV.
+//! Centralized logging, rotation, and crash-handling module for Krypton Player.
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -243,30 +243,30 @@ pub fn get_default_portable_logs_dir(exe_dir: Option<&Path>) -> PathBuf {
         .join("logs")
 }
 
-/// Base user application data directory (%LOCALAPPDATA%\L-MPV).
+/// Base user application data directory (%LOCALAPPDATA%\KryptonPlayer).
 fn get_appdata_root_dir() -> PathBuf {
     #[cfg(windows)]
     {
         if let Ok(local_appdata) = std::env::var("LOCALAPPDATA") {
-            return PathBuf::from(local_appdata).join("L-MPV");
+            return PathBuf::from(local_appdata).join("KryptonPlayer");
         }
         if let Ok(appdata) = std::env::var("APPDATA") {
-            return PathBuf::from(appdata).join("L-MPV");
+            return PathBuf::from(appdata).join("KryptonPlayer");
         }
     }
     #[cfg(not(windows))]
     {
         if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
-            return PathBuf::from(xdg).join("l-mpv");
+            return PathBuf::from(xdg).join("krypton-player");
         }
         if let Ok(home) = std::env::var("HOME") {
-            return PathBuf::from(home).join(".local/share/l-mpv");
+            return PathBuf::from(home).join(".local/share/krypton-player");
         }
     }
-    std::env::temp_dir().join("L-MPV")
+    std::env::temp_dir().join("KryptonPlayer")
 }
 
-/// User system logs directory (%LOCALAPPDATA%\L-MPV\logs).
+/// User system logs directory (%LOCALAPPDATA%\KryptonPlayer\logs).
 pub fn get_appdata_logs_dir() -> PathBuf {
     get_appdata_root_dir().join("logs")
 }
@@ -282,14 +282,14 @@ pub fn resolve_webview_data_dir(exe_dir: &Path) -> PathBuf {
     if check_directory_writable(&appdata).is_ok() {
         return appdata;
     }
-    let temp = std::env::temp_dir().join("L-MPV").join("webview");
+    let temp = std::env::temp_dir().join("KryptonPlayer").join("webview");
     let _ = fs::create_dir_all(&temp);
     temp
 }
 
-/// Emergency logs directory in OS temp folder (%TEMP%\L-MPV\logs).
+/// Emergency logs directory in OS temp folder (%TEMP%\KryptonPlayer\logs).
 pub fn get_temp_fallback_logs_dir() -> PathBuf {
-    std::env::temp_dir().join("L-MPV").join("logs")
+    std::env::temp_dir().join("KryptonPlayer").join("logs")
 }
 
 /// Human-readable explanation of directory access error with practical recommendations.
@@ -298,19 +298,19 @@ fn explain_io_error(error: &std::io::Error, dir: &Path) -> (String, String) {
     match error.kind() {
         std::io::ErrorKind::PermissionDenied => (
             format!(
-                "Отказано в доступе к каталогу «{path_str}». Папка защищена операционной системой Windows (UAC) или требует прав администратора."
+                "Access denied to directory \"{path_str}\". The folder is protected by Windows (UAC) or requires administrator privileges."
             ),
-            "Рекомендуется: 1) Переключить сохранение логов на «В системной папке пользователя (AppData)»; 2) Либо запустить плеер от имени администратора; 3) Либо переместить плеер из защищённой папки (например, Program Files) в обычный каталог (C:\\L-MPV или D:\\).".to_string(),
+            "Recommended: 1) Switch log storage to \"User system folder (AppData)\"; 2) Run Krypton Player as administrator; or 3) Move the player out of protected folders (e.g. Program Files) to a writable folder (C:\\KryptonPlayer or D:\\).".to_string(),
         ),
         std::io::ErrorKind::ReadOnlyFilesystem => (
             format!(
-                "Накопитель или файловая система с каталогом «{path_str}» защищена от записи (Read-Only)."
+                "The drive or filesystem containing \"{path_str}\" is read-only."
             ),
-            "Снимите аппаратную или программную защиту от записи с накопителя, либо переключите логи на системную папку AppData.".to_string(),
+            "Remove write protection from the drive or switch log storage to the AppData folder.".to_string(),
         ),
         _ => (
-            format!("Не удалось получить доступ к каталогу «{path_str}»: {error}"),
-            "Проверьте правильность пути, наличие свободного места на накопителе и права текущего пользователя Windows.".to_string(),
+            format!("Failed to access directory \"{path_str}\": {error}"),
+            "Verify the path, available disk space, and current Windows user permissions.".to_string(),
         ),
     }
 }
@@ -423,7 +423,7 @@ pub fn init_logging_config(
 
     if state.is_fallback_active {
         eprintln!(
-            "[L-MPV LOGGING WARN] Целевой каталог логов недоступен ({}). Активирован fallback: {}",
+            "[Krypton Player LOGGING WARN] Target logs directory unavailable ({}). Fallback active: {}",
             state.target_directory.display(),
             active_dir.display()
         );
@@ -566,6 +566,8 @@ pub fn log_message(level: &str, context: &str, details: &str) {
     let clean_context = sanitize_log_fragment(context, 96);
     let clean_details = sanitize_log_fragment(details, MAX_LOG_DETAILS_CHARS);
 
+    crate::crash_reporting::capture_log_event(normalized_level, &clean_context, &clean_details);
+
     let _guard = LOG_WRITE_LOCK
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -696,9 +698,11 @@ pub fn write_panic_report(logs_dir: &Path, location: &str, payload: &str) {
     let _ = writeln!(std::io::stderr(), "{}", report_line);
 }
 
-/// Installs the global Rust panic hook to record critical failures into `logs/error.log`.
+/// Installs the global Rust panic hook to record critical failures into `logs/error.log`
+/// and chains to the previous hook (preserving Sentry's panic integration).
 pub fn setup_panic_hook(logs_dir: &Path) {
     let logs_dir_owned = logs_dir.to_path_buf();
+    let prev_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |panic_info| {
         let payload = panic_info
             .payload()
@@ -710,14 +714,15 @@ pub fn setup_panic_hook(logs_dir: &Path) {
                     .downcast_ref::<String>()
                     .map(|s| s.as_str())
             })
-            .unwrap_or("Критический сбой выполнения (Box<dyn Any>)");
+            .unwrap_or("Critical runtime panic (Box<dyn Any>)");
 
         let location = panic_info
             .location()
             .map(|l| format!("{}:{}", l.file(), l.line()))
-            .unwrap_or_else(|| "неизвестный модуль".to_string());
+            .unwrap_or_else(|| "unknown module".to_string());
 
         write_panic_report(&logs_dir_owned, &location, payload);
+        prev_hook(panic_info);
     }));
 }
 

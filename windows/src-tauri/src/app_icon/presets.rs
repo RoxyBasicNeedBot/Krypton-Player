@@ -1,4 +1,4 @@
-//! Gradient colorway presets and raster mask/PNG generation for the L-MPV logo.
+//! Gradient colorway presets and raster mask/PNG generation for the Krypton Player logo.
 //!
 //! Shape source is the embedded multi-layer file `src-tauri/icons/icon.ico`
 //! (containing reference PNGs 32x32, 16x16, 24x24, 48x48, 64x64, and 256x256),
@@ -51,7 +51,7 @@ impl AppIconGradientPreset {
     }
 }
 
-/// Twenty official L-MPV logo colorways (10 gradient and 10 solid).
+/// Twenty official Krypton Player logo colorways (10 gradient and 10 solid).
 pub const APP_ICON_PRESETS: &[AppIconGradientPreset] = &[
     AppIconGradientPreset {
         id: "aqua",

@@ -46,7 +46,7 @@ export const PlayerAppearanceCard = memo(function PlayerAppearanceCard(props: Pl
       <div className="player-appearance__body">
         <div className="player-appearance__selector">
           <SelectionRail activeKey={theme} className="media-info__tabs player-appearance__themes" role="tablist" aria-label={dict.settings.appearance.interfaceTheme}>
-            <button type="button" className={`media-info__tab-btn ${theme === "lmpv" ? "media-info__tab-btn--active" : ""}`} role="tab" aria-selected={theme === "lmpv"} onClick={() => setPlayerTheme("lmpv")}>L-MPV</button>
+            <button type="button" className={`media-info__tab-btn ${theme === "lmpv" ? "media-info__tab-btn--active" : ""}`} role="tab" aria-selected={theme === "lmpv"} onClick={() => setPlayerTheme("lmpv")}>Krypton Player</button>
             <button type="button" className={`media-info__tab-btn ${theme === "glass" ? "media-info__tab-btn--active" : ""}`} role="tab" aria-selected={theme === "glass"} onClick={() => setPlayerTheme("glass")}>Liquid Glass</button>
           </SelectionRail>
           <div className="player-appearance__styles" role="group" aria-label={dict.settings.appearance.controlBarStyleTitle}>

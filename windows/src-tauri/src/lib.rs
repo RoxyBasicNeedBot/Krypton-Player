@@ -1,7 +1,7 @@
-//! L-MPV backend entry point.
+//! Krypton Player backend entry point.
 //!
 //! Initializes the Tauri application, libmpv manager,
-//! and registers all IPC commands for the frontend.
+//! crash reporting, and registers all IPC commands for the frontend.
 
 mod ambient;
 pub mod analytics;
@@ -12,6 +12,7 @@ pub mod audio_filter;
 mod cli_dispatch;
 mod close_handling;
 pub mod commands;
+pub mod crash_reporting;
 mod fonts_bundle;
 mod liquid_glass;
 pub mod logging;
@@ -42,15 +43,18 @@ pub fn run() {
         std::process::exit(0);
     }
 
-    println!("[Krypton Player] Запуск функции run()...");
+    // Keep guard alive until run() exits so Sentry flushes queued events and ends the session.
+    let _sentry_guard = crash_reporting::init();
+
+    println!("[Krypton Player] Starting run()...");
     // Determine the portable application directory
     let exe_dir = std::env::current_exe()
-        .expect("Не удалось определить путь к исполняемому файлу")
+        .expect("Failed to determine executable path")
         .parent()
-        .expect("Не удалось определить директорию исполняемого файла")
+        .expect("Failed to determine executable directory")
         .to_path_buf();
 
-    println!("[Krypton Player] Директория exe: {:?}", exe_dir);
+    println!("[Krypton Player] Executable directory: {:?}", exe_dir);
 
     // The profile path must be set before WebView2 creation. Heavy native setup
     // runs in a plugin after single-instance has forwarded any secondary launch.
@@ -79,7 +83,7 @@ pub fn run() {
     });
     startup_profiler::mark("settings_and_cli");
 
-    println!("[Krypton Player] Инициализация Tauri Builder...");
+    println!("[Krypton Player] Initializing Tauri Builder...");
 
     let mut builder = tauri::Builder::default();
 
@@ -346,11 +350,11 @@ pub fn run() {
             startup_runtime::schedule_maintenance(app.handle());
             startup_profiler::mark("tauri_setup_done");
 
-            println!("[Krypton Player] Tauri Setup завершен!");
+            println!("[Krypton Player] Tauri setup completed!");
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("Ошибка сборки приложения L-MPV")
+        .expect("Failed to build Krypton Player application")
         .run(|app_handle, event| {
             if let tauri::RunEvent::ExitRequested { .. } = event {
                 close_handling::handle_exit_requested(app_handle);
