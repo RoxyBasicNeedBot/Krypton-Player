@@ -49,7 +49,7 @@ permissions:
 
 jobs:
   build-ios:
-    name: Build iOS SwiftUI (.ipa Bundle)
+    name: Build iOS SwiftUI (.ipa + Simulator .zip)
     if: >-
       github.actor != 'dependabot[bot]' &&
       github.actor != 'renovate[bot]' &&
@@ -335,7 +335,7 @@ jobs:
           body: |
             ### ⚡ KryptonPlayer ${{ steps.app_version.outputs.tag_name }} (Silent Draft Build)
             - Uploaded silently as a **Draft** so users & GitHub watchers are **not** notified without your permission.
-            - Includes **Android APKs** + **Linux Flatpak (`KryptonPlayer-linux-x86_64.flatpak`)** + **Ubuntu Snap (`krypton-player_*_amd64.snap`)** + **Windows x64 (`KryptonPlayer-Setup-x64.exe` & `KryptonPlayer-x64.msix`)** + **iOS (`KryptonPlayer-ios-unsigned.ipa`)**.
+            - Includes **Android APKs** + **Linux Flatpak (`KryptonPlayer-linux-x86_64.flatpak`)** + **Ubuntu Snap (`krypton-player_*_amd64.snap`)** + **Windows x64 (`KryptonPlayer-Setup-x64.exe` & `KryptonPlayer-x64.msix`)** + **iOS (`KryptonPlayer-ios-unsigned.ipa` & `KryptonPlayer-iOS-Simulator.zip`)**.
             - Click **Edit → Publish release** on GitHub whenever you are ready to release to users.
           draft: true
           prerelease: false
@@ -357,7 +357,7 @@ jobs:
             - **Android APKs**: R8-optimized release builds with verified native TDLib (`libtdjni.so`).
             - **Linux Desktop (`KryptonPlayer-linux-x86_64.flatpak` & `krypton-player_*_amd64.snap`)**: Self-contained GTK4 + Libadwaita + `libmpv` Flatpak & Ubuntu Snap packages.
             - **Windows x64 (`KryptonPlayer-Setup-x64.exe` & `KryptonPlayer-x64.msix`)**: Custom frameless dark Liquid Glass per-user installer + Microsoft Store Desktop Bridge MSIX package.
-            - **iOS (`KryptonPlayer-ios-unsigned.ipa`)**: Native SwiftUI build with MPVKit (Metal/VideoToolbox) & TDLibFramework for sideloading.
+            - **iOS (`KryptonPlayer-ios-unsigned.ipa` & `KryptonPlayer-iOS-Simulator.zip`)**: Unsigned device IPA for sideloading plus arm64 iOS Simulator `.app` zip for cloud testing.
           draft: false
           prerelease: false
           make_latest: true
@@ -639,7 +639,7 @@ jobs:
     secrets: inherit
 
   attach-ios-release:
-    name: Attach iOS IPA to Unified Release
+    name: Attach iOS Bundles to Unified Release
     needs: [build, build-ios]
     if: >-
       needs.build.result == 'success' &&
@@ -651,16 +651,17 @@ jobs:
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     steps:
-      - name: Download iOS IPA artifact
+      - name: Download temporary iOS bundles artifact
         uses: actions/download-artifact@v4
         with:
-          name: KryptonPlayer-iOS-Unsigned-IPA
+          name: KryptonPlayer-iOS-Bundles
           path: ios-dist
 
-      - name: Upload iOS IPA Assets to Unified Release
+      - name: Upload iOS Bundles to Unified Release & Purge Actions Artifact
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
           RELEASE_ID: ${{ needs.build.outputs.release_id }}
         run: |
           python3 - <<'PY'
@@ -668,6 +669,7 @@ jobs:
 
           repo = os.environ["GITHUB_REPOSITORY"]
           release_id = os.environ["RELEASE_ID"]
+          run_id = os.environ["GITHUB_RUN_ID"]
           token = os.environ["GITHUB_TOKEN"]
           headers_json = {
               "Authorization": f"Bearer {token}",
@@ -707,4 +709,16 @@ jobs:
                       if attempt == 3 or exc.code < 500:
                           raise RuntimeError(f"Failed uploading {name}: HTTP {exc.code} {body}") from exc
                       time.sleep(attempt * 3)
+
+          # Delete the temporary handoff artifact so 0 bytes remain in Actions artifact storage.
+          art_url = f"https://api.github.com/repos/{repo}/actions/runs/{run_id}/artifacts?per_page=100"
+          art_req = urllib.request.Request(art_url, headers=headers_json)
+          with urllib.request.urlopen(art_req, timeout=60) as resp:
+              artifacts = json.loads(resp.read().decode("utf-8")).get("artifacts", [])
+          for art in artifacts:
+              if art.get("name") == "KryptonPlayer-iOS-Bundles":
+                  del_url = f"https://api.github.com/repos/{repo}/actions/artifacts/{art['id']}"
+                  del_req = urllib.request.Request(del_url, headers=headers_json, method="DELETE")
+                  with urllib.request.urlopen(del_req, timeout=60) as resp:
+                      print(f"Deleted temporary Actions artifact {art['name']} (id={art['id']}) -> HTTP {resp.status}")
           PY

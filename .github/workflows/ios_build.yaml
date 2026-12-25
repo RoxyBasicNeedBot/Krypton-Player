@@ -27,7 +27,7 @@ jobs:
   build-ios:
     name: Build Unsigned iOS IPA
     runs-on: xcode-27
-    timeout-minutes: 55
+    timeout-minutes: 75
 
     steps:
       - name: Checkout repository
@@ -142,7 +142,59 @@ jobs:
           cd dist
           zip -r -y KryptonPlayer-ios-unsigned.ipa Payload
           rm -rf Payload
-          shasum -a 256 KryptonPlayer-ios-unsigned.ipa > KryptonPlayer-ios.sha256
+          ls -lh
+
+      - name: Build unsigned Release app (iOS Simulator arm64)
+        working-directory: ios
+        env:
+          UNIFIED_VERSION: ${{ inputs.version || '' }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+        run: |
+          EXTRA_ARGS=()
+          if [ -n "$UNIFIED_VERSION" ]; then
+            CLEAN_VER="${UNIFIED_VERSION#v}"
+            CLEAN_VER="${CLEAN_VER%%-*}"
+            if [[ "$CLEAN_VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              EXTRA_ARGS+=("MARKETING_VERSION=${CLEAN_VER}")
+              BUILD_NUM="${CLEAN_VER##*.}"
+              EXTRA_ARGS+=("CURRENT_PROJECT_VERSION=${BUILD_NUM}")
+            fi
+          fi
+          if [ -n "$SENTRY_DSN" ]; then
+            EXTRA_ARGS+=("PLOZZ_SENTRY_DSN=${SENTRY_DSN}")
+          fi
+          xcodebuild \
+            -project KryptonPlayer.xcodeproj \
+            -scheme KryptonPlayer \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build-sim \
+            -clonedSourcePackagesDirPath build/SourcePackages \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            "${EXTRA_ARGS[@]}" \
+            build
+
+      - name: Package iOS Simulator bundle (.zip) & checksums
+        working-directory: ios
+        run: |
+          SIM_APP="build-sim/Build/Products/Release-iphonesimulator/KryptonPlayer.app"
+          test -d "$SIM_APP"
+          ARCHS="$(lipo -archs "$SIM_APP/KryptonPlayer")"
+          echo "Simulator app architectures: ${ARCHS}"
+          echo "$ARCHS" | grep -qw "arm64"
+          rm -rf dist-sim && mkdir -p dist-sim
+          cp -R "$SIM_APP" dist-sim/
+          (cd dist-sim && zip -r -y ../dist/KryptonPlayer-iOS-Simulator.zip KryptonPlayer.app)
+          rm -rf dist-sim
+          unzip -l dist/KryptonPlayer-iOS-Simulator.zip | grep -q "KryptonPlayer.app/Info.plist"
+          cd dist
+          shasum -a 256 KryptonPlayer-ios-unsigned.ipa KryptonPlayer-iOS-Simulator.zip > KryptonPlayer-ios.sha256
           ls -lh
 
       - name: Remove injected Secrets.local.xcconfig
@@ -202,12 +254,14 @@ jobs:
                       time.sleep(attempt * 3)
           PY
 
-      - name: Upload iOS IPA artifact
+      - name: Upload temporary iOS handoff artifact (deleted after Draft Release attach)
+        if: inputs.release_id == ''
         uses: actions/upload-artifact@v4
         with:
-          name: KryptonPlayer-iOS-Unsigned-IPA
+          name: KryptonPlayer-iOS-Bundles
           path: |
             ios/dist/KryptonPlayer-ios-unsigned.ipa
+            ios/dist/KryptonPlayer-iOS-Simulator.zip
             ios/dist/KryptonPlayer-ios.sha256
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 1
