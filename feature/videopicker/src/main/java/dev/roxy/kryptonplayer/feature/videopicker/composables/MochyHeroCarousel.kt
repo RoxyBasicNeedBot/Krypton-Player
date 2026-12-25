@@ -1864,7 +1864,11 @@ private fun shiftBrightness(rgb: Int, minValue: Float, maxValue: Float, maxSatur
     return Color(android.graphics.Color.HSVToColor(hsv))
 }
 
+private val gachaTintCache = android.util.LruCache<String, GachaTint>(64)
+private val darkCoverTintCache = android.util.LruCache<String, Color>(64)
+
 private suspend fun extractGachaTint(context: Context, data: String): GachaTint? = withContext(Dispatchers.IO) {
+    gachaTintCache.get(data)?.let { return@withContext it }
     try {
         val request = ImageRequest.Builder(context)
             .data(data)
@@ -1879,7 +1883,7 @@ private suspend fun extractGachaTint(context: Context, data: String): GachaTint?
         GachaTint(
             light = shiftBrightness(lit.rgb, minValue = 0.78f, maxValue = 1f, maxSaturation = 0.8f),
             deep = shiftBrightness(deep.rgb, minValue = 0.28f, maxValue = 0.5f, maxSaturation = 0.85f),
-        )
+        ).also { gachaTintCache.put(data, it) }
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
@@ -1888,6 +1892,7 @@ private suspend fun extractGachaTint(context: Context, data: String): GachaTint?
 }
 
 internal suspend fun extractDarkCoverTint(context: Context, data: String): Color? = withContext(Dispatchers.IO) {
+    darkCoverTintCache.get(data)?.let { return@withContext it }
     try {
         val request = ImageRequest.Builder(context)
             .data(data)
@@ -1898,7 +1903,7 @@ internal suspend fun extractDarkCoverTint(context: Context, data: String): Color
         val bitmap = context.imageLoader.execute(request).image?.toBitmap() ?: return@withContext null
         val palette = Palette.from(bitmap).maximumColorCount(12).generate()
         val swatch = palette.vibrantSwatch ?: palette.dominantSwatch ?: palette.mutedSwatch ?: return@withContext null
-        Color(swatch.rgb)
+        Color(swatch.rgb).also { darkCoverTintCache.put(data, it) }
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {

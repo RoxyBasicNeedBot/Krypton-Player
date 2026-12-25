@@ -1,0 +1,1680 @@
+import Foundation
+import CoreModels
+import CoreNetworking
+import ProviderIPTV
+
+/// Persists household accounts while keeping all credential bytes in the
+/// user-independent Keychain.
+public protocol AccountPersisting: Sendable {
+    func deviceID() -> String
+    func loadAccounts() -> [Account]
+    func activeAccountIDs() -> [String]
+    func legacySourceSelection() throws -> (active: [String], playlists: Set<String>)
+    func setActiveAccountIDs(_ ids: [String])
+    func token(for accountID: String) -> String?
+    func plexAccountToken(for accountID: String) -> String?
+    func requiresEmbyConnectExchange(for account: Account) -> Bool
+    func embyConnectGrant(for expected: Account) throws -> EmbyConnectGrant?
+    @discardableResult
+    func retryUnconfirmedCredentials() -> Bool
+    func mediaShareCredential(for accountID: String) throws -> MediaShareCredentialEnvelope
+    func mediaShareCredential(
+        for accountID: String,
+        revision: CredentialRevision
+    ) throws -> MediaShareCredentialEnvelope
+    func add(_ account: Account, token: String) throws
+    func registerAuthenticatedSession(_ session: UserSession) throws -> AccountRegistration
+    func replaceAuthenticatedSession(_ session: UserSession, expected: Account) throws
+    func addMediaShare(
+        _ account: Account,
+        credential: MediaShareCredentialEnvelope,
+        generatedPrivateKey: String?
+    ) throws
+    func remove(id: String) throws
+    func clearAll() throws
+    func recoverCredentialMutations() throws
+    @discardableResult
+    func updateMediaShareLibrary(from descriptor: SyncedAccountDescriptor) throws -> Bool
+    func updateServerAddresses(expected: Account, alternatives: [URL]) throws
+    func updateServerMetadata(expected: Account, server: MediaServer) throws
+    func updateAvatar(expected: Account, url: URL?, homeUserID: String?) throws
+    /// Saves the user's backup/failover server addresses in the IPTV account's stored credential.
+    func replaceIPTVAlternateAddresses(expected: Account, addresses: [URL]) throws
+}
+
+public struct AccountRegistration: Sendable {
+    public let account: Account
+    public let previousAccount: Account?
+}
+
+public extension AccountPersisting {
+    func plexAccountToken(for accountID: String) -> String? { token(for: accountID) }
+    func requiresEmbyConnectExchange(for account: Account) -> Bool { false }
+    func embyConnectGrant(for expected: Account) throws -> EmbyConnectGrant? { nil }
+    func legacySourceSelection() throws -> (active: [String], playlists: Set<String>) {
+        (activeAccountIDs(), Set(loadAccounts().filter { $0.server.provider == .iptv }.map(\.id)))
+    }
+    func replaceAuthenticatedSession(_ session: UserSession, expected: Account) throws {
+        throw AccountStoreError.metadataUpdatesUnavailable
+    }
+
+    func updateServerMetadata(expected: Account, server: MediaServer) throws {
+        throw AccountStoreError.metadataUpdatesUnavailable
+    }
+
+    func updateAvatar(expected: Account, url: URL?, homeUserID: String?) throws {
+        throw AccountStoreError.metadataUpdatesUnavailable
+    }
+
+    func replaceIPTVAlternateAddresses(expected: Account, addresses: [URL]) throws {
+        throw AccountStoreError.metadataUpdatesUnavailable
+    }
+
+    func updateServerAddresses(expected: Account, alternatives: [URL]) throws {
+        throw AccountStoreError.metadataUpdatesUnavailable
+    }
+    @discardableResult
+    func retryUnconfirmedCredentials() -> Bool { false }
+    @discardableResult
+    func updateMediaShareLibrary(from descriptor: SyncedAccountDescriptor) throws -> Bool {
+        throw AccountStoreError.metadataUpdatesUnavailable
+    }
+}
+
+public enum AccountStoreError: Error, Equatable, Sendable {
+    case encodingFailed
+    case decodingFailed
+    case invalidMediaShareAccount
+    case generatedKeyReuse
+    case generatedPrivateKeyRequired
+    case mediaShareCredentialInfrastructureUnavailable
+    case mediaShareCredentialInvariantViolation
+    case metadataUpdatesUnavailable
+}
+
+/// Household account persistence and the commit boundary for media-share
+/// credentials.
+///
+/// Managed-provider bearer tokens retain their existing one-item-per-account
+/// Keychain layout. Media-share credentials use immutable vault revisions plus
+/// a durable active-revision journal. Account metadata is visible only when its
+/// revision matches that journal, preventing a crash from exposing a partially
+/// committed share.
+public final class AccountStore: AccountPersisting, RotatingCredentialStoring, @unchecked Sendable {
+    private let secureStore: SecureStore
+    private let mediaCredentialVault: MediaCredentialVault?
+    private let credentialJournal: CredentialMutationJournal?
+    private let lock = NSLock()
+    private struct CachedToken {
+        let value: String?
+        let isConfirmed: Bool
+        var plexAccountToken: String?
+        var hasEmbyGrant = false
+    }
+    private var cachedVisibleAccounts: [Account]?
+    private var lastVisibleAccountIDs: Set<String>?
+    private var cachedTokens: [String: CachedToken] = [:]
+    private var observedCredentialCacheGeneration: UInt64 = 0
+    /// Account metadata is one shared JSON value. Serialize complete mutations
+    /// across AccountStore instances so two successful transactions cannot replace
+    /// that value from stale snapshots and silently drop each other's accounts.
+    private static let processMutationLock = NSLock()
+    private static let credentialCacheGenerationLock = NSLock()
+    nonisolated(unsafe) private static var credentialCacheGeneration: UInt64 = 0
+    private static let catalogMaintenanceQueue = DispatchQueue(label: "com.plozz.iptv.cache-maintenance", qos: .utility)
+    private var catalogMaintenance: (directory: URL, inventoryStore: SecureStore)?
+    private var catalogMaintenanceQueued = false
+    private var catalogMaintenanceRequested = false
+    private var catalogMaintenanceSucceeded = false
+    private var removedCatalogs: Set<UUID> = []
+
+    // This is intentionally a new, migration-free schema. The app is still in
+    // tester-only distribution, so old account records are ignored and users
+    // re-enter credentials instead of carrying upgrade code indefinitely.
+    private let accountsKey = "com.plozz.accounts.v2"
+    private let activeIDsKey = "com.plozz.accounts.activeIDs.v2"
+    private let deviceIDKey = "com.plozz.session.deviceID"
+    private let tokenAccountPrefix = "com.plozz.account.token."
+
+    #if canImport(Security)
+    public init(
+        secureStore: SecureStore = KeychainStore(),
+        mediaCredentialVault: MediaCredentialVault? = nil,
+        credentialJournal: CredentialMutationJournal? = nil
+    ) {
+        self.secureStore = secureStore
+        self.mediaCredentialVault = mediaCredentialVault
+        self.credentialJournal = credentialJournal
+    }
+    #else
+    public init(
+        secureStore: SecureStore,
+        mediaCredentialVault: MediaCredentialVault? = nil,
+        credentialJournal: CredentialMutationJournal? = nil
+    ) {
+        self.secureStore = secureStore
+        self.mediaCredentialVault = mediaCredentialVault
+        self.credentialJournal = credentialJournal
+    }
+    #endif
+
+    public func deviceID() -> String {  // l10n:content — stable device UUID identifier, not user-facing text
+        Self.processMutationLock.lock()
+        defer { Self.processMutationLock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
+        if let existing = secureStore.string(for: deviceIDKey) {
+            return existing
+        }
+        let generated = UUID().uuidString
+        do {
+            try secureStore.setString(generated, for: deviceIDKey)
+        } catch {
+            PlozzLog.auth.error("Unable to persist device identifier")
+        }
+        return generated
+    }
+
+    public func loadAccounts() -> [Account] {
+        lock.lock()
+        defer { lock.unlock() }
+        if !catalogMaintenanceSucceeded { scheduleCatalogMaintenanceLocked() }
+        synchronizeCredentialCacheGenerationLocked()
+        return loadAccountsLocked()
+    }
+
+    /// Repeated checks inside an active session use the same generation as token(for:).
+    /// Never retain a partial vault read or reuse a roster after a credential mutation.
+    package func sessionAccounts() -> [Account] {
+        lock.withLock {
+            synchronizeCredentialCacheGenerationLocked()
+            return cachedVisibleAccounts ?? loadAccountsLocked()
+        }
+    }
+
+    private func loadAccountsLocked() -> [Account] {
+        let result = visibleAccountsResultLocked()
+        let accounts = result.accounts
+        lastVisibleAccountIDs = Set(accounts.map(\.id))
+        cachedVisibleAccounts = result.complete ? accounts : nil
+        primeTokenCacheLocked(for: accounts)
+        return accounts
+    }
+
+    /// A partial Keychain read is not a household deletion.
+    package func confirmedSyncAccounts() throws -> [Account] {
+        lock.lock()
+        defer { lock.unlock() }
+        synchronizeCredentialCacheGenerationLocked()
+        let result = visibleAccountsResultLocked()
+        guard result.complete else { throw AppError.unauthorized }
+        return result.accounts
+    }
+
+    public func activeAccountIDs() -> [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        synchronizeCredentialCacheGenerationLocked()
+        let accounts = cachedVisibleAccounts ?? loadAccountsLocked()
+        let known = Set(accounts.map(\.id))
+        do {
+            guard let raw = try secureStore.readString(for: activeIDsKey) else { return accounts.map(\.id) }
+            return try JSONDecoder().decode([String].self, from: Data(raw.utf8)).filter { known.contains($0) }
+        } catch { return [] }
+    }
+
+    public func legacySourceSelection() throws -> (active: [String], playlists: Set<String>) {
+        lock.lock(); defer { lock.unlock() }
+        // Freeze the saved roster even if an individual share's vault is unavailable.
+        let accounts = try persistedAccountsLockedThrowing()
+        let known = accounts.map(\.id)
+        let raw = try secureStore.readString(for: activeIDsKey)
+        let active = try raw.map { try JSONDecoder().decode([String].self, from: Data($0.utf8)) } ?? known
+        let local = Set(known)
+        return (active.filter(local.contains), Set(accounts.filter { $0.server.provider == .iptv }.map(\.id)))
+    }
+
+    public func setActiveAccountIDs(_ ids: [String]) {
+        Self.processMutationLock.lock()
+        defer { Self.processMutationLock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
+        let known = Set(visibleAccountsLocked().map(\.id))
+        persistActiveLocked(ids.filter { known.contains($0) })
+    }
+
+    public func token(for accountID: String) -> String? {
+        cachedToken(for: accountID)?.value
+    }
+
+    public func plexAccountToken(for accountID: String) -> String? {
+        cachedToken(for: accountID)?.plexAccountToken
+    }
+
+    private func cachedToken(for accountID: String) -> CachedToken? {
+        lock.lock()
+        defer { lock.unlock() }
+        synchronizeCredentialCacheGenerationLocked()
+        if let cached = cachedTokens[accountID] {
+            return cached
+        }
+        do {
+            let accounts = try cachedVisibleAccounts
+                ?? persistedAccountsLockedThrowing()
+            guard let account = accounts.first(where: { $0.id == accountID }) else {
+                cachedTokens[accountID] = CachedToken(
+                    value: nil,
+                    isConfirmed: true
+                )
+                return nil
+            }
+            let token = try readTokenLocked(for: account)
+            cachedTokens[accountID] = token
+            return token
+        } catch {
+            cachedTokens[accountID] = CachedToken(
+                value: nil,
+                isConfirmed: false
+            )
+            PlozzLog.auth.error(
+                "Account credential temporarily unavailable" // l10n:content — diagnostic log, not user-facing
+            )
+            return nil
+        }
+    }
+
+    public func requiresEmbyConnectExchange(for account: Account) -> Bool {
+        guard account.server.provider == .emby else { return false }
+        return lock.withLock {
+            synchronizeCredentialCacheGenerationLocked()
+            guard let cached = cachedTokens[account.id], cached.isConfirmed else { return true }
+            return cached.hasEmbyGrant
+        }
+    }
+
+    private func readTokenLocked(for account: Account) throws -> CachedToken {
+        guard account.server.provider == .mediaShare else {
+            let raw = try secureStore.readString(for: tokenKey(account.id))
+            if account.server.provider == .plex, let raw {
+                // Older sign-ins and some owned servers use one token for both APIs.
+                guard raw.hasPrefix(PlexCredential.prefix) else {
+                    return CachedToken(value: raw, isConfirmed: true, plexAccountToken: raw)
+                }
+                let bytes = Data(raw.dropFirst(PlexCredential.prefix.count).utf8)
+                let credential = try JSONDecoder().decode(PlexCredential.self, from: bytes)
+                guard credential.serverID == account.server.id, credential.userID == account.userID,
+                      !credential.serverToken.isEmpty, !credential.accountToken.isEmpty else { throw AppError.conflict }
+                return CachedToken(value: credential.serverToken, isConfirmed: true, plexAccountToken: credential.accountToken)
+            }
+            let credential = try Self.embyCredential(raw, for: account)
+            return CachedToken(value: credential?.token ?? raw, isConfirmed: true, hasEmbyGrant: credential != nil)
+        }
+
+        let credential = try mediaShareCredentialLocked(for: account)
+        let value: String?
+        switch credential.authentication {
+        case .anonymous, .noCredentials:
+            value = ""
+        case .password(_, let password):
+            value = password
+        case .bearer(let token):
+            value = token
+        case .generatedKey:
+            value = nil
+        }
+        return CachedToken(value: value, isConfirmed: true)
+    }
+
+    private struct PlexCredential: Codable {
+        let serverID, userID, serverToken, accountToken: String
+        static let prefix = "plozz-plex-v1:"
+    }
+
+    private struct EmbyCredential: Codable {
+        let token: String
+        let grant: EmbyConnectGrant
+        static let prefix = "plozz-emby-connect-v1:"
+    }
+
+    private static func embyCredential(_ raw: String?, for account: Account) throws -> EmbyCredential? {
+        guard account.server.provider == .emby, let raw, raw.hasPrefix(EmbyCredential.prefix) else { return nil }
+        let credential = try JSONDecoder().decode(EmbyCredential.self, from: Data(raw.dropFirst(EmbyCredential.prefix.count).utf8))
+        guard credential.grant.serverID == account.server.id, credential.grant.localUserID == account.userID else {
+            throw AppError.conflict
+        }
+        return credential
+    }
+
+    private func storedCredential(_ session: UserSession) throws -> String {
+        if let accountToken = session.plexAccountToken {
+            guard session.server.provider == .plex, session.embyConnectGrant == nil,
+                  !accountToken.isEmpty, !session.accessToken.isEmpty else { throw AppError.conflict }
+            guard accountToken != session.accessToken else { return session.accessToken }
+            let credential = PlexCredential(serverID: session.server.id, userID: session.userID,
+                                            serverToken: session.accessToken, accountToken: accountToken)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .sortedKeys
+            return PlexCredential.prefix + String(decoding: try encoder.encode(credential), as: UTF8.self)
+        }
+        guard let grant = session.embyConnectGrant else { return session.accessToken }
+        guard session.server.provider == .emby, grant.serverID == session.server.id, grant.localUserID == session.userID,
+              grant.addresses.first == session.server.originalConnectionURL,
+              session.server.originalConnectionURL != nil || session.server.alternateConnectionURLs?.contains(session.server.baseURL) == true
+        else { throw AppError.conflict }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let bytes = try encoder.encode(EmbyCredential(token: session.accessToken, grant: grant))
+        return EmbyCredential.prefix + String(decoding: bytes, as: UTF8.self)
+    }
+
+    public func embyConnectGrant(for expected: Account) throws -> EmbyConnectGrant? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard try persistedAccountsLockedThrowing().contains(expected) else { throw AppError.conflict }
+        return try Self.embyCredential(secureStore.readString(for: tokenKey(expected.id)), for: expected)?.grant
+    }
+
+    private func primeTokenCacheLocked(for accounts: [Account]) {
+        for account in accounts
+            where cachedTokens[account.id]?.isConfirmed != true {
+            do {
+                cachedTokens[account.id] = try readTokenLocked(for: account)
+            } catch {
+                // Keep synchronous provider resolution out of Keychain after
+                // launch. A later account reload retries this unconfirmed entry.
+                cachedTokens[account.id] = CachedToken(
+                    value: nil,
+                    isConfirmed: false
+                )
+                PlozzLog.auth.error(
+                    "Account credential priming temporarily unavailable" // l10n:content — diagnostic log, not user-facing
+                )
+            }
+        }
+    }
+
+    /// Retries only launch-time reads that failed transiently. Called from a safe
+    /// lifecycle point, never from synchronous provider resolution while browsing.
+    @discardableResult
+    public func retryUnconfirmedCredentials() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        synchronizeCredentialCacheGenerationLocked()
+        let pendingIDs = Set(
+            cachedTokens.compactMap { id, token in
+                token.isConfirmed ? nil : id
+            }
+        )
+        let visibilityWasIncomplete = cachedVisibleAccounts == nil
+        let previousVisibleAccountIDs = lastVisibleAccountIDs
+        guard visibilityWasIncomplete || !pendingIDs.isEmpty else {
+            return false
+        }
+        let accounts: [Account]
+        var visibilityRecovered = false
+        if let cachedVisibleAccounts {
+            accounts = cachedVisibleAccounts
+        } else {
+            let result = visibleAccountsResultLocked()
+            accounts = result.accounts
+            lastVisibleAccountIDs = Set(accounts.map(\.id))
+            self.cachedVisibleAccounts = result.complete ? accounts : nil
+            visibilityRecovered = result.complete
+        }
+        primeTokenCacheLocked(for: accounts)
+        let tokenRecovered = pendingIDs.contains {
+            cachedTokens[$0]?.isConfirmed == true
+        }
+        let visibleAccountsChanged =
+            previousVisibleAccountIDs != Set(accounts.map(\.id))
+        return visibilityRecovered || visibleAccountsChanged || tokenRecovered
+    }
+
+    private func synchronizeCredentialCacheGenerationLocked() {
+        let generation = Self.currentCredentialCacheGeneration()
+        guard generation != observedCredentialCacheGeneration else { return }
+        cachedVisibleAccounts = nil
+        cachedTokens.removeAll(keepingCapacity: true)
+        observedCredentialCacheGeneration = generation
+    }
+
+    private func invalidateCredentialCacheAfterMutationLocked() {
+        cachedVisibleAccounts = nil
+        cachedTokens.removeAll(keepingCapacity: true)
+        observedCredentialCacheGeneration =
+            Self.advanceCredentialCacheGeneration()
+        scheduleCatalogMaintenanceLocked()
+    }
+
+    func enableIPTVCatalogMaintenance(directory: URL, inventoryStore: SecureStore) {
+        lock.withLock {
+            catalogMaintenance = (directory, inventoryStore)
+            scheduleCatalogMaintenanceLocked()
+        }
+    }
+
+    private func scheduleCatalogMaintenanceLocked() {
+        guard catalogMaintenance != nil else { return }
+        catalogMaintenanceRequested = true
+        guard !catalogMaintenanceQueued else { return }
+        catalogMaintenanceQueued = true
+        Self.catalogMaintenanceQueue.async { [self] in
+            while let configuration = lock.withLock({ () -> (directory: URL, inventoryStore: SecureStore)? in
+                guard catalogMaintenanceRequested else {
+                    catalogMaintenanceQueued = false
+                    return nil
+                }
+                catalogMaintenanceRequested = false
+                return catalogMaintenance
+            }) {
+                do {
+                    let succeeded = try maintainIPTVCatalogs(
+                        directory: configuration.directory, inventoryStore: configuration.inventoryStore
+                    )
+                    lock.withLock { catalogMaintenanceSucceeded = succeeded }
+                } catch {
+                    lock.withLock { catalogMaintenanceSucceeded = false }
+                    PlozzLog.auth.error("IPTV cache maintenance deferred; storage or credential inventory unavailable")
+                }
+            }
+        }
+    }
+
+    /// Uses uncached, throwing reads of every household IPTV credential, never the active profile subset.
+    @discardableResult
+    func maintainIPTVCatalogs(directory: URL, inventoryStore: SecureStore) throws -> Bool {
+        let catalogs = try IPTVCatalogStorage.catalogs(in: directory)
+        guard !catalogs.isEmpty else { return true }
+        try Self.processMutationLock.withLock {
+            try lock.withLock {
+                // An absent household record may still await per-user Keychain promotion.
+                // Only an explicitly persisted empty list authorizes empty-inventory cleanup.
+                guard let raw = try inventoryStore.readString(for: accountsKey) else {
+                    throw AppError.unauthorized
+                }
+                guard let data = raw.data(using: .utf8) else { throw AccountStoreError.decodingFailed }
+                let accounts = try JSONDecoder().decode([Account].self, from: data)
+                var identities = Set<UUID>()
+                for account in accounts where account.server.provider == .iptv {
+                    guard let token = try inventoryStore.readString(for: tokenKey(account.id)) else {
+                        throw AppError.unauthorized
+                    }
+                    identities.insert(try IPTVCredential.decode(token).identity)
+                }
+                try IPTVCatalogStorage.removeUnreferenced(
+                    catalogs, retaining: identities, removed: removedCatalogs
+                ) { [weak self] in
+                    guard let self else { return }
+                    self.lock.withLock { self.scheduleCatalogMaintenanceLocked() }
+                }
+            }
+        }
+        var reclaimed = true
+        for catalog in catalogs {
+            let succeeded = try IPTVCatalogStorage.reclaimJournal(at: catalog)
+            reclaimed = succeeded && reclaimed
+        }
+        return reclaimed
+    }
+
+    private func rememberRemovedCatalogLocked(for account: Account) {
+        guard account.server.provider == .iptv else { return }
+        do {
+            guard let token = try secureStore.readString(for: tokenKey(account.id)) else {
+                throw AppError.unauthorized
+            }
+            removedCatalogs.insert(try IPTVCredential.decode(token).identity)
+        } catch {
+            PlozzLog.auth.error("Removed IPTV catalogue identity unavailable; preserving recent cache files")
+        }
+    }
+
+    private static func currentCredentialCacheGeneration() -> UInt64 {
+        credentialCacheGenerationLock.lock()
+        defer { credentialCacheGenerationLock.unlock() }
+        return credentialCacheGeneration
+    }
+
+    @discardableResult
+    private static func advanceCredentialCacheGeneration() -> UInt64 {
+        credentialCacheGenerationLock.lock()
+        defer { credentialCacheGenerationLock.unlock() }
+        credentialCacheGeneration &+= 1
+        return credentialCacheGeneration
+    }
+
+    public func mediaShareCredential(
+        for accountID: String
+    ) throws -> MediaShareCredentialEnvelope {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let account = try persistedAccountsLockedThrowing().first(where: { $0.id == accountID }),
+              account.server.provider == .mediaShare else {
+            throw AccountStoreError.invalidMediaShareAccount
+        }
+        return try mediaShareCredentialLocked(for: account)
+    }
+
+    public func mediaShareCredential(
+        for accountID: String,
+        revision: CredentialRevision
+    ) throws -> MediaShareCredentialEnvelope {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let account = try persistedAccountsLockedThrowing().first(where: { $0.id == accountID }),
+              account.server.provider == .mediaShare else {
+            throw AccountStoreError.invalidMediaShareAccount
+        }
+        guard account.credentialRevision == revision else {
+            throw AccountStoreError.mediaShareCredentialInvariantViolation
+        }
+        return try mediaShareCredentialLocked(for: account)
+    }
+
+    public func add(_ account: Account, token: String) throws {
+        Self.processMutationLock.lock()
+        defer { Self.processMutationLock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
+        defer { invalidateCredentialCacheAfterMutationLocked() }
+        if account.server.provider == .mediaShare {
+            let credential = try legacySMBInputCredential(account: account, password: token)
+            try addMediaShareLocked(
+                account,
+                credential: credential,
+                generatedPrivateKey: nil
+            )
+        } else {
+            try addManagedAccountLocked(account, token: token)
+        }
+    }
+
+    /// Reconnects an exact server/login without replacing the account ID referenced
+    /// by profiles, Plex Home bindings, libraries, and cached media.
+    public func registerAuthenticatedSession(_ session: UserSession) throws -> AccountRegistration {
+        Self.processMutationLock.lock()
+        defer { Self.processMutationLock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
+        defer { invalidateCredentialCacheAfterMutationLocked() }
+        let accounts = try persistedAccountsLockedThrowing()
+        var account = Account(id: Account.stableID(for: session), from: session)
+        let matchesIdentity: (Account) -> Bool = {
+            $0.server.provider == session.server.provider
+                && $0.server.id == session.server.id
+                && $0.userID == session.userID
+        }
+        let exact = accounts.first { $0.id == account.id }
+        if let exact, !matchesIdentity(exact) { throw AppError.conflict }
+        let hasKnownIdentity = !session.server.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !session.userID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let matches = hasKnownIdentity ? accounts.filter(matchesIdentity) : []
+        guard exact != nil || matches.count <= 1 else { throw AppError.conflict }
+        let previous = exact ?? matches.first
+        if let previous {
+            account.id = previous.id
+            account.addedAt = previous.addedAt
+            account.server.alternateConnectionURLs = previous.server.alternateConnectionURLs
+        }
+        if account.server.provider == .mediaShare {
+            let credential = try legacySMBInputCredential(account: account, password: session.accessToken)
+            try addMediaShareLocked(account, credential: credential, generatedPrivateKey: nil)
+            guard let saved = try persistedAccountsLockedThrowing().first(where: { $0.id == account.id }) else {
+                throw AccountStoreError.mediaShareCredentialInvariantViolation
+            }
+            return AccountRegistration(account: saved, previousAccount: previous)
+        }
+        let saved = try addManagedAccountLocked(
+            account, token: try storedCredential(session), activate: previous == nil
+        )
+        return AccountRegistration(account: saved, previousAccount: previous)
+    }
+
+    /// Recovery must replace the requested account, never add a different login
+    /// or revive an account removed while the link code was on screen.
+    public func replaceAuthenticatedSession(_ session: UserSession, expected: Account) throws {
+        Self.processMutationLock.lock()
+        defer { Self.processMutationLock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
+        defer { invalidateCredentialCacheAfterMutationLocked() }
+        guard expected.server.provider.supportsAccountReauthentication,
+              session.server.provider == expected.server.provider,
+              session.server.id == expected.server.id,
+              session.userID == expected.userID,
+              !session.accessToken.isEmpty,
+              try persistedAccountsLockedThrowing().first(where: { $0.id == expected.id })?.withoutCachedPhotos == expected.withoutCachedPhotos
+        else { throw AppError.conflict }
+        var account = Account(id: expected.id, from: session, addedAt: expected.addedAt)
+        account.server.alternateConnectionURLs = expected.server.alternateConnectionURLs
+        _ = try addManagedAccountLocked(account, token: try storedCredential(session), activate: false)
+    }
+
+    public func replaceIPTVAlternateAddresses(
+        expected: Account, addresses: [URL]
+    ) throws {
+        guard expected.server.provider == .iptv else { throw AccountStoreError.metadataUpdatesUnavailable }
+        Self.processMutationLock.lock()
+        defer { Self.processMutationLock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
+        defer { invalidateCredentialCacheAfterMutationLocked() }
+        guard try persistedAccountsLockedThrowing().first(where: { $0.id == expected.id }) == expected,
+              let token = try secureStore.readString(for: tokenKey(expected.id)) else { throw AppError.conflict }
+        let updated = try IPTVCredential.decode(token).replacingAlternateAddresses(addresses)
+        _ = try addManagedAccountLocked(expected, token: try updated.encoded(), activate: false)
+    }
+
+    public func updateServerAddresses(expected: Account, alternatives: [URL]) throws {
+        guard [.jellyfin, .emby, .plex, .silo].contains(expected.server.provider) else {
+            throw AccountStoreError.metadataUpdatesUnavailable
+        }
+        Self.processMutationLock.lock()
+        defer { Self.processMutationLock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
+        var accounts = try persistedAccountsLockedThrowing()
+        guard let index = accounts.firstIndex(where: { $0.id == expected.id }),
+              accounts[index].withoutCachedPhotos == expected.withoutCachedPhotos else { throw AppError.conflict }
+        accounts[index].server.alternateConnectionURLs = alternatives.isEmpty ? nil : alternatives
+        try saveAccountsLocked(accounts)
+        invalidateCredentialCacheAfterMutationLocked()
+    }
+
+    public func updateServerMetadata(expected: Account, server: MediaServer) throws {
+        guard expected.server.provider.usesMediaBrowserAPI,
+              server.provider == expected.server.provider,
+              server.id == expected.server.id,
+              server.alternateConnectionURLs == expected.server.alternateConnectionURLs else {
+            throw AccountStoreError.metadataUpdatesUnavailable
+        }
+        Self.processMutationLock.lock()
+        defer { Self.processMutationLock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
+        var accounts = try persistedAccountsLockedThrowing()
+        guard let index = accounts.firstIndex(where: { $0.id == expected.id }),
+              accounts[index].withoutCachedPhotos == expected.withoutCachedPhotos else { throw AppError.conflict }
+        accounts[index].server = server
+        try saveAccountsLocked(accounts)
+        invalidateCredentialCacheAfterMutationLocked()
+    }
+
+    public func updateAvatar(expected: Account, url: URL?, homeUserID: String?) throws {
+        Self.processMutationLock.lock()
+        defer { Self.processMutationLock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
+        var accounts = try persistedAccountsLockedThrowing()
+        guard let index = accounts.firstIndex(where: { $0.id == expected.id }),
+              accounts[index] == expected else { throw AppError.conflict }
+        accounts[index].setPhoto(url, homeUserID: homeUserID)
+        try saveAccountsLocked(accounts)
+        invalidateCredentialCacheAfterMutationLocked()
+    }
+
+    public func credential(accountID: String, revision: CredentialRevision) throws -> String {
+        Self.processMutationLock.lock()
+        defer { Self.processMutationLock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
+        guard let account = try persistedAccountsLockedThrowing().first(where: { $0.id == accountID }),
+              account.server.provider == .silo, account.credentialRevision == revision,
+              let token = try secureStore.readString(for: tokenKey(accountID)) else {
+            throw AppError.unauthorized
+        }
+        return token
+    }
+
+    public func rotateCredential(
+        accountID: String, revision: CredentialRevision, expected: String, replacement: String
+    ) throws {
+        Self.processMutationLock.lock()
+        defer { Self.processMutationLock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
+        guard let account = try persistedAccountsLockedThrowing().first(where: { $0.id == accountID }),
+              account.server.provider == .silo, account.credentialRevision == revision,
+              try secureStore.readString(for: tokenKey(accountID)) == expected else {
+            throw AppError.unauthorized
+        }
+        try secureStore.setString(replacement, for: tokenKey(accountID))
+        invalidateCredentialCacheAfterMutationLocked()
+    }
+
+    public func addMediaShare(
+        _ account: Account,
+        credential: MediaShareCredentialEnvelope,
+        generatedPrivateKey: String? = nil
+    ) throws {
+        Self.processMutationLock.lock()
+        defer { Self.processMutationLock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
+        defer { invalidateCredentialCacheAfterMutationLocked() }
+        try addMediaShareLocked(
+            account,
+            credential: credential,
+            generatedPrivateKey: generatedPrivateKey
+        )
+    }
+
+    /// Applies only share presentation/classification metadata. Never imports a
+    /// peer's endpoint, identity, authorization, or active-account selection.
+    @discardableResult
+    public func updateMediaShareLibrary(from descriptor: SyncedAccountDescriptor) throws -> Bool {
+        guard descriptor.provider == .mediaShare else { return false }
+        Self.processMutationLock.lock()
+        defer { Self.processMutationLock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
+        var accounts = try persistedAccountsLockedThrowing()
+        guard let index = accounts.firstIndex(where: {
+            $0.id == descriptor.id
+                && $0.server.provider == .mediaShare
+                && $0.server.id == descriptor.serverID
+        }) else { return false }
+        guard accounts[index].server.name != descriptor.serverName
+            || accounts[index].server.mediaShareLibraryConfiguration != descriptor.mediaShareLibraryConfiguration
+        else { return false }
+        accounts[index].server.name = descriptor.serverName
+        accounts[index].server.mediaShareLibraryConfiguration = descriptor.mediaShareLibraryConfiguration
+        try saveAccountsLocked(accounts)
+        invalidateCredentialCacheAfterMutationLocked()
+        return true
+    }
+
+    public func remove(id: String) throws {
+        Self.processMutationLock.lock()
+        defer { Self.processMutationLock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
+        guard try persistedAccountsLockedThrowing().contains(where: { $0.id == id }) else {
+            return
+        }
+        defer { invalidateCredentialCacheAfterMutationLocked() }
+        try removeLocked(id: id)
+    }
+
+    public func clearAll() throws {
+        Self.processMutationLock.lock()
+        defer { Self.processMutationLock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
+        defer { invalidateCredentialCacheAfterMutationLocked() }
+        for account in try persistedAccountsLockedThrowing() {
+            try removeLocked(id: account.id)
+        }
+        try secureStore.removeValue(for: accountsKey)
+        try secureStore.removeValue(for: activeIDsKey)
+        PlozzLog.auth.info("Cleared all accounts")
+    }
+
+    public func recoverCredentialMutations() throws {
+        Self.processMutationLock.lock()
+        defer { Self.processMutationLock.unlock() }
+        lock.lock()
+        defer { lock.unlock() }
+        if mediaCredentialVault == nil, credentialJournal == nil {
+            return
+        }
+        if try recoverCredentialMutationsLocked() {
+            invalidateCredentialCacheAfterMutationLocked()
+        }
+    }
+
+    @discardableResult
+    private func addManagedAccountLocked(
+        _ account: Account, token: String, activate: Bool = true
+    ) throws -> Account {
+        var accounts = try persistedAccountsLockedThrowing()
+        var persistedAccount = account
+        if let index = accounts.firstIndex(where: { $0.id == account.id }) {
+            let existing = accounts[index]
+            let existingToken = try secureStore.readString(for: tokenKey(account.id))
+            if existingToken != token { rememberRemovedCatalogLocked(for: existing) }
+            persistedAccount.credentialRevision = existingToken == token
+                ? existing.credentialRevision
+                : CredentialRevision()
+            accounts[index] = persistedAccount
+        } else {
+            accounts.append(persistedAccount)
+        }
+        try secureStore.setString(token, for: tokenKey(account.id))
+        try saveAccountsLocked(accounts)
+        if activate { addToActiveSetLocked(account.id, within: accounts) }
+        PlozzLog.auth.info("Added account for user \(account.userName)")
+        return persistedAccount
+    }
+
+    private func addMediaShareLocked(
+        _ account: Account,
+        credential: MediaShareCredentialEnvelope,
+        generatedPrivateKey: String?
+    ) throws {
+        guard account.server.provider == .mediaShare else {
+            throw AccountStoreError.invalidMediaShareAccount
+        }
+        let transport = try transportKind(for: account)
+        guard credential.transport == transport else {
+            throw MediaCredentialError.transportMismatch
+        }
+        try validateCredentialBinding(credential, account: account)
+        let infrastructure = try mediaShareInfrastructure()
+        var accounts = try persistedAccountsLockedThrowing()
+        var existingIndex = accounts.firstIndex(where: { $0.id == account.id })
+        var existing = existingIndex.map { accounts[$0] }
+        var previousRevision = existing?.credentialRevision
+        var staleIndexToReplace: Int?
+        var staleRevisionToRetire: CredentialRevision?
+        var staleRevisionRequiresRawDiscard = false
+        var reconcileExistingToActiveRevision = false
+        var activeRevision = try infrastructure.journal.activeRevision(
+            accountID: account.id
+        )
+        let accountMutations = try infrastructure.journal.mutations().filter {
+            $0.accountID == account.id
+        }
+
+        if activeRevision != previousRevision,
+           activeRevision == nil,
+           let staleAccount = existing,
+           let staleIndex = existingIndex {
+            // The account is already invisible because it has no active journal
+            // pointer. This can be left behind if an earlier transaction persisted
+            // account metadata but its pointer/recovery state did not survive.
+            // Never overwrite an in-progress mutation or a different active pointer.
+            guard accountMutations.isEmpty else {
+                emitRevisionConflictDiagnostic(
+                    reason: "missing-pointer-mutation",
+                    activeRevision: activeRevision,
+                    previousRevision: previousRevision,
+                    mutations: accountMutations
+                )
+                throw CredentialMutationJournalError.activeRevisionConflict
+            }
+            guard staleAccount.server.provider == .mediaShare,
+                  try transportKind(for: staleAccount) == transport else {
+                throw AccountStoreError.invalidMediaShareAccount
+            }
+
+            let storedCredential: MediaShareCredentialEnvelope?
+            do {
+                storedCredential = try infrastructure.vault.credential(
+                    accountID: account.id,
+                    revision: staleAccount.credentialRevision,
+                    expectedTransport: transport
+                )
+            } catch let error as MediaCredentialError {
+                switch error {
+                case .credentialNotFound:
+                    guard transport != .sftp else { throw error }
+                    storedCredential = nil
+                    staleRevisionRequiresRawDiscard = true
+                case .transportMismatch:
+                    // Decode without enforcing the stale account's transport so a
+                    // valid generated-key envelope can retire its child key.
+                    storedCredential = try infrastructure.vault.credentialMetadata(
+                        accountID: account.id,
+                        revision: staleAccount.credentialRevision
+                    )
+                case .malformedEnvelope, .unsupportedVersion,
+                     .unversionedCredentialNotSupported, .incompatibleAuthentication,
+                     .incompatibleTrust, .invalidFingerprint, .payloadTooLarge,
+                     .invalidIdentifier, .revisionAlreadyExists,
+                     .childItemAlreadyExists, .childItemRetired:
+                    throw error
+                }
+            } catch {
+                // Keychain/storage failures are not evidence that a credential is
+                // absent. Abort without changing metadata or vault state.
+                throw error
+            }
+            if let storedCredential,
+               storedCredential.transport == transport,
+               (try? validateCredentialBinding(
+                   storedCredential,
+                   account: staleAccount
+               )) != nil {
+                // Both durable halves still exist; restore the missing pointer and
+                // continue through the normal replacement transaction.
+                try infrastructure.journal.seedActiveRevision(
+                    staleAccount.credentialRevision,
+                    accountID: account.id
+                )
+                activeRevision = staleAccount.credentialRevision
+            } else {
+                // No credential can make this hidden record usable. Reserve the
+                // account through the normal new-credential journal entry below
+                // before touching metadata, then replace only this invisible row.
+                staleIndexToReplace = staleIndex
+                staleRevisionToRetire = staleAccount.credentialRevision
+                existingIndex = nil
+                existing = nil
+                previousRevision = nil
+            }
+        } else if activeRevision != previousRevision,
+                  let authoritativeRevision = activeRevision,
+                  let staleAccount = existing {
+            guard accountMutations.isEmpty else {
+                emitRevisionConflictDiagnostic(
+                    reason: "authoritative-pointer-mutation",
+                    activeRevision: activeRevision,
+                    previousRevision: previousRevision,
+                    mutations: accountMutations
+                )
+                throw CredentialMutationJournalError.activeRevisionConflict
+            }
+            guard staleAccount.server.provider == .mediaShare,
+                  try transportKind(for: staleAccount) == transport else {
+                throw AccountStoreError.invalidMediaShareAccount
+            }
+
+            do {
+                let authoritativeCredential =
+                    try infrastructure.vault.credential(
+                        accountID: account.id,
+                        revision: authoritativeRevision,
+                        expectedTransport: transport
+                    )
+                try validateCredentialBinding(
+                    authoritativeCredential,
+                    account: staleAccount
+                )
+            } catch let error as MediaCredentialError
+                where error == .credentialNotFound && transport != .sftp {
+                // A missing non-generated credential can be replaced by the newly
+                // verified connection. Other storage/decoding errors remain closed.
+            }
+
+            if staleAccount.credentialRevision != authoritativeRevision {
+                do {
+                    _ = try infrastructure.vault.credentialMetadata(
+                        accountID: account.id,
+                        revision: staleAccount.credentialRevision
+                    )
+                    staleRevisionRequiresRawDiscard = false
+                } catch let error as MediaCredentialError
+                    where error == .credentialNotFound {
+                    staleRevisionRequiresRawDiscard = true
+                }
+                staleRevisionToRetire = staleAccount.credentialRevision
+            }
+
+            var reconciled = staleAccount
+            reconciled.credentialRevision = authoritativeRevision
+            existing = reconciled
+            previousRevision = authoritativeRevision
+            reconcileExistingToActiveRevision = true
+        } else if previousRevision == nil,
+                  existing == nil,
+                  let authoritativeRevision = activeRevision {
+            guard accountMutations.isEmpty else {
+                emitRevisionConflictDiagnostic(
+                    reason: "orphan-pointer-mutation",
+                    activeRevision: activeRevision,
+                    previousRevision: previousRevision,
+                    mutations: accountMutations
+                )
+                throw CredentialMutationJournalError.activeRevisionConflict
+            }
+            // The journal pointer is durable but its non-secret account metadata is
+            // absent. Reconstruct only from the newly verified connection, preserving
+            // the authoritative revision as the previous side of replacement.
+            var reconstructed = account
+            reconstructed.credentialRevision = authoritativeRevision
+            existing = reconstructed
+            previousRevision = authoritativeRevision
+        }
+
+        guard activeRevision == previousRevision else {
+            emitRevisionConflictDiagnostic(
+                reason: "unhandled-pointer-mismatch",
+                activeRevision: activeRevision,
+                previousRevision: previousRevision,
+                mutations: accountMutations
+            )
+            throw CredentialMutationJournalError.activeRevisionConflict
+        }
+
+        var previousCredentialMetadata: MediaShareCredentialEnvelope?
+        var discardPreviousCredentialRaw = false
+        let currentCredential: MediaShareCredentialEnvelope?
+        if let existing {
+            do {
+                previousCredentialMetadata = try infrastructure.vault.credentialMetadata(
+                    accountID: account.id,
+                    revision: existing.credentialRevision,
+                    expectedTransport: transport
+                )
+            } catch let error as MediaCredentialError {
+                switch error {
+                case .credentialNotFound:
+                    guard transport != .sftp else { throw error }
+                    previousCredentialMetadata = nil
+                    discardPreviousCredentialRaw = true
+                case .transportMismatch:
+                    previousCredentialMetadata =
+                        try infrastructure.vault.credentialMetadata(
+                            accountID: account.id,
+                            revision: existing.credentialRevision
+                        )
+                case .malformedEnvelope, .unsupportedVersion,
+                     .unversionedCredentialNotSupported, .incompatibleAuthentication,
+                     .incompatibleTrust, .invalidFingerprint, .payloadTooLarge,
+                     .invalidIdentifier, .revisionAlreadyExists,
+                     .childItemAlreadyExists, .childItemRetired:
+                    throw error
+                }
+            }
+            if previousCredentialMetadata?.transport == transport {
+                do {
+                    currentCredential = try infrastructure.vault.credential(
+                        accountID: account.id,
+                        revision: existing.credentialRevision,
+                        expectedTransport: transport
+                    )
+                } catch let error as MediaCredentialError
+                    where error == .credentialNotFound {
+                    currentCredential = nil
+                }
+            } else {
+                currentCredential = nil
+            }
+        } else {
+            previousCredentialMetadata = nil
+            currentCredential = nil
+        }
+        if let existing, currentCredential == credential {
+            var updated = account
+            updated.credentialRevision = existing.credentialRevision
+            if let existingIndex {
+                accounts[existingIndex] = updated
+            } else {
+                accounts.append(updated)
+            }
+            try saveAccountsLocked(accounts)
+            addToActiveSetLocked(account.id, within: accounts)
+            return
+        }
+
+        let pendingChildItemIDs: [CredentialChildItemID]
+        let mutationKind: CredentialMutationKind
+        if case .generatedKey(_, let keyID) = credential.authentication {
+            guard generatedPrivateKey != nil else {
+                throw AccountStoreError.generatedPrivateKeyRequired
+            }
+            try ensureGeneratedKeyIsExclusive(
+                keyID,
+                accountID: account.id,
+                accounts: accounts,
+                infrastructure: infrastructure
+            )
+            if case .generatedKey(_, let currentKeyID)?
+                = previousCredentialMetadata?.authentication,
+               currentKeyID == keyID {
+                throw AccountStoreError.generatedKeyReuse
+            }
+            pendingChildItemIDs = [keyID]
+            mutationKind = .generatedKeyPromotion
+        } else {
+            guard generatedPrivateKey == nil else {
+                throw AccountStoreError.invalidMediaShareAccount
+            }
+            pendingChildItemIDs = []
+            mutationKind = .credentialReplacement
+        }
+
+        var persistedAccount = account
+        persistedAccount.credentialRevision = existing == nil
+            ? account.credentialRevision
+            : CredentialRevision()
+        let pendingRevision = persistedAccount.credentialRevision
+        let entry: CredentialMutationEntry
+        do {
+            entry = try infrastructure.journal.begin(
+                kind: mutationKind,
+                accountID: account.id,
+                previousRevision: previousRevision,
+                pendingRevision: pendingRevision,
+                pendingChildItemIDs: pendingChildItemIDs,
+                rawCredentialRevisionToDiscard: discardPreviousCredentialRaw
+                    ? previousRevision
+                    : nil
+            )
+        } catch let error as CredentialMutationJournalError
+            where error == .activeRevisionConflict {
+            emitRevisionConflictDiagnostic(
+                reason: "begin-pointer-changed",
+                activeRevision: try infrastructure.journal.activeRevision(
+                    accountID: account.id
+                ),
+                previousRevision: previousRevision,
+                mutations: try infrastructure.journal.mutations().filter {
+                    $0.accountID == account.id
+                }
+            )
+            throw error
+        }
+
+        do {
+            if reconcileExistingToActiveRevision,
+               let existingIndex,
+               let existing {
+                accounts[existingIndex] = existing
+                try saveAccountsLocked(accounts)
+            }
+            if let staleRevisionToRetire {
+                // This repair is limited to transports that cannot own generated
+                // private-key child items. Discard while the new transaction is
+                // still staged so a crash remains recoverable as a clean retry.
+                if staleRevisionRequiresRawDiscard {
+                    try infrastructure.vault.discardCredential(
+                        accountID: account.id,
+                        revision: staleRevisionToRetire
+                    )
+                } else {
+                    try infrastructure.vault.retire(
+                        accountID: account.id,
+                        revision: staleRevisionToRetire
+                    )
+                }
+            }
+            if let staleIndexToReplace {
+                accounts.remove(at: staleIndexToReplace)
+                try saveAccountsLocked(accounts)
+            }
+            if let generatedPrivateKey,
+               case .generatedKey(_, let keyID) = credential.authentication {
+                try infrastructure.vault.storePrivateKey(
+                    generatedPrivateKey,
+                    id: keyID
+                )
+            }
+            try infrastructure.vault.store(
+                credential,
+                accountID: account.id,
+                revision: pendingRevision
+            )
+            if let existingIndex {
+                accounts[existingIndex] = persistedAccount
+            } else {
+                accounts.append(persistedAccount)
+            }
+            try saveAccountsLocked(accounts)
+            _ = try infrastructure.journal.markPrepared(entry.id)
+            _ = try infrastructure.journal.markCommitted(entry.id)
+            if let previousRevision {
+                if discardPreviousCredentialRaw {
+                    try infrastructure.vault.discardCredential(
+                        accountID: account.id,
+                        revision: previousRevision
+                    )
+                } else {
+                    try infrastructure.vault.retire(
+                        accountID: account.id,
+                        revision: previousRevision
+                    )
+                }
+            }
+            try infrastructure.journal.finishCommitted(entry.id)
+            addToActiveSetLocked(account.id, within: accounts)
+            PlozzLog.auth.info("Added media-share account")
+        } catch {
+            let originalError = error
+            try recoverCredentialMutationsLocked()
+            if try isVisibleMediaShareRevisionLocked(
+                accountID: account.id,
+                revision: pendingRevision
+            ) {
+                addToActiveSetLocked(
+                    account.id,
+                    within: try persistedAccountsLockedThrowing()
+                )
+                return
+            }
+            throw originalError
+        }
+    }
+
+    private func removeLocked(id: String) throws {
+        var accounts = try persistedAccountsLockedThrowing()
+        guard let account = accounts.first(where: { $0.id == id }) else { return }
+        rememberRemovedCatalogLocked(for: account)
+
+        if account.server.provider == .mediaShare {
+            let infrastructure = try mediaShareInfrastructure()
+            guard try infrastructure.journal.activeRevision(accountID: id)
+                    == account.credentialRevision else {
+                throw CredentialMutationJournalError.activeRevisionConflict
+            }
+            let rawDiscard = try rawCredentialRevisionToDiscardIfNeeded(
+                account,
+                infrastructure: infrastructure
+            )
+            let entry = try infrastructure.journal.begin(
+                kind: .accountRemoval,
+                accountID: id,
+                previousRevision: account.credentialRevision,
+                pendingRevision: nil,
+                rawCredentialRevisionToDiscard: rawDiscard
+            )
+            do {
+                _ = try infrastructure.journal.markPrepared(entry.id)
+                accounts.removeAll { $0.id == id }
+                try saveAccountsLocked(accounts)
+                _ = try infrastructure.journal.markCommitted(entry.id)
+                if rawDiscard != nil {
+                    try infrastructure.vault.discardCredential(
+                        accountID: id,
+                        revision: account.credentialRevision
+                    )
+                } else {
+                    try infrastructure.vault.retire(
+                        accountID: id,
+                        revision: account.credentialRevision
+                    )
+                }
+                try infrastructure.journal.finishCommitted(entry.id)
+            } catch {
+                let originalError = error
+                try recoverCredentialMutationsLocked()
+                if try infrastructure.journal.activeRevision(accountID: id) == nil,
+                   !(try persistedAccountsLockedThrowing()).contains(where: { $0.id == id }) {
+                    removeFromActiveSetLocked(
+                        id,
+                        within: try persistedAccountsLockedThrowing()
+                    )
+                    return
+                }
+                throw originalError
+            }
+        } else {
+            accounts.removeAll { $0.id == id }
+            try secureStore.removeValue(for: tokenKey(id))
+            try saveAccountsLocked(accounts)
+        }
+
+        removeFromActiveSetLocked(id, within: accounts)
+        PlozzLog.auth.info("Removed account \(id)")
+    }
+
+    @discardableResult
+    private func recoverCredentialMutationsLocked() throws -> Bool {
+        let infrastructure = try mediaShareInfrastructure()
+        let actions = try infrastructure.journal.recoveryActions()
+        for action in actions {
+            switch action {
+            case .rollbackPending(let entry):
+                try rollbackLocked(entry, infrastructure: infrastructure)
+            case .completeCommitted(let entry):
+                try completeLocked(entry, infrastructure: infrastructure)
+            }
+        }
+        return !actions.isEmpty
+    }
+
+    private func rollbackLocked(
+        _ entry: CredentialMutationEntry,
+        infrastructure: MediaShareInfrastructure
+    ) throws {
+        var accounts = try persistedAccountsLockedThrowing()
+        if entry.kind != .accountRemoval,
+           let pendingRevision = entry.pendingRevision,
+           let index = accounts.firstIndex(where: {
+               $0.id == entry.accountID && $0.credentialRevision == pendingRevision
+           }) {
+            if let previousRevision = entry.previousRevision {
+                accounts[index].credentialRevision = previousRevision
+            } else {
+                accounts.remove(at: index)
+            }
+            try saveAccountsLocked(accounts)
+        }
+
+        if let pendingRevision = entry.pendingRevision {
+            try infrastructure.vault.retire(
+                accountID: entry.accountID,
+                revision: pendingRevision
+            )
+        }
+        for childID in entry.pendingChildItemIDs {
+            try infrastructure.vault.removePrivateKey(id: childID)
+        }
+        _ = try infrastructure.journal.rollbackStaged(entry.id)
+    }
+
+    private func completeLocked(
+        _ entry: CredentialMutationEntry,
+        infrastructure: MediaShareInfrastructure
+    ) throws {
+        var accounts = try persistedAccountsLockedThrowing()
+
+        if entry.kind == .accountRemoval {
+            if let account = accounts.first(where: { $0.id == entry.accountID }),
+               account.credentialRevision != entry.previousRevision {
+                throw AccountStoreError.mediaShareCredentialInvariantViolation
+            }
+            accounts.removeAll { $0.id == entry.accountID }
+            try saveAccountsLocked(accounts)
+        } else {
+            guard let pendingRevision = entry.pendingRevision,
+                  accounts.contains(where: {
+                      $0.id == entry.accountID
+                          && $0.credentialRevision == pendingRevision
+                  }) else {
+                throw AccountStoreError.mediaShareCredentialInvariantViolation
+            }
+        }
+
+        if entry.phase == .prepared {
+            _ = try infrastructure.journal.markCommitted(entry.id)
+        }
+        if let previousRevision = entry.previousRevision {
+            if entry.rawCredentialRevisionToDiscard == previousRevision {
+                try infrastructure.vault.discardCredential(
+                    accountID: entry.accountID,
+                    revision: previousRevision
+                )
+            } else {
+                try infrastructure.vault.retire(
+                    accountID: entry.accountID,
+                    revision: previousRevision
+                )
+            }
+        }
+        try infrastructure.journal.finishCommitted(entry.id)
+    }
+
+    private func rawCredentialRevisionToDiscardIfNeeded(
+        _ account: Account,
+        infrastructure: MediaShareInfrastructure
+    ) throws -> CredentialRevision? {
+        let transport = try transportKind(for: account)
+        do {
+            _ = try infrastructure.vault.credentialMetadata(
+                accountID: account.id,
+                revision: account.credentialRevision,
+                expectedTransport: transport
+            )
+            return nil
+        } catch let error as MediaCredentialError {
+            switch error {
+            case .credentialNotFound:
+                guard transport != .sftp else { throw error }
+                return account.credentialRevision
+            case .transportMismatch:
+                _ = try infrastructure.vault.credentialMetadata(
+                    accountID: account.id,
+                    revision: account.credentialRevision
+                )
+                return nil
+            case .malformedEnvelope, .unsupportedVersion,
+                 .unversionedCredentialNotSupported, .incompatibleAuthentication,
+                 .incompatibleTrust, .invalidFingerprint, .payloadTooLarge,
+                 .invalidIdentifier, .revisionAlreadyExists,
+                 .childItemAlreadyExists, .childItemRetired:
+                throw error
+            }
+        }
+    }
+
+    private func ensureGeneratedKeyIsExclusive(
+        _ keyID: CredentialChildItemID,
+        accountID: String,
+        accounts: [Account],
+        infrastructure: MediaShareInfrastructure
+    ) throws {
+        for mutation in try infrastructure.journal.mutations()
+            where mutation.accountID != accountID {
+            if mutation.pendingChildItemIDs.contains(keyID) {
+                throw AccountStoreError.generatedKeyReuse
+            }
+            if let previousRevision = mutation.previousRevision {
+                do {
+                    let previous = try infrastructure.vault.credentialMetadata(
+                        accountID: mutation.accountID,
+                        revision: previousRevision
+                    )
+                    if case .generatedKey(_, let previousKeyID)
+                        = previous.authentication,
+                       previousKeyID == keyID {
+                        throw AccountStoreError.generatedKeyReuse
+                    }
+                } catch let error as MediaCredentialError
+                    where error == .credentialNotFound {
+                    continue
+                }
+            }
+
+        }
+        for other in accounts where other.id != accountID
+            && other.server.provider == .mediaShare {
+            let otherTransport = try transportKind(for: other)
+            let envelope: MediaShareCredentialEnvelope
+            do {
+                envelope = try infrastructure.vault.credentialMetadata(
+                    accountID: other.id,
+                    revision: other.credentialRevision,
+                    expectedTransport: otherTransport
+                )
+            } catch let error as MediaCredentialError
+                where error == .credentialNotFound {
+                continue
+            }
+            if case .generatedKey(_, let otherKeyID) = envelope.authentication,
+               otherKeyID == keyID {
+                throw AccountStoreError.generatedKeyReuse
+            }
+        }
+    }
+
+    private func emitRevisionConflictDiagnostic(
+        reason: String,
+        activeRevision: CredentialRevision?,
+        previousRevision: CredentialRevision?,
+        mutations: [CredentialMutationEntry]
+    ) {
+        let mutationSummary = mutations
+            .map { "\($0.kind.rawValue):\($0.phase.rawValue)" }
+            .joined(separator: ",")
+        BrowseDiagnostics.emit(
+            "mediaShareRevisionConflict reason=\(reason) "
+                + "activePresent=\(activeRevision != nil) "
+                + "previousPresent=\(previousRevision != nil) "
+                + "same=\(activeRevision == previousRevision) "
+                + "mutations=\(mutationSummary.isEmpty ? "none" : mutationSummary)"
+        )
+    }
+
+    private func mediaShareCredentialLocked(
+        for account: Account
+    ) throws -> MediaShareCredentialEnvelope {
+        let infrastructure = try mediaShareInfrastructure()
+        guard try infrastructure.journal.activeRevision(accountID: account.id)
+                == account.credentialRevision else {
+            throw AccountStoreError.mediaShareCredentialInvariantViolation
+        }
+        let credential = try infrastructure.vault.credential(
+            accountID: account.id,
+            revision: account.credentialRevision,
+            expectedTransport: try transportKind(for: account)
+        )
+        try validateCredentialBinding(credential, account: account)
+        return credential
+    }
+
+    private func visibleAccountsLocked() -> [Account] {
+        visibleAccountsResultLocked().accounts
+    }
+
+    private func visibleAccountsResultLocked() -> (
+        accounts: [Account],
+        complete: Bool
+    ) {
+        let persisted: [Account]
+        do {
+            persisted = try persistedAccountsLockedThrowing()
+        } catch {
+            PlozzLog.auth.error(
+                "Account metadata unavailable; preserving stored value"
+            )
+            return ([], false)
+        }
+        var complete = true
+        let visible = persisted.filter { account in
+            guard account.server.provider == .mediaShare else { return true }
+            do {
+                _ = try mediaShareCredentialLocked(for: account)
+                return true
+            } catch {
+                complete = false
+                return false
+            }
+        }
+        return (visible, complete)
+    }
+
+    private func isVisibleMediaShareRevisionLocked(
+        accountID: String,
+        revision: CredentialRevision
+    ) throws -> Bool {
+        guard let account = try persistedAccountsLockedThrowing().first(where: {
+            $0.id == accountID && $0.credentialRevision == revision
+        }) else {
+            return false
+        }
+        _ = try mediaShareCredentialLocked(for: account)
+        return true
+    }
+
+    private func persistedAccountsLocked() -> [Account] {
+        do {
+            return try persistedAccountsLockedThrowing()
+        } catch {
+            PlozzLog.auth.error("Account metadata unavailable; preserving stored value")
+            return []
+        }
+    }
+
+    private func persistedAccountsLockedThrowing() throws -> [Account] {
+        guard let stored = try secureStore.readString(for: accountsKey) else {
+            return []
+        }
+        guard let data = stored.data(using: .utf8) else {
+            throw AccountStoreError.decodingFailed
+        }
+        let accounts: [Account]
+        do {
+            accounts = try JSONDecoder().decode([Account].self, from: data)
+        } catch {
+            throw AccountStoreError.decodingFailed
+        }
+        return accounts.sorted { $0.addedAt < $1.addedAt }
+    }
+
+    private func saveAccountsLocked(_ accounts: [Account]) throws {
+        let data = try JSONEncoder().encode(accounts.sorted { $0.addedAt < $1.addedAt })
+        guard let json = String(data: data, encoding: .utf8) else {
+            throw AccountStoreError.encodingFailed
+        }
+        try secureStore.setString(json, for: accountsKey)
+    }
+
+    private func mediaShareInfrastructure() throws -> MediaShareInfrastructure {
+        guard let mediaCredentialVault, let credentialJournal else {
+            throw AccountStoreError.mediaShareCredentialInfrastructureUnavailable
+        }
+        return MediaShareInfrastructure(
+            vault: mediaCredentialVault,
+            journal: credentialJournal
+        )
+    }
+
+    private func legacySMBInputCredential(
+        account: Account,
+        password: String
+    ) throws -> MediaShareCredentialEnvelope {
+        guard try transportKind(for: account) == .smb else {
+            throw AccountStoreError.invalidMediaShareAccount
+        }
+        let authentication: MediaShareAuthentication =
+            account.userName.isEmpty && password.isEmpty
+                ? .anonymous
+                : .password(username: account.userName, password: password)
+        return try MediaShareCredentialEnvelope(
+            transport: .smb,
+            authentication: authentication
+        )
+    }
+
+    private func validateCredentialBinding(
+        _ credential: MediaShareCredentialEnvelope,
+        account: Account
+    ) throws {
+        switch credential.authentication {
+        case .anonymous, .noCredentials, .bearer:
+            break
+        case .password(let username, _), .generatedKey(let username, _):
+            guard username == account.userName else {
+                throw AccountStoreError.invalidMediaShareAccount
+            }
+        }
+    }
+
+    private func transportKind(for account: Account) throws -> MediaShareTransportKind {
+        guard account.server.provider == .mediaShare,
+              let kind = MediaShareTransportKind(mediaShareScheme: account.server.baseURL.scheme) else {
+            throw AccountStoreError.invalidMediaShareAccount
+        }
+        return kind
+    }
+
+    private func tokenKey(_ accountID: String) -> String {
+        tokenAccountPrefix + accountID
+    }
+
+    private func decodeIDs(_ json: String?) -> [String]? {
+        guard let data = json?.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode([String].self, from: data)
+    }
+
+    private func activeIDsLocked(within accounts: [Account]) -> [String] {
+        let known = Set(accounts.map(\.id))
+        guard let ids = decodeIDs(secureStore.string(for: activeIDsKey)) else {
+            return accounts.map(\.id)
+        }
+        return ids.filter { known.contains($0) }
+    }
+
+    private func addToActiveSetLocked(_ id: String, within accounts: [Account]) {
+        var active = activeIDsLocked(within: accounts)
+        if !active.contains(id) {
+            active.append(id)
+        }
+        persistActiveLocked(active)
+    }
+
+    private func removeFromActiveSetLocked(_ id: String, within accounts: [Account]) {
+        var active = activeIDsLocked(within: accounts)
+        active.removeAll { $0 == id }
+        persistActiveLocked(active)
+    }
+
+    private func persistActiveLocked(_ ids: [String]) {
+        do {
+            let data = try JSONEncoder().encode(ids)
+            guard let json = String(data: data, encoding: .utf8) else {
+                throw AccountStoreError.encodingFailed
+            }
+            try secureStore.setString(json, for: activeIDsKey)
+        } catch {
+            PlozzLog.auth.error("Unable to persist active account selection")
+        }
+    }
+}
+
+private struct MediaShareInfrastructure {
+    let vault: MediaCredentialVault
+    let journal: CredentialMutationJournal
+}

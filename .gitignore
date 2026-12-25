@@ -114,3 +114,7 @@ windows-rs/native/
 *.msix
 *.rlib
 *.rmeta
+ios/Config/Secrets.local.xcconfig
+ios/KryptonPlayer.xcodeproj/
+ios/.build/
+ios/dist/

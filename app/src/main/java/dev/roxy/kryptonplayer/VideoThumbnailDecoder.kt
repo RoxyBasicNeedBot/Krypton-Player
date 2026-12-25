@@ -30,6 +30,8 @@ import coil3.util.component1
 import coil3.util.component2
 import dev.roxy.kryptonplayer.core.common.playback.FrameThumbnailExtractor
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import okio.FileSystem
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -54,86 +56,53 @@ class VideoThumbnailDecoder(
 
     @OptIn(ExperimentalCoilApi::class)
     override suspend fun decode(): DecodeResult {
-        readFromDiskCache()?.use { snapshot ->
-            val file = snapshot.data.toFile()
+        tryReadCachedResult()?.let { return it }
 
-            // Read cached image dimensions (no pixel allocation)
-            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            file.inputStream().use { BitmapFactory.decodeStream(it, null, boundsOpts) }
-            val cachedWidth = boundsOpts.outWidth
-            val cachedHeight = boundsOpts.outHeight
-
-            // Determine what size the caller actually wants
-            val requestedWidth = options.size.width.pxOrElse { 0 }
-            val requestedHeight = options.size.height.pxOrElse { 0 }
-
-            // Cache is sufficient only if requested size <= cached size (or size is unspecified)
-            val cacheIsSufficient = (requestedWidth == 0 || requestedWidth <= cachedWidth) &&
-                    (requestedHeight == 0 || requestedHeight <= cachedHeight)
-
-            if (cacheIsSufficient) {
-                val dstSize = computeDstSize(cachedWidth, cachedHeight)
-                val sampledBitmap = file.inputStream().use { BitmapFactory.decodeStream(it) }
-                val normalizedBitmap = normalizeBitmap(
-                    inBitmap = sampledBitmap,
-                    srcWidth = cachedWidth,
-                    srcHeight = cachedHeight,
-                    dstSize = dstSize,
-                )
-                return DecodeResult(
-                    image = normalizedBitmap.toDrawable(options.context.resources).asImage(),
-                    isSampled = DecodeUtils.computeSizeMultiplier(
-                        srcWidth = cachedWidth,
-                        srcHeight = cachedHeight,
-                        dstWidth = normalizedBitmap.width,
-                        dstHeight = normalizedBitmap.height,
-                        scale = options.scale,
-                        maxSize = options.maxBitmapSize,
-                    ) < 1.0,
-                )
-            }
-        }
-
-        // Cache miss OR cache insufficient: decode fresh thumbnail
+        // Cache miss OR cache insufficient: throttle native MediaMetadataRetriever usage so
+        // concurrent Coil requests cannot saturate mediaserver binder/codec pools.
         var knownDurationMs = 0L
         var fallbackToPercentage = false
         val rawBitmap = try {
-            MediaMetadataRetriever().use { nativeRetriever ->
-                nativeRetriever.setDataSource(source)
+            retrieverSemaphore.withPermit {
+                tryReadCachedResult()?.let { return it }
 
-                // First, try to get embedded picture (album art/metadata thumbnail)
-                val embeddedPicture = nativeRetriever.embeddedPicture
-                val embeddedPictureBitmap = embeddedPicture?.let { pictureBytes ->
-                    BitmapFactory.decodeByteArray(pictureBytes, 0, pictureBytes.size)
-                }
+                MediaMetadataRetriever().use { nativeRetriever ->
+                    nativeRetriever.setDataSource(source)
 
-                if (embeddedPictureBitmap != null) return@use embeddedPictureBitmap
-
-                knownDurationMs = nativeRetriever
-                    .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                    ?.toLongOrNull() ?: 0L
-
-                val frame = when (strategy) {
-                    is ThumbnailStrategy.FirstFrame -> nativeRetriever.getFrameAtTime(0)
-
-                    is ThumbnailStrategy.FrameAtPercentage -> {
-                        fallbackToPercentage = true
-                        val timeUs = (knownDurationMs * strategy.percentage * 1000).toLong()
-                        nativeRetriever.getFrameAtTime(timeUs)
+                    // First, try to get embedded picture (album art/metadata thumbnail)
+                    val embeddedPicture = nativeRetriever.embeddedPicture
+                    val embeddedPictureBitmap = embeddedPicture?.let { pictureBytes ->
+                        BitmapFactory.decodeByteArray(pictureBytes, 0, pictureBytes.size)
                     }
 
-                    is ThumbnailStrategy.Hybrid -> {
-                        val firstFrame = nativeRetriever.getFrameAtTime(0)
-                        if (firstFrame == null || isSolidColor(firstFrame)) {
+                    if (embeddedPictureBitmap != null) return@use embeddedPictureBitmap
+
+                    knownDurationMs = nativeRetriever
+                        .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                        ?.toLongOrNull() ?: 0L
+
+                    val frame = when (strategy) {
+                        is ThumbnailStrategy.FirstFrame -> nativeRetriever.extractScaledFrame(0L)
+
+                        is ThumbnailStrategy.FrameAtPercentage -> {
                             fallbackToPercentage = true
                             val timeUs = (knownDurationMs * strategy.percentage * 1000).toLong()
-                            nativeRetriever.getFrameAtTime(timeUs)
-                        } else {
-                            firstFrame
+                            nativeRetriever.extractScaledFrame(timeUs)
+                        }
+
+                        is ThumbnailStrategy.Hybrid -> {
+                            val firstFrame = nativeRetriever.extractScaledFrame(0L)
+                            if (firstFrame == null || isSolidColor(firstFrame)) {
+                                fallbackToPercentage = true
+                                val timeUs = (knownDurationMs * strategy.percentage * 1000).toLong()
+                                nativeRetriever.extractScaledFrame(timeUs)
+                            } else {
+                                firstFrame
+                            }
                         }
                     }
+                    frame ?: throw IllegalStateException("Failed to extract frame from primary retriever.")
                 }
-                frame ?: throw IllegalStateException("Failed to extract frame from primary retriever.")
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -195,6 +164,62 @@ class VideoThumbnailDecoder(
                 maxSize = options.maxBitmapSize,
             ) < 1.0,
         )
+    }
+
+    private fun tryReadCachedResult(): DecodeResult? {
+        readFromDiskCache()?.use { snapshot ->
+            val file = snapshot.data.toFile()
+
+            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            file.inputStream().use { BitmapFactory.decodeStream(it, null, boundsOpts) }
+            val cachedWidth = boundsOpts.outWidth
+            val cachedHeight = boundsOpts.outHeight
+            if (cachedWidth <= 0 || cachedHeight <= 0) return null
+
+            val requestedWidth = options.size.width.pxOrElse { 0 }
+            val requestedHeight = options.size.height.pxOrElse { 0 }
+
+            val cacheIsSufficient = (requestedWidth == 0 || requestedWidth <= cachedWidth) &&
+                    (requestedHeight == 0 || requestedHeight <= cachedHeight)
+
+            if (cacheIsSufficient) {
+                val dstSize = computeDstSize(cachedWidth, cachedHeight)
+                val sampledBitmap = file.inputStream().use { BitmapFactory.decodeStream(it) } ?: return null
+                val normalizedBitmap = normalizeBitmap(
+                    inBitmap = sampledBitmap,
+                    srcWidth = cachedWidth,
+                    srcHeight = cachedHeight,
+                    dstSize = dstSize,
+                )
+                return DecodeResult(
+                    image = normalizedBitmap.toDrawable(options.context.resources).asImage(),
+                    isSampled = DecodeUtils.computeSizeMultiplier(
+                        srcWidth = cachedWidth,
+                        srcHeight = cachedHeight,
+                        dstWidth = normalizedBitmap.width,
+                        dstHeight = normalizedBitmap.height,
+                        scale = options.scale,
+                        maxSize = options.maxBitmapSize,
+                    ) < 1.0,
+                )
+            }
+        }
+        return null
+    }
+
+    private fun MediaMetadataRetriever.extractScaledFrame(timeUs: Long): Bitmap? {
+        if (SDK_INT >= 27) {
+            val reqW = options.size.width.pxOrElse { 0 }
+            val reqH = options.size.height.pxOrElse { 0 }
+            if (reqW in 1..MAX_SCALED_FRAME_PX && reqH in 1..MAX_SCALED_FRAME_PX) {
+                val scaled = runCatching {
+                    getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, reqW, reqH)
+                }.getOrNull()
+                if (scaled != null) return scaled
+            }
+        }
+        return getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            ?: getFrameAtTime(timeUs)
     }
 
     private fun MediaMetadataRetriever.setDataSource(source: ImageSource) {
@@ -313,15 +338,21 @@ class VideoThumbnailDecoder(
     }
 }
 
+private const val MAX_CONCURRENT_RETRIEVERS = 2
+private const val MAX_SCALED_FRAME_PX = 1024
+private val retrieverSemaphore = Semaphore(permits = MAX_CONCURRENT_RETRIEVERS)
+
 private inline fun <T> MediaMetadataRetriever.use(block: (MediaMetadataRetriever) -> T): T {
     try {
         return block(this)
     } finally {
-        // We must call 'close' on API 29+ to avoid a strict mode warning.
-        if (SDK_INT >= 29) {
-            close()
-        } else {
-            release()
+        // Release explicitly and swallow teardown errors so primary exceptions are preserved.
+        runCatching {
+            if (SDK_INT >= 29) {
+                close()
+            } else {
+                release()
+            }
         }
     }
 }

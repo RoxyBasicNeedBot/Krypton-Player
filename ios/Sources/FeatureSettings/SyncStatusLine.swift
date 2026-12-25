@@ -1,0 +1,145 @@
+#if canImport(SwiftUI)
+import SwiftUI
+import CoreModels
+
+public struct SyncStatusPresentation {
+    let summary: LocalizedStringResource
+    let isSyncing: Bool
+    let itemCount: Int?
+    let accountTag: String?
+    let isRecovering: Bool
+
+    public init(
+        summary: LocalizedStringResource,
+        isSyncing: Bool,
+        itemCount: Int? = nil,
+        accountTag: String? = nil,
+        isRecovering: Bool = false
+    ) {
+        self.summary = summary
+        self.isSyncing = isSyncing
+        self.itemCount = itemCount
+        self.accountTag = accountTag
+        self.isRecovering = isRecovering
+    }
+}
+
+public struct SyncRecoveryWarning: View {
+    public init() {}
+
+    public var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Only for troubleshooting")
+                    .font(.callout.weight(.semibold))
+                Text("Sync is automatic. You should not normally need either option. If changes are missing, try Reload first. Use Reset only if Reload does not help.")
+                    .font(.footnote)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("cloud-sync-recovery-warning")
+    }
+}
+
+/// Renders iCloud sync state and owns its delayed long-running feedback.
+///
+/// The text is built from `CloudSyncStatus`, which publishes on every phase
+/// change, record count and completion timestamp — several times a second while
+/// a sync runs. It used to be built in `RootView.body` and passed down as a
+/// finished `Text`, which made the *root of the app* a subscriber of that model:
+/// each tick re-evaluated `RootView`, and a root re-evaluation dirties every
+/// view beneath it. In a Time Profiler trace that showed up as
+/// `AG::Graph::propagate_dirty` and `AG::Subgraph::update` at the very top of
+/// the main thread's profile.
+///
+/// Deferring the read to here confines the invalidation to this one line.
+public struct SyncStatusProvider {
+    let make: () -> SyncStatusPresentation
+    let inventory: (() async throws -> SyncDataInventory)?
+
+    /// - Parameter make: called from ``SyncStatusLine``'s body, never earlier.
+    public init(
+        inventory: (() async throws -> SyncDataInventory)? = nil,
+        _ make: @escaping () -> SyncStatusPresentation
+    ) {
+        self.inventory = inventory
+        self.make = make
+    }
+}
+
+public struct SyncStatusLine: View {
+    let provider: SyncStatusProvider
+    @State private var longSyncMessageIndex: Int?
+
+    private static let longSyncMessages: [LocalizedStringResource] = [
+        "Making every screen agree…",
+        "Counting clouds…",
+        "Teaching devices to share…",
+        "Moving tiny settings around…",
+        "Checking the other couch…",
+        "Aligning your watch universe…",
+        "Giving iCloud a gentle nudge…",
+        "Untangling the cloud…",
+        "Comparing notes with your devices…",
+        "Almost certainly syncing…"
+    ]
+
+    public init(provider: SyncStatusProvider) {
+        self.provider = provider
+    }
+
+    public var body: some View {
+        let status = provider.make()
+        let isSyncing = status.isSyncing
+        HStack(spacing: 12) {
+            if isSyncing {
+                ProgressView()
+                    .controlSize(.small)
+            }
+            Text(currentMessage(for: status))
+                .contentTransition(.opacity)
+                .animation(.easeInOut(duration: 0.3), value: longSyncMessageIndex)
+        }
+        .task(id: isSyncing) {
+            longSyncMessageIndex = nil
+            guard isSyncing else { return }
+
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled else { return }
+
+            var index = 0
+            while !Task.isCancelled {
+                longSyncMessageIndex = index
+                try? await Task.sleep(for: .seconds(3.5))
+                guard !Task.isCancelled else { return }
+                index = (index + 1) % Self.longSyncMessages.count
+            }
+        }
+    }
+
+    private func currentMessage(
+        for status: SyncStatusPresentation
+    ) -> LocalizedStringResource {
+        guard
+            status.isSyncing,
+            let longSyncMessageIndex
+        else {
+            return status.summary
+        }
+        return Self.longSyncMessages[longSyncMessageIndex]
+    }
+}
+
+struct SyncRecoveryDisabled: ViewModifier {
+    let provider: SyncStatusProvider?
+
+    func body(content: Content) -> some View {
+        content.disabled(provider?.make().isRecovering == true)
+    }
+}
+#endif

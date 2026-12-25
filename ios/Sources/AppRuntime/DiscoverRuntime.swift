@@ -1,0 +1,4 @@
+import DiscoveryBrowseKit
+
+public typealias DiscoverRuntime = DiscoveryBrowseKit.DiscoverRuntime
+public typealias MDBListHomeRuntime = DiscoveryBrowseKit.MDBListHomeRuntime

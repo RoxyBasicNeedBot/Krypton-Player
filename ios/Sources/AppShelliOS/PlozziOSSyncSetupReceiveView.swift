@@ -1,0 +1,271 @@
+#if os(iOS)
+import CoreModels
+import CoreUI
+import FeatureProfiles
+import FeatureSettings
+import FeatureSyncSetup
+import SwiftUI
+import UIKit
+
+/// iOS/iPadOS "Set up this device from another" screen: this device advertises and
+/// shows a QR + short code. A device that's already signed in (another phone/tablet
+/// or an Apple TV) scans/enters it and transfers servers + profiles, so this device
+/// is signed in with no typing.
+@MainActor
+struct PlozziOSSyncSetupReceiveView: View {
+    @Environment(\.themePalette) private var palette
+    let appModel: PlozziOSAppModel
+    let onClose: () -> Void
+    /// When set, this device only wants ONE server signed in (from the per-server
+    /// "set up with other device" entry): advertise just that server so the source
+    /// transfers only it and names it in its confirm prompt.
+    let requestedServer: SyncedAccountDescriptor?
+    let sourceInvite: SyncSetupSourceInvite?
+    @State private var model: SyncSetupPairingModel
+    @State private var didApply = false
+    @State private var applyError: String?
+
+    init(
+        appModel: PlozziOSAppModel,
+        requestedServer: SyncedAccountDescriptor? = nil,
+        sourceInvite: SyncSetupSourceInvite? = nil,
+        onClose: @escaping () -> Void
+    ) {
+        self.appModel = appModel
+        self.requestedServer = requestedServer
+        self.sourceInvite = sourceInvite
+        self.onClose = onClose
+        _model = State(initialValue: SyncSetupPairingModel(service: appModel.syncSetup))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if case .applied(let received) = model.phase {
+                    appliedSummary(received)
+                } else {
+                    PlozziOSSetupScrollContent { content }
+                }
+            }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .navigationTitle("Set Up This Device")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        if case .applied = model.phase { EmptyView() } else {
+                            Button("Cancel", systemImage: "xmark", action: onClose)
+                        }
+                    }
+                }
+                .alert("Setup didn’t finish", isPresented: Binding(
+                    get: { applyError != nil }, set: { if !$0 { applyError = nil } }
+                )) {
+                    Button("OK", role: .cancel) {}
+                } message: { Text(verbatim: applyError ?? "") }
+        }
+        .task { await receive() }
+        .onDisappear { model.stopReceiving() }
+    }
+
+    private func receive() async {
+        await model.startReceiving(requestedAccountID: requestedServer?.id,
+                                   requestedServerName: requestedServer?.serverName, sourceInvite: sourceInvite)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch model.phase {
+        case .waitingForPeer(let code, let invite):
+            if sourceInvite != nil {
+                centered {
+                    ProgressView().controlSize(.large)
+                    Text("Check your Apple TV").font(.title2.bold())
+                        .foregroundStyle(palette.primaryText)
+                    Text("Confirm the matching code on your TV to set up this device.")
+                        .foregroundStyle(palette.secondaryText)
+                        .multilineTextAlignment(.center)
+                }
+            } else {
+                waiting(code: code, invite: invite)
+            }
+        case .applying:
+            if let sas = model.hostSASCode {
+                sasCompare(sas)
+            } else {
+                centered {
+                    ProgressView().controlSize(.large)
+                    Text("Setting up…").font(.headline).foregroundStyle(palette.secondaryText)
+                }
+            }
+        case .applied:
+            EmptyView()
+        case .localNetworkDenied:
+            centered {
+                PlozziOSLocalNetworkRecovery { Task { await receive() } }
+                Button("Try Again") { Task { await receive() } }
+                    .syncPrimaryButtonStyle()
+            }
+        case .failed(let message):
+            centered {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 54)).foregroundStyle(palette.secondaryText)
+                Text("Setup didn’t finish").font(.title3.bold())
+                Text(message).foregroundStyle(palette.secondaryText)
+                    .multilineTextAlignment(.center)
+                if sourceInvite == nil {
+                    Button("Try Again") {
+                        Task { await receive() }
+                    }
+                    .syncPrimaryButtonStyle()
+                }
+            }
+        default:
+            centered { ProgressView() }
+        }
+    }
+
+    private var waitingSubtitle: LocalizedStringResource {
+        if let name = requestedServer?.serverName {
+            return "Open Plozz on your Apple TV or another signed-in device and it’ll offer to add “\(name)” here automatically."
+        }
+        return "Open Plozz on your Apple TV or another signed-in device and it’ll offer to set this one up automatically."
+    }
+
+    private func waiting(code: String, invite: SyncPairingInvite) -> some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+
+            VStack(spacing: 12) {
+                ProgressView().controlSize(.large)
+                Text("Check your other device")
+                    .font(.largeTitle.bold())
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(palette.primaryText)
+                Text(waitingSubtitle)
+                    .font(.body)
+                    .foregroundStyle(palette.secondaryText)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            // Manual fallback, visually demoted into its own card so the automatic
+            // path above reads as the primary action.
+            VStack(spacing: 16) {
+                QRCodeView(invite.encoded())
+                    .frame(width: 176, height: 176)
+                    .padding(14).background(.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                VStack(spacing: 4) {
+                    Text("or enter this code").font(.subheadline)
+                        .foregroundStyle(palette.secondaryText)
+                    ConnectionCodeView(SyncPairingCode.grouped(code), size: 32)
+                }
+                Text("You can also scan this from the other device’s iCloud Sync settings.")
+                    .font(.footnote).foregroundStyle(palette.secondaryText)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity)
+            .background(palette.cardSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(palette.cardBorder, lineWidth: 1))
+            .padding(.top, 36)
+
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: 460)
+        .frame(maxWidth: .infinity)
+    }
+
+    // MARK: Verification code (SAS) — the receiver shows the number so the user can
+    // confirm it matches the sending device before trusting the transfer.
+
+    private func sasCompare(_ code: String) -> some View {
+        SetupCodeComparisonView(code: SyncPairingSAS.grouped(code))
+    }
+
+    // MARK: Applied summary (received servers + profiles, on-brand)
+
+    @ViewBuilder
+    private func appliedSummary(_ received: SyncSetupService.ReceivedSetup) -> some View {
+        // For a per-server request, only surface the one server the user asked for,
+        // even if an older/manual source happened to send the whole household.
+        let servers = received.config.accounts.filter { account in
+            requestedServer == nil || account.id == requestedServer?.id
+        }
+        let pendingIDs = Set(received.serversNeedingSignIn(
+            excluding: Set(appModel.accountsProviders.accounts.map(\.id))
+        ).map(\.id)).intersection(servers.map(\.id))
+        let serverGroups = SyncedServerAccountGroup.groups(
+            from: servers,
+            localAccounts: appModel.accountsProviders.accounts
+        )
+        let profiles = requestedServer == nil ? received.config.profiles.map(\.profile) : []
+
+        PlozziOSSyncSetupSummary(
+            serverGroups: serverGroups, pendingIDs: pendingIDs, profiles: profiles
+        ) {
+            guard !didApply else { return }
+            didApply = true
+            let outcome = appModel.applyReceivedSetup(received, restrictToAccountID: requestedServer?.id)
+            model.recordApplication(outcome)
+            // For a per-server request, success means that one server actually
+            // signed in. For a whole-device transfer, success means at least one
+            // credential stuck (the existing gate).
+            let failed = requestedServer != nil && pendingIDs.isEmpty
+                ? outcome.addedCredentialed == 0
+                : outcome.isTotalCredentialFailure
+            if failed {
+                didApply = false   // allow a retry
+                applyError = "Couldn’t finish signing in on this device. Check both devices are on the same Wi-Fi and try again."
+            } else {
+                onClose()
+            }
+        }
+    }
+
+    private func centered<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(spacing: 16) { content() }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct PlozziOSSetupScrollContent<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ScrollView {
+            content
+                .frame(maxWidth: 640)
+                .frame(maxWidth: .infinity)
+                .padding(24)
+        }
+        .defaultScrollAnchor(.center, for: .alignment)
+    }
+}
+
+struct PlozziOSSyncSetupSummary: View {
+    @Environment(\.themePalette) private var palette
+    @ScaledMetric(relativeTo: .caption) private var itemWidth = 90.0
+    let serverGroups: [SyncedServerAccountGroup]
+    let pendingIDs: Set<String>
+    let profiles: [Profile]
+    let onContinue: () -> Void
+
+    var body: some View {
+        SetupSummaryView(
+            title: pendingIDs.isEmpty ? "You’re all set" : "Set Up This Device",
+            serverGroups: serverGroups, pendingIDs: pendingIDs, profileCount: profiles.count,
+            actionTitle: pendingIDs.isEmpty ? "Start Watching" : "Continue", onAction: onContinue
+        ) {
+            ProfileSummaryGrid(
+                profiles: profiles, avatarSize: 56,
+                itemWidth: min(itemWidth, 200), spacing: 14, nameFont: .caption,
+                nameLineLimit: nil
+            )
+            .foregroundStyle(palette.primaryText)
+        }
+    }
+}
+#endif

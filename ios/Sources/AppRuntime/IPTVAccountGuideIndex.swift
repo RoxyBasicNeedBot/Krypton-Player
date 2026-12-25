@@ -1,0 +1,3 @@
+import IPTVGuideRuntime
+
+typealias IPTVAccountGuideIndex = IPTVGuideRuntime.IPTVAccountGuideIndex

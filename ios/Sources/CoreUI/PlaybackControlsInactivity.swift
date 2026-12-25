@@ -1,0 +1,4 @@
+import CoreModels
+
+public typealias PlaybackControlsDelay = CoreModels.PlaybackControlsDelay
+public typealias PlaybackControlsInactivity = CoreModels.PlaybackControlsInactivity

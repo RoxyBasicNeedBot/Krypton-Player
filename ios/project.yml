@@ -1,69 +1,108 @@
 name: KryptonPlayer
 options:
   bundleIdPrefix: dev.roxy.kryptonplayer
+  # English is the source language for App/Resources/Localizable.xcstrings.
+  developmentLanguage: en
   deploymentTarget:
-    iOS: "16.0"
-  xcodeVersion: "16.0"
+    iOS: "18.0"
   createIntermediateGroups: true
+
 settings:
   base:
     SWIFT_VERSION: "5.9"
-    MARKETING_VERSION: "0.16.143"
-    CURRENT_PROJECT_VERSION: "143"
     DEVELOPMENT_TEAM: ""
     CODE_SIGNING_ALLOWED: "NO"
-    ENABLE_USER_SCRIPT_SANDBOXING: "NO"
-    DEBUG_INFORMATION_FORMAT: "dwarf-with-dsym"
+    SWIFT_STRICT_CONCURRENCY: complete
+    LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
+    MARKETING_VERSION: "0.16.148"
+    CURRENT_PROJECT_VERSION: "148"
+    # Keep existing Info.plist/Swift build settings defined and empty by default.
+    PLOZZ_SENTRY_DSN: ""
+    PLOZZ_RELEASE_CHANNEL: ""
+    PLOZZ_RELEASE_ID: ""
+    PLOZZ_RELEASE_VERSION: ""
+    PLOZZ_DEV_FEATURE: ""
+    PLOZZ_DEV_FEATURE_LABEL: ""
+    # Default to empty entitlements so unsigned builds carry no restricted entitlements.
+    KRYPTON_IOS_ENTITLEMENTS: App/PlozziOS/PlozziOS.branded.entitlements
+    KRYPTON_WIDGET_ENTITLEMENTS: Widgets/PlozzWidgets.branded.entitlements
+  configs:
+    Debug:
+      PLOZZ_DEV_FEATURE: "$(PLOZZ_DEV_FEATURE_LABEL)"
+    Release:
+      PLOZZ_DEV_FEATURE: ""
+
+# Local Swift package providing all modular feature/code libraries.
 packages:
-  Firebase:
-    url: https://github.com/firebase/firebase-ios-sdk.git
-    from: "11.0.0"
-  MPVKit:
-    url: https://github.com/mpvkit/MPVKit.git
-    exactVersion: "1.1.1"
-  TDLibFramework:
-    url: https://github.com/Swiftgram/TDLibFramework.git
-    exactVersion: "1.8.71-96f502d3"
+  Plozz:
+    path: .
+
 targets:
   KryptonPlayer:
     type: application
     platform: iOS
-    sources:
-      - path: KryptonPlayer
-        excludes:
-          - "**/*.md"
-    dependencies:
-      - package: Firebase
-        product: FirebaseCore
-      - package: Firebase
-        product: FirebaseCrashlytics
-      - package: MPVKit
-        product: MPVKit
-      - package: TDLibFramework
-        product: TDLibFramework
+    deploymentTarget: "18.0"
     postBuildScripts:
-      - name: Upload Crashlytics dSYMs
+      - name: Compile Release app localizations
         script: |
-          if [ -f "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/GoogleService-Info.plist" ]; then
-            "${BUILD_DIR%Build/*}SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run"
-          else
-            echo "GoogleService-Info.plist not present; skipping Crashlytics dSYM upload."
+          if [ "$CONFIGURATION" = Release ]; then
+            python3 "$SRCROOT/tools/compile-localizations.py" app
           fi
         basedOnDependencyAnalysis: false
+      - name: Embed disc runtime
+        script: python3 "$SRCROOT/tools/embed-disc-runtime.py"
+        basedOnDependencyAnalysis: false
+    sources:
+      - path: App/PlozziOS
+      - path: App/Shared
+      - path: App/Privacy/iOS/PrivacyInfo.xcprivacy
+        buildPhase: resources
+      - path: App/Resources/CommunityAssets.xcassets
+      - path: App/Resources/Fonts
+      - path: App/Resources/Localizable.xcstrings
+      - path: App/Resources/ReleaseNotes.json
+      - path: App/Resources/LibassNotices.txt
+      - path: App/Resources/LibblurayNotices.txt
+      - path: App/Resources/LibTrueHDNotices.txt
+      - path: App/Resources/LibTrueHDLicense.txt
+      - path: App/Resources/LibTrueHDApacheLicense.txt
     info:
-      path: KryptonPlayer/Info.plist
+      path: App/PlozziOS/Info.plist
       properties:
         CFBundleDisplayName: Krypton Player
-        CFBundleShortVersionString: $(MARKETING_VERSION)
-        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        UIFileSharingEnabled: true
-        LSSupportsOpeningDocumentsInPlace: true
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        ITSAppUsesNonExemptEncryption: false
+        PlozzSentryDSN: "$(PLOZZ_SENTRY_DSN)"
+        PlozzReleaseChannel: "$(PLOZZ_RELEASE_CHANNEL)"
+        PlozzReleaseID: "$(PLOZZ_RELEASE_ID)"
+        PlozzReleaseVersion: "$(PLOZZ_RELEASE_VERSION)"
+        PlozzDevelopmentFeature: "$(PLOZZ_DEV_FEATURE)"
+        UILaunchScreen: {}
+        UIRequiresFullScreen: false
+        AVInitialRouteSharingPolicy: LongFormVideo
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default Configuration
+            UIWindowSceneSessionRoleExternalDisplayNonInteractive:
+              - UISceneConfigurationName: Krypton Player Video
+                UISceneDelegateClassName: PlozzExternalDisplaySceneDelegate
+            CPTemplateApplicationSceneSessionRoleApplication:
+              - UISceneClassName: CPTemplateApplicationScene
+                UISceneConfigurationName: Krypton Player CarPlay
+                UISceneDelegateClassName: PlozzCarPlaySceneDelegate
+        BGTaskSchedulerPermittedIdentifiers:
+          - "$(PRODUCT_BUNDLE_IDENTIFIER).downloads.*"
+          - "$(PRODUCT_BUNDLE_IDENTIFIER).external-stream.*"
         UIBackgroundModes:
           - audio
-        UILaunchScreen:
-          UIColorName: LaunchBackground
+          - remote-notification
+          - processing
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         UISupportedInterfaceOrientations~ipad:
@@ -71,13 +110,130 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        UIUserInterfaceStyle: Dark
-        NSPhotoLibraryUsageDescription: "Access videos from your library to play them in Krypton Player."
+        UIAppFonts:
+          - "Bungee-Regular.ttf"
+          - "AtkinsonHyperlegible-Regular.ttf"
+          - "AtkinsonHyperlegible-Italic.ttf"
+          - "AtkinsonHyperlegible-Bold.ttf"
+          - "AtkinsonHyperlegible-BoldItalic.ttf"
+          - "Lexend-Regular.ttf"
+          - "Lexend-Medium.ttf"
+          - "Lexend-SemiBold.ttf"
+          - "Lexend-Bold.ttf"
+          - "Roboto-Regular.ttf"
+          - "Roboto-Medium.ttf"
+          - "Roboto-SemiBold.ttf"
+          - "Roboto-Italic.ttf"
+          - "Roboto-Bold.ttf"
+          - "Roboto-BoldItalic.ttf"
+          - "Fredoka-Regular.ttf"
+          - "Fredoka-Medium.ttf"
+          - "Fredoka-SemiBold.ttf"
+          - "Fredoka-Bold.ttf"
+          - "OpenDyslexic-Regular.otf"
+          - "OpenDyslexic-Italic.otf"
+          - "OpenDyslexic-Bold.otf"
+          - "OpenDyslexic-BoldItalic.otf"
+        NSLocalNetworkUsageDescription: "Krypton Player uses your local network to connect to your media server or network shares and to find nearby devices for setup."
+        NSMotionUsageDescription: "Krypton Player uses device motion to follow your phone's landscape direction during playback."
+        NSBonjourServices:
+          - _jellyfin._tcp
+          - _emby._tcp
+          - _smb._tcp
+          - _krypton-pair._tcp
+        NSCameraUsageDescription: "Krypton Player uses the camera to scan the setup code shown on your other device."
+        OMDBAPIKey: "$(OMDB_API_KEY)"
+        TMDBBearerToken: "$(TMDB_BEARER_TOKEN)"
+        TMDBProxyBaseURL: "$(TMDB_PROXY_BASE_URL)"
+        TVDBAPIKey: "$(TVDB_API_KEY)"
+        OpenSubtitlesAPIKey: "$(OPENSUBTITLES_API_KEY)"
+        LastFmAPIKey: "$(LASTFM_API_KEY)"
+        LastFmSharedSecret: "$(LASTFM_SHARED_SECRET)"
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
+        CFBundleURLTypes:
+          - CFBundleURLName: dev.roxy.kryptonplayer.ios.deeplink
+            CFBundleURLSchemes:
+              - kryptonplayer
+              - "$(PRODUCT_BUNDLE_IDENTIFIER).external-player"
+        LSApplicationQueriesSchemes:
+          - infuse
+          - vlc-x-callback
+        TraktClientID: "$(TRAKT_CLIENT_ID)"
+        WetrakrClientID: "$(WETRAKR_CLIENT_ID)"
+        MDBListDeviceClientID: "$(MDBLIST_DEVICE_CLIENT_ID)"
+        MDBListPKCEClientID: "$(MDBLIST_PKCE_CLIENT_ID)"
+        SimklClientID: "$(SIMKL_CLIENT_ID)"
+        AniListClientID: "$(ANILIST_CLIENT_ID)"
+        AniListClientSecret: "$(ANILIST_CLIENT_SECRET)"
+        MALClientID: "$(MAL_CLIENT_ID)"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.roxy.kryptonplayer.ios
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        PRODUCT_NAME: KryptonPlayer
         TARGETED_DEVICE_FAMILY: "1,2"
-        SWIFT_EMIT_LOC_STRINGS: "YES"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "Mascot Classic"
+        CODE_SIGN_ENTITLEMENTS: "$(KRYPTON_IOS_ENTITLEMENTS)"
+        GENERATE_INFOPLIST_FILE: NO
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: YES
+        PLOZZ_MUSIC_INTENTS_testflight: PLOZZ_MUSIC_INTENTS
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) $(PLOZZ_MUSIC_INTENTS_$(PLOZZ_RELEASE_CHANNEL))"
+      configs:
+        Release:
+          EXCLUDED_SOURCE_FILE_NAMES: "$(inherited) Localizable.xcstrings"
+    configFiles:
+      Debug: Config/Secrets.xcconfig
+      Release: Config/Secrets.xcconfig
+    dependencies:
+      - package: Plozz
+        product: AppShelliOS
+      - package: Plozz
+        product: FeatureLiveTV
+      - package: Plozz
+        product: FeaturePlayback
+      - package: Plozz
+        product: EnginePlozzigen
+      - target: KryptonWidgets
+        embed: true
+
+  KryptonWidgets:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: Widgets
+        excludes:
+          - "Info.plist"
+          - "*.entitlements"
+      - path: Sources/CoreModels/HomeWidgetSnapshot.swift
+      - path: Sources/SharedRendering/ReleaseDayMark.swift
+      - path: App/Privacy/Widgets/PrivacyInfo.xcprivacy
+        buildPhase: resources
+    postBuildScripts:
+      - name: Compile widget localizations
+        script: python3 "$SRCROOT/tools/compile-localizations.py" widget
+        basedOnDependencyAnalysis: false
+    settings:
+      base:
+        SWIFT_EMIT_LOC_STRINGS: YES
+        PRODUCT_BUNDLE_IDENTIFIER: dev.roxy.kryptonplayer.ios.Widgets
+        PRODUCT_NAME: KryptonWidgets
+        TARGETED_DEVICE_FAMILY: "1,2"
+        INFOPLIST_FILE: Widgets/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: "$(KRYPTON_WIDGET_ENTITLEMENTS)"
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../../Frameworks"
+        SUPPORTS_MACCATALYST: NO
+
+schemes:
+  KryptonPlayer:
+    build:
+      targets:
+        KryptonPlayer: all
+    run:
+      config: Debug

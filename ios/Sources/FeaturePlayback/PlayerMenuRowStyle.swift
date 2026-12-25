@@ -1,0 +1,293 @@
+#if canImport(SwiftUI)
+import SwiftUI
+import CoreUI
+
+/// Fitted, theme-aware focus style for in-player options-menu rows.
+///
+/// The default tvOS focus effect on a `.plain` button is oversized for these
+/// compact rows. This mirrors the Settings drill-in rows instead: on focus the
+/// row gets a rounded highlight sized to the row itself (white in dark mode,
+/// black in light mode, with the opposite foreground) rather than a big system halo. Deliberately *no* drop
+/// shadow — a soft shadow forces a per-frame offscreen blur recomposited over
+/// the Dolby Vision / HDR video behind the panel, which drops frames on Apple TV
+/// (the same problem we removed from the panel container).
+///
+/// Pair every button using this style with `.focusEffectDisabled()` so the
+/// system focus effect doesn't double up with the fitted card.
+struct PlayerMenuRowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        PlayerMenuRowBody(configuration: configuration)
+    }
+}
+
+private struct PlayerMenuRowBody: View {
+    let configuration: ButtonStyle.Configuration
+    @Environment(\.isFocused) private var isFocused
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let focusFill = colorScheme == .dark ? Color.white : Color.black
+        let focusForeground = colorScheme == .dark ? Color.black : Color.white
+        configuration.label
+            // Propagate focus to leaf content (checkmarks, subtitles) so they
+            // can flip to legible colors on the inverted white card.
+            .environment(\.playerMenuRowIsFocused, isFocused)
+            .environment(\.playerMenuRowFocusForeground, focusForeground)
+            .foregroundStyle(isFocused ? AnyShapeStyle(focusForeground) : AnyShapeStyle(.primary))
+            .background(
+                // Concentric focus card: inset 4 within the row (which already sits
+                // 14 from the panel edge) → an 18 gutter on every side, matching the
+                // header chips. With the panel's 32 corner, a 14 radius (32 − 18)
+                // makes the card corners share a centre with the panel's, and the
+                // equal gutter keeps an edge row equidistant from top/bottom/left/
+                // right. Text stays anchored by the row's own padding so titles still
+                // line up under the section header.
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(isFocused ? focusFill : Color.clear)
+                    .padding(.horizontal, 4)
+            )
+            .opacity(configuration.isPressed ? 0.9 : 1)
+            // Switch color + fill INSTANTLY on focus change. An animated fade
+            // lingers as a ghost card when navigating away and, over moving
+            // Dolby Vision video, reads as a laggy "fade behind". Instant is
+            // both crisper and cheaper (no per-frame animated blend over HDR).
+            .animation(nil, value: isFocused)
+    }
+}
+
+// MARK: - Focus-aware leaf helpers
+
+private struct PlayerMenuRowIsFocusedKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+private struct PlayerMenuRowFocusForegroundKey: EnvironmentKey {
+    static let defaultValue = Color.black
+}
+
+extension EnvironmentValues {
+    var playerMenuRowIsFocused: Bool {
+        get { self[PlayerMenuRowIsFocusedKey.self] }
+        set { self[PlayerMenuRowIsFocusedKey.self] = newValue }
+    }
+    var playerMenuRowFocusForeground: Color {
+        get { self[PlayerMenuRowFocusForegroundKey.self] }
+        set { self[PlayerMenuRowFocusForegroundKey.self] = newValue }
+    }
+}
+
+/// Secondary text follows the focus card's inverted foreground.
+private struct PlayerMenuRowSecondaryStyle: ViewModifier {
+    @Environment(\.playerMenuRowIsFocused) private var focused
+    @Environment(\.playerMenuRowFocusForeground) private var focusForeground
+    func body(content: Content) -> some View {
+        content.foregroundStyle(focused ? focusForeground.opacity(0.6) : Color.secondary)
+    }
+}
+
+/// Selection mark (checkmark / radio circle). On the focused white card the
+/// accent would clash, so marks use the inverted foreground;
+/// off focus they use the accent / secondary as before.
+private struct PlayerMenuRowMarkStyle: ViewModifier {
+    let isSelected: Bool
+    let accent: Color
+    @Environment(\.playerMenuRowIsFocused) private var focused
+    @Environment(\.playerMenuRowFocusForeground) private var focusForeground
+    func body(content: Content) -> some View {
+        let color: Color = {
+            if focused { return isSelected ? focusForeground : focusForeground.opacity(0.45) }
+            return isSelected ? accent : Color.secondary
+        }()
+        return content.foregroundStyle(color)
+    }
+}
+
+extension View {
+    func playerMenuRowSecondary() -> some View { modifier(PlayerMenuRowSecondaryStyle()) }
+    func playerMenuRowMark(isSelected: Bool, accent: Color) -> some View {
+        modifier(PlayerMenuRowMarkStyle(isSelected: isSelected, accent: accent))
+    }
+}
+
+/// A small "knockout" pill marking an external (downloaded / sidecar) subtitle in
+/// the track menu: a solid fill with the label cut out of it (transparent text),
+/// so the row — or the inverted white focus card — shows through the letters. The
+/// fill is focus-aware (light on the dark row, dark on the white focus card) so it
+/// reads on both.
+struct ExternalSubtitleBadge: View {
+    @Environment(\.playerMenuRowIsFocused) private var focused
+    @Environment(\.playerMenuRowFocusForeground) private var focusForeground
+
+    var body: some View {
+        let fill = focused ? focusForeground.opacity(0.62) : Color.primary.opacity(0.6)
+        Text("EXTERNAL")
+            .modifier(SubtitleBadgeStyle(fill: fill))
+            .accessibilityLabel("External subtitle")
+    }
+}
+
+/// A server-confirmed video-file match, separate from external-track provenance.
+public struct SubtitleFileMatchBadge: View {
+    private let isHashMatch: Bool
+    @Environment(\.playerMenuRowIsFocused) private var focused
+    @Environment(\.playerMenuRowFocusForeground) private var focusForeground
+
+    #if os(tvOS)
+    private static let fontSize: CGFloat = 14
+    #else
+    private static let fontSize: CGFloat = 11
+    #endif
+
+    public init(isHashMatch: Bool) {
+        self.isHashMatch = isHashMatch
+    }
+
+    @ViewBuilder
+    public var body: some View {
+        if isHashMatch {
+            Label {
+                Text("File match", comment: "Subtitle search result badge: the server confirms a hash match to the current video file, not merely a title or language match.")
+            } icon: {
+                Image(systemName: "checkmark.seal.fill")
+            }
+            #if os(tvOS)
+            .labelStyle(CompactSubtitleBadgeLabelStyle())
+            #endif
+            .modifier(SubtitleBadgeStyle(
+                fill: focused ? focusForeground.opacity(0.62) : Color.primary.opacity(0.6),
+                fontSize: Self.fontSize
+            ))
+            .fixedSize()
+            .accessibilityLabel(Text(
+                "Matched to this video file",
+                comment: "Accessibility label for a subtitle search result whose video-file hash match was confirmed by the server. It does not guarantee perfect subtitle timing."
+            ))
+        }
+    }
+}
+
+#if os(tvOS)
+private struct CompactSubtitleBadgeLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) {
+            configuration.icon
+            configuration.title
+        }
+    }
+}
+#endif
+
+private struct SubtitleBadgeStyle: ViewModifier {
+    let fill: Color
+    var fontSize: CGFloat = 11
+
+    func body(content: Content) -> some View {
+        content
+            .font(.system(size: fontSize, weight: .heavy))
+            .tracking(0.4)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            // The text punches its own shape out of the fill behind it; the fill is
+            // drawn first (as the background), then the text's destinationOut blend
+            // removes the glyphs. `compositingGroup` isolates the blend so it only
+            // cuts the pill, never the HDR video behind the panel.
+            .blendMode(.destinationOut)
+            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(fill))
+            .compositingGroup()
+    }
+}
+/// A single-line label that truncates at rest and **marquee-scrolls** the full
+/// text left-and-back when its row is focused — the standard tvOS treatment for
+/// long titles that don't fit.
+struct MarqueeText: View {
+    let text: Text
+    let font: Font
+    let isFocused: Bool
+    /// How the text sits when it FITS.
+    ///
+    /// Only ever applies then: text long enough to scroll has to start hard
+    /// against the leading edge, or the marquee would begin by sliding the
+    /// opening words out of view. Menu rows are leading either way; a card that
+    /// centres its labels needs its short ones to stay centred.
+    var restingAlignment: Alignment = .leading
+
+    init(text: String, font: Font = .body, isFocused: Bool, restingAlignment: Alignment = .leading) {
+        self.init(text: Text(verbatim: text), font: font, isFocused: isFocused, restingAlignment: restingAlignment)
+    }
+
+    init(text: Text, font: Font = .body, isFocused: Bool, restingAlignment: Alignment = .leading) {
+        self.text = text
+        self.font = font
+        self.isFocused = isFocused
+        self.restingAlignment = restingAlignment
+    }
+
+    @State private var textWidth: CGFloat = 0
+    @State private var containerWidth: CGFloat = 0
+    private var overflow: CGFloat { max(0, textWidth - containerWidth) }
+
+    /// How wide the softened edge is. Narrow on purpose: it is an edge treatment,
+    /// not a vignette, and every point of it is width the text can't use.
+    private static let fade: CGFloat = 16
+
+    var body: some View {
+        FocusedMarqueeMotion(text: text, distance: containerWidth > 0 && overflow > 1 ? overflow : 0,
+                             isFocused: isFocused, style: .player) { progress in
+            line(scrolled: progress)
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { containerWidth = $0 }
+    }
+
+    private func line(scrolled: CGFloat) -> some View {
+        // A hidden copy claims the available width + single-line height WITHOUT
+        // being stretched by the real (fixedSize) text. The scrolling text is an
+        // overlay — overlays don't influence the parent's size — so the row stays
+        // bounded to the panel width (no focus outline running off-screen), and the
+        // real text overflows *inside* it, clipped, free to scroll.
+        text
+            .font(font)
+            .lineLimit(1)
+            .hidden()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: overflows ? .leading : restingAlignment) {
+                text
+                    .font(font)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { textWidth = $0 }
+                    .offset(x: -overflow * scrolled)
+            }
+            // Fade the overflow out rather than cutting it dead. A hard edge
+            // reads as a rendering mistake; a soft one reads as "there is more
+            // here", which is exactly what it means. Only ever applied when the
+            // text really is too long, so short labels keep crisp edges.
+            //
+            // This is also the clip: a mask hides everything outside its own
+            // bounds. An additional `.clipped()` used to sit here, and that was
+            // the hard edge — two clips one point apart, so the text met the
+            // second one while the fade was still only part way to transparent.
+            .mask { fadeMask(scrolled: scrolled) }
+    }
+
+    private var overflows: Bool {
+        textWidth - containerWidth > 1 && containerWidth > Self.fade * 2
+    }
+
+    /// Fade only the overflowing edge at each stop. A permanent trailing fade
+    /// hides the last letters even when the marquee has reached the end.
+    @ViewBuilder
+    private func fadeMask(scrolled: CGFloat) -> some View {
+        if overflows {
+            HStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: Self.fade * scrolled)
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: Self.fade * (1 - scrolled))
+            }
+        } else {
+            Color.black
+        }
+    }
+}
+#endif

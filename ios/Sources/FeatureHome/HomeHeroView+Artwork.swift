@@ -1,0 +1,287 @@
+#if canImport(SwiftUI) && canImport(UIKit)
+import SwiftUI
+import UIKit
+import CoreModels
+import CoreUI
+import FeatureHomeCore
+import HeroUI
+import MetadataKit
+
+extension HomeHeroView {
+    // MARK: - Backdrop
+
+    /// Remote candidates for warming. The renderer independently applies the
+    /// source preference before first paint, including online-first lookups.
+    func primaryBackdropURLs(for item: MediaItem) -> [URL] {
+        primaryBackdropReferences(for: item).compactMap {
+            if case .remote(let url) = $0 { return url }
+            return nil
+        }
+    }
+
+    /// Never promote a warmed external URL into library candidates: the renderer
+    /// must ask the router again under the current provider policy before selection.
+    func primaryBackdropReferences(for item: MediaItem) -> [ArtworkReference] {
+        let source = HomeCarouselArtworkSource(item: item, policy: artworkPolicy.heroPolicy)
+        HeroArtDiagnostics.emitOnce(
+            stage: "home-draw",
+            key: "\(item.id)|\(artworkPolicy.heroPolicy.identity)|\(source.references.map(\.privacySafeIdentity))"
+        ) {
+            "HOME \(item.title) library=[\(source.references.map(HeroArtDiagnostics.brief).joined(separator: " , "))] "
+            + "selections=\(item.artworkSelections.map(\.placement.rawValue).joined(separator: ","))"
+        }
+        return source.references
+    }
+
+    // MARK: - Artwork routing / preload
+
+    /// Resolves the fronted slide and warms a bounded two-slide window in each
+    /// direction. Five decoded hero images fit comfortably inside the shared cache
+    /// while giving sequential remote presses room to stay cache-hot regardless of
+    /// whether the carousel contains five slides or twenty.
+    func resolveArtwork(around idx: Int) async {
+        let targetIndices = HeroArtworkWindow.indices(count: items.count, centeredAt: idx)
+        guard !targetIndices.isEmpty else { return }
+
+        // Resolve the visible slide immediately. Full-resolution neighbor warming
+        // is speculative and much heavier than the all-slide preview pass, so wait
+        // for a real dwell. Rapid presses cancel during this sleep; the small previews
+        // get the background lanes first instead of waiting behind four 2000px decodes.
+        _ = await HomePerfDiagnostics.measureArtwork {
+            await resolveArtworkURL(for: items[targetIndices[0]])
+        }
+        try? await Task.sleep(nanoseconds: 600_000_000)
+        guard !Task.isCancelled else { return }
+
+        var warmURLs: [URL] = []
+        for itemIndex in targetIndices.dropFirst() {
+            guard !Task.isCancelled else { return }
+            if let url = await resolveArtworkURL(for: items[itemIndex]) {
+                warmURLs.append(url)
+            }
+        }
+
+        var seen = Set<URL>()
+        let uniqueWarmURLs = warmURLs.filter { seen.insert($0).inserted }
+        await withTaskGroup(of: Void.self) { group in
+            for url in uniqueWarmURLs {
+                group.addTask(priority: .utility) {
+                    guard !Task.isCancelled else { return }
+                    await ArtworkSession.warmLimiter.run {
+                        guard !Task.isCancelled else { return }
+                        _ = await ArtworkImageCache.shared.image(
+                            for: url,
+                            variant: .heroBackdrop,
+                            background: true
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /// Warms one lightweight progressive frame for the full curated hero set.
+    /// Existing full-resolution or landscape-card decodes already satisfy the
+    /// instant path and are not duplicated. Work starts immediately and proceeds
+    /// in likely paging order (current, next, previous, then expanding outward), so
+    /// the first remote presses become cache-hot before distant slides. Small
+    /// bounded batches avoid creating a long, cancellation-insensitive limiter
+    /// queue when a curated set is replaced.
+    func warmHeroPreviews() async {
+        var targets: [HeroPreviewWarmTarget] = []
+        let prefersOnlineArtwork = artworkPolicy.heroPolicy.prefersOnlineArtwork
+        let orderedIndices = HeroPreviewWarmOrder.indices(count: items.count, centeredAt: index)
+        for itemIndex in orderedIndices {
+            guard !Task.isCancelled else { return }
+            let item = items[itemIndex]
+            let source = HomeCarouselArtworkSource(item: item, policy: artworkPolicy.heroPolicy)
+            guard source.canWarm else { continue }
+            targets.append(
+                HeroPreviewWarmTarget(
+                    candidates: source.references,
+                    asyncFallbackURL: source.asyncFallbackURL
+                )
+            )
+        }
+
+        #if canImport(UIKit)
+        let uncached = targets.filter { target in
+            prefersOnlineArtwork || !HeroBackdropArtworkPolicy.hasUsableCachedArtwork(for: target.candidates)
+        }
+        let batchSize = 4
+        var fallbackTargets: [HeroPreviewWarmTarget] = []
+        var batchStart = 0
+        while batchStart < uncached.count {
+            guard !Task.isCancelled else { return }
+            let batchEnd = min(batchStart + batchSize, uncached.count)
+            let failures = await withTaskGroup(
+                of: HeroPreviewWarmTarget?.self,
+                returning: [HeroPreviewWarmTarget].self
+            ) { group in
+                for target in uncached[batchStart..<batchEnd] {
+                    group.addTask(priority: .utility) {
+                        guard !Task.isCancelled else { return nil }
+                        var candidates = target.candidates
+                        if prefersOnlineArtwork, let resolver = target.asyncFallbackURL,
+                           let online = await resolver() {
+                            candidates = [.remote(online)] + candidates.filter { $0 != .remote(online) }
+                        }
+                        guard !Task.isCancelled else { return nil }
+                        let warmCandidates = candidates
+                        let usable = await ArtworkSession.warmLimiter.run {
+                            guard !Task.isCancelled else { return false }
+                            return await HeroBackdropArtworkPolicy.warmFirstUsablePreview(
+                                for: warmCandidates
+                            )
+                        }
+                        return usable || prefersOnlineArtwork ? nil : target
+                    }
+                }
+                var failures: [HeroPreviewWarmTarget] = []
+                for await failure in group {
+                    if let failure { failures.append(failure) }
+                }
+                return failures
+            }
+            fallbackTargets.append(contentsOf: failures)
+            batchStart = batchEnd
+        }
+
+        // Missing/failed library candidates reach this phase. Resolve their router
+        // fallbacks without holding an artwork-network permit.
+        batchStart = 0
+        while batchStart < fallbackTargets.count {
+            guard !Task.isCancelled else { return }
+            let batchEnd = min(batchStart + batchSize, fallbackTargets.count)
+            let resolvedFallbacks = await withTaskGroup(
+                of: URL?.self,
+                returning: [URL].self
+            ) { group in
+                for target in fallbackTargets[batchStart..<batchEnd] {
+                    group.addTask(priority: .utility) {
+                        guard !Task.isCancelled,
+                              let resolver = target.asyncFallbackURL,
+                              let url = await resolver(),
+                              !Task.isCancelled,
+                              !target.candidates.contains(.remote(url))
+                        else {
+                            return nil
+                        }
+                        return url
+                    }
+                }
+                var resolved: [URL] = []
+                for await fallback in group {
+                    if let fallback { resolved.append(fallback) }
+                }
+                return resolved
+            }
+
+            await withTaskGroup(of: Void.self) { group in
+                for fallback in resolvedFallbacks {
+                    group.addTask(priority: .utility) {
+                        guard !Task.isCancelled else { return }
+                        await ArtworkSession.warmLimiter.run {
+                            guard !Task.isCancelled else { return }
+                            _ = await HeroBackdropArtworkPolicy.warmFirstUsablePreview(
+                                for: [.remote(fallback)]
+                            )
+                        }
+                    }
+                }
+            }
+            batchStart = batchEnd
+        }
+        #endif
+    }
+
+    /// Prepares provider-supplied logos in the same current/next/previous order as
+    /// backdrop previews. Two-at-a-time warming stays lightweight and avoids
+    /// launching external metadata searches for slides that have no provider logo;
+    /// those retain the immediate text title and resolve their optional fallback on
+    /// demand without ever becoming visually blank.
+    func warmHeroLogos() async {
+        try? await Task.sleep(nanoseconds: 350_000_000)
+        guard !Task.isCancelled else { return }
+
+        var seen = Set<String>()
+        let orderedReferences = HeroPreviewWarmOrder.indices(count: items.count, centeredAt: index)
+            .flatMap { items[$0].artworkReferences(for: .logo) }
+            .filter { seen.insert($0.privacySafeIdentity).inserted }
+        let batchSize = 2
+        var batchStart = 0
+        while batchStart < orderedReferences.count {
+            guard !Task.isCancelled else { return }
+            let batchEnd = min(batchStart + batchSize, orderedReferences.count)
+            await withTaskGroup(of: Void.self) { group in
+                for reference in orderedReferences[batchStart..<batchEnd] {
+                    group.addTask(priority: .utility) {
+                        guard !Task.isCancelled else { return }
+                        await ArtworkSession.warmLimiter.run {
+                            guard !Task.isCancelled else { return }
+                            await HeroLogoPreloader.warm(references: [reference])
+                        }
+                    }
+                }
+            }
+            batchStart = batchEnd
+        }
+    }
+
+    /// Warms a policy-selected URL without retaining it as a first-paint candidate.
+    /// Router and decoded-image caches own reuse; both preserve source policy.
+    @MainActor
+    func resolveArtworkURL(for item: MediaItem) async -> URL? {
+        await HomeCarouselArtworkSource(item: item, policy: artworkPolicy.heroPolicy).warmURL()
+    }
+
+    // MARK: - External-art fallbacks (mirror DetailHeroView)
+
+    func backdropFallback(for item: MediaItem) -> (@Sendable () async -> URL?)? {
+        HomeHeroArtwork.backdropFallback(for: item, language: artworkPolicy.artworkLanguage)
+    }
+
+    func logoFallback(for item: MediaItem) -> HeroLogoFallback? {
+        HomeHeroArtwork.logoFallback(for: item)
+    }
+
+    struct HeroPreviewWarmTarget: Sendable {
+        let candidates: [ArtworkReference]
+        let asyncFallbackURL: (@Sendable () async -> URL?)?
+    }
+}
+
+struct HomeCarouselArtworkSource: Sendable {
+    let references: [ArtworkReference]
+    let asyncFallbackURL: (@Sendable () async -> URL?)?
+    private let prefersOnlineArtwork: Bool
+
+    init(
+        item: MediaItem, policy: ArtworkPresentationPolicy,
+        resolveOnline: (@Sendable (MediaItem) async -> URL?)? = nil
+    ) {
+        references = HomeHeroArtwork.backdropReferences(for: item, policy: policy.heroPolicy)
+        prefersOnlineArtwork = policy.heroPolicy.prefersOnlineArtwork
+        if let resolveOnline {
+            asyncFallbackURL = { await resolveOnline(item) }
+        } else {
+            asyncFallbackURL = HomeHeroArtwork.backdropFallback(for: item, language: policy.artworkLanguage)
+        }
+    }
+
+    var canWarm: Bool { !references.isEmpty || asyncFallbackURL != nil }
+
+    func warmURL() async -> URL? {
+        guard !Task.isCancelled else { return nil }
+        if !prefersOnlineArtwork, let first = references.first {
+            if case .remote(let url) = first { return url }
+            return nil
+        }
+        let online = await asyncFallbackURL?()
+        guard !Task.isCancelled else { return nil }
+        if let online { return online }
+        if let first = references.first, case .remote(let url) = first { return url }
+        return nil
+    }
+}
+#endif

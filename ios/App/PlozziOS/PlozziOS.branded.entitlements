@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!--
+  Keep side-by-side builds isolated from canonical iCloud, Push, Associated
+  Domains and the widget App Group. See docs/per-branch-builds.md.
+-->
+<dict>
+</dict>
+</plist>

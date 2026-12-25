@@ -4,12 +4,12 @@ on:
   workflow_call:
     inputs:
       version:
-        description: "Unified version passed from parent workflow (e.g. 0.16.147)"
+        description: "Unified version passed from parent workflow (e.g. 0.16.148)"
         required: false
         type: string
         default: ""
       tag_name:
-        description: "Unified GitHub release tag passed from parent workflow (e.g. v0.16.147)"
+        description: "Unified GitHub release tag passed from parent workflow (e.g. v0.16.148)"
         required: false
         type: string
         default: ""
@@ -19,16 +19,6 @@ on:
         type: string
         default: ""
   workflow_dispatch:
-  push:
-    branches: [ main ]
-    paths:
-      - 'ios/**'
-      - '.github/workflows/ios_build.yaml'
-  pull_request:
-    branches: [ main ]
-    paths:
-      - 'ios/**'
-      - '.github/workflows/ios_build.yaml'
 
 permissions:
   contents: write
@@ -37,68 +27,79 @@ jobs:
   build-ios:
     name: Build Unsigned iOS IPA
     runs-on: macos-15
-    timeout-minutes: 35
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Select Xcode 16.4 (Swift 6.1) if available
+        run: |
+          if [ -d "/Applications/Xcode_16.4.app" ]; then
+            sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
+          fi
+          xcodebuild -version
+          swift --version
+
       - name: Install XcodeGen
         run: brew install xcodegen
 
-      - name: Inject GoogleService-Info.plist from GitHub Secret
+      - name: Inject Secrets.local.xcconfig from GitHub Secrets
         env:
-          GOOGLE_SERVICE_INFO_PLIST_CONTENT: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST }}
-        shell: bash
-        run: |
-          if [ -n "$GOOGLE_SERVICE_INFO_PLIST_CONTENT" ]; then
-            printf "%s\n" "$GOOGLE_SERVICE_INFO_PLIST_CONTENT" > ios/KryptonPlayer/GoogleService-Info.plist
-            echo "Injected GoogleService-Info.plist for build."
-          else
-            echo "GOOGLE_SERVICE_INFO_PLIST secret not configured; building without Firebase config."
-          fi
-
-      - name: Inject Secrets.plist from GitHub Secrets
-        env:
-          ARCH_API_URL: ${{ secrets.ARCH_API_URL }}
-          ARCH_CLIENT_KEY: ${{ secrets.ARCH_CLIENT_KEY }}
-          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
-          FANART_API_KEY: ${{ secrets.FANART_API_KEY }}
+          OMDB_API_KEY: ${{ secrets.OMDB_API_KEY }}
           OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
-          DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
-          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
-          API_ID: ${{ secrets.API_ID }}
-          API_HASH: ${{ secrets.API_HASH }}
+          TMDB_BEARER_TOKEN: ${{ secrets.TMDB_BEARER_TOKEN }}
+          TMDB_PROXY_BASE_URL: ${{ secrets.TMDB_PROXY_BASE_URL }}
+          TVDB_API_KEY: ${{ secrets.TVDB_API_KEY }}
+          TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
+          WETRAKR_CLIENT_ID: ${{ secrets.WETRAKR_CLIENT_ID }}
+          MDBLIST_DEVICE_CLIENT_ID: ${{ secrets.MDBLIST_DEVICE_CLIENT_ID }}
+          MDBLIST_PKCE_CLIENT_ID: ${{ secrets.MDBLIST_PKCE_CLIENT_ID }}
+          MAL_CLIENT_ID: ${{ secrets.MAL_CLIENT_ID }}
+          SIMKL_CLIENT_ID: ${{ secrets.SIMKL_CLIENT_ID }}
+          ANILIST_CLIENT_ID: ${{ secrets.ANILIST_CLIENT_ID }}
+          ANILIST_CLIENT_SECRET: ${{ secrets.ANILIST_CLIENT_SECRET }}
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_SHARED_SECRET: ${{ secrets.LASTFM_SHARED_SECRET }}
         shell: bash
         run: |
           python3 - <<'PY'
-          import os, plistlib
-          keys = [
-              "ARCH_API_URL",
-              "ARCH_CLIENT_KEY",
-              "TMDB_API_KEY",
-              "FANART_API_KEY",
-              "OPENSUBTITLES_API_KEY",
-              "DISCORD_CLIENT_ID",
-              "SENTRY_DSN",
-              "API_ID",
-              "API_HASH",
-          ]
-          payload = {k: os.environ.get(k, "").strip() for k in keys if os.environ.get(k, "").strip()}
-          out = "ios/KryptonPlayer/Secrets.plist"
-          with open(out, "wb") as f:
-              plistlib.dump(payload, f, fmt=plistlib.FMT_XML)
-          print(f"Generated {out} with {len(payload)} configured keys.")
+          import os, re, sys
+          from pathlib import Path
+
+          base_xcconfig = Path("ios/Config/Secrets.xcconfig").read_text(encoding="utf-8")
+          allowed_keys = re.findall(r"^([A-Z0-9_]+)\s*=", base_xcconfig, flags=re.MULTILINE)
+
+          lines = []
+          configured = []
+          for key in allowed_keys:
+              raw = os.environ.get(key, "").strip()
+              if not raw:
+                  continue
+              if "\n" in raw or "\r" in raw:
+                  sys.exit(f"Invalid multiline secret value for {key}")
+              # Escape `//` so xcconfig does not truncate URL values as comments.
+              escaped = raw.replace("//", "/$()/")
+              lines.append(f"{key} = {escaped}")
+              configured.append(key)
+
+          out = Path("ios/Config/Secrets.local.xcconfig")
+          out.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+          print(f"Generated {out} with {len(configured)} configured keys.")
           PY
 
-      - name: Generate Xcode project
+      - name: Generate Xcode project and restore Package.resolved
         working-directory: ios
-        run: xcodegen generate
+        run: |
+          xcodegen generate
+          mkdir -p KryptonPlayer.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
+          cp Package.resolved KryptonPlayer.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 
       - name: Build unsigned Release app (iOS device)
         working-directory: ios
         env:
           UNIFIED_VERSION: ${{ inputs.version || '' }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
         run: |
           EXTRA_ARGS=()
           if [ -n "$UNIFIED_VERSION" ]; then
@@ -109,6 +110,9 @@ jobs:
               BUILD_NUM="${CLEAN_VER##*.}"
               EXTRA_ARGS+=("CURRENT_PROJECT_VERSION=${BUILD_NUM}")
             fi
+          fi
+          if [ -n "$SENTRY_DSN" ]; then
+            EXTRA_ARGS+=("PLOZZ_SENTRY_DSN=${SENTRY_DSN}")
           fi
           xcodebuild \
             -project KryptonPlayer.xcodeproj \
@@ -134,9 +138,9 @@ jobs:
           shasum -a 256 KryptonPlayer-ios-unsigned.ipa > KryptonPlayer-ios.sha256
           ls -lh
 
-      - name: Remove injected secret plists
+      - name: Remove injected Secrets.local.xcconfig
         if: always()
-        run: rm -f ios/KryptonPlayer/GoogleService-Info.plist ios/KryptonPlayer/Secrets.plist
+        run: rm -f ios/Config/Secrets.local.xcconfig
 
       - name: Attach iOS IPA Directly to Unified Release
         if: inputs.release_id != ''

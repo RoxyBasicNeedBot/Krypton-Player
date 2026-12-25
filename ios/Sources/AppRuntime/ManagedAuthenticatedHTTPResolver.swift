@@ -1,0 +1,3 @@
+import MediaTransportCore
+
+public typealias ManagedAuthenticatedHTTPResolver = MediaTransportCore.ManagedAuthenticatedHTTPResolver
