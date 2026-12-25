@@ -479,7 +479,7 @@ License    : GNU Affero General Public License v3.0
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **26** | **13** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 25, 2026 • 20:06 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 25, 2026 • 21:18 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -490,11 +490,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`499fa24`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/499fa247d1528d6aff288525e9be52bb3251ddfc) | feat(windows,ci): fix monochrome Krypton logo, add 3-step onboarding,... | `@RoxyBasicNeedBot` | Dec 25, 2026 |
+| [`7dd9ffe`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/7dd9ffe0eaeb1c8e9831eede3065f56deb64bfd4) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 25, 2026 |
 | [`3268a5b`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/3268a5bb0656476744e21cdda5ba320ed54c58d3) | feat(windows,ci): add Sentry crash reporting, rebrand L-MPV, fix Defa... | `@RoxyBasicNeedBot` | Dec 25, 2026 |
 | [`427bb8c`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/427bb8c41cfad68edc7f422cf1caca940987e273) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 25, 2026 |
 | [`41c3e87`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/41c3e876c26349a7c121b5adf81f234dc286a3bc) | feat(ios,windows,android): token-based Telegram Cloud on iOS, rebrand... | `@RoxyBasicNeedBot` | Dec 25, 2026 |
-| [`f39442d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/f39442d68378e7c05a5b056829032e87cc0d77cd) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 25, 2026 |
-| [`8bfdc81`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8bfdc815fb8463d17d7129ebffc2e2231d25a009) | feat(ios): add onboarding Skip, Local Home files/folders, TDLib Teleg... | `@RoxyBasicNeedBot` | Dec 25, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
@@ -508,7 +508,7 @@ License    : GNU Affero General Public License v3.0
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>163 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>164 commits</sub></td>
     <td align="center" width="120"><a href="https://github.com/Zwitter01"><img src="https://avatars.githubusercontent.com/u/190810210?v=4&s=96" width="56" height="56" alt="Zwitter01" /><br /><sub><b>@Zwitter01</b></sub></a><br /><sub>1 commits</sub></td>
   </tr>
 </table>
