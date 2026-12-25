@@ -479,7 +479,7 @@ License    : GNU Affero General Public License v3.0
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **26** | **13** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 25, 2026 • 03:54 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 25, 2026 • 05:06 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -490,11 +490,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`d0830a6`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/d0830a655c7f16e11753ff273898a7fc0f1f4529) | feat(ios): replace ios/ with rebranded Plozz fork, credit in README,... | `@RoxyBasicNeedBot` | Dec 25, 2026 |
+| [`abb7102`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/abb7102791fdae5ddfb514332cb4dade44c9786e) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 25, 2026 |
 | [`cd6cb3f`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/cd6cb3f4d5ceea38ca88139183dfb3e17481e675) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 24, 2026 |
 | [`ee1125a`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/ee1125a8641dcfe3191cd2bcf54044daf22c3fee) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 24, 2026 |
 | [`8f780df`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8f780dfad3db194ddf189938b73ecf3683bbaaaa) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 24, 2026 |
-| [`3f3a889`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/3f3a8895bfb164fdd2ff5fae2dd6d12e262e8e00) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 24, 2026 |
-| [`16f3369`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/16f336934ed02ab6892e3fe50a23e53476f57ec2) | feat(ios): full SwiftUI/MPVKit/TDLib parity, Secrets.plist injection,... | `@RoxyBasicNeedBot` | Dec 24, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
@@ -508,7 +508,7 @@ License    : GNU Affero General Public License v3.0
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>153 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>154 commits</sub></td>
     <td align="center" width="120"><a href="https://github.com/Zwitter01"><img src="https://avatars.githubusercontent.com/u/190810210?v=4&s=96" width="56" height="56" alt="Zwitter01" /><br /><sub><b>@Zwitter01</b></sub></a><br /><sub>1 commits</sub></td>
   </tr>
 </table>
