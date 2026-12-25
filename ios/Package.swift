@@ -298,6 +298,12 @@ let package = Package(
             exact: "9.27.0"
         ),
 
+        // Native TDLib XCFramework for Krypton Player Telegram Cloud streaming.
+        .package(
+            url: "https://github.com/Swiftgram/TDLibFramework.git",
+            exact: "1.8.71-96f502d3"
+        ),
+
         // SMBClient — pure-Swift, MIT SMB client over NWConnection. Declared here
         // for the isolated **MediaTransportSMB** adapter and ProviderShare's
         // pre-save discovery/share enumeration. Browsing and scanning consume the
@@ -1129,6 +1135,7 @@ let package = Package(
                 "MALService",
                 "FeatureSyncSetup",
                 "FeatureSyncCloud",
+                .product(name: "TDLibFramework", package: "TDLibFramework"),
             ]
         ),
     ],

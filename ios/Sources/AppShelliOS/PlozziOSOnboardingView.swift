@@ -13,15 +13,17 @@ struct PlozziOSOnboardingView: View {
     @State private var addProvider: OnboardingProvider?
     @State private var showReceive = false
     @State private var showAddShare = false
+    @State private var showTelegram = false
 
     var body: some View {
         ZStack {
             AppBackground(palette: palette)
             GeometryReader { geo in
                 ScrollView {
-                    VStack(spacing: 32) {
-                        Spacer(minLength: geo.size.height * (AppReleaseChannel.current.isBeta ? 0.02 : 0.08))
+                    VStack(spacing: 28) {
+                        Spacer(minLength: geo.size.height * (AppReleaseChannel.current.isBeta ? 0.02 : 0.06))
                         header
+                        telegramAndSkipSection
                         providerList
                         receiveButton
                         Spacer(minLength: 32)
@@ -41,6 +43,33 @@ struct PlozziOSOnboardingView: View {
         }
         .plozzFullScreenCover(isPresented: $showAddShare) {
             PlozziOSUnifiedAddShareView(appModel: appModel)
+        }
+        .plozzFullScreenCover(isPresented: $showTelegram) {
+            TelegramCloudView()
+        }
+    }
+
+    private var telegramAndSkipSection: some View {
+        VStack(spacing: 12) {
+            Button {
+                showTelegram = true
+            } label: {
+                Label("Open Telegram Cloud", systemImage: "paperplane.fill")
+                    .plozzPageActionLabel()
+            }
+            .plozzPageActionButton()
+            .controlSize(.large)
+            .tint(palette.accent)
+
+            Button {
+                _ = appModel.skipToLocalHome()
+            } label: {
+                Label("Skip · Open Local Files", systemImage: "folder.fill")
+                    .plozzPageActionLabel()
+            }
+            .plozzPageActionButton(role: .secondary)
+            .controlSize(.large)
+            .accessibilityIdentifier("onboarding-skip-local")
         }
     }
 

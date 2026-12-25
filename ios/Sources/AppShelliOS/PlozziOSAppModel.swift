@@ -1288,6 +1288,17 @@ final class PlozziOSAppModel {
         return appAdmission.enterStandalonePlayback(isAvailable: Self.isStandalonePlaybackAvailable)
     }
 
+    /// Skip server setup and enter the local Home screen (Files/Folders + Telegram Cloud).
+    @discardableResult
+    func skipToLocalHome() -> Bool {
+        guard Self.isStandalonePlaybackAvailable else { return false }
+        pendingFirstRunStep = nil
+        if !profiles.firstRunProfileSetupComplete {
+            profiles.markFirstRunProfileSetupComplete()
+        }
+        return appAdmission.recordStandaloneChoice(isAvailable: Self.isStandalonePlaybackAvailable)
+    }
+
     var crashReportContext: CrashReportContext {
         let info = Bundle.main.infoDictionary
         let version = info?["CFBundleShortVersionString"] as? String ?? "Unknown"

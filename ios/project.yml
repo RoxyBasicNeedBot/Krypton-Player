@@ -72,6 +72,8 @@ targets:
         CFBundleDisplayName: Krypton Player
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
         ITSAppUsesNonExemptEncryption: false
         PlozzSentryDSN: "$(PLOZZ_SENTRY_DSN)"
         PlozzReleaseChannel: "$(PLOZZ_RELEASE_CHANNEL)"
@@ -145,6 +147,12 @@ targets:
         OMDBAPIKey: "$(OMDB_API_KEY)"
         TMDBBearerToken: "$(TMDB_BEARER_TOKEN)"
         TMDBProxyBaseURL: "$(TMDB_PROXY_BASE_URL)"
+        TMDBAPIKey: "$(TMDB_API_KEY)"
+        FanartAPIKey: "$(FANART_API_KEY)"
+        ArchAPIURL: "$(ARCH_API_URL)"
+        ArchClientKey: "$(ARCH_CLIENT_KEY)"
+        TelegramAPIID: "$(TELEGRAM_API_ID)"
+        TelegramAPIHash: "$(TELEGRAM_API_HASH)"
         TVDBAPIKey: "$(TVDB_API_KEY)"
         OpenSubtitlesAPIKey: "$(OPENSUBTITLES_API_KEY)"
         LastFmAPIKey: "$(LASTFM_API_KEY)"

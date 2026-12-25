@@ -1551,17 +1551,27 @@ struct PlozziOSTabShell: View {
         self.mediaLinkIsCurrent = mediaLinkIsCurrent
         self.onNotificationPresentationDismissed = onNotificationPresentationDismissed
         self.systemColorScheme = systemColorScheme
-        let visible = Self.configuredDestinations(appModel: appModel)
+        let visible: [PlozziOSDestination] = {
+            var base = Self.configuredDestinations(appModel: appModel)
+            if appModel.accountsProviders.accounts.isEmpty, !base.contains(.home) {
+                base.insert(.home, at: 0)
+            }
+            return base
+        }()
         let initial: PlozziOSDestination
-        initial = AppAdmissionNavigation.initialSelection(
-            current: .home,
-            visible: visible,
-            liveTV: .liveTV,
-            fallback: .settings,
-            admission: appModel.admissionContext,
-            hasPendingLiveTVEntry: appModel.pendingStandaloneLiveTVEntry,
-            prefersLiveTV: Self.navigationAvailability(appModel: appModel).prefersLiveTV
-        )
+        if !appModel.pendingStandaloneLiveTVEntry && appModel.accountsProviders.accounts.isEmpty {
+            initial = .home
+        } else {
+            initial = AppAdmissionNavigation.initialSelection(
+                current: .home,
+                visible: visible,
+                liveTV: .liveTV,
+                fallback: .settings,
+                admission: appModel.admissionContext,
+                hasPendingLiveTVEntry: appModel.pendingStandaloneLiveTVEntry,
+                prefersLiveTV: Self.navigationAvailability(appModel: appModel).prefersLiveTV
+            )
+        }
         _selectedDestination = State(initialValue: initial)
         _lastContentDestination = State(initialValue: initial)
     }
@@ -1641,6 +1651,9 @@ struct PlozziOSTabShell: View {
 
     private var tabDestinations: [PlozziOSDestination] {
         var configured = Self.configuredDestinations(appModel: appModel)
+        if appModel.accountsProviders.accounts.isEmpty, !configured.contains(.home) {
+            configured.insert(.home, at: 0)
+        }
         if retainsExplicitHomeEntry, !configured.contains(.home) {
             configured.insert(.home, at: 0)
         }
@@ -1769,33 +1782,40 @@ struct PlozziOSTabShell: View {
                 PlozziOSMusicDestination(appModel: appModel, music: music, onShowSettings: showSettings)
             }
         case .home:
-            PlozziOSDestinationView(
-                destination: .home,
-                appModel: appModel,
-                sharedHomeViewModel: sharedHomeViewModel,
-                onAddServer: onAddServer,
-                onShowSettings: showSettings
-            )
-            .environment(
-                \.plozziOSHomeIsFrontmost,
-                effectiveSelectedDestination == .home && !isShowingMorePage && !showingSettings
-            )
-            .environment(\.openWatchlist, {
-                retainsExplicitWatchlistEntry = true
-                openDestination(.watchlist)
-            })
-            .plozziOSLibraryDestination(appModel: appModel)
-            .plozziOSItemNavigation(
-                appModel: appModel, registersScreenshotRouting: true,
-                acceptsCatalogNavigation: effectiveSelectedDestination == .home && !isShowingMorePage
-                    && !showingSettings && !appModel.isSettingsPresented
-            )
-            .toolbarBackground(.hidden, for: .navigationBar)
-            .background { AppBackground(palette: palette) }
-            .modifier(PlozziOSHomeTabBackground(
-                isActive: effectiveSelectedDestination == .home && !isShowingMorePage,
-                sidebar: sidebarGeometry
-            ))
+            if appModel.accountsProviders.accounts.isEmpty {
+                KryptonLocalHomeView(
+                    onAddServer: onAddServer,
+                    onShowSettings: showSettings
+                )
+            } else {
+                PlozziOSDestinationView(
+                    destination: .home,
+                    appModel: appModel,
+                    sharedHomeViewModel: sharedHomeViewModel,
+                    onAddServer: onAddServer,
+                    onShowSettings: showSettings
+                )
+                .environment(
+                    \.plozziOSHomeIsFrontmost,
+                    effectiveSelectedDestination == .home && !isShowingMorePage && !showingSettings
+                )
+                .environment(\.openWatchlist, {
+                    retainsExplicitWatchlistEntry = true
+                    openDestination(.watchlist)
+                })
+                .plozziOSLibraryDestination(appModel: appModel)
+                .plozziOSItemNavigation(
+                    appModel: appModel, registersScreenshotRouting: true,
+                    acceptsCatalogNavigation: effectiveSelectedDestination == .home && !isShowingMorePage
+                        && !showingSettings && !appModel.isSettingsPresented
+                )
+                .toolbarBackground(.hidden, for: .navigationBar)
+                .background { AppBackground(palette: palette) }
+                .modifier(PlozziOSHomeTabBackground(
+                    isActive: effectiveSelectedDestination == .home && !isShowingMorePage,
+                    sidebar: sidebarGeometry
+                ))
+            }
         case .watchlist:
             PlozziOSDestinationView(
                 destination: .watchlist,

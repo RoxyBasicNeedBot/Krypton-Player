@@ -13,16 +13,17 @@ public struct OnboardingBrandMark: View {
     }
 
     public var body: some View {
-        let variant = palette.isLight ? "Cobalt" : "Pastel"
-        Group {
-            if brand == .classic {
-                Image("PlozzLogo").renderingMode(.original).resizable().interpolation(.none).scaledToFit()
-            } else {
-                let name = brand == .standard ? "BrandWordmark" : "BrandTvNeutral"
-                Image(name + variant, bundle: modernAssets).renderingMode(.original).resizable().scaledToFit()
-            }
+        VStack(spacing: 10) {
+            Image(systemName: "play.circle.fill")
+                .font(.system(size: 46, weight: .semibold))
+                .foregroundStyle(palette.primaryText)
+            Text(verbatim: "Krypton Player")
+                .font(.system(size: 28, weight: .bold, design: .rounded))
+                .tracking(-0.5)
+                .foregroundStyle(palette.primaryText)
         }
-        .accessibilityLabel(Text(verbatim: "Plozz"))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "Krypton Player"))
     }
 }
 #endif

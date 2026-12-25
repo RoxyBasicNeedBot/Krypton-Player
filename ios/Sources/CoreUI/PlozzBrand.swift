@@ -110,16 +110,21 @@ public struct PlozzBrandArtwork: View {
 }
 
 package struct PlozzSetupWordmark: View {
+    @Environment(\.themePalette) private var palette
     package init() {}
 
     package var body: some View {
-        PlozzBrandArtwork(.wordmark)
-            #if os(tvOS)
-            .frame(width: 224, height: 112)
-            #else
-            .frame(height: 38)
-            #endif
-            .accessibilityLabel(Text(verbatim: "Plozz"))
+        HStack(spacing: 10) {
+            Image(systemName: "play.circle.fill")
+                .font(.system(size: 30, weight: .semibold))
+                .foregroundStyle(palette.primaryText)
+            Text(verbatim: "Krypton Player")
+                .font(.system(size: 28, weight: .bold, design: .rounded))
+                .tracking(-0.5)
+                .foregroundStyle(palette.primaryText)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "Krypton Player"))
     }
 }
 
