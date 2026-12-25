@@ -651,13 +651,21 @@ jobs:
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     steps:
-      - name: Download temporary iOS bundles artifact
+      - name: Download temporary iOS bundles artifacts
         uses: actions/download-artifact@v4
         with:
-          name: KryptonPlayer-iOS-Bundles
+          pattern: KryptonPlayer-iOS-*
+          merge-multiple: true
           path: ios-dist
 
-      - name: Upload iOS Bundles to Unified Release & Purge Actions Artifact
+      - name: Compute iOS SHA-256 checksums
+        working-directory: ios-dist
+        run: |
+          ls -lh
+          shasum -a 256 KryptonPlayer-ios-unsigned.ipa KryptonPlayer-iOS-Simulator.zip > KryptonPlayer-ios.sha256 2>/dev/null || sha256sum KryptonPlayer-ios-unsigned.ipa KryptonPlayer-iOS-Simulator.zip > KryptonPlayer-ios.sha256
+          cat KryptonPlayer-ios.sha256
+
+      - name: Upload iOS Bundles to Unified Release & Purge Actions Artifacts
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -710,13 +718,13 @@ jobs:
                           raise RuntimeError(f"Failed uploading {name}: HTTP {exc.code} {body}") from exc
                       time.sleep(attempt * 3)
 
-          # Delete the temporary handoff artifact so 0 bytes remain in Actions artifact storage.
+          # Delete temporary handoff artifacts so 0 bytes remain in Actions artifact storage.
           art_url = f"https://api.github.com/repos/{repo}/actions/runs/{run_id}/artifacts?per_page=100"
           art_req = urllib.request.Request(art_url, headers=headers_json)
           with urllib.request.urlopen(art_req, timeout=60) as resp:
               artifacts = json.loads(resp.read().decode("utf-8")).get("artifacts", [])
           for art in artifacts:
-              if art.get("name") == "KryptonPlayer-iOS-Bundles":
+              if art.get("name", "").startswith("KryptonPlayer-iOS-"):
                   del_url = f"https://api.github.com/repos/{repo}/actions/artifacts/{art['id']}"
                   del_req = urllib.request.Request(del_url, headers=headers_json, method="DELETE")
                   with urllib.request.urlopen(del_req, timeout=60) as resp:
