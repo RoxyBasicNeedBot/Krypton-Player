@@ -20,6 +20,8 @@ public struct OnboardingBrandMark: View {
             Text(verbatim: "Krypton Player")
                 .font(.system(size: 28, weight: .bold, design: .rounded))
                 .tracking(-0.5)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
                 .foregroundStyle(palette.primaryText)
         }
         .accessibilityElement(children: .ignore)

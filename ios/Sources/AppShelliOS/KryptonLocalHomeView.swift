@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 /// dedicated Telegram Cloud paper-plane button, local storage folders & videos.
 struct KryptonLocalHomeView: View {
     @StateObject private var mediaStore = KryptonLocalMediaStore.shared
-    @ObservedObject private var telegram = TDLibClient.shared
+    @ObservedObject private var telegramService = KryptonTelegramService.shared
 
     let onAddServer: () -> Void
     let onShowSettings: () -> Void
@@ -19,7 +19,7 @@ struct KryptonLocalHomeView: View {
 
     var body: some View {
         ZStack {
-            Color(red: 0.02, green: 0.02, blue: 0.03).ignoresSafeArea()
+            Color.black.ignoresSafeArea()
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     headerBar
@@ -102,7 +102,7 @@ struct KryptonLocalHomeView: View {
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(.white)
                         .frame(width: 40, height: 40)
-                    if telegram.authState == .ready {
+                    if telegramService.isLinked {
                         Circle()
                             .fill(Color.white)
                             .frame(width: 9, height: 9)
@@ -155,7 +155,9 @@ struct KryptonLocalHomeView: View {
                         Text("Telegram Cloud")
                             .font(.headline)
                             .foregroundStyle(.white)
-                        Text(telegram.authState == .ready ? "Connected · Tap to stream" : "Stream directly from your chats & channels")
+                        Text(telegramService.isLinked
+                             ? "\(telegramService.cloudVideos.count) cloud · \(telegramService.channels.count) channels"
+                             : "Link with token from @kryptonplayerbot")
                             .font(.caption)
                             .foregroundStyle(.white.opacity(0.6))
                     }
@@ -350,7 +352,7 @@ struct KryptonLocalFolderDetailView: View {
 
     var body: some View {
         ZStack {
-            Color(red: 0.02, green: 0.02, blue: 0.03).ignoresSafeArea()
+            Color.black.ignoresSafeArea()
             List {
                 if items.isEmpty {
                     Text("No supported media files in this folder.")

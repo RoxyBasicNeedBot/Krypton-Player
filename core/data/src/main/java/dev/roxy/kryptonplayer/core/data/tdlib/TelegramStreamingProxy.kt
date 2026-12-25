@@ -43,6 +43,7 @@ class TelegramStreamingProxy @Inject constructor(
         val token: String,
         val originalUri: Uri,
         val headers: Map<String, String>,
+        val isolated: Boolean = false,
         val probeLock: Any = Any(),
         @Volatile var sessionId: String = "none",
         @Volatile var cachedProbe: SmartTelegramStreamResolver.ProbedSource? = null,
@@ -91,17 +92,23 @@ class TelegramStreamingProxy @Inject constructor(
             raw.contains("scdn.st")
     }
 
-    fun registerUri(uri: Uri, headers: Map<String, String> = emptyMap()): String {
+    fun registerUri(
+        uri: Uri,
+        headers: Map<String, String> = emptyMap(),
+        isolated: Boolean = false,
+    ): String {
         if (!shouldProxy(uri)) {
             return uri.toString()
         }
         val port = ensureStarted()
         val activeSession = tdlibManager.getActiveSessionId()
         val uriKey = "${activeSession}|${uri}|${headers.entries.sortedBy { it.key }.joinToString()}"
-        val existingToken = tokenByUriKey[uriKey]
-        if (existingToken != null && entriesByToken.containsKey(existingToken)) {
-            val fileName = extractSafeName(uri)
-            return "http://127.0.0.1:$port/stream/$existingToken/$fileName"
+        if (!isolated) {
+            val existingToken = tokenByUriKey[uriKey]
+            if (existingToken != null && entriesByToken.containsKey(existingToken)) {
+                val fileName = extractSafeName(uri)
+                return "http://127.0.0.1:$port/stream/$existingToken/$fileName"
+            }
         }
 
         val token = generateToken()
@@ -109,10 +116,13 @@ class TelegramStreamingProxy @Inject constructor(
             token = token,
             originalUri = uri,
             headers = headers,
+            isolated = isolated,
             sessionId = activeSession,
         )
         entriesByToken[token] = entry
-        tokenByUriKey[uriKey] = token
+        if (!isolated) {
+            tokenByUriKey[uriKey] = token
+        }
         val fileName = extractSafeName(uri)
         return "http://127.0.0.1:$port/stream/$token/$fileName"
     }
@@ -154,14 +164,19 @@ class TelegramStreamingProxy @Inject constructor(
         if (segments.size >= 2 && segments[0] == "stream") {
             val token = segments[1]
             val removed = entriesByToken.remove(token) ?: return
-            val uriKey = "${removed.sessionId}|${removed.originalUri}|${removed.headers.entries.sortedBy { it.key }.joinToString()}"
-            tokenByUriKey.remove(uriKey, token)
+            if (!removed.isolated) {
+                val uriKey = "${removed.sessionId}|${removed.originalUri}|${removed.headers.entries.sortedBy { it.key }.joinToString()}"
+                tokenByUriKey.remove(uriKey, token)
+            }
             removed.activeClosables.forEach { closable ->
                 runCatching { closable.close() }
             }
             removed.activeClosables.clear()
             removed.cachedProbe?.tdlibFileId?.let { fileId ->
-                tdlibManager.cancelStreamingDownload(fileId, 1500L)
+                val stillReferenced = entriesByToken.values.any { it.cachedProbe?.tdlibFileId == fileId }
+                if (!stillReferenced) {
+                    tdlibManager.cancelStreamingDownload(fileId, 1500L)
+                }
             }
         }
     }

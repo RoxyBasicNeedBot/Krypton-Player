@@ -26,6 +26,7 @@ object CrashBreadcrumbs {
         while (breadcrumbs.size > MAX_BREADCRUMBS) {
             breadcrumbs.poll()
         }
+        CrashReporter.log("[$category] $message")
     }
 
     fun recordClick(iconOrTarget: String, screen: String = "", extra: String = "") {

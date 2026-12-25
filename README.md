@@ -520,6 +520,7 @@ License    : GNU Affero General Public License v3.0
   Built on great open-source foundations:
   <a href="https://github.com/anilbeesetti/nextplayer"><b>Next Player</b></a>,
   <a href="https://github.com/brandomoore/Plozz"><b>Plozz</b></a> (iOS base, GPL-3.0),
+  <a href="https://github.com/Menely/L-MPV"><b>L-MPV</b></a> (Windows base, GPL-3.0),
   <a href="https://github.com/brandomoore/AetherEngine"><b>AetherEngine</b></a>,
   <a href="https://github.com/superuser404notfound/FFmpegBuild"><b>FFmpegBuild</b></a>,
   <a href="https://github.com/superuser404notfound/LibDovi"><b>LibDovi</b></a>,

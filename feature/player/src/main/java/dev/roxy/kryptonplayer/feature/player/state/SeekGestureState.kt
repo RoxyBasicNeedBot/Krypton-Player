@@ -1,5 +1,6 @@
 package dev.roxy.kryptonplayer.feature.player.state
 
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -34,6 +35,10 @@ class SeekGestureState(
     private val enableSeekGesture: Boolean = true,
     private val sensitivity: Float = 0.5f,
 ) {
+    private companion object {
+        const val SEEK_DISPATCH_THROTTLE_MS = 90L
+    }
+
     var isSeeking: Boolean by mutableStateOf(false)
         private set
 
@@ -44,25 +49,29 @@ class SeekGestureState(
         private set
 
     private var seekStartX = 0f
+    private var pendingSeekTargetMs: Long? = null
+    private var lastSeekDispatchElapsedMs: Long = 0L
 
     fun onSeek(value: Long) {
         val snap = player.state.value
         if (!isSeeking) {
             isSeeking = true
             seekStartPosition = snap.currentPositionMs
+            lastSeekDispatchElapsedMs = 0L
             player.setScrubbingMode(true)
         }
         val startPos = seekStartPosition ?: snap.currentPositionMs
         val dur = if (snap.durationMs > 0L) snap.durationMs else Long.MAX_VALUE
-        seekAmount = (value - startPos).coerceIn(
+        val clamped = value.coerceIn(0L, dur)
+        seekAmount = (clamped - startPos).coerceIn(
             minimumValue = 0L - startPos,
             maximumValue = dur - startPos,
         )
-        player.seekTo(value.coerceIn(0L, dur), isUserSeek = true)
+        dispatchSeekThrottled(clamped)
     }
 
     fun onSeekEnd() {
-        reset()
+        reset(flushPendingSeek = true)
     }
 
     fun onDragStart(offset: Offset) {
@@ -73,6 +82,7 @@ class SeekGestureState(
         isSeeking = true
         seekStartX = offset.x
         seekStartPosition = snap.currentPositionMs
+        lastSeekDispatchElapsedMs = 0L
         player.setScrubbingMode(true)
     }
 
@@ -83,20 +93,36 @@ class SeekGestureState(
         val dur = if (snap.durationMs > 0L) snap.durationMs else Long.MAX_VALUE
         if (snap.currentPositionMs >= dur && dragAmount > 0) return
 
-        val newPosition = startPos + ((change.position.x - seekStartX) * (sensitivity * 100)).toInt()
-        seekAmount = (newPosition - startPos).coerceIn(
+        val deltaMs = ((change.position.x - seekStartX) * (sensitivity * 100f)).toLong()
+        val clamped = (startPos + deltaMs).coerceIn(0L, dur)
+        seekAmount = (clamped - startPos).coerceIn(
             minimumValue = 0L - startPos,
             maximumValue = dur - startPos,
         )
-        player.seekTo(newPosition.coerceIn(0L, dur), isUserSeek = true)
+        dispatchSeekThrottled(clamped)
     }
 
     fun onDragEnd() {
-        reset()
+        reset(flushPendingSeek = true)
     }
 
-    private fun reset() {
+    private fun dispatchSeekThrottled(targetMs: Long) {
+        pendingSeekTargetMs = targetMs
+        val now = SystemClock.elapsedRealtime()
+        if (lastSeekDispatchElapsedMs == 0L || now - lastSeekDispatchElapsedMs >= SEEK_DISPATCH_THROTTLE_MS) {
+            lastSeekDispatchElapsedMs = now
+            player.seekTo(targetMs, isUserSeek = true)
+        }
+    }
+
+    private fun reset(flushPendingSeek: Boolean) {
+        val target = pendingSeekTargetMs
+        pendingSeekTargetMs = null
+        lastSeekDispatchElapsedMs = 0L
         player.setScrubbingMode(false)
+        if (flushPendingSeek && target != null) {
+            player.seekTo(target, isUserSeek = true)
+        }
         isSeeking = false
         seekStartPosition = null
         seekAmount = null

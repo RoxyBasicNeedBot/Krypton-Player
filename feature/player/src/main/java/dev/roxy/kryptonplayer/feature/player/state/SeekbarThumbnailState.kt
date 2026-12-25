@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -26,6 +28,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.Collections
 import java.util.WeakHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 @EntryPoint
 @InstallIn(SingletonComponent::class)
@@ -55,23 +58,33 @@ class SeekbarThumbnailState(
         }
     }
 
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private val maxCacheSizeBytes = 10 * 1024 * 1024
+    private val generation = AtomicLong(0L)
+    private val maxCacheSizeBytes = 6 * 1024 * 1024
+    // Never manually recycle evicted bitmaps: Compose/RenderThread may still hold a frame reference,
+    // which causes native Skia/HWUI crashes during rapid scrubbing. GC frees pixel buffers safely.
     private val cache = object : LruCache<Long, Bitmap>(maxCacheSizeBytes) {
-        override fun sizeOf(key: Long, value: Bitmap): Int = value.byteCount
-
-        override fun entryRemoved(evicted: Boolean, key: Long, oldValue: Bitmap, newValue: Bitmap?) {
-            if (evicted && oldValue != thumbnail && !oldValue.isRecycled) {
-                runCatching { oldValue.recycle() }
-            }
+        override fun sizeOf(key: Long, value: Bitmap): Int {
+            return if (value.isRecycled) 0 else value.byteCount
         }
     }
     private var retriever: MediaMetadataRetriever? = null
+    @Volatile
     private var currentUri: Uri? = null
     private val mutex = Mutex()
 
     var thumbnail by mutableStateOf<Bitmap?>(null)
         private set
+
+    private fun setThumbnailOnMain(bitmap: Bitmap?) {
+        val safeBitmap = bitmap?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            thumbnail = safeBitmap
+        } else {
+            mainHandler.post { thumbnail = safeBitmap }
+        }
+    }
 
     suspend fun setVideoUri(uri: Uri?) = withContext(Dispatchers.IO) {
         mutex.withLock {
@@ -99,9 +112,12 @@ class SeekbarThumbnailState(
     }
 
     suspend fun requestThumbnail(positionMs: Long) {
+        val requestGen = generation.get()
         val roundedSec = (positionMs / 1000L).coerceAtLeast(0L)
-        cache.get(roundedSec)?.let { cached ->
-            thumbnail = cached
+        cache.get(roundedSec)?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }?.let { cached ->
+            if (generation.get() == requestGen) {
+                setThumbnailOnMain(cached)
+            }
             return
         }
 
@@ -125,14 +141,18 @@ class SeekbarThumbnailState(
             }
         } ?: return
 
-        val scaled = scaleBitmap(extracted)
+        if (extracted.isRecycled || extracted.width <= 0 || extracted.height <= 0) return
+        if (generation.get() != requestGen) return
+
+        val scaled = scaleBitmap(extracted) ?: return
         cache.put(roundedSec, scaled)
-        withContext(Dispatchers.Main) {
-            thumbnail = scaled
+        if (generation.get() == requestGen) {
+            setThumbnailOnMain(scaled)
         }
     }
 
-    private fun scaleBitmap(frame: Bitmap): Bitmap {
+    private fun scaleBitmap(frame: Bitmap): Bitmap? {
+        if (frame.isRecycled || frame.width <= 0 || frame.height <= 0) return null
         if (frame.width <= 320 && frame.height <= 180) return frame
         val aspectRatio = frame.width.toFloat() / frame.height.toFloat().coerceAtLeast(1f)
         val (w, h) = if (aspectRatio >= 1f) {
@@ -140,25 +160,26 @@ class SeekbarThumbnailState(
         } else {
             (180 * aspectRatio).toInt().coerceAtLeast(1) to 180
         }
-        val scaled = Bitmap.createScaledBitmap(frame, w, h, true)
-        if (scaled != frame) frame.recycle()
-        return scaled
+        return runCatching { Bitmap.createScaledBitmap(frame, w, h, true) }.getOrNull()
     }
 
     fun clearCache() {
+        generation.incrementAndGet()
         cache.evictAll()
-        thumbnail = null
+        setThumbnailOnMain(null)
     }
 
     fun clearThumbnail() {
-        thumbnail = null
+        generation.incrementAndGet()
+        setThumbnailOnMain(null)
     }
 
     private fun releaseInternal() {
+        generation.incrementAndGet()
         val oldRetriever = retriever
         retriever = null
         cache.evictAll()
-        thumbnail = null
+        setThumbnailOnMain(null)
         currentUri = null
         if (oldRetriever != null) {
             scope.launch { runCatching { oldRetriever.release() } }

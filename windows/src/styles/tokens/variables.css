@@ -1,0 +1,354 @@
+/* ─── L-MPV Design System v2 ─────────────────────────── */
+/* Modern minimalist dark theme with glassmorphism */
+/* NO external fonts: system stack is instant and works offline.
+   Inter is picked up automatically if installed on Windows. */
+
+/* ─── CSS Variables (Design Tokens) ───────────────────── */
+@property --accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #7fc7ff;
+}
+
+:root {
+  color-scheme: dark;
+  transition: --accent 320ms cubic-bezier(0.4, 0.0, 0.2, 1.0);
+  /* Palette based on #7fc7ff */
+  --accent:          #7fc7ff;
+  --accent-rgb:      127, 199, 255;
+  --accent-gradient: linear-gradient(90deg, #7fc7ff, #7fc7ff);
+  --accent-hover:    #99d4ff;
+  --accent-dim:      #5ba8e6;
+  --accent-dark:     #3a7cb8;
+  --accent-text:     #7fc7ff;
+  --on-accent:       #101216;
+  --on-accent-hover: #101216;
+  --focus-ring:      #7fc7ff;
+  --accent-glow:     rgba(127, 199, 255, 0.30);
+  --accent-glass:    rgba(127, 199, 255, 0.08);
+
+  /* Surface tokens with perceptual transparency (CSS Color 4) */
+  --window-control-hover: color-mix(in srgb, var(--accent) 14%, transparent);
+  --surface-accent-subtle: rgba(var(--accent-rgb, 127, 199, 255), 0.16);
+  --surface-accent-hover: rgba(var(--accent-rgb, 127, 199, 255), 0.22);
+
+  /* ─── UNIFIED SELECTION TOGGLE (selected) ────────────────────────────
+     All selected items (tabs, segments, cards, rows, chips)
+     pull their border and shadow FROM HERE. To toggle the effect,
+     edit only these two lines:
+       --selection-frame  — selection border color;
+       --selection-shadow — selection shadow (outer halo + inner ring).
+     Current mode: BORDERLESS and HAZE-FREE (crisp edges, selection
+     is read via --surface-accent-subtle veil). Rollback: restore values in comments.
+     --selection-frame: var(--accent);
+     --selection-shadow: 0 0 8px var(--surface-accent-glow), inset 0 0 0 1.5px transparent; */
+  --selection-frame: transparent;
+  --selection-shadow: none;
+
+  /* ─── HOVER VEIL ────────────────────────────────────────────────────
+     Hover always carries accent. --hover-veil is for dense surfaces
+     (settings), --hover-veil-float is for glass over video where a
+     semi-transparent 8% tint is unreadable.
+     --hover-frame — hover border: 1px accent. Hover in settings
+     shows BOTH background AND border (unified contract); otherwise some
+     buttons look responsive and others don't. */
+  --hover-veil: rgba(var(--accent-rgb, 127, 199, 255), 0.08);
+  --hover-veil-float: rgba(var(--accent-rgb, 127, 199, 255), 0.18);
+  /* Window ACTION buttons (close, expand, refresh, clear) —
+     unified hover background across all windows. Previously close matched a separate
+     :has(> svg.lucide-x) rule with a denser veil while neighboring
+     arrows got a weaker one, making backgrounds look inconsistent in the same island. */
+  --action-hover-veil: var(--hover-veil-float);
+  --hover-frame: rgba(var(--accent-rgb, 127, 199, 255), 0.45);
+  --surface-accent-glow:   color-mix(in srgb, var(--accent) 35%, transparent);
+  --surface-accent-border: color-mix(in srgb, var(--accent) 40%, transparent);
+
+  --ui-opacity: 0.88;
+
+  /* ─── Backgrounds and Surfaces (Dark Surfaces & Themes) ──── */
+  --bg-primary:     #0b0d12;
+  --bg-surface:     #13161d;
+  --bg-modal-solid: #11141c;
+  --bg-pill-rgb:    19, 22, 29;
+  --bg-glass-rgb:   19, 22, 29;
+  --surface-root-glass: rgba(var(--bg-glass-rgb), var(--ui-opacity, 0.88));
+  --surface-tone-0: #13161d;
+  --surface-tone-1: #1b1f28;
+  --surface-tone-2: #232833;
+  --surface-tone-3: #2c323e;
+  --surface-tone-4: #353d4a;
+  --surface-hover-0: #191c24;
+  --surface-hover-1: #202530;
+  --surface-hover-2: #292f3a;
+  --surface-hover-3: #323947;
+  --surface-hover-4: #3b4352;
+  --surface-selected-0: #1b2430;
+  --surface-selected-1: #232d3a;
+  --surface-selected-2: #2c3745;
+  --surface-selected-3: #354151;
+  --surface-selected-4: #3f4c5e;
+  --surface-selected-hover-0: #202936;
+  --surface-selected-hover-1: #283340;
+  --surface-selected-hover-2: #313d4c;
+  --surface-selected-hover-3: #3a4758;
+  --surface-selected-hover-4: #445264;
+  --surface-card: var(--surface-fill-1);
+  --surface-child: var(--surface-fill-2);
+  --bg-elevated-rgb: 25, 28, 35;
+  --bg-pill:        rgba(var(--bg-pill-rgb, 14, 18, 26), var(--ui-opacity, 0.88));
+  --bg-glass:       rgba(var(--bg-glass-rgb, 18, 22, 32), var(--ui-opacity, 0.88));
+  --bg-elevated:    rgba(var(--bg-elevated-rgb), var(--ui-opacity, 0.88));
+  --bg-surface-elevated: var(--bg-elevated);
+  --bg-card: var(--surface-level-3);
+  --bg-hover:       var(--hover-veil);
+  --bg-active:      rgba(127, 199, 255, 0.14);
+
+  /* Text (contrast calibrated for 96 DPI Full HD monitors) */
+  --text-primary:   #e8ebf0;
+  --text-secondary: #b8c2cf;
+  --text-muted:     #9da8b7;
+  --text: var(--text-primary);
+  --text-tertiary: var(--text-muted);
+
+  /* Borders and Contours */
+  --border:         rgba(255, 255, 255, 0.08);
+  --border-subtle:  rgba(255, 255, 255, 0.05);
+  --border-default: var(--border, rgba(255, 255, 255, 0.09));
+  --border-hover:   rgba(255, 255, 255, 0.16);
+  --border-pill:    rgba(var(--accent-rgb, 127, 199, 255), 0.16);
+  --border-pill-hover: rgba(var(--accent-rgb, 127, 199, 255), 0.35);
+  --surface-level-2: rgba(255, 255, 255, 0.025);
+  --surface-level-3: rgba(255, 255, 255, 0.04);
+  --surface-level-3-hover: rgba(255, 255, 255, 0.075);
+
+  /* ─── Adaptive shadow alpha for --ui-opacity ──────────────────────────
+     Scaled dynamically in applyUiOpacity: as opacity decreases,
+     shadows gently weaken so black shadow does not bleed through transparent background */
+  --shadow-alpha:         0.35;
+  --shadow-ambient-alpha: 0.18;
+
+  /* ─── Refined Multi-layered Soft Shadows ────────────────── */
+  --shadow-sm:       0 1px 4px rgba(0, 0, 0, var(--shadow-ambient-alpha, 0.18));
+  --shadow-md:       0 3px 12px rgba(0, 0, 0, var(--shadow-alpha, 0.25));
+  --shadow-lg:       0 8px 24px rgba(0, 0, 0, var(--shadow-alpha, 0.32));
+
+  /* Card shadows (rest, hover, active) — deep, clean, dimensional */
+  --shadow-card:       0 4px 14px rgba(0, 0, 0, var(--shadow-alpha, 0.28)), 0 1px 3px rgba(0, 0, 0, var(--shadow-ambient-alpha, 0.18));
+  --shadow-card-hover: 0 6px 18px rgba(0, 0, 0, var(--shadow-alpha, 0.36)), 0 2px 5px rgba(0, 0, 0, var(--shadow-ambient-alpha, 0.22));
+  --shadow-card-active: 0 2px 8px rgba(0, 0, 0, var(--shadow-alpha, 0.28)), 0 0 10px rgba(var(--accent-rgb, 127, 199, 255), 0.18);
+
+  /* Shadows for floating panels, overlays, and modals */
+  --shadow-pill:       0 6px 20px rgba(0, 0, 0, var(--shadow-alpha, 0.38)), 0 2px 6px rgba(0, 0, 0, var(--shadow-ambient-alpha, 0.18));
+  --shadow-pill-hover: 0 8px 28px rgba(0, 0, 0, var(--shadow-alpha, 0.44)), 0 2px 8px rgba(0, 0, 0, var(--shadow-ambient-alpha, 0.20));
+  --shadow-elevated:   0 8px 24px rgba(0, 0, 0, var(--shadow-alpha, 0.35)), 0 2px 8px rgba(0, 0, 0, var(--shadow-ambient-alpha, 0.18));
+  --shadow-modal:      0 16px 40px rgba(0, 0, 0, var(--shadow-alpha, 0.42)), 0 4px 14px rgba(0, 0, 0, var(--shadow-ambient-alpha, 0.20));
+
+  --shadow-glow:     0 0 8px rgba(127, 199, 255, 0.45), 0 0 18px rgba(127, 199, 255, 0.22), 0 0 30px rgba(127, 199, 255, 0.09);
+  --thumb-glow:      0 1px 4px rgba(0, 0, 0, 0.45);
+  --btn-glow:        0 0 5px rgba(127, 199, 255, 0.35), 0 0 12px rgba(127, 199, 255, 0.18), 0 0 20px rgba(127, 199, 255, 0.07);
+  --play-btn-glow:   0 0 7px rgba(127, 199, 255, 0.45), 0 0 15px rgba(127, 199, 255, 0.24), 0 0 26px rgba(127, 199, 255, 0.10);
+
+  /* Border Radii */
+  --radius-xs:       4px;
+  --radius-sm:       6px;
+  --radius-md:       10px;
+  --radius-lg:       14px;
+  --radius-xl:       20px;
+  --radius-pill:     32px;
+  --radius-controls: 16px;
+  /* Geometry shared by settings, menus and utility actions (CSS px before UI scale). */
+  --size-action-compact: 28px;
+  --size-action: 32px;
+  --size-menu-row: 36px;
+  --padding-card: 12px;
+
+  /* Standalone elements: compact shape without turning rows into pills.
+     Circles, thumbs, and indicators use their own geometry. */
+  --radius-surface: var(--radius-controls);
+  --radius-control: min(12px, max(0px, calc(var(--radius-controls) / 2)));
+  --radius-list-row: min(8px, var(--radius-control));
+
+  /* Adaptive bottom margin for popups above the control bar */
+  --bottom-overlays-bottom: 94px;
+  /* Default audio heatmap height */
+  --heatmap-strip-height: 34px;
+
+  /* ─── Kinetic Motion Design System ────────────────────────────────────
+     5 speed levels + 4 physics curves. Each level corresponds
+     to a UI object category by visual "weight" and usage frequency.
+     Close rule: exit = ~70% of entry (don't linger — yield the screen faster).
+     Constant mirror — src/utils/animationUtils.ts — keep in sync. */
+
+  /* Entry durations (screen entrance) */
+  --t-instant:           100ms; /* Tactile response: :active, checkbox-toggle, flash-badge */
+  --t-feedback-exit:     180ms; /* Seek/volume fade; hold time belongs to JS. */
+  --t-fast:              160ms; /* Micro-transitions: hover buttons, tooltips, badge colors */
+  --t-pop:               220ms; /* Local overlays: track popovers, context menu            */
+  --t-panel:             280ms; /* Structural panels: playlist, idle-hide, drawer          */
+  --t-modal:             320ms; /* Heavy layers: settings, MediaInfo, backdrop             */
+
+  /* Exit durations (screen exit, ~70% of entry) */
+  --t-close-fast:        120ms; /* Fast exits (hover states)                               */
+  --t-close-pop:         155ms; /* Popovers and context menu                               */
+  --t-close-panel:       200ms; /* Playlist, side panels                                   */
+  --t-close-modal:       230ms; /* Modal windows                                           */
+
+  /* Backward compatibility: keep old names as aliases */
+  --t-base:              var(--t-pop);
+  --t-slow:              var(--t-panel);
+  --t-spring:            260ms; /* Elastic animations (spring-bounce, play/pause pop)       */
+  --t-idle-hide:         var(--t-panel);
+  --t-close-base:        var(--t-close-pop);
+
+  /* ─── Physics Bezier Curves ──────────────────────────────────────────
+     Tuned after Material Design 3 Motion + Apple HIG.
+     Choose curve by transition PURPOSE, not by taste. */
+
+  /* Entrance (Decelerate): swift entry -> soft landing */
+  --ease-decelerate:     cubic-bezier(0.05, 0.7, 0.1, 1.0);
+  /* Exit (Accelerate): smooth buildup -> fast exit */
+  --ease-accelerate:     cubic-bezier(0.3, 0.0, 0.8, 0.15);
+  /* Spring: subtle 3-5% overshoot for tactile elements */
+  --ease-spring:         cubic-bezier(0.18, 1.25, 0.35, 1.0);
+  /* Standard: smooth transforms, resize, sliders */
+  --ease-standard:       cubic-bezier(0.4, 0.0, 0.2, 1.0);
+
+  /* Backward compatibility: old curves as aliases of new ones */
+  --ease-out:            var(--ease-decelerate);
+  --ease-smooth:         var(--ease-standard);
+  --ease-spring-bounce:  cubic-bezier(0.34, 1.4, 0.64, 1);
+  --ease-spring-smooth:  var(--ease-spring);
+  --ease-elastic:        cubic-bezier(0.68, -0.6, 0.32, 1.6);
+
+  /* Typography and Font Families */
+  --font-system:  -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-inter:   'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-outfit:  'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-jakarta: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-manrope: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono:    'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+  --font-family:  var(--active-font, var(--font-inter));
+
+  /* Typographic scale (at root 16px).
+     1px step between levels so adjacent steps aren't visually
+     indistinguishable and replacing a tweaked value with a token
+     won't shift layout.
+     Rule: pick a size from the scale instead of hand-tuning. Otherwise
+     0.82/0.83/0.84rem appear side by side — indistinguishable to the eye,
+     breaking consistency and ignoring --ui-scale. */
+  --fs-3xs:  0.625rem;  /* 10px — micro-badges, counters, icon sub-labels           */
+  --fs-2xs:  0.6875rem; /* 11px — metadata, timecodes, secondary captions           */
+  --fs-xs:   0.75rem;   /* 12px — captions, hints                                   */
+  --fs-sm:   0.8125rem; /* 13px — primary small UI text                             */
+  --fs-base: 0.875rem;  /* 14px — base size, body reading                           */
+  --fs-md:   0.9375rem; /* 15px — subheadings, segmented button labels              */
+  --fs-lg:   1rem;      /* 16px — card headers                                      */
+  --fs-xl:   1.1875rem; /* 19px — window titles                                     */
+  --fs-2xl:  1.5rem;    /* 24px — large accents (stats OSD)                         */
+
+  /* ─── Spacing Scale ───────────────────────────────────────────────────
+     VERTICAL ONLY. Horizontal spacings in the UI are too varied
+     (edge alignment, centering, custom icon offsets) to force
+     into a single scale.
+     2px step in middle tiers: spacing affects layout directly,
+     so precision matters more than scale density. */
+  --space-0:    0;
+  --space-1:    2px;   /* micro: between icon and label inside button     */
+  --space-2:    4px;   /* line gap, padding inside badge and chip         */
+  --space-3:    6px;   /* inside tile cards                               */
+  --space-4:    8px;   /* base inner padding                              */
+  --space-5:   10px;   /* option rows in settings                         */
+  --space-6:   12px;   /* steps between sections                          */
+  --space-7:   16px;   /* large inner padding, modal margins              */
+  --space-8:   20px;   /* large blocks                                    */
+  --space-9:   24px;   /* sections, screens                               */
+  --space-10:  32px;   /* UI maximum                                      */
+  --settings-section-gap: var(--space-6);
+  --settings-content-gap: var(--space-5);
+  --settings-section-padding: var(--space-7);
+
+  /* ─── Semi-transparent Layers ─────────────────────────────────────────
+     Two independent sets:
+       --overlay-N — white over dark background (borders, highlights, hover);
+       --scrim-N   — black (shadows, backdrop dimming behind modal).
+     Previously these alphas were hand-tuned and yielded values like
+     0.028 / 0.045 / 0.075 that matched no other pair in the project.
+     Now the progression is deliberate and repeatable. */
+
+  /* ─── Utility Colors ────────────────────────────────────────────────── */
+  --success-text: #8dcbb2;
+  --success-glow: rgba(141, 203, 178, 0.20);
+  --success-surface: rgba(141, 203, 178, 0.10);
+  --success-border: rgba(141, 203, 178, 0.32);
+  --warning-text: #e0b77e;
+  --warning-glow: rgba(224, 183, 126, 0.20);
+  --warning-surface: rgba(224, 183, 126, 0.10);
+  --warning-border: rgba(224, 183, 126, 0.32);
+  --danger-text: #e6a0aa;
+  --danger-glow: rgba(230, 160, 170, 0.20);
+  --danger-surface: rgba(230, 160, 170, 0.10);
+  --danger-border: rgba(230, 160, 170, 0.32);
+  --info-text: #8ebce6;
+  --info-glow: rgba(142, 188, 230, 0.20);
+  --info-surface: rgba(142, 188, 230, 0.10);
+  --info-border: rgba(142, 188, 230, 0.32);
+
+  /* ─── Stacking Layers (z-index) ───────────────────────────────────────
+     Every token preserves the EXACT number used before its introduction,
+     so substituting var() does not alter any stacking order.
+     This is pure naming, not a cascade rewrite. */
+  --z-in-base:      1;    /* base layer inside component                      */
+  --z-in-raised:    2;    /* above base: icons, checkmarks                    */
+  --z-in-pulse:     5;    /* timeline pulse ring                              */
+  --z-in-thumb:    10;    /* timeline thumb, floating time                    */
+  --z-in-handle:   20;    /* playlist resize handle                           */
+  --z-in-handle-2: 25;    /* subtitles modal resize handle                    */
+
+  --z-card:       450;    /* overlay cards: chapters, playlist, mediainfo     */
+  --z-controls:   500;    /* control bar                                      */
+  --z-widget:     650;    /* widget above bar: volume, seek indicator         */
+  --z-side:       900;    /* side panel                                       */
+  --z-float:     1000;    /* titlebar, OSD, track popover, timeline preview   */
+  --z-drop:      8000;    /* file drag-and-drop overlay                       */
+  --z-panel:     9000;    /* settings sidebar backdrop                        */
+  --z-panel-in:  9001;    /* settings sidebar content                         */
+  --z-window:    9999;    /* context menu, mediainfo window, inside modal     */
+  --z-modal:    10000;    /* modal backdrop                                   */
+  --z-popover:  10001;    /* context menu submenu, version selector           */
+  --z-toast:     9500;    /* update notification (below modals)               */
+  --z-toast-max:100000;   /* toasts above everything                          */
+  --z-dialog:   200000;   /* confirmation dialogs                             */
+  
+  /* UI scaling for high-resolution monitors */
+  --ui-scale: 1;
+}
+
+/* ─── HiDPI Monitor Responsiveness ──────────────────────────────
+   At Full HD (1920x1080) and below, base scale is strictly 1.0 (pixel-perfect).
+   Scaling applies only on 2K (1440p) and 4K displays. */
+@media (min-width: 2560px) { /* 1440p / 2K */
+  :root { --ui-scale: 1.15; }
+}
+
+@media (min-width: 3840px) { /* 4K */
+  :root { --ui-scale: 1.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { transition: none !important; }
+}
+
+html.no-animations,
+html.no-animations :root {
+  transition: none !important;
+}
+
+
+
+
+/* ─── Shadow Adaptation When Glow Is Disabled ──── */
+[data-glow="off"],
+html[data-glow="off"] {
+  --shadow-card-hover: 0 8px 24px -4px rgba(0, 0, 0, 0.60), 0 2px 6px rgba(0, 0, 0, 0.40);
+  --shadow-pill-hover: 0 16px 44px -4px rgba(0, 0, 0, 0.80), 0 4px 14px rgba(0, 0, 0, 0.55);
+}

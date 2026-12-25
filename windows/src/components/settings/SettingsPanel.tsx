@@ -1,0 +1,1049 @@
+import { SettingsFooter } from "./components/SettingsFooter";
+import { MotionSurface } from "../motion/MotionSurface";
+import { SelectionRail } from "../motion/SelectionRail";
+import { useSurfaceDismiss } from "../motion/useSurfaceDismiss";
+import { applyAmbientPreview, saveAmbientSettings } from "../../utils/ambientPreviewQueue";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, memo } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
+import {
+  Keyboard,
+  SlidersHorizontal,
+  Palette,
+  Scaling,
+  Layers,
+  X,
+  Settings,
+  Cpu,
+} from "lucide-react";
+import { useTranslation } from "../../i18n/LanguageContext";
+import {
+  getSavedTimePosition,
+  saveTimePosition,
+} from "../../utils/timePositionUtils";
+import {
+  getSavedTimeFormat,
+  saveTimeFormat,
+} from "../../utils/timeFormatUtils";
+import {
+  getSavedControlBarStyle,
+  saveControlBarStyle,
+} from "../../theme/controlBarStyle";
+import {
+  normalizeAmbientSettings,
+} from "../../utils/ambientSettingsUtils";
+import type { AmbientSettings } from "../../utils/ambientSettingsUtils";
+import { UpdateInfo } from "../modals/UpdateModal";
+import { GeneralSettingsTab } from "./tabs/GeneralSettingsTab";
+import { AppearanceSettingsTab } from "./tabs/AppearanceSettingsTab";
+import { PresetsSection } from "./sections/PresetsSection";
+import { UpscalingSettingsSection } from "./sections/UpscalingSettingsSection";
+import { HotkeysSettingsTab } from "./tabs/HotkeysSettingsTab";
+import { SystemSettingsTab } from "./tabs/SystemSettingsTab";
+import {
+  applySettingsModalSnapshot,
+  fetchSettingsModalSnapshot,
+  type VideoAudioSnapshotState,
+} from "./lib/settingsModalSnapshot";
+import {
+  preloadPresetsSettings,
+  preloadUpscaleSettings,
+} from "./lib/settingsTabPreload";
+import { preloadSystemDiagnostics } from "./lib/systemDiagnostics";
+import { isMotionAllowed } from "../../utils/animationUtils";
+import {
+  getSettingsViewSession,
+  modalTabForSection,
+  updateSettingsViewSession,
+} from "./lib/settingsViewSession";
+import { useSettingsState } from "./lib/useSettingsState";
+import { SettingsPreset } from "../../utils/presetsUtils";
+import {
+  getSavedSeekStepSeconds,
+  getSavedSkipOpeningSeconds,
+} from "../../utils/seekUtils";
+import {
+  UiRadiusLevel,
+  UI_RADIUS_PRESETS,
+  saveUiRadius,
+  UiScaleMode,
+  saveUiScale,
+  saveUiOpacity,
+  UiFontId,
+  saveUiFont,
+  getActiveUiScale,
+} from "../../theme/tokens";
+export type { AmbientSettings } from "../../utils/ambientSettingsUtils";
+
+interface SettingsPanelProps {
+  onClose: () => void;
+  onShowUpdate?: (info: UpdateInfo) => void;
+}
+
+export { AccordionSection } from "./components/AccordionSection";
+export type { AccordionSectionProps } from "./components/AccordionSection";
+
+const SECTION_DEFS = [
+  { id: "section-general",     Icon: SlidersHorizontal, labelKey: "general"      },
+  { id: "section-appearance",  Icon: Palette,           labelKey: "appearance"   },
+  { id: "section-presets",     Icon: Layers,            labelKey: "presets"      },
+  { id: "section-upscaling",   Icon: Scaling,           labelKey: "upscaling"    },
+  { id: "section-hotkeys",     Icon: Keyboard,          labelKey: "hotkeys"      },
+  { id: "section-system",      Icon: Cpu,               labelKey: "system"       },
+] as const;
+
+type SectionId = (typeof SECTION_DEFS)[number]["id"];
+
+const MemoizedGeneralSettingsTab = memo(GeneralSettingsTab);
+const MemoizedAppearanceSettingsTab = memo(AppearanceSettingsTab);
+const MemoizedPresetsSection = memo(PresetsSection);
+const MemoizedUpscalingSettingsSection = memo(UpscalingSettingsSection);
+const MemoizedHotkeysSettingsTab = memo(HotkeysSettingsTab);
+const MemoizedSystemSettingsTab = memo(SystemSettingsTab);
+
+interface SectionBlockProps {
+  id: string;
+  Icon: React.FC<{ size?: number }>;
+  label: string;
+  isMounted: boolean;
+  children: React.ReactNode;
+}
+
+function SectionBlock({ id, Icon, label, isMounted, children }: SectionBlockProps) {
+  return (
+    <div id={id} className="settings-section-block" data-settings-section={id}>
+      <div className="settings-section-anchor">
+        <Icon size={15} />
+        {label}
+      </div>
+      <div className="settings-section-content">
+        {isMounted ? (
+          children
+        ) : (
+          <div className="settings-section-placeholder" aria-hidden="true" />
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function SettingsPanel({ onClose, onShowUpdate }: SettingsPanelProps) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const mountedRef = useRef(true);
+  const initialViewSession = getSettingsViewSession();
+  const savedPanelSection = initialViewSession.panelSection as SectionId;
+  const initialPanelSection = SECTION_DEFS.some(({ id }) => id === savedPanelSection)
+    ? savedPanelSection
+    : "section-general";
+  const [activeSection, setActiveSection] = useState<SectionId>(initialPanelSection);
+  const [mountedSections, setMountedSections] = useState<Set<SectionId>>(
+    () => new Set<SectionId>([initialPanelSection]),
+  );
+
+  const {
+    screenshotDir, setScreenshotDir,
+    screenshotSubtitles, setScreenshotSubtitles,
+    uiOpacity, setUiOpacity,
+    showTrackNames, setShowTrackNames,
+    subtitlesAvoidUi, setSubtitlesAvoidUi,
+    animationsEnabled, setAnimationsEnabled,
+    multiInstance, setMultiInstance,
+    saveTracksToVideoDir, setSaveTracksToVideoDir,
+    autoLoadTracks, setAutoLoadTracks,
+    autoSelectExternalAudio, setAutoSelectExternalAudio,
+    playNextOnEnd, setPlayNextOnEnd,
+    appVersion, setAppVersion,
+    visibleButtons, setVisibleButtons,
+    skipOpeningSeconds, setSkipOpeningSeconds,
+    seekStepSeconds, setSeekStepSeconds,
+    hotloadEnabled, setHotloadEnabled,
+    hideControlsInUpperHalf, setHideControlsInUpperHalf,
+    isRecordingHotkey, setIsRecordingHotkey,
+    uiRadius, setUiRadius,
+    uiScale, setUiScale,
+    uiFont, setUiFont,
+    timePosition, setTimePosition,
+    timeFormat, setTimeFormat,
+    controlBarStyle, setControlBarStyle,
+    ambientSettings, setAmbientSettings,
+    openSections, setOpenSections,
+    isCheckingUpdate, setIsCheckingUpdate,
+    updateStatus, setUpdateStatus,
+    foundUpdate, setFoundUpdate,
+    isLoadingVersionInfo, setIsLoadingVersionInfo,
+  } = useSettingsState();
+  const isCapsule = controlBarStyle === "capsule";
+  
+  const { dict } = useTranslation();
+
+  const { isPresent, handleClose } = useSurfaceDismiss({ onClose, closeOnEscape: false });
+  const updatePresentRef = useRef(isPresent);
+  updatePresentRef.current = isPresent;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+
+      const updateLayout = () => {
+        const scale = Math.max(0.5, getActiveUiScale());
+        const viewportWidth = window.innerWidth;
+        const layoutViewportWidth = viewportWidth / scale;
+        const radiusValue = Number.parseFloat(
+          getComputedStyle(document.documentElement).getPropertyValue("--radius-controls"),
+        );
+        const panelInset = Number.isFinite(radiusValue)
+          ? Math.min(24, Math.max(0, radiusValue * 0.5))
+          : 8;
+        const width = layoutViewportWidth <= 768
+          ? Math.max(0, layoutViewportWidth - panelInset)
+          : Math.min(720, Math.max(560, layoutViewportWidth * 0.64));
+        const rightEdge = width + panelInset;
+        const available = Math.max(0, layoutViewportWidth - rightEdge);
+        document.body.style.setProperty("--settings-panel-css-width", `${width}px`);
+        document.body.style.setProperty("--settings-panel-top-inset", `${panelInset}px`);
+        document.body.style.setProperty("--settings-panel-left-inset", `${panelInset}px`);
+        document.body.style.setProperty("--settings-panel-offset", `${rightEdge}px`);
+        document.body.style.setProperty("--settings-controls-left", `${rightEdge + 14}px`);
+        document.body.style.setProperty("--settings-controls-width", `${Math.max(0, available - 28)}px`);
+        document.body.style.setProperty("--settings-docked-left", `${rightEdge}px`);
+        document.body.style.setProperty("--settings-docked-width", `${available}px`);
+      };
+
+    updateLayout();
+    const observer = new ResizeObserver(updateLayout);
+    observer.observe(panel);
+     window.addEventListener("resize", updateLayout);
+     window.addEventListener("l-mpv-ui-scale-changed", updateLayout);
+     window.addEventListener("l-mpv-ui-radius-changed", updateLayout);
+
+     return () => {
+       observer.disconnect();
+       window.removeEventListener("resize", updateLayout);
+       window.removeEventListener("l-mpv-ui-scale-changed", updateLayout);
+       window.removeEventListener("l-mpv-ui-radius-changed", updateLayout);
+       document.body.style.removeProperty("--settings-panel-css-width");
+       document.body.style.removeProperty("--settings-panel-top-inset");
+       document.body.style.removeProperty("--settings-panel-left-inset");
+       document.body.style.removeProperty("--settings-panel-offset");
+       document.body.style.removeProperty("--settings-controls-left");
+       document.body.style.removeProperty("--settings-controls-width");
+       document.body.style.removeProperty("--settings-docked-left");
+       document.body.style.removeProperty("--settings-docked-width");
+     };
+  }, []);
+
+  // Keyboard navigation
+  useEffect(() => {
+    if (!isPresent) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest(".color-picker-modal")) return;
+
+      if (isRecordingHotkey) return;
+
+      if (e.key === "Escape") {
+        if (panelRef.current?.querySelector('.confirm-dialog[aria-modal="true"]')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        handleClose();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown, true);
+    };
+  }, [isRecordingHotkey, handleClose, isPresent]);
+
+  const markSectionMounted = useCallback((id: SectionId) => {
+    setMountedSections((previous) => {
+      if (previous.has(id)) return previous;
+      const next = new Set(previous);
+      next.add(id);
+      return next;
+    });
+    if (id === "section-presets") preloadPresetsSettings();
+    if (id === "section-upscaling") preloadUpscaleSettings();
+    if (id === "section-system") preloadSystemDiagnostics();
+  }, []);
+
+  useEffect(() => {
+    const root = scrollRef.current;
+    if (!root) return;
+
+    const activeObserver = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible.length> 0) {
+          setActiveSection(visible[0].target.id as SectionId);
+        }
+      },
+      {
+        root,
+        rootMargin: "0px 0px -65% 0px",
+        threshold: 0,
+      },
+    );
+
+    const preloadObserver = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            markSectionMounted(entry.target.id as SectionId);
+          }
+        });
+      },
+      {
+        root,
+        rootMargin: "480px 0px 480px 0px",
+        threshold: 0,
+      },
+    );
+
+    // These sections start native verification/diagnostics on mount. Prefetching
+    // them outside the viewport would turn opening General into a full probe.
+    const visibleObserver = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) markSectionMounted(entry.target.id as SectionId);
+        });
+      },
+      { root, threshold: 0 },
+    );
+
+    SECTION_DEFS.forEach(({ id }) => {
+      const element = document.getElementById(id);
+      if (element) {
+        activeObserver.observe(element);
+        if (id === "section-upscaling" || id === "section-system") {
+          visibleObserver.observe(element);
+        } else {
+          preloadObserver.observe(element);
+        }
+      }
+    });
+
+    return () => {
+      activeObserver.disconnect();
+      preloadObserver.disconnect();
+      visibleObserver.disconnect();
+    };
+  }, [markSectionMounted]);
+
+  const scrollToSection = useCallback((id: SectionId) => {
+    setActiveSection(id);
+    markSectionMounted(id);
+    document.getElementById(id)?.scrollIntoView({
+      behavior: isMotionAllowed() ? "smooth" : "auto",
+      block: "start",
+    });
+  }, [markSectionMounted]);
+
+  const handlePresetApplied = useCallback((preset: SettingsPreset) => {
+    const { data } = preset;
+    if (typeof data.uiOpacity === "number") setUiOpacity(data.uiOpacity);
+    if (data.uiRadius) {
+      if (typeof data.uiRadius === "string") {
+        const val = data.uiRadius in UI_RADIUS_PRESETS
+          ? UI_RADIUS_PRESETS[data.uiRadius as Exclude<UiRadiusLevel, "custom">].controlsRadius
+          : 16;
+        setUiRadius({ level: data.uiRadius, value: val });
+      } else {
+        setUiRadius({ level: data.uiRadius.level, value: data.uiRadius.value ?? 16 });
+      }
+    }
+    if (data.uiScale) setUiScale({ mode: data.uiScale.mode, value: data.uiScale.value ?? 1.0 });
+    if (data.uiFont) setUiFont(data.uiFont as UiFontId);
+    if (data.timePosition) setTimePosition(data.timePosition);
+    if (data.timeFormat) setTimeFormat(data.timeFormat);
+    if (data.controlBarStyle) setControlBarStyle(data.controlBarStyle);
+    if (typeof data.animationsEnabled === "boolean") setAnimationsEnabled(data.animationsEnabled);
+    if (typeof data.showTrackNames === "boolean") setShowTrackNames(data.showTrackNames);
+    if (data.visibleButtons) setVisibleButtons(data.visibleButtons);
+    if (data.ambient) setAmbientSettings(normalizeAmbientSettings(data.ambient));
+    if (typeof data.saveTracksToVideoDir === "boolean") setSaveTracksToVideoDir(data.saveTracksToVideoDir);
+    if (typeof data.hotloadEnabled === "boolean") setHotloadEnabled(data.hotloadEnabled);
+    if (typeof data.skipOpeningSeconds === "number") setSkipOpeningSeconds(data.skipOpeningSeconds);
+    if (typeof data.seekStepSeconds === "number") setSeekStepSeconds(data.seekStepSeconds);
+  }, []);
+
+  useEffect(() => {
+    const handleRadiusChanged = (e: Event) => {
+      const customEvent = e as CustomEvent<{ level: UiRadiusLevel; value?: number } | UiRadiusLevel>;
+      if (customEvent.detail) {
+        if (typeof customEvent.detail === "string") {
+          const lvl = customEvent.detail;
+          const val = lvl in UI_RADIUS_PRESETS
+            ? UI_RADIUS_PRESETS[lvl as Exclude<UiRadiusLevel, "custom">].controlsRadius
+            : 16;
+          setUiRadius({ level: lvl, value: val });
+        } else {
+          setUiRadius({
+            level: customEvent.detail.level,
+            value: customEvent.detail.value ?? 16,
+          });
+        }
+      }
+    };
+    const handleScaleChanged = (e: Event) => {
+      const customEvent = e as CustomEvent<{ mode: UiScaleMode; value?: number }>;
+      if (customEvent.detail) {
+        setUiScale({
+          mode: customEvent.detail.mode,
+          value: customEvent.detail.value ?? 1.0,
+        });
+      }
+    };
+    const handleOpacityChanged = (e: Event) => {
+      const customEvent = e as CustomEvent<number>;
+      if (typeof customEvent.detail === "number") {
+        setUiOpacity(customEvent.detail);
+      }
+    };
+    const handleFontChanged = (e: Event) => {
+      const customEvent = e as CustomEvent<UiFontId>;
+      if (customEvent.detail) {
+        setUiFont(customEvent.detail);
+      }
+    };
+    const handleSettingsChanged = () => {
+      setTimePosition(getSavedTimePosition());
+      setTimeFormat(getSavedTimeFormat());
+      setControlBarStyle(getSavedControlBarStyle());
+      setSubtitlesAvoidUi(localStorage.getItem("l-mpv-subtitles-avoid-ui") === "true");
+      setAnimationsEnabled(localStorage.getItem("l-mpv-animations-enabled") !== "false");
+      setShowTrackNames(localStorage.getItem("l-mpv-show-track-names") !== "false");
+      setHotloadEnabled(localStorage.getItem("l-mpv-hotload-enabled") === "true");
+      setHideControlsInUpperHalf(localStorage.getItem("l-mpv-hide-controls-upper-half") === "true");
+      setSaveTracksToVideoDir(localStorage.getItem("l-mpv-save-tracks-to-video-dir") !== "false");
+      setSkipOpeningSeconds(getSavedSkipOpeningSeconds());
+      setSeekStepSeconds(getSavedSeekStepSeconds());
+      try {
+        const rawButtons = localStorage.getItem("l-mpv-visible-buttons");
+        if (rawButtons) setVisibleButtons(JSON.parse(rawButtons));
+      } catch {
+        setVisibleButtons({});
+      }
+    };
+    window.addEventListener("l-mpv-ui-radius-changed", handleRadiusChanged);
+    window.addEventListener("l-mpv-ui-scale-changed", handleScaleChanged);
+    window.addEventListener("l-mpv-ui-opacity-changed", handleOpacityChanged);
+    window.addEventListener("l-mpv-ui-font-changed", handleFontChanged);
+    window.addEventListener("l-mpv-settings-changed", handleSettingsChanged);
+    return () => {
+      window.removeEventListener("l-mpv-ui-radius-changed", handleRadiusChanged);
+      window.removeEventListener("l-mpv-ui-scale-changed", handleScaleChanged);
+      window.removeEventListener("l-mpv-ui-opacity-changed", handleOpacityChanged);
+      window.removeEventListener("l-mpv-ui-font-changed", handleFontChanged);
+      window.removeEventListener("l-mpv-settings-changed", handleSettingsChanged);
+    };
+  }, []);
+
+  useEffect(() => {
+    updateSettingsViewSession({
+      panelSection: activeSection,
+      modalTab: modalTabForSection(activeSection),
+      openSections,
+    });
+  }, [activeSection, openSections]);
+
+  useEffect(() => {
+    const scrollElement = scrollRef.current;
+    if (!scrollElement) return;
+    const savedScrollTop = getSettingsViewSession().panelScrollTop;
+    const restoreFrame = requestAnimationFrame(() => {
+      scrollElement.scrollTop = savedScrollTop;
+    });
+    const handleScroll = () => {
+      updateSettingsViewSession({ panelScrollTop: scrollElement.scrollTop });
+    };
+    scrollElement.addEventListener("scroll", handleScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(restoreFrame);
+      scrollElement.removeEventListener("scroll", handleScroll);
+      updateSettingsViewSession({ panelScrollTop: scrollElement.scrollTop });
+    };
+  }, []);
+
+  const toggleSection = useCallback((id: string) => {
+    // Side panel outer bounds are viewport-anchored and do not resize when inner accordions expand.
+    setOpenSections((prev) => {
+      if (prev[id]) {
+        return {};
+      }
+      return { [id]: true };
+    });
+  }, []);
+
+  const [videoAudioSnapshotState, setVideoAudioSnapshotState] =
+    useState<VideoAudioSnapshotState>({ status: "loading" });
+
+  const updateStatusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const updateRequestRef = useRef(0);
+
+  const ambientSettingsRef = useRef<AmbientSettings>(ambientSettings);
+  ambientSettingsRef.current = ambientSettings;
+  const isAmbientDirtyRef = useRef<boolean>(false);
+  const ambientSaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const ambientLocalEventRef = useRef(false);
+  const ambientPreviewRafRef = useRef<number | null>(null);
+  const ambientPreviewInFlightRef = useRef(false);
+  const pendingPreviewRef = useRef<AmbientSettings | null>(null);
+  const ambientSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const ambientSaveRevisionRef = useRef(0);
+
+  const flushAmbientPreview = useCallback(function flushAmbientPreview() {
+    ambientPreviewRafRef.current = null;
+    if (ambientPreviewInFlightRef.current) return;
+    const settings = pendingPreviewRef.current;
+    pendingPreviewRef.current = null;
+    if (!settings) return;
+
+    ambientPreviewInFlightRef.current = true;
+    applyAmbientPreview(settings)
+      .catch((err) => {
+        console.error("Ошибка предпросмотра Blur:", err);
+      })
+      .finally(() => {
+        ambientPreviewInFlightRef.current = false;
+        if (mountedRef.current && pendingPreviewRef.current && ambientPreviewRafRef.current === null) {
+          ambientPreviewRafRef.current = requestAnimationFrame(flushAmbientPreview);
+        }
+      });
+  }, []);
+
+  const scheduleAmbientPreview = useCallback((settings: AmbientSettings) => {
+    pendingPreviewRef.current = settings;
+    if (ambientPreviewRafRef.current === null && !ambientPreviewInFlightRef.current) {
+      ambientPreviewRafRef.current = requestAnimationFrame(flushAmbientPreview);
+    }
+  }, [flushAmbientPreview]);
+
+  const queueAmbientSave = useCallback(function queueAmbientSave(
+    settings: AmbientSettings,
+    revision = ++ambientSaveRevisionRef.current,
+  ) {
+    // Submit now: the shared queue owns ordering across both views and presets.
+    const request = saveAmbientSettings(settings)
+      .then(() => {
+        if (revision === ambientSaveRevisionRef.current) {
+          isAmbientDirtyRef.current = false;
+        }
+      });
+    ambientSaveQueueRef.current = request.catch((error) => {
+      console.error("Ошибка сохранения настроек Blur:", error);
+      if (revision === ambientSaveRevisionRef.current && mountedRef.current) {
+        isAmbientDirtyRef.current = true;
+        if (ambientSaveTimeoutRef.current !== null) {
+          clearTimeout(ambientSaveTimeoutRef.current);
+        }
+        ambientSaveTimeoutRef.current = setTimeout(() => {
+          ambientSaveTimeoutRef.current = null;
+          if (revision === ambientSaveRevisionRef.current && mountedRef.current) {
+            void queueAmbientSave(settings);
+          }
+        }, 1000);
+      }
+    });
+    return ambientSaveQueueRef.current;
+  }, []);
+
+  // Unified cleanup: update check timers + ambient RAF/timeout
+  useEffect(() => {
+    return () => {
+      updateRequestRef.current += 1;
+      if (updateStatusTimerRef.current) {
+        clearTimeout(updateStatusTimerRef.current);
+      }
+      if (ambientPreviewRafRef.current !== null) {
+        cancelAnimationFrame(ambientPreviewRafRef.current);
+        ambientPreviewRafRef.current = null;
+      }
+      if (pendingPreviewRef.current) {
+        const settings = pendingPreviewRef.current;
+        pendingPreviewRef.current = null;
+        applyAmbientPreview(settings).catch(console.error);
+      }
+      if (ambientSaveTimeoutRef.current) {
+        clearTimeout(ambientSaveTimeoutRef.current);
+        ambientSaveTimeoutRef.current = null;
+      }
+      if (isAmbientDirtyRef.current) {
+        isAmbientDirtyRef.current = false;
+        void queueAmbientSave(
+          ambientSettingsRef.current,
+          ambientSaveRevisionRef.current,
+        );
+      }
+    };
+  }, [queueAmbientSave]);
+
+  useEffect(() => {
+    let effectRevision = 0;
+    let ambientRevision = 0;
+    const requestEffectRevision = effectRevision;
+    const loadAmbient = (event?: Event) => {
+      const detail = (event as CustomEvent<unknown> | undefined)?.detail;
+      if (detail) {
+        ambientRevision += 1;
+        const normalized = normalizeAmbientSettings(detail);
+        ambientSettingsRef.current = normalized;
+        if (!ambientLocalEventRef.current) {
+          ambientSaveRevisionRef.current += 1;
+          if (ambientPreviewRafRef.current !== null) {
+            cancelAnimationFrame(ambientPreviewRafRef.current);
+            ambientPreviewRafRef.current = null;
+          }
+          pendingPreviewRef.current = null;
+          if (ambientSaveTimeoutRef.current) {
+            clearTimeout(ambientSaveTimeoutRef.current);
+            ambientSaveTimeoutRef.current = null;
+          }
+          isAmbientDirtyRef.current = false;
+        }
+        if (mountedRef.current && requestEffectRevision === effectRevision) setAmbientSettings(normalized);
+        return;
+      }
+      const requestRevision = ambientRevision;
+      invoke<unknown>("get_ambient_settings")
+        .then((settings) => {
+          if (mountedRef.current && requestEffectRevision === effectRevision && requestRevision === ambientRevision) {
+            const normalized = normalizeAmbientSettings(settings);
+            ambientSettingsRef.current = normalized;
+            setAmbientSettings(normalized);
+          }
+        })
+        .catch((e) => console.error("Ошибка загрузки настроек Blur:", e));
+    };
+
+    fetchSettingsModalSnapshot()
+      .then((snap) => {
+        if (!mountedRef.current || requestEffectRevision !== effectRevision) return;
+        applySettingsModalSnapshot(snap, {
+          setScreenshotDir,
+          setMultiInstance,
+          setAutoLoadTracks,
+          setAutoSelectExternalAudio,
+          setPlayNextOnEnd,
+          setSubtitlesAvoidUi,
+          setScreenshotSubtitles,
+          setAppVersion,
+          applyAmbient: (ambient) => {
+            if (!isAmbientDirtyRef.current) {
+              const normalized = normalizeAmbientSettings(ambient);
+              ambientSettingsRef.current = normalized;
+              setAmbientSettings(normalized);
+            }
+          },
+          setVideoAudioSnapshotState,
+        });
+      })
+      .catch((err) => {
+        console.error(err);
+        if (mountedRef.current && requestEffectRevision === effectRevision) {
+          setVideoAudioSnapshotState({ status: "error" });
+        }
+      });
+
+    const savedShowTracks = localStorage.getItem("l-mpv-show-track-names");
+    if (savedShowTracks !== null) setShowTrackNames(savedShowTracks === "true");
+
+    const savedBtns = localStorage.getItem("l-mpv-visible-buttons");
+    if (savedBtns) {
+      try { setVisibleButtons(JSON.parse(savedBtns)); } catch {}
+    }
+
+    const savedTrackDirSetting = localStorage.getItem("l-mpv-save-tracks-to-video-dir");
+    if (savedTrackDirSetting !== null) setSaveTracksToVideoDir(savedTrackDirSetting === "true");
+
+    window.addEventListener("l-mpv-ambient-changed", loadAmbient);
+    return () => {
+      effectRevision += 1;
+      ambientRevision += 1;
+      window.removeEventListener("l-mpv-ambient-changed", loadAmbient);
+    };
+  }, []);
+
+  const updateAmbient = useCallback(async (newSettings: Partial<AmbientSettings>, immediateSave: boolean = false) => {
+    const updated = normalizeAmbientSettings({
+      ...ambientSettingsRef.current,
+      ...newSettings,
+    });
+    const revision = ++ambientSaveRevisionRef.current;
+    ambientSettingsRef.current = updated;
+    setAmbientSettings(updated);
+
+    scheduleAmbientPreview(updated);
+    ambientLocalEventRef.current = true;
+    window.dispatchEvent(new CustomEvent("l-mpv-ambient-changed", { detail: updated }));
+    ambientLocalEventRef.current = false;
+
+    if (ambientSaveTimeoutRef.current) {
+      clearTimeout(ambientSaveTimeoutRef.current);
+      ambientSaveTimeoutRef.current = null;
+    }
+
+    if (immediateSave) {
+      isAmbientDirtyRef.current = false;
+      await queueAmbientSave(updated, revision);
+    } else {
+      isAmbientDirtyRef.current = true;
+      ambientSaveTimeoutRef.current = setTimeout(() => {
+        ambientSaveTimeoutRef.current = null;
+        isAmbientDirtyRef.current = false;
+        void queueAmbientSave(updated, revision);
+      }, 400);
+    }
+  }, [queueAmbientSave, scheduleAmbientPreview]);
+
+  const handlePickFolder = async () => {
+    try {
+      const selected = await open({
+        directory: true,
+        multiple: false,
+        title: dict.settings.integration.pickFolderTitle,
+      });
+      if (selected && typeof selected === "string") {
+        await invoke("set_screenshot_dir", { path: selected });
+        setScreenshotDir(selected);
+      }
+    } catch (e) {
+      console.error("Ошибка выбора папки:", e);
+    }
+  };
+
+  const handleResetDefault = async () => {
+    try {
+      const defaultPath = "screenshots";
+      await invoke("set_screenshot_dir", { path: defaultPath });
+      setScreenshotDir(defaultPath);
+    } catch (e) {
+      console.error("Ошибка сброса пути:", e);
+    }
+  };
+
+  const handleCheckForUpdates = async () => {
+    if (isCheckingUpdate || isLoadingVersionInfo || !updatePresentRef.current) return;
+    const request = ++updateRequestRef.current;
+    setIsCheckingUpdate(true);
+    setUpdateStatus(null);
+    setFoundUpdate(null);
+    if (updateStatusTimerRef.current) {
+      clearTimeout(updateStatusTimerRef.current);
+      updateStatusTimerRef.current = null;
+    }
+
+    try {
+      const info = await invoke<UpdateInfo>("check_for_updates");
+      if (!mountedRef.current || !updatePresentRef.current || request !== updateRequestRef.current) return;
+      setFoundUpdate(info);
+      if (info.has_update) {
+        setUpdateStatus(dict.settings.integration.updateFound(info.latest_version.replace(/^[vV]/, "")));
+        onShowUpdate?.(info);
+      } else {
+        setUpdateStatus(dict.settings.integration.upToDate);
+        updateStatusTimerRef.current = setTimeout(() => setUpdateStatus(null), 4000);
+      }
+    } catch (err) {
+      if (!mountedRef.current || !updatePresentRef.current || request !== updateRequestRef.current) return;
+      console.error("Ошибка проверки обновлений:", err);
+      setUpdateStatus(dict.settings.integration.checkFailed);
+      updateStatusTimerRef.current = setTimeout(() => setUpdateStatus(null), 4000);
+    } finally {
+      if (mountedRef.current && request === updateRequestRef.current) {
+        setIsCheckingUpdate(false);
+      }
+    }
+  };
+
+  const handleShowVersionInfo = async () => {
+    if (!onShowUpdate || isLoadingVersionInfo || isCheckingUpdate || !updatePresentRef.current) return;
+
+    if (foundUpdate) {
+      onShowUpdate(foundUpdate);
+      return;
+    }
+
+    const request = ++updateRequestRef.current;
+    setIsLoadingVersionInfo(true);
+    try {
+      const info = await invoke<UpdateInfo>("check_for_updates");
+      if (!mountedRef.current || !updatePresentRef.current || request !== updateRequestRef.current) return;
+      setFoundUpdate(info);
+      onShowUpdate(info);
+    } catch (err) {
+      if (!mountedRef.current || !updatePresentRef.current || request !== updateRequestRef.current) return;
+      console.warn("Не удалось получить описание версии из сети, открытие резервного окна:", err);
+      const fallbackInfo: UpdateInfo = {
+        current_version: appVersion,
+        latest_version: `v${appVersion}`,
+        has_update: false,
+        release_notes: dict.settings.integration.fallbackReleaseNotes(appVersion),
+        download_url: "",
+        asset_name: "",
+        published_at: "",
+        release_url: `https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/tag/v${appVersion}`,
+      };
+      setFoundUpdate(fallbackInfo);
+      onShowUpdate(fallbackInfo);
+    } finally {
+      if (mountedRef.current && request === updateRequestRef.current) {
+        setIsLoadingVersionInfo(false);
+      }
+    }
+  };
+
+  const renderSections = () => (
+    <>
+      <SectionBlock
+        id="section-general"
+        Icon={SlidersHorizontal}
+        label={dict.settings.tabs.general}
+        isMounted={mountedSections.has("section-general")}
+      >
+        <MemoizedGeneralSettingsTab
+          multiInstance={multiInstance} setMultiInstance={setMultiInstance}
+          saveTracksToVideoDir={saveTracksToVideoDir} setSaveTracksToVideoDir={setSaveTracksToVideoDir}
+          autoLoadTracks={autoLoadTracks} setAutoLoadTracks={setAutoLoadTracks}
+          autoSelectExternalAudio={autoSelectExternalAudio} setAutoSelectExternalAudio={setAutoSelectExternalAudio}
+          playNextOnEnd={playNextOnEnd} setPlayNextOnEnd={setPlayNextOnEnd}
+          hotloadEnabled={hotloadEnabled} setHotloadEnabled={setHotloadEnabled}
+          hideControlsInUpperHalf={hideControlsInUpperHalf} setHideControlsInUpperHalf={setHideControlsInUpperHalf}
+          openSections={openSections} onToggleSection={toggleSection}
+          screenshotDir={screenshotDir}
+          handlePickFolder={handlePickFolder}
+          handleResetDefault={handleResetDefault}
+          screenshotSubtitles={screenshotSubtitles}
+          setScreenshotSubtitles={setScreenshotSubtitles}
+          showTrackNames={showTrackNames}
+          setShowTrackNames={setShowTrackNames}
+          subtitlesAvoidUi={subtitlesAvoidUi}
+          setSubtitlesAvoidUi={setSubtitlesAvoidUi}
+          videoAudioSnapshotState={videoAudioSnapshotState}
+        />
+      </SectionBlock>
+
+      <SectionBlock
+        id="section-appearance"
+        Icon={Palette}
+        label={dict.settings.tabs.appearance}
+        isMounted={mountedSections.has("section-appearance")}
+      >
+        <MemoizedAppearanceSettingsTab
+          uiRadius={uiRadius} saveUiRadius={saveUiRadius} setUiRadius={setUiRadius}
+          uiScale={uiScale} saveUiScale={saveUiScale} setUiScale={setUiScale}
+          uiOpacity={uiOpacity} saveUiOpacity={saveUiOpacity} setUiOpacity={setUiOpacity}
+          uiFont={uiFont} saveUiFont={saveUiFont} setUiFont={setUiFont}
+          timePosition={timePosition} saveTimePosition={saveTimePosition} setTimePosition={setTimePosition}
+          timeFormat={timeFormat} saveTimeFormat={saveTimeFormat} setTimeFormat={setTimeFormat}
+          controlBarStyle={controlBarStyle} saveControlBarStyle={saveControlBarStyle} setControlBarStyle={setControlBarStyle}
+          ambientSettings={ambientSettings} updateAmbient={updateAmbient}
+          visibleButtons={visibleButtons} setVisibleButtons={setVisibleButtons}
+          skipOpeningSeconds={skipOpeningSeconds} setSkipOpeningSeconds={setSkipOpeningSeconds}
+          seekStepSeconds={seekStepSeconds} setSeekStepSeconds={setSeekStepSeconds}
+          animationsEnabled={animationsEnabled} setAnimationsEnabled={setAnimationsEnabled}
+          openSections={openSections} onToggleSection={toggleSection}
+        />
+      </SectionBlock>
+
+      <SectionBlock
+        id="section-presets"
+        Icon={Layers}
+        label={dict.settings.tabs.presets}
+        isMounted={mountedSections.has("section-presets")}
+      >
+        <div className="modal__section col">
+          <MemoizedPresetsSection onPresetApplied={handlePresetApplied} />
+        </div>
+      </SectionBlock>
+
+      <SectionBlock
+        id="section-upscaling"
+        Icon={Scaling}
+        label={dict.settings.tabs.upscaling}
+        isMounted={mountedSections.has("section-upscaling")}
+      >
+        <div className="modal__section col">
+          <MemoizedUpscalingSettingsSection onRecordingChange={setIsRecordingHotkey} />
+        </div>
+      </SectionBlock>
+
+      <SectionBlock
+        id="section-hotkeys"
+        Icon={Keyboard}
+        label={dict.settings.tabs.hotkeys}
+        isMounted={mountedSections.has("section-hotkeys")}
+      >
+        <MemoizedHotkeysSettingsTab
+          openSections={openSections}
+          onToggleSection={toggleSection}
+          onRecordingChange={setIsRecordingHotkey}
+        />
+      </SectionBlock>
+
+      <SectionBlock
+        id="section-system"
+        Icon={Cpu}
+        label={dict.settings.tabs.system}
+        isMounted={mountedSections.has("section-system")}
+      >
+        <MemoizedSystemSettingsTab />
+      </SectionBlock>
+    </>
+  );
+
+  const footerElement = (
+    <SettingsFooter
+      isCapsule={isCapsule}
+      appVersion={appVersion}
+      isLoadingVersionInfo={isLoadingVersionInfo}
+      isCheckingUpdate={isCheckingUpdate}
+      updateStatus={updateStatus}
+      foundUpdate={foundUpdate}
+      onShowVersionInfo={handleShowVersionInfo}
+      onCheckForUpdates={handleCheckForUpdates}
+      onShowUpdate={onShowUpdate}
+    />
+  );
+
+  const sectionItems = SECTION_DEFS.map(({ id, Icon, labelKey }) => ({
+    id,
+    Icon,
+    label: dict.settings.tabs[labelKey as keyof typeof dict.settings.tabs],
+  }));
+  const activeSectionLabel =
+    sectionItems.find((item) => item.id === activeSection)?.label ?? "";
+
+  return (
+    <div className="settings-panel-overlay">
+      <MotionSurface kind="sidebar"
+        ref={panelRef}
+        className={`settings-side-panel ${isCapsule ? "settings-side-panel--capsule" : ""} `}
+        role="region"
+        aria-label={dict.settings.title}
+      >
+        {isCapsule ? (
+          <>
+            {/* Top row: 3 standalone island cards */}
+            <div className="settings-capsule-header">
+              <h2 id="settings-panel-title" className="sr-only">
+                {dict.settings.title}
+              </h2>
+
+              {/* Card 1: Gear */}
+              <div
+                className="settings-card settings-card--gear"
+                aria-label={dict.settings.title}
+              >
+                <Settings size={20} color="var(--accent-text, var(--accent))" />
+              </div>
+
+              {/* Card 2: Category navigation tabs */}
+              <SelectionRail activeKey={activeSection} className="settings-card settings-card--tabs">
+                {sectionItems.map(({ id, Icon, label }) => {
+                  const isActive = activeSection === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      className={`settings-tab-btn ${isActive ? "settings-tab-btn--active" : ""}`}
+                      onClick={() => scrollToSection(id)}
+                      aria-label={label}
+                      aria-current={isActive ? "true" : undefined}
+                    >
+                      <Icon size={14} className="settings-tab-icon" />
+                      <span className="settings-tab-label">{label}</span>
+                    </button>
+                  );
+                })}
+              </SelectionRail>
+
+              {/* Card 3: Close cross */}
+              <div className="settings-card settings-card--close">
+                <button
+                  type="button"
+                  className="island-action"
+                  onClick={handleClose}
+                  aria-label={dict.settings.close}
+                >
+                  <X size={20} strokeWidth={2.4} />
+                </button>
+              </div>
+            </div>
+
+            {/* Card 2: Scrollable main settings body */}
+            <div className="settings-card settings-card--body">
+              <div className="settings-card__scroll-container" ref={scrollRef}>
+                {renderSections()}
+              </div>
+            </div>
+
+            {/* Bottom row: 4 footer island cards */}
+            {footerElement}
+          </>
+        ) : (
+          <>
+            <div className="settings-side-panel__nav">
+              <h2 className="settings-side-panel__nav-title" data-tauri-drag-region>
+                <SlidersHorizontal size={19} color="var(--accent-text, var(--accent))" />
+                {dict.settings.title}
+              </h2>
+
+              <div className="settings-side-panel__nav-sep" />
+
+              <SelectionRail activeKey={activeSection} className="settings-side-panel__nav-tabs">
+                {sectionItems.map(({ id, Icon, label }) => {
+                  const isActive = activeSection === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      className={`settings-side-panel__nav-btn ${isActive ? "settings-side-panel__nav-btn--active" : ""}`}
+                      onClick={() => scrollToSection(id)}
+                      aria-label={label}
+                      title={label}
+                      aria-current={isActive ? "true" : undefined}
+                    >
+                      <Icon size={17} />
+                    </button>
+                  );
+                })}
+              </SelectionRail>
+
+              {activeSectionLabel && (
+                <span className="settings-side-panel__active-label" aria-hidden="true">
+                  {activeSectionLabel}
+                </span>
+              )}
+
+              <button
+                type="button"
+                className="settings-side-panel__close"
+                onClick={handleClose}
+                aria-label={dict.settings.close}
+              >
+                <X size={18} strokeWidth={2.4} />
+              </button>
+            </div>
+
+            <div className="settings-side-panel__scroll" ref={scrollRef}>
+              {renderSections()}
+            </div>
+
+            {footerElement}
+          </>
+        )}
+      </MotionSurface>
+    </div>
+  );
+}

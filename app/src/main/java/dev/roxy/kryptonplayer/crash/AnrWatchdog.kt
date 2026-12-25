@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import dev.roxy.kryptonplayer.core.common.CrashReporter
 
 class ApplicationNotRespondingException(message: String) : Error(message)
 
@@ -86,6 +87,7 @@ class AnrWatchdog private constructor(
                     val anrError = ApplicationNotRespondingException(
                         "Main UI thread was frozen for > ${timeoutMs}ms. Android was about to display 'Close app / Wait'."
                     )
+                    CrashReporter.recordException(anrError, mainStackTraceFormatted)
 
                     // Persist ANR report to disk
                     CrashStorage.saveCrash(

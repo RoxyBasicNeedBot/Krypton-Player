@@ -1,0 +1,335 @@
+import { SettingsIcon } from "../components/SettingsIcon";
+import { useTranslation } from "../../../i18n/LanguageContext";
+import React, { useState, useEffect, useRef } from "react";
+import {
+  AudioWaveform,
+  RotateCcw,
+  Power,
+  Monitor,
+  Layers,
+  Palette,
+  Ruler,
+} from "lucide-react";
+import { AccordionSection } from "../components/AccordionSection";
+import {
+  optionCardStyle,
+  optionBtnStyle,
+  optionBtnClassName,
+  optionBlockHeaderStyle,
+  optionBlockTitleStyle,
+  optionBlockTitleTextStyle,
+  optionValueBadgeStyle,
+} from "../components/optionCardStyles";
+import {
+  VisualizerConfig,
+  DEFAULT_VISUALIZER_CONFIG,
+  getVisualizerConfig,
+  saveVisualizerConfig,
+} from "../../player/AudioVisualizer";
+
+interface VisualizerSettingsSectionProps {
+  isOpen: boolean;
+  onToggle?: () => void;
+  sectionId?: string;
+  onToggleSection?: (id: string) => void;
+}
+
+import {
+  PLACEMENT_ITEMS,
+  MODE_ITEMS,
+  THEME_ITEMS,
+  THEME_SWATCH,
+} from "../lib/visualizerConstants";
+import { VisualizerPreviewCard } from "../components/VisualizerPreviewCard";
+
+/**
+ * Isolated audio visualizer settings section for the settings window (SettingsModal).
+ */
+export const VisualizerSettingsSection: React.FC<VisualizerSettingsSectionProps> = React.memo(({
+  isOpen,
+  onToggle,
+  sectionId,
+  onToggleSection,
+}) => {
+  const { dict } = useTranslation();
+  const [visualizerConfig, setVisualizerConfig] = useState<VisualizerConfig>(() =>
+    getVisualizerConfig()
+  );
+  const visualizerConfigRef = useRef(visualizerConfig);
+  visualizerConfigRef.current = visualizerConfig;
+
+  useEffect(() => {
+    const handleSettingsUpdate = () => {
+      const next = getVisualizerConfig();
+      visualizerConfigRef.current = next;
+      setVisualizerConfig(next);
+    };
+    window.addEventListener("l-mpv-settings-changed", handleSettingsUpdate);
+    return () => {
+      window.removeEventListener("l-mpv-settings-changed", handleSettingsUpdate);
+    };
+  }, []);
+
+  const updateVisualizer = (partial: Partial<VisualizerConfig>) => {
+    const updated = { ...visualizerConfigRef.current, ...partial };
+    visualizerConfigRef.current = updated;
+    setVisualizerConfig(updated);
+    saveVisualizerConfig(updated);
+  };
+
+  // Disabled (grayed, non-clickable) controls instead of hiding:
+  // layout never jumps when toggling on/off, settings window stays stable.
+  const controlsLocked = !visualizerConfig.enabled;
+  const lockedStyle: React.CSSProperties = {
+    opacity: controlsLocked ? 0.45 : 1,
+    pointerEvents: controlsLocked ? "none" : "auto",
+    filter: controlsLocked ? "saturate(0.5)" : "none",
+    transition: "opacity var(--t-fast) var(--ease-smooth), filter var(--t-fast) var(--ease-smooth)",
+  };
+
+  return (
+    <AccordionSection
+      isOpen={isOpen}
+      onToggle={onToggle}
+      sectionId={sectionId}
+      onToggleSection={onToggleSection}
+      icon={<AudioWaveform size={18} />}
+      title={dict.settings.appearance.controlButtons.visualizer}
+    >
+      <div className="col col-gap-5">
+        {/* Interactive audio visualizer preview */}
+        <VisualizerPreviewCard config={visualizerConfig} isVisible={isOpen} />
+
+
+        {/* Grids always stay mounted (don't jump on toggle);
+            when disabled, controls dim via lockedStyle + inert */}
+        <>
+            {/* Top row: palette (wide) + enable toggle card */}
+            <div className="viz-grid-top">
+              <div
+                style={{ ...optionCardStyle, padding: "8px 12px", gap: "var(--space-3)", ...lockedStyle }}
+                inert={controlsLocked}
+                aria-disabled={controlsLocked} className="theme-card"
+                >
+                <div style={{ ...optionBlockHeaderStyle, marginBottom: "var(--space-2)" }}>
+                  <div style={optionBlockTitleStyle}>
+                    <SettingsIcon><Palette size={14} className="t-accent" /></SettingsIcon>
+                    <span style={optionBlockTitleTextStyle}>{dict.settings.appearance.visualizer.palette}</span>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    {(() => {
+                      const isDefaultVizTheme =
+                        visualizerConfig.theme === DEFAULT_VISUALIZER_CONFIG.theme;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateVisualizer({
+                              theme: DEFAULT_VISUALIZER_CONFIG.theme,
+                            })
+                          }
+                          className="ui-reset-btn"
+                          data-reset-hidden={isDefaultVizTheme}
+                          disabled={isDefaultVizTheme}
+                          tabIndex={isDefaultVizTheme ? -1 : 0}
+                          aria-label={dict.settings.appearance.colorScheme.resetTheme}
+                        >
+                          <RotateCcw size={16} />
+                        </button>
+                      );
+                    })()}
+                    <span style={optionValueBadgeStyle}>
+                      {dict.settings.appearance.visualizer.themes[visualizerConfig.theme]?.label ||
+                        THEME_ITEMS.find((t) => t.id === visualizerConfig.theme)?.label ||
+                        "Тема плеера"}
+                    </span>
+                  </div>
+                </div>
+                <div className="player-themes-selector" style={{ padding: "var(--space-2) 2px" }}>
+                  {THEME_ITEMS.map((item) => {
+                    const isSel = visualizerConfig.theme === item.id;
+                    const itemLabel =
+                      dict.settings.appearance.visualizer.themes[item.id]?.label || item.label;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => updateVisualizer({ theme: item.id })}
+                        className={`color-circle ${isSel ? "color-circle--active" : ""}`}
+                        title={itemLabel}
+                        aria-label={itemLabel}
+                        style={{
+                          background: THEME_SWATCH[item.id],
+                          border: isSel
+                            ? "2px solid #ffffff"
+                            : "none",
+                          boxShadow: isSel
+                            ? "0 0 14px rgba(255, 255, 255, 0.4), 0 2px 6px rgba(0, 0, 0, 0.4)"
+                            : "none",
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Toggle card: clickable on/off icon */}
+              <div style={{ ...optionCardStyle, alignItems: "center", justifyContent: "center", height: "100%", boxSizing: "border-box", padding: "6px 10px" }} className="theme-card">
+                <button
+                  type="button"
+                  onClick={() => updateVisualizer({ enabled: !visualizerConfig.enabled })}
+                  className={`viz-power-btn ${
+                    visualizerConfig.enabled ? "viz-power-btn--active" : ""
+                  }`}
+                  title={visualizerConfig.enabled ? dict.settings.appearance.visualizer.toggleDisableTitle : dict.settings.appearance.visualizer.toggleEnableTitle}
+                  aria-label={visualizerConfig.enabled ? dict.settings.appearance.visualizer.toggleOff : dict.settings.appearance.visualizer.toggleOn}
+                  aria-pressed={visualizerConfig.enabled}
+                >
+                  <Power size={18} />
+                </button>
+              </div>
+            </div>
+
+            {/* Bottom row: placement (narrower) + styles (wider) */}
+            <div
+              className="viz-grid-main"
+              style={lockedStyle}
+              inert={controlsLocked}
+              aria-disabled={controlsLocked}
+              >
+              <div style={{ ...optionCardStyle, height: "100%", boxSizing: "border-box" }} className="theme-card">
+                <div style={optionBlockHeaderStyle}>
+                  <div style={optionBlockTitleStyle}>
+                    <SettingsIcon><Monitor size={14} className="t-accent" /></SettingsIcon>
+                    <span style={optionBlockTitleTextStyle}>{dict.settings.appearance.visualizer.placement}</span>
+                  </div>
+                </div>
+                <div style={{ display: "grid", gridTemplateRows: "repeat(3, 1fr)", gap: "var(--space-4)", flex: 1 }}>
+                  {PLACEMENT_ITEMS.map((item) => {
+                    const isSel = visualizerConfig.placement === item.id;
+                    const itemLabel = dict.settings.appearance.visualizer.placements[item.id]?.label || item.label;
+                    const itemDesc = dict.settings.appearance.visualizer.placements[item.id]?.desc || item.desc;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={optionBtnClassName(isSel)}
+                        onClick={() => updateVisualizer({ placement: item.id })}
+                        style={{ ...optionBtnStyle(isSel, "6px 8px"), height: "100%", minHeight: 38, boxSizing: "border-box" }}
+                        title={itemDesc}
+                        >
+                        <span style={{ fontSize: "var(--fs-sm)", fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                          {itemLabel}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div style={{ ...optionCardStyle, height: "100%", boxSizing: "border-box" }} className="theme-card">
+                <div style={optionBlockHeaderStyle}>
+                  <div style={optionBlockTitleStyle}>
+                    <SettingsIcon><Layers size={14} className="t-accent" /></SettingsIcon>
+                    <span style={optionBlockTitleTextStyle}>{dict.settings.appearance.visualizer.style}</span>
+                  </div>
+                  <span style={optionValueBadgeStyle}>
+                    {dict.settings.appearance.visualizer.modes[visualizerConfig.mode]?.label || visualizerConfig.mode}
+                  </span>
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gridAutoRows: "1fr", gap: "var(--space-4)", flex: 1 }}>
+                  {MODE_ITEMS.map((item) => {
+                    const isSel = visualizerConfig.mode === item.id;
+                    const itemLabel = dict.settings.appearance.visualizer.modes[item.id]?.label || item.label;
+                    const itemDesc = dict.settings.appearance.visualizer.modes[item.id]?.desc || item.desc;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={optionBtnClassName(isSel)}
+                        onClick={() => updateVisualizer({ mode: item.id })}
+                        style={{ ...optionBtnStyle(isSel, "6px 6px"), height: "100%", minHeight: 38, boxSizing: "border-box" }}
+                        title={itemDesc}
+                        >
+                        <span style={{ fontSize: "var(--fs-xs)", fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>
+                          {itemLabel}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* {dict.settings.appearance.visualizer.height}: always mounted (window doesn't jump),
+                active only for the above-timeline placement */}
+            {(() => {
+              const hMin = 14;
+              const hMax = 36;
+              const hDef = 22;
+              const hVal = visualizerConfig.height || hDef;
+              const hPct = Math.round(((hVal - hMin) / (hMax - hMin)) * 100);
+              const isDefault = hVal === hDef;
+              const heightActive = visualizerConfig.enabled && visualizerConfig.placement === "above_timeline";
+              return (
+                <div
+                  style={{
+                    ...optionCardStyle,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    padding: "10px 14px",
+                    gap: 14,
+                    opacity: heightActive ? 1 : 0.45,
+                    pointerEvents: heightActive ? "auto" : "none",
+                    filter: heightActive ? "none" : "saturate(0.5)",
+                    transition: "opacity var(--t-fast) var(--ease-smooth), filter var(--t-fast) var(--ease-smooth)",
+                  }}
+                  inert={!heightActive}
+                  aria-disabled={!heightActive} className="theme-card"
+                  >
+                  <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)", flexShrink: 0, lineHeight: 1 }}>
+                    <Ruler size={15} className="t-accent" />
+                    <span style={{ fontSize: "var(--fs-sm)", fontWeight: 600, color: "var(--text-primary)", lineHeight: 1, whiteSpace: "nowrap" }}>
+                      {dict.settings.appearance.visualizer.height}
+                    </span>
+                  </div>
+                  <div style={{ flex: 1, display: "flex", alignItems: "center", minWidth: 0, height: 20 }}>
+                    <input
+                      type="range"
+                      min={hMin}
+                      max={hMax}
+                      step={2}
+                      value={hVal}
+                      onChange={(e) => updateVisualizer({ height: Number(e.target.value) })}
+                      className="ui-premium-slider"
+                      style={{
+                        "--track-fill": `linear-gradient(to right, var(--accent) 0%, var(--accent) ${hPct}%, rgba(255, 255, 255, 0.12) ${hPct}%, rgba(255, 255, 255, 0.12) 100%)`,
+                      } as React.CSSProperties}
+                      aria-label={dict.settings.appearance.visualizer.heightAboveTimelineAria}
+                    />
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: "var(--space-4)", flexShrink: 0, lineHeight: 1 }}>
+                    <span style={{ fontSize: "var(--fs-sm)", fontWeight: 700, color: "var(--accent-text)", minWidth: 44, textAlign: "left", fontVariantNumeric: "tabular-nums", lineHeight: 1 }}>
+                      {hVal} px
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => updateVisualizer({ height: hDef })}
+                      className="ui-reset-btn"
+                      data-reset-hidden={isDefault}
+                      disabled={isDefault}
+                      tabIndex={isDefault ? -1 : 0}
+                    >
+                      <RotateCcw size={16} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+
+
+          </>
+      </div>
+    </AccordionSection>
+  );
+});

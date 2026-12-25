@@ -6,58 +6,26 @@ import TDLibFramework
 #endif
 
 enum TelegramAuthState: Equatable {
-    case unconfigured
+    case idle
     case initializing
-    case waitPhoneNumber
-    case waitCode
-    case waitPassword
     case ready
     case loggingOut
     case error(String)
 }
 
-struct TelegramChatItem: Identifiable, Hashable {
-    let id: Int64
-    let title: String
-    let isChannel: Bool
-    let unreadCount: Int
-}
-
-struct TelegramVideoItem: Identifiable, Hashable {
-    let id: String
-    let chatId: Int64
-    let messageId: Int64
-    let fileId: Int32
-    let title: String
-    let fileName: String
-    let mimeType: String
-    let sizeBytes: Int64
-    let durationSeconds: Int
-    var downloadedBytes: Int64
-    var localPath: String
-    var isDownloading: Bool
-    var isCompleted: Bool
-
-    var progress: Double {
-        guard sizeBytes > 0 else { return 0 }
-        return min(max(Double(downloadedBytes) / Double(sizeBytes), 0), 1)
-    }
-}
-
 /// Native Swift TDLib Cloud client backed by `Swiftgram/TDLibFramework`.
-/// Credentials (`API_ID`, `API_HASH`) are injected solely via GitHub Actions secrets.
+/// Uses Android-matching Bot Token verification (`checkAuthenticationBotToken`) — no phone login.
 @MainActor
 final class TDLibClient: ObservableObject {
     static let shared = TDLibClient()
 
-    @Published var authState: TelegramAuthState = .unconfigured
-    @Published var currentUserLabel: String = ""
-    @Published var chats: [TelegramChatItem] = []
-    @Published var videos: [TelegramVideoItem] = []
-    @Published var activeDownloads: [TelegramVideoItem] = []
+    @Published var authState: TelegramAuthState = .idle
     @Published var statusMessage: String?
 
     private var clientId: Int32 = 0
+    private var activeBotToken: String = ""
+    private var activeAPIId: Int = 0
+    private var activeAPIHash: String = ""
     private var receiveTask: Task<Void, Never>?
     private var fileProgress: [Int32: (downloaded: Int64, path: String, active: Bool, completed: Bool)] = [:]
 
@@ -69,14 +37,28 @@ final class TDLibClient: ObservableObject {
         #endif
     }
 
-    func startIfConfigured() {
+    func initializeWithBotToken(botToken: String, apiId: Int, apiHash: String) {
         #if canImport(TDLibFramework)
-        guard KryptonSecrets.hasBundledTelegram else {
-            authState = .unconfigured
+        let cleanToken = botToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedId = apiId > 0 ? apiId : KryptonSecrets.telegramAPIID
+        let resolvedHash = apiHash.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? KryptonSecrets.telegramAPIHash
+            : apiHash.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        guard !cleanToken.isEmpty, resolvedId > 0, !resolvedHash.isEmpty else {
+            authState = .idle
             return
         }
-        guard clientId == 0 else { return }
+        if clientId != 0 && activeBotToken == cleanToken && activeAPIId == resolvedId && authState == .ready {
+            return
+        }
+
+        shutdown()
+        activeBotToken = cleanToken
+        activeAPIId = resolvedId
+        activeAPIHash = resolvedHash
         authState = .initializing
+        statusMessage = "Connecting TDLib bot session…"
         clientId = td_create_client_id()
         send([
             "@type": "setLogVerbosityLevel",
@@ -84,79 +66,39 @@ final class TDLibClient: ObservableObject {
         ])
         startReceiveLoop()
         #else
-        authState = .unconfigured
+        authState = .idle
         #endif
     }
 
-    func submitPhoneNumber(_ phone: String) {
-        let cleaned = phone.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleaned.isEmpty else { return }
-        statusMessage = "Sending verification code..."
-        send([
-            "@type": "setAuthenticationPhoneNumber",
-            "phone_number": cleaned,
-        ])
-    }
-
-    func submitCode(_ code: String) {
-        let cleaned = code.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleaned.isEmpty else { return }
-        statusMessage = "Verifying code..."
-        send([
-            "@type": "checkAuthenticationCode",
-            "code": cleaned,
-        ])
-    }
-
-    func submitPassword(_ password: String) {
-        guard !password.isEmpty else { return }
-        statusMessage = "Checking 2FA password..."
-        send([
-            "@type": "checkAuthenticationPassword",
-            "password": password,
-        ])
+    func shutdown() {
+        receiveTask?.cancel()
+        receiveTask = nil
+        if clientId != 0 {
+            send(["@type": "close"])
+        }
+        clientId = 0
+        activeBotToken = ""
+        activeAPIId = 0
+        activeAPIHash = ""
+        fileProgress.removeAll()
+        authState = .idle
+        statusMessage = nil
     }
 
     func logout() {
         authState = .loggingOut
         send(["@type": "logOut"])
+        shutdown()
     }
 
-    func loadChats(limit: Int = 50) {
-        guard authState == .ready else { return }
-        send([
-            "@type": "loadChats",
-            "chat_list": ["@type": "chatListMain"],
-            "limit": limit,
-        ])
-        send([
-            "@type": "getChats",
-            "chat_list": ["@type": "chatListMain"],
-            "limit": limit,
-        ])
-    }
-
-    func loadVideos(in chatId: Int64, limit: Int = 50) {
-        guard authState == .ready else { return }
-        send([
-            "@type": "searchChatMessages",
-            "chat_id": chatId,
-            "query": "",
-            "from_message_id": 0,
-            "offset": 0,
-            "limit": limit,
-            "filter": ["@type": "searchMessagesFilterVideo"],
-        ])
-    }
-
-    func startDownload(fileId: Int32, priority: Int = 16, synchronous: Bool = false) {
+    func startDownload(fileId: Int32, priority: Int = 16) {
         send([
             "@type": "downloadFile",
             "file_id": fileId,
             "priority": priority,
             "offset": 0,
             "limit": 0,
-            "synchronous": synchronous,
+            "synchronous": false,
         ])
     }
 
@@ -168,31 +110,31 @@ final class TDLibClient: ObservableObject {
         ])
     }
 
-    func prepareStreamingURL(for video: TelegramVideoItem) async -> URL? {
-        startDownload(fileId: video.fileId, priority: 32)
-        // Wait briefly for TDLib to create the local backing file before registering proxy.
-        var resolvedPath = fileProgress[video.fileId]?.path ?? video.localPath
+    func prepareStreamingURL(fileId: Int32, chatId: Int64, expectedSize: Int64, mimeType: String) async -> URL? {
+        guard authState == .ready else { return nil }
+        startDownload(fileId: fileId, priority: 32)
+        var resolvedPath = fileProgress[fileId]?.path ?? ""
         if resolvedPath.isEmpty {
             for _ in 0..<24 {
                 try? await Task.sleep(nanoseconds: 250_000_000)
-                if let p = fileProgress[video.fileId]?.path, !p.isEmpty {
+                if let p = fileProgress[fileId]?.path, !p.isEmpty {
                     resolvedPath = p
                     break
                 }
             }
         }
         guard !resolvedPath.isEmpty else { return nil }
-        let token = "tg_\(video.chatId)_\(video.fileId)"
+        let token = "tg_\(chatId)_\(fileId)"
         return await TelegramStreamProxy.shared.registerStream(
             token: token,
             localPath: resolvedPath,
-            expectedSize: video.sizeBytes,
-            mimeType: video.mimeType.isEmpty ? "video/mp4" : video.mimeType
+            expectedSize: expectedSize,
+            mimeType: mimeType.isEmpty ? "video/mp4" : mimeType
         ) { [weak self] offset, minBytes in
             guard let self else { return false }
             for _ in 0..<48 {
                 let ok = await MainActor.run {
-                    if let state = self.fileProgress[video.fileId] {
+                    if let state = self.fileProgress[fileId] {
                         return state.completed || state.downloaded >= offset + minBytes
                     }
                     return false
@@ -202,11 +144,6 @@ final class TDLibClient: ObservableObject {
             }
             return false
         }
-    }
-
-    func stopAll() {
-        receiveTask?.cancel()
-        receiveTask = nil
     }
 
     private func send(_ object: [String: Any]) {
@@ -246,42 +183,17 @@ final class TDLibClient: ObservableObject {
                 handleAuthState(stateType)
             }
         case "error":
-            let message = obj["message"] as? String ?? "Telegram error"
+            let message = obj["message"] as? String ?? "TDLib error"
             statusMessage = message
-        case "user":
-            let first = obj["first_name"] as? String ?? ""
-            let last = obj["last_name"] as? String ?? ""
-            let name = "\(first) \(last)".trimmingCharacters(in: .whitespaces)
-            if !name.isEmpty { currentUserLabel = name }
-        case "chat":
-            if let id = (obj["id"] as? NSNumber)?.int64Value, let title = obj["title"] as? String {
-                let unread = (obj["unread_count"] as? NSNumber)?.intValue ?? 0
-                let typeDict = obj["type"] as? [String: Any]
-                let isChannel = (typeDict?["is_channel"] as? Bool) ?? false
-                let item = TelegramChatItem(id: id, title: title, isChannel: isChannel, unreadCount: unread)
-                if let idx = chats.firstIndex(where: { $0.id == id }) {
-                    chats[idx] = item
-                } else {
-                    chats.append(item)
-                }
-            }
-        case "chats":
-            if let rawIds = obj["chat_ids"] as? [Any] {
-                for rawId in rawIds {
-                    if let cid = (rawId as? NSNumber)?.int64Value {
-                        send(["@type": "getChat", "chat_id": cid])
-                    }
-                }
-            }
-        case "foundChatMessages":
-            if let messages = obj["messages"] as? [[String: Any]] {
-                for msg in messages {
-                    parseVideoMessage(msg)
-                }
-            }
         case "updateFile":
-            if let file = obj["file"] as? [String: Any] {
-                updateFileState(file)
+            if let file = obj["file"] as? [String: Any],
+               let fileId = (file["id"] as? NSNumber)?.int32Value,
+               let local = file["local"] as? [String: Any] {
+                let path = local["path"] as? String ?? ""
+                let downloaded = (local["downloaded_size"] as? NSNumber)?.int64Value ?? 0
+                let active = (local["is_downloading_active"] as? Bool) ?? false
+                let completed = (local["is_downloading_completed"] as? Bool) ?? false
+                fileProgress[fileId] = (downloaded, path, active, completed)
             }
         default:
             break
@@ -307,108 +219,31 @@ final class TDLibClient: ObservableObject {
                 "use_chat_info_database": true,
                 "use_message_database": true,
                 "use_secret_chats": false,
-                "api_id": KryptonSecrets.telegramAPIID,
-                "api_hash": KryptonSecrets.telegramAPIHash,
+                "api_id": activeAPIId,
+                "api_hash": activeAPIHash,
                 "system_language_code": Locale.current.language.languageCode?.identifier ?? "en",
                 "device_model": "iPhone",
                 "system_version": "iOS",
-                "application_version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.16.155",
+                "application_version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.16.156",
             ])
         case "authorizationStateWaitPhoneNumber":
-            statusMessage = nil
-            authState = .waitPhoneNumber
-        case "authorizationStateWaitCode":
-            statusMessage = nil
-            authState = .waitCode
-        case "authorizationStateWaitPassword":
-            statusMessage = nil
-            authState = .waitPassword
+            if !activeBotToken.isEmpty {
+                send([
+                    "@type": "checkAuthenticationBotToken",
+                    "token": activeBotToken,
+                ])
+            } else {
+                authState = .error("Bot token missing from verification response.")
+            }
         case "authorizationStateReady":
             statusMessage = nil
             authState = .ready
-            send(["@type": "getMe"])
-            loadChats()
         case "authorizationStateClosed":
             clientId = 0
-            chats = []
-            videos = []
-            activeDownloads = []
-            authState = .waitPhoneNumber
+            authState = .idle
         default:
             break
         }
-    }
-
-    private func parseVideoMessage(_ msg: [String: Any]) {
-        guard let chatId = (msg["chat_id"] as? NSNumber)?.int64Value,
-              let messageId = (msg["id"] as? NSNumber)?.int64Value,
-              let content = msg["content"] as? [String: Any],
-              content["@type"] as? String == "messageVideo",
-              let videoDict = content["video"] as? [String: Any],
-              let fileDict = videoDict["video"] as? [String: Any],
-              let fileId = (fileDict["id"] as? NSNumber)?.int32Value else {
-            return
-        }
-        let fileName = videoDict["file_name"] as? String ?? "Telegram Video"
-        let captionText = ((content["caption"] as? [String: Any])?["text"] as? String)?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let title = captionText.isEmpty ? fileName : captionText
-        let mime = videoDict["mime_type"] as? String ?? "video/mp4"
-        let size = (fileDict["expected_size"] as? NSNumber)?.int64Value
-            ?? (fileDict["size"] as? NSNumber)?.int64Value ?? 0
-        let duration = videoDict["duration"] as? Int ?? 0
-        let local = fileDict["local"] as? [String: Any]
-        let path = local?["path"] as? String ?? ""
-        let downloaded = (local?["downloaded_size"] as? NSNumber)?.int64Value ?? 0
-        let isDownloading = (local?["is_downloading_active"] as? Bool) ?? false
-        let isCompleted = (local?["is_downloading_completed"] as? Bool) ?? false
-
-        let item = TelegramVideoItem(
-            id: "\(chatId)_\(messageId)",
-            chatId: chatId,
-            messageId: messageId,
-            fileId: fileId,
-            title: title,
-            fileName: fileName,
-            mimeType: mime,
-            sizeBytes: size,
-            durationSeconds: duration,
-            downloadedBytes: downloaded,
-            localPath: path,
-            isDownloading: isDownloading,
-            isCompleted: isCompleted
-        )
-        fileProgress[fileId] = (downloaded, path, isDownloading, isCompleted)
-        if let idx = videos.firstIndex(where: { $0.id == item.id }) {
-            videos[idx] = item
-        } else {
-            videos.append(item)
-        }
-        syncDownloadsList()
-    }
-
-    private func updateFileState(_ file: [String: Any]) {
-        guard let fileId = (file["id"] as? NSNumber)?.int32Value,
-              let local = file["local"] as? [String: Any] else {
-            return
-        }
-        let path = local["path"] as? String ?? ""
-        let downloaded = (local["downloaded_size"] as? NSNumber)?.int64Value ?? 0
-        let active = (local["is_downloading_active"] as? Bool) ?? false
-        let completed = (local["is_downloading_completed"] as? Bool) ?? false
-        fileProgress[fileId] = (downloaded, path, active, completed)
-
-        for idx in videos.indices where videos[idx].fileId == fileId {
-            videos[idx].downloadedBytes = downloaded
-            videos[idx].localPath = path
-            videos[idx].isDownloading = active
-            videos[idx].isCompleted = completed
-        }
-        syncDownloadsList()
-    }
-
-    private func syncDownloadsList() {
-        activeDownloads = videos.filter { $0.isDownloading || $0.isCompleted }
     }
 }
 #endif

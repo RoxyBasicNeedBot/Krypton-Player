@@ -1,0 +1,25 @@
+/* ─── Live Rolling Digits & Format Transition in TimeDisplay ──────────── */
+.time-display {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+.time-display__viewport {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: clip;
+}
+
+.time-display__mode-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.time-display__full,
+.time-display__compact {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}

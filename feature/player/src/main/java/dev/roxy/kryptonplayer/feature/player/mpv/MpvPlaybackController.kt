@@ -81,6 +81,8 @@ class MpvPlaybackController @Inject constructor(
     @Volatile
     private var pendingUserSeek: Boolean = false
     @Volatile
+    private var isScrubbingMode: Boolean = false
+    @Volatile
     private var pausedByCore: Boolean = true
     @Volatile
     private var pausedForCache: Boolean = false
@@ -248,6 +250,7 @@ class MpvPlaybackController @Inject constructor(
         currentLoadGeneration = 0L
         pausedByCore = true
         hasDemuxerCacheDuration = false
+        isScrubbingMode = false
         PlaybackSession.stop()
         _state.update { current ->
             current.copy(
@@ -274,13 +277,17 @@ class MpvPlaybackController @Inject constructor(
     }
 
     override fun seekTo(positionMs: Long, isUserSeek: Boolean) {
+        if (PlaybackSession.state.value.phase != PlaybackPhase.READY) return
         val duration = _state.value.durationMs
         val clamped = if (duration > 0L) positionMs.coerceIn(0L, duration) else positionMs.coerceAtLeast(0L)
         pendingUserSeek = isUserSeek
         if (isUserSeek) {
             CrashBreadcrumbs.recordPlayer(_state.value.currentItem?.title ?: "Media", "Seek ${clamped / 1000}s")
         }
-        PlaybackSession.command("seek", (clamped / 1000.0).toString(), "absolute")
+        val seekMode = if (isScrubbingMode) "absolute+keyframes" else "absolute"
+        val targetSeconds = clamped / 1000.0
+        if (!targetSeconds.isFinite()) return
+        PlaybackSession.command("seek", targetSeconds.toString(), seekMode)
         _state.update { it.copy(currentPositionMs = clamped, isEnded = false) }
     }
 
@@ -472,6 +479,9 @@ class MpvPlaybackController @Inject constructor(
     }
 
     override fun setScrubbingMode(enabled: Boolean) {
+        if (isScrubbingMode == enabled) return
+        isScrubbingMode = enabled
+        if (!PlaybackSession.isInitialized) return
         PlaybackSession.setPropertyString("hr-seek", if (enabled) "no" else "yes")
     }
 
@@ -577,6 +587,7 @@ class MpvPlaybackController @Inject constructor(
     ) {
         val item = _state.value.playlist.getOrNull(index) ?: return
         ensureHeadlessCoreInitialized()
+        setScrubbingMode(false)
         val prefs = preferencesRepository.playerPreferences.value
         val videoState = runCatching { mediaRepository.getVideoState(item.mediaId) }.getOrNull()
 

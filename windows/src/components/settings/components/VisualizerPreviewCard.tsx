@@ -1,0 +1,327 @@
+import { useCanvasVisibility } from "../../../hooks/useCanvasVisibility";
+import { useTranslation } from "../../../i18n/LanguageContext";
+import React, { useEffect, useRef } from "react";
+import {
+  VisualizerConfig,
+  VisualizerAnimState,
+  createInitialAnimState,
+  getVisualizerThemeColors,
+  renderVisualizerFrame,
+} from "../../player/AudioVisualizer";
+import { reportDiagnostic } from "../../../utils/appLogger";
+
+interface VisualizerPreviewCardProps {
+  config: VisualizerConfig;
+  isVisible: boolean;
+}
+
+/**
+ * Interactive audio visualizer preview card in the neon glow preview style.
+ */
+export const VisualizerPreviewCard: React.FC<VisualizerPreviewCardProps> = ({
+  config,
+  isVisible,
+}) => {
+  const { dict } = useTranslation();
+  const { canvasRef, bindCanvas, isCanvasVisible } = useCanvasVisibility();
+  const animStateRef = useRef<VisualizerAnimState>(createInitialAnimState());
+  const previewSpectrumRef = useRef<number[]>(new Array(32).fill(0));
+
+  // Reset buffers on visualization mode change without reallocating arrays
+  useEffect(() => {
+    const st = animStateRef.current;
+    st.bars.fill(2);
+    st.peaks.fill(0);
+    st.peakVels.fill(0);
+    st.particles.length = 0;
+  }, [config.mode]);
+
+  useEffect(() => {
+    if (!isVisible || !isCanvasVisible) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const cachedCtx = canvas.getContext("2d");
+    if (!cachedCtx) {
+      reportDiagnostic(
+        "ERROR",
+        "audio-visualizer-preview",
+        "Не удалось получить 2D-контекст Canvas в предпросмотре визуализатора",
+        "vis-preview:ctx2d-null",
+      );
+      return;
+    }
+
+    let disposed = false;
+    let animId: number | undefined;
+    let lastTime = performance.now();
+
+    const updateSize = () => {
+      if (!canvas || !canvas.parentElement) return;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.max(20, Math.floor(rect.width));
+      const h = Math.max(12, Math.floor(rect.height));
+      if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+      }
+    };
+
+    updateSize();
+    const ro = new ResizeObserver(() => {
+      updateSize();
+    });
+    if (canvas.parentElement) {
+      ro.observe(canvas.parentElement);
+    }
+
+    const render = (time: number) => {
+      if (disposed) return;
+      const dt = Math.max(0.001, Math.min(64, Math.max(0, time - lastTime))) / 1000;
+      lastTime = time;
+
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.width / dpr;
+      const h = canvas.height / dpr;
+
+      cachedCtx.save();
+      cachedCtx.scale(dpr, dpr);
+      cachedCtx.clearRect(0, 0, w, h);
+
+      try {
+        if (config.enabled) {
+          // Realistic synthesis of a live dynamic rhythm for preview without array allocations
+          const t = time / 1000;
+          const spectrum = previewSpectrumRef.current;
+          const beat = Math.pow(Math.sin(t * 3.4), 6) * 0.55 + 0.35;
+          for (let i = 0; i < 32; i++) {
+            const wave = Math.sin(t * 4.8 + i * 0.42) * 0.25 + Math.cos(t * 2.6 - i * 0.2) * 0.2;
+            const rollOff = Math.exp(-i / 18);
+            spectrum[i] = Math.max(0.06, Math.min(1.0, (beat * rollOff + wave + 0.32) * 0.9));
+          }
+
+          renderVisualizerFrame(
+            cachedCtx,
+            w,
+            h,
+            config,
+            animStateRef.current,
+            spectrum,
+            dt,
+            {
+              isAudible: true,
+              isPaused: false,
+              speed: 1.0,
+            }
+          );
+        }
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        reportDiagnostic("ERROR", "audio-visualizer-preview", `Ошибка рендеринга предпросмотра визуализатора: ${msg}`, "vis-preview:render");
+      } finally {
+        cachedCtx.restore();
+      }
+
+      if (!disposed) animId = requestAnimationFrame(render);
+    };
+
+    animId = requestAnimationFrame(render);
+    return () => {
+      disposed = true;
+      if (animId !== undefined) cancelAnimationFrame(animId);
+      ro.disconnect();
+    };
+  }, [config, isVisible, isCanvasVisible, canvasRef]);
+
+  const themeColors = getVisualizerThemeColors(config.theme);
+
+  return (
+    <div className="settings-preview-card" style={{ marginBottom: "var(--space-0)" }}>
+      {/* Left info section */}
+      <div className="settings-preview-card__info">
+        <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)", flexWrap: "wrap" }}>
+          <span className="t-label">
+            {dict.settings.appearance.visualizer.previewLeft}
+          </span>
+          <span
+            style={{
+              fontSize: "var(--fs-sm)",
+              fontWeight: 600,
+              color: !config.enabled ? "var(--text-muted)" : themeColors.primary,
+              textShadow: !config.enabled ? "none" : `0 0 10px ${themeColors.glow}`,
+              transition:
+                "color var(--t-fast) var(--ease-smooth), text-shadow var(--t-fast) var(--ease-smooth)",
+            }}
+            >
+            {!config.enabled
+              ? dict.settings.appearance.visualizer.off
+              : `${dict.settings.appearance.visualizer.modes[config.mode]?.label || config.mode} • ${dict.settings.appearance.visualizer.themes[config.theme]?.label || config.theme}`}
+          </span>
+        </div>
+        <span style={{ fontSize: "var(--fs-xs)", color: "var(--text-muted)", lineHeight: 1.25 }}>
+          {!config.enabled
+            ? dict.settings.appearance.visualizer.previewOffStatus
+            : `${dict.settings.appearance.visualizer.placements[config.placement]?.label || "On player bar"} • ${
+                config.placement === "above_timeline"
+                  ? dict.settings.appearance.visualizer.detailAbove(config.height || 22)
+                  : config.placement === "inside_timeline"
+                  ? dict.settings.appearance.visualizer.detailInside
+                  : dict.settings.appearance.visualizer.detailToolbar
+              }`}
+        </span>
+      </div>
+
+      {/* Mini player bar preview matching current borderless visualizer design */}
+      <div
+        className="settings-preview-card__mini-player"
+        style={{
+          background: "var(--bg-pill)",
+          border: "1px solid var(--border-pill)",
+          borderRadius: "var(--radius-controls, 16px)",
+          padding: "0 20px",
+          height: 58,
+          boxSizing: "border-box",
+          boxShadow: "var(--shadow-pill, 0 4px 20px rgba(0, 0, 0, 0.45))",
+          transition:
+            "background-color var(--t-fast) var(--ease-smooth), border-color var(--t-fast) var(--ease-smooth), border-radius var(--t-fast) var(--ease-smooth), box-shadow var(--t-fast) var(--ease-smooth)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          flexShrink: 0,
+        }}
+      >
+        <div
+          style={{
+            width: 120,
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "center",
+            overflow: "hidden",
+            flexShrink: 0,
+            position: "relative",
+          }}
+        >
+          {/* 1. Above timeline */}
+          {config.enabled && config.placement === "above_timeline" && (
+            <div style={{ display: "flex", flexDirection: "column", width: "100%", gap: "var(--space-2)" }}>
+              <div
+                style={{
+                  width: "100%",
+                  height: 30,
+                  overflow: "hidden",
+                  display: "flex",
+                }}
+              >
+                <canvas ref={bindCanvas} style={{ width: "100%", height: "100%", display: "block" }} />
+              </div>
+              <div
+                style={{
+                  position: "relative",
+                  width: "100%",
+                  height: 4,
+                  background: "rgba(255, 255, 255, 0.14)",
+                  borderRadius: 999,
+                }}
+              >
+                <div
+                  style={{
+                    position: "absolute",
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: "55%",
+                    background: themeColors.primary,
+                    borderRadius: 999,
+                    boxShadow: `0 0 6px ${themeColors.glow}`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* 2. Inside timeline (SoundCloud Style) */}
+          {config.enabled && config.placement === "inside_timeline" && (
+            <div
+              style={{
+                position: "relative",
+                width: "100%",
+                height: 22,
+                background: "var(--surface-level-3-hover)",
+                borderRadius: "var(--radius-sm, 6px)",
+                overflow: "hidden",
+              }}
+            >
+              <canvas
+                ref={bindCanvas}
+                style={{
+                  position: "absolute",
+                  left: 0,
+                  top: 0,
+                  width: "100%",
+                  height: "100%",
+                  display: "block",
+                }}
+              />
+              <div
+                style={{
+                  position: "absolute",
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: "55%",
+                  background: `linear-gradient(90deg, ${themeColors.glow}38 0%, ${themeColors.glow}0d 100%)`,
+                  borderRight: `2px solid ${themeColors.primary}`,
+                  pointerEvents: "none",
+                }}
+              />
+            </div>
+          )}
+
+          {/* 3. Borderless toolbar mode inside player bar */}
+          {config.enabled && config.placement === "toolbar" && (
+            <div
+              style={{
+                width: 120,
+                height: 36,
+                display: "flex",
+                alignItems: "center",
+                flexShrink: 0,
+                overflow: "hidden",
+              }}
+            >
+              <canvas ref={bindCanvas} style={{ width: "100%", height: "100%", display: "block" }} />
+            </div>
+          )}
+
+          {/* 4. Standard timeline (when disabled) */}
+          {!config.enabled && (
+            <div
+              style={{
+                position: "relative",
+                width: "100%",
+                height: 4,
+                background: "rgba(255, 255, 255, 0.14)",
+                borderRadius: 999,
+                overflow: "hidden",
+              }}
+            >
+              <div
+                style={{
+                  position: "absolute",
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: "55%",
+                  background: "rgba(255, 255, 255, 0.38)",
+                  borderRadius: 999,
+                  boxShadow: "none",
+                }}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

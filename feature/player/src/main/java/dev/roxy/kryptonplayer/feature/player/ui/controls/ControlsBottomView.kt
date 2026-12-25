@@ -63,7 +63,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -127,7 +126,6 @@ import dev.roxy.kryptonplayer.feature.player.state.SeekbarThumbnailState
 import dev.roxy.kryptonplayer.feature.player.state.durationFormatted
 import dev.roxy.kryptonplayer.feature.player.state.pendingPositionFormatted
 import dev.roxy.kryptonplayer.feature.player.state.positionFormatted
-import kotlinx.coroutines.launch
 
 @Composable
 fun ControlsBottomView(
@@ -469,26 +467,31 @@ private fun PlayerSeekbar(
     thumbnailState: SeekbarThumbnailState? = null,
     skipSegments: List<SkipSegment> = emptyList(),
 ) {
+    val safeDuration = duration.takeIf { it.isFinite() && it > 0f } ?: 0f
+    val safePosition = position.takeIf { it.isFinite() }?.coerceIn(0f, safeDuration) ?: 0f
     var isScrubbing by remember { mutableStateOf(false) }
     var isTouchingSlider by remember { mutableStateOf(false) }
     val currentOnInteractionChanged by rememberUpdatedState(onInteractionChanged)
-    var scrubPosition by remember { mutableFloatStateOf(0f) }
+    var scrubPosition by remember { mutableFloatStateOf(safePosition) }
     var sliderSize by remember { mutableStateOf(IntSize.Zero) }
-    val scope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val displayValue = if (isScrubbing) scrubPosition.coerceIn(0f, safeDuration) else safePosition
 
     DisposableEffect(Unit) {
         onDispose {
+            isScrubbing = false
+            isTouchingSlider = false
+            thumbnailState?.clearThumbnail()
             currentOnInteractionChanged(false)
         }
     }
 
     // Request thumbnail when scrubbing
-    LaunchedEffect(isScrubbing, scrubPosition) {
-        if (isScrubbing && showThumbnails && thumbnailState != null && duration > 0f) {
-            // Debounce seek requests by 150ms to prevent overwhelming the player decoder while dragging rapidly
-            kotlinx.coroutines.delay(150L)
-            thumbnailState.requestThumbnail(scrubPosition.toLong())
+    LaunchedEffect(isScrubbing, scrubPosition, safeDuration) {
+        if (isScrubbing && showThumbnails && thumbnailState != null && safeDuration > 0f) {
+            // Debounce seek requests by 180ms to avoid overwhelming libmpv while dragging rapidly
+            kotlinx.coroutines.delay(180L)
+            thumbnailState.requestThumbnail(scrubPosition.coerceIn(0f, safeDuration).toLong())
         }
     }
 
@@ -519,10 +522,13 @@ private fun PlayerSeekbar(
                         }
                 ) {
                 val wrappedOnValueChange: (Float) -> Unit = { value ->
-                    isScrubbing = true
-                    scrubPosition = value
-                    currentOnInteractionChanged(true)
-                    onSeek(value)
+                    if (safeDuration > 0f && value.isFinite()) {
+                        val clampedValue = value.coerceIn(0f, safeDuration)
+                        isScrubbing = true
+                        scrubPosition = clampedValue
+                        currentOnInteractionChanged(true)
+                        onSeek(clampedValue)
+                    }
                 }
                 val wrappedOnFinished: () -> Unit = {
                     isScrubbing = false
@@ -536,8 +542,8 @@ private fun PlayerSeekbar(
                     "WAVY" -> {
                         WavySlider(
                             modifier = Modifier.fillMaxWidth(),
-                            value = position,
-                            valueRange = 0f..duration,
+                            value = displayValue,
+                            valueRange = 0f..safeDuration,
                             onValueChange = wrappedOnValueChange,
                             onValueChangeFinished = wrappedOnFinished,
                             isPlaying = isPlaying,
@@ -546,8 +552,8 @@ private fun PlayerSeekbar(
                     "THICK" -> {
                         ThickSlider(
                             modifier = Modifier.fillMaxWidth(),
-                            value = position,
-                            valueRange = 0f..duration,
+                            value = displayValue,
+                            valueRange = 0f..safeDuration,
                             onValueChange = wrappedOnValueChange,
                             onValueChangeFinished = wrappedOnFinished,
                         )
@@ -555,8 +561,8 @@ private fun PlayerSeekbar(
                     "SIMPLE" -> {
                         SimpleSlider(
                             modifier = Modifier.fillMaxWidth(),
-                            value = position,
-                            valueRange = 0f..duration,
+                            value = displayValue,
+                            valueRange = 0f..safeDuration,
                             onValueChange = wrappedOnValueChange,
                             onValueChangeFinished = wrappedOnFinished,
                         )
@@ -565,16 +571,16 @@ private fun PlayerSeekbar(
                         if (LocalUseMaterialYouControls.current) {
                             MaterialYouSlider(
                                 modifier = Modifier.fillMaxWidth(),
-                                value = position,
-                                valueRange = 0f..duration,
+                                value = displayValue,
+                                valueRange = 0f..safeDuration,
                                 onValueChange = wrappedOnValueChange,
                                 onValueChangeFinished = wrappedOnFinished,
                             )
                         } else {
                             SimpleSlider(
                                 modifier = Modifier.fillMaxWidth(),
-                                value = position,
-                                valueRange = 0f..duration,
+                                value = displayValue,
+                                valueRange = 0f..safeDuration,
                                 onValueChange = wrappedOnValueChange,
                                 onValueChangeFinished = wrappedOnFinished,
                             )
@@ -610,13 +616,15 @@ private fun PlayerSeekbar(
         }
 
         // Thumbnail popup overlay — rendered AFTER slider so sliderSize is available
-        if (showThumbnails && thumbnailState != null && isScrubbing && thumbnailState.thumbnail != null && sliderSize.width > 0) {
-            val thumbFraction = if (duration > 0f) (scrubPosition / duration).coerceIn(0f, 1f) else 0f
+        val previewBitmap = thumbnailState?.thumbnail?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
+        if (showThumbnails && isScrubbing && previewBitmap != null && sliderSize.width > 0) {
+            val thumbFraction = if (safeDuration > 0f) (scrubPosition / safeDuration).coerceIn(0f, 1f) else 0f
             val thumbPopupWidthDp = 160.dp
             val thumbPopupWidthPx = with(density) { thumbPopupWidthDp.toPx() }
             val paddingOffsetPx = with(density) { 8.dp.toPx() }
             val offsetX = (paddingOffsetPx + sliderSize.width * thumbFraction - thumbPopupWidthPx / 2f)
                 .coerceIn(0f, (paddingOffsetPx * 2f + sliderSize.width - thumbPopupWidthPx).coerceAtLeast(0f))
+            val previewImageBitmap = remember(previewBitmap) { previewBitmap.asImageBitmap() }
 
             // Zero-size Box container to prevent expanding layout bounds and shifting the seek bar
             Box(
@@ -638,18 +646,16 @@ private fun PlayerSeekbar(
                             .padding(4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        thumbnailState.thumbnail?.let { bitmap ->
-                            Image(
-                                bitmap = bitmap.asImageBitmap(),
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .width(152.dp)
-                                    .height(86.dp)
-                                    .clip(RoundedCornerShape(8.dp)),
-                                contentScale = ContentScale.Crop,
-                            )
-                        }
-                        val timeMs = scrubPosition.toLong()
+                        Image(
+                            bitmap = previewImageBitmap,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .width(152.dp)
+                                .height(86.dp)
+                                .clip(RoundedCornerShape(8.dp)),
+                            contentScale = ContentScale.Crop,
+                        )
+                        val timeMs = scrubPosition.coerceIn(0f, safeDuration).toLong()
                         val totalSec = timeMs / 1000
                         val h = totalSec / 3600
                         val m = (totalSec % 3600) / 60
@@ -920,11 +926,18 @@ private fun WavySlider(
 
                 val activePath = Path()
                 activePath.moveTo(0f, centerY)
-                val steps = playedPixels.toInt()
-                for (x in 0..steps) {
+                val maxSteps = size.width.takeIf { it.isFinite() }?.toInt()?.coerceAtLeast(0) ?: 0
+                val steps = playedPixels.takeIf { it.isFinite() }?.toInt()?.coerceIn(0, maxSteps) ?: 0
+                var x = 0
+                while (x <= steps) {
                     val radians = (x / waveLength) * (2 * Math.PI).toFloat() - activePhase
                     val y = centerY + kotlin.math.sin(radians) * amplitude
                     activePath.lineTo(x.toFloat(), y)
+                    x += 4
+                }
+                if (steps > 0 && (x - 4) < steps) {
+                    val radians = (steps / waveLength) * (2 * Math.PI).toFloat() - activePhase
+                    activePath.lineTo(steps.toFloat(), centerY + kotlin.math.sin(radians) * amplitude)
                 }
 
                 val inactivePath = Path()

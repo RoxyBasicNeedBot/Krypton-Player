@@ -102,13 +102,13 @@ desktopApp/resources/**/*.exe
 desktopApp/resources/**/*.so
 desktopApp/resources/**/*.dylib
 
-# Windows installer & packaging build outputs
-windows-installer/build/
+# Windows desktop (Tauri v2 / L-MPV base) build & downloaded native runtime artifacts
+windows/node_modules/
+windows/dist/
+windows/dist-windows/
+windows/src-tauri/target/
+windows/src-tauri/binaries/
 dist-windows/
-
-# Rust Windows rewrite build & downloaded native runtime artifacts
-windows-rs/target/
-windows-rs/native/
 **/*.rs.bk
 *.pdb
 *.msix

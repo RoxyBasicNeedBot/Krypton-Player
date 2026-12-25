@@ -1,0 +1,205 @@
+/* ─── Styling Utilities ──────────────────────────────────────────────────
+   Extracted from repeated inline style={{...}} objects.
+   Imported LAST in index.css so that at equal specificity a utility class
+   overrides existing rules — just as inline styles used to do.
+   Rule: a class describes a recurring pattern, not a one-off tweak. */
+
+/* ── Text ────────────────────────────────────────────────────────────── */
+.t-accent      { color: var(--accent-text); }
+.t-primary     { color: var(--text-primary); }
+.t-muted       { color: var(--text-muted); }
+
+.t-label       { font-size: var(--fs-sm); font-weight: 600; color: var(--text-primary); }
+.t-label-xs    { font-size: var(--fs-xs); color: var(--text-muted); line-height: 1.35; }
+.t-label-accent{ font-size: var(--fs-xs); font-weight: 700; color: var(--accent-text); }
+.t-sub        { font-size: var(--fs-xs); font-weight: 600; }
+.t-hint        { font-size: var(--fs-xs); color: var(--text-muted); }
+
+/* ── Layout ──────────────────────────────────────────────────────────── */
+.row-center    { display: flex; align-items: center; }
+.col           { display: flex; flex-direction: column; }
+.row-gap-2     { gap: var(--space-2); }
+.row-gap-3     { gap: var(--space-3); }
+.row-gap-4     { gap: var(--space-4); }
+.row-gap-5     { gap: var(--space-5); }
+.col-gap-4     { gap: var(--space-4); }
+.col-gap-5     { gap: var(--space-5); }
+
+.block-head    {
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-4);
+}
+
+/* ── Reset button ("Default"): bare icon with no background or border ── */
+.ui-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  margin: 0;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  border-radius: var(--radius-control);
+  background: transparent;
+  border: 1px solid transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  line-height: 0;
+  opacity: 1;
+  visibility: visible;
+  transform: scale(1);
+  transition:
+    background-color var(--t-fast) var(--ease-smooth),
+    color var(--t-fast) var(--ease-smooth),
+    opacity var(--t-fast) var(--ease-smooth),
+    transform var(--t-fast) var(--ease-smooth),
+    visibility var(--t-fast) var(--ease-smooth);
+}
+
+.ui-reset-btn > svg {
+  display: block;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.55;
+  transform-origin: center center;
+  transition: transform var(--t-fast) var(--ease-spring-smooth);
+}
+
+.ui-reset-btn > svg * {
+  stroke-width: 2.55;
+}
+
+.ui-reset-btn:hover:not(:disabled) {
+  background: var(--action-hover-veil);
+  border-color: transparent;
+  color: var(--accent-text);
+}
+
+.ui-reset-btn:hover:not(:disabled) > svg {
+  transform: rotate(-36deg);
+}
+
+.ui-reset-btn:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.ui-reset-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.ui-reset-btn[data-reset-hidden="true"] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: scale(0.85);
+}
+.option-row    {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-5);
+  cursor: pointer;
+  user-select: none;
+}
+.option-body   {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+/* ── Behavior ────────────────────────────────────────────────────────── */
+.no-shrink     { flex-shrink: 0; }
+.flex-1        { flex: 1; }
+.grow          { flex: 1; min-width: 0; }
+.nowrap        { white-space: nowrap; }
+.no-pointer    { pointer-events: none; }
+.block         { display: block; }
+
+/* ── Vertical Spacing ────────────────────────────────────────────────── */
+.mt-1 { margin-top: var(--space-1); }
+.mt-2 { margin-top: var(--space-2); }
+.mt-4 { margin-top: var(--space-4); }
+
+/* ─── Selection and Hover: CLASS-based rules ────────────────────────────
+   Selection (selected) is controlled by two toggle tokens
+   (--selection-frame, --selection-shadow) in variables.css. The rules below
+   only wire elements to those tokens; hardcoded var(--accent)
+   does not appear in selection borders anywhere — otherwise the borderless
+   experiment drifts across styles again.
+
+   Exceptions (border/halo retained): focus-visible outline 2px (a11y),
+   danger conflict 1.5px, swatch/dot rings <=24px (sole indicator),
+   transient hotkey-recording signals, inputs/search :focus-within,
+   solid-fill primary buttons, drag overlay, toasts. */
+.ui-option-btn {
+  transition: background-color var(--t-fast) var(--ease-smooth),
+              border-color var(--t-fast) var(--ease-smooth),
+              color var(--t-fast) var(--ease-smooth),
+              box-shadow var(--t-fast) var(--ease-smooth);
+}
+
+.ui-option-btn:hover:not(.ui-option-btn--selected) {
+  background: var(--hover-veil) !important;
+  border-color: var(--border-pill-hover) !important;
+  color: var(--text-primary) !important;
+}
+
+.ui-option-btn--selected {
+  background: var(--surface-accent-subtle) !important;
+  border-color: var(--selection-frame) !important;
+  box-shadow: var(--selection-shadow) !important;
+  color: var(--text-primary) !important;
+}
+
+/* Selection stays frameless at all times, including hover. Never affect its descendants. */
+:is(.ui-option-btn--selected, .compact-segment-btn--active,
+    .ui-font-choice--active, .ambient-choice--active, .glow-choice--active,
+    .visual-bar-card--active, .viz-power-btn--active,
+    .settings-tab-btn--active, .settings-side-panel__nav-btn--active,
+    .preset-action-btn--applied):hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--surface-accent-hover) !important;
+  border-color: transparent !important;
+}
+
+:is(.glass-tile--active, .preset-card--active):hover:not([aria-disabled="true"]):not(:has(button:hover, input:hover, select:hover, textarea:hover, a:hover, label:hover, [role="button"]:hover)) {
+  border-color: var(--hover-frame) !important;
+}
+
+/* Hover veil for buttons without dedicated state classes
+   (inline styles always beat regular CSS, hence !important;
+   :not() guards selected and recording states).
+   Hover contract is identical everywhere: BACKGROUND + BORDER. */
+.ui-font-choice:hover:not(.ui-font-choice--active),
+.ambient-choice:hover:not(.ambient-choice--active),
+.glow-choice:hover:not(.glow-choice--active),
+.hotkey-chip:hover:not([data-hotkey-recorder]),
+.model-hotkey-btn:hover:not(.is-recording) {
+  background: var(--hover-veil) !important;
+  border-color: var(--border-pill-hover) !important;
+}
+
+/* ── Continuous rotation animation for the update icon ── */
+@keyframes refresh-morph-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.refresh-morph-icon--spinning {
+  animation: refresh-morph-spin 0.8s linear infinite;
+  transform-origin: center;
+}

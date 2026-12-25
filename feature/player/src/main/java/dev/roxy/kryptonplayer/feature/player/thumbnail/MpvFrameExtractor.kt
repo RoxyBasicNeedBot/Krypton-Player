@@ -4,7 +4,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.roxy.kryptonplayer.core.common.CrashBreadcrumbs
+import dev.roxy.kryptonplayer.core.common.CrashReporter
 import dev.roxy.kryptonplayer.core.common.playback.FrameThumbnailExtractor
 import dev.roxy.kryptonplayer.core.data.tdlib.TelegramStreamingProxy
 import `is`.xyz.mpv.FastThumbnails
@@ -28,6 +31,19 @@ class MpvFrameExtractor @Inject constructor(
     @Volatile
     private var fastThumbnailsInitialized = false
 
+    @Volatile
+    private var lastReportedErrorKey = ""
+
+    private fun recordThumbnailError(stage: String, err: Throwable) {
+        val msg = err.message ?: err.javaClass.simpleName
+        CrashBreadcrumbs.recordError("Thumbnail", "$stage failed: $msg")
+        val key = "$stage:${err.javaClass.simpleName}:${msg.take(80)}"
+        if (key != lastReportedErrorKey) {
+            lastReportedErrorKey = key
+            CrashReporter.recordException(err, "Seekbar thumbnail $stage failed")
+        }
+    }
+
     override suspend fun extractFrame(
         uri: Uri,
         positionMs: Long,
@@ -36,10 +52,22 @@ class MpvFrameExtractor @Inject constructor(
     ): Bitmap? = withContext(Dispatchers.IO) {
         val maxDim = max(width, height).coerceIn(64, 1280)
         val posSec = (positionMs.coerceAtLeast(0L) / 1000.0)
+        if (!posSec.isFinite()) return@withContext null
         val shouldProxy = telegramStreamingProxy.shouldProxy(uri)
-        val proxyUrl = if (shouldProxy) telegramStreamingProxy.registerUri(uri) else null
+        val proxyUrl = if (shouldProxy) {
+            telegramStreamingProxy.registerUri(uri, isolated = true)
+        } else {
+            null
+        }
         try {
-            val targetPath = proxyUrl ?: resolvePathForThumbnailer(uri) ?: return@withContext null
+            val targetPath = proxyUrl ?: resolvePathForThumbnailer(uri)
+            if (targetPath == null) {
+                return@withContext if (!shouldProxy) {
+                    mutex.withLock { extractViaMediaMetadataRetriever(uri, positionMs, maxDim) }
+                } else {
+                    null
+                }
+            }
             extractWithMpvOrRetriever(targetPath, uri, posSec, positionMs, maxDim)
         } finally {
             if (proxyUrl != null) {
@@ -58,16 +86,22 @@ class MpvFrameExtractor @Inject constructor(
         ensureInitializedLocked()
         val fastBitmap = runCatching {
             FastThumbnails.generate(path, posSec, maxDim, false)
-        }.getOrNull()
+        }.onFailure { err ->
+            recordThumbnailError("FastThumbnails", err)
+        }.getOrNull()?.takeIf { it.isUsable() }
         if (fastBitmap != null) return@withLock fastBitmap
 
+        // Always use software decode for seek-bar thumbnails to avoid contending
+        // with active MediaCodec hardware decoders during rapid scrubbing.
         val mpvBitmap = runCatching {
-            MPVLib.grabThumbnailFast(path, posSec, maxDim, true)
-        }.getOrNull()
+            MPVLib.grabThumbnailFast(path, posSec, maxDim, false)
+        }.onFailure { err ->
+            recordThumbnailError("grabThumbnailFast", err)
+        }.getOrNull()?.takeIf { it.isUsable() }
         if (mpvBitmap != null) return@withLock mpvBitmap
 
         if (!path.startsWith("http://", ignoreCase = true) && !path.startsWith("https://", ignoreCase = true)) {
-            return@withLock extractViaMediaMetadataRetriever(originalUri, positionMs)
+            return@withLock extractViaMediaMetadataRetriever(originalUri, positionMs, maxDim)
         }
         null
     }
@@ -78,6 +112,8 @@ class MpvFrameExtractor @Inject constructor(
             Utils.copyAssets(context)
             MPVLib.setThumbnailJavaVM(context)
             FastThumbnails.initialize(context)
+        }.onFailure { err ->
+            recordThumbnailError("FastThumbnailsInit", err)
         }
         fastThumbnailsInitialized = true
     }
@@ -86,11 +122,13 @@ class MpvFrameExtractor @Inject constructor(
         return when (uri.scheme?.lowercase()) {
             null, "file" -> uri.path ?: uri.toString()
             "http", "https" -> uri.toString()
+            // Avoid detaching raw FDs that could leak or be double-closed across fallback calls;
+            // fall back to MediaMetadataRetriever when no real filesystem path exists.
             "content" -> runCatching {
                 context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
-                    Utils.findRealPath(pfd.fd) ?: "fd://${pfd.detachFd()}"
+                    Utils.findRealPath(pfd.fd)
                 }
-            }.getOrNull() ?: uri.toString()
+            }.getOrNull()
             else -> uri.toString()
         }
     }
@@ -98,17 +136,27 @@ class MpvFrameExtractor @Inject constructor(
     private fun extractViaMediaMetadataRetriever(
         uri: Uri,
         positionMs: Long,
+        maxDim: Int,
     ): Bitmap? {
         val mmr = MediaMetadataRetriever()
         return try {
             mmr.setDataSource(context, uri)
-            mmr.getFrameAtTime(positionMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-        } catch (_: Exception) {
+            val timeUs = positionMs.coerceAtLeast(0L) * 1000L
+            val frame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                mmr.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, maxDim, maxDim)
+            } else {
+                mmr.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            }
+            frame?.takeIf { it.isUsable() }
+        } catch (err: Throwable) {
+            recordThumbnailError("MMR", err)
             null
         } finally {
             runCatching { mmr.release() }
         }
     }
+
+    private fun Bitmap.isUsable(): Boolean = !isRecycled && width > 0 && height > 0
 
     override fun release() {
         runCatching { FastThumbnails.clearCache() }

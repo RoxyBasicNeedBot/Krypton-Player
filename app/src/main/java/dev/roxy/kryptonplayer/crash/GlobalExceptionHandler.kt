@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Process
 import android.util.Log
+import com.google.firebase.crashlytics.FirebaseCrashlytics
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.system.exitProcess
 
@@ -24,6 +25,14 @@ class GlobalExceptionHandler(
 
         try {
             Log.e("GlobalExceptionHandler", "FATAL EXCEPTION on thread ${t.name}", e)
+
+            // 0. Forward to Firebase Crashlytics immediately so fatal crashes never get lost
+            runCatching {
+                val crashlytics = FirebaseCrashlytics.getInstance()
+                crashlytics.log("FATAL on thread=${t.name}: ${e.javaClass.simpleName}: ${e.message}")
+                crashlytics.recordException(e)
+                crashlytics.sendUnsentReports()
+            }
 
             // 1. Immediately persist crash details to disk & SharedPreferences
             CrashStorage.saveCrash(

@@ -9,6 +9,7 @@ import android.os.Looper
 import android.util.Log
 import android.view.Surface
 import dev.roxy.kryptonplayer.core.common.CrashBreadcrumbs
+import dev.roxy.kryptonplayer.core.common.CrashReporter
 import dev.roxy.kryptonplayer.core.data.reporting.MediaDiagnosticsTracker
 import `is`.xyz.mpv.MPVLib
 import `is`.xyz.mpv.MPVNode
@@ -81,8 +82,13 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
     private var defaultUserAgent: String? = null
     private var appliedUserAgent: String? = null
 
-    private var seekAudioGuardToken = 0L
     private var seekAudioGuardPreviousMute: Boolean? = null
+    private val seekAudioGuardRestoreRunnable = Runnable {
+        nativeLock.withLock {
+            if (!initialized || seekAudioGuardPreviousMute == null) return@withLock
+            clearSeekAudioGuardLocked(restoreMute = true)
+        }
+    }
     private var transitionAudioGuardToken = 0L
     private var transitionAudioGuardPreviousMute: Boolean? = null
     private var transitionAudioGuardCanRestore = false
@@ -126,7 +132,10 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
                     nativeCoreCreated = true
                     runCatching { MPVLib.setThumbnailJavaVM(appCtx) }
                 }
-                .onFailure { error -> Log.w(TAG, "Failed to prewarm libmpv core", error) }
+                .onFailure { error ->
+                    Log.w(TAG, "Failed to prewarm libmpv core", error)
+                    CrashReporter.recordException(error, "MPV prewarmNativeCore failed")
+                }
         }
     }
 
@@ -210,6 +219,7 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
                 runCatching { MPVLib.removeLogObserver(mpvLogObserver) }
                 runCatching { MPVLib.removeObserver(this) }
                 runCatching { MPVLib.destroy() }
+                CrashReporter.recordException(error, "MPV initialize failed (config=$coreConfigurationKey)")
                 initialized = false
                 nativeCoreReady = false
                 nativeCoreCreated = false
@@ -421,9 +431,19 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
     override fun command(vararg args: String) {
         withCore(Unit) {
             if (args.firstOrNull() == "seek") {
+                if (_state.value.phase != PlaybackPhase.READY) return@withCore
+                val posSec = args.getOrNull(1)?.toDoubleOrNull()
+                if (posSec == null || !posSec.isFinite() || posSec < 0.0) return@withCore
                 beginSeekAudioGuardLocked()
             }
-            MPVLib.command(*args)
+            runCatching { MPVLib.command(*args) }
+                .onFailure { err ->
+                    val cmd = args.firstOrNull().orEmpty()
+                    val msg = err.message ?: err.javaClass.simpleName
+                    MediaDiagnosticsTracker.recordMpvLog("ERROR", "command", "$cmd failed: $msg")
+                    CrashBreadcrumbs.recordError("MPV/cmd", "$cmd failed: $msg")
+                    CrashReporter.recordException(err, "MPV command '$cmd' failed")
+                }
         }
     }
 
@@ -849,28 +869,19 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
             seekAudioGuardPreviousMute = wasMuted
             if (!wasMuted) runCatching { MPVLib.setPropertyBoolean("mute", true) }
         }
-        seekAudioGuardToken++
         scheduleSeekAudioGuardRestoreLocked(SEEK_AUDIO_FALLBACK_RESTORE_MS)
     }
 
     private fun scheduleSeekAudioGuardRestoreLocked(delayMs: Long) {
         if (seekAudioGuardPreviousMute == null) return
-        val token = seekAudioGuardToken
-        mainHandler.postDelayed(
-            {
-                nativeLock.withLock {
-                    if (!initialized || token != seekAudioGuardToken) return@withLock
-                    clearSeekAudioGuardLocked(restoreMute = true)
-                }
-            },
-            delayMs,
-        )
+        mainHandler.removeCallbacks(seekAudioGuardRestoreRunnable)
+        mainHandler.postDelayed(seekAudioGuardRestoreRunnable, delayMs)
     }
 
     private fun clearSeekAudioGuardLocked(restoreMute: Boolean) {
         val previousMute = seekAudioGuardPreviousMute
         seekAudioGuardPreviousMute = null
-        seekAudioGuardToken++
+        mainHandler.removeCallbacks(seekAudioGuardRestoreRunnable)
         if (restoreMute && initialized && previousMute != null) {
             runCatching { MPVLib.setPropertyBoolean("mute", previousMute) }
         }

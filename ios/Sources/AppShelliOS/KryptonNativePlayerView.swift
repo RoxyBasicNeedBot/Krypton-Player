@@ -8,12 +8,20 @@ struct KryptonPlayableItem: Identifiable, Hashable {
     let title: String
     let url: URL
     let needsSecurityScope: Bool
+    let httpHeaders: [String: String]
 
-    init(id: UUID = UUID(), title: String, url: URL, needsSecurityScope: Bool = false) {
+    init(
+        id: UUID = UUID(),
+        title: String,
+        url: URL,
+        needsSecurityScope: Bool = false,
+        httpHeaders: [String: String] = [:]
+    ) {
         self.id = id
         self.title = title
         self.url = url
         self.needsSecurityScope = needsSecurityScope
+        self.httpHeaders = httpHeaders
     }
 }
 
@@ -83,7 +91,16 @@ private struct KryptonAVPlayerRepresentable: UIViewControllerRepresentable {
             context.coordinator.scopedURL = item.url
         }
 
-        let playerItem = AVPlayerItem(url: item.url)
+        let playerItem: AVPlayerItem
+        if !item.url.isFileURL && !item.httpHeaders.isEmpty {
+            let asset = AVURLAsset(
+                url: item.url,
+                options: ["AVURLAssetHTTPHeaderFieldsKey": item.httpHeaders]
+            )
+            playerItem = AVPlayerItem(asset: asset)
+        } else {
+            playerItem = AVPlayerItem(url: item.url)
+        }
         let player = AVPlayer(playerItem: playerItem)
         context.coordinator.player = player
         controller.player = player

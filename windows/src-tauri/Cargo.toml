@@ -1,0 +1,58 @@
+[package]
+name = "krypton-player"
+version = "2.8.5"
+description = "Krypton Player — Windows media player powered by libmpv"
+authors = ["RoxyBasicNeedBot"]
+license = "GPL-3.0-or-later"
+edition = "2021"
+
+[lib]
+name = "krypton_player_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+blake3 = "1.8.7"
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+libloading = "0.9"
+base64 = "0.23"
+tauri-plugin-single-instance = "2"
+arboard = "3"
+image = "0.25"
+tokio = { version = "1", features = ["time", "fs", "io-util", "process"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+zip = "2"
+blake3 = "1.8.7"
+flate2 = "1"
+symphonia = { version = "0.6.1", default-features = false, features = ["mkv", "exp-video-codecs"] }
+fast_image_resize = { version = "6", default-features = false, features = ["std"] }
+lofty = { version = "0.25", default-features = false, features = ["id3v2_compression_support"] }
+souvlaki = { version = "0.9", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
+windows = { version = "0.52", features = [
+    "Win32_UI_Shell",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+    "Win32_Foundation",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Dxgi",
+    "Win32_Media_Audio",
+    "Win32_Storage_FileSystem",
+    "Win32_System_LibraryLoader"
+] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+opt-level = 3

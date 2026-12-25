@@ -1,0 +1,97 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Krypton Player",
+  "version": "../package.json",
+  "identifier": "dev.roxy.kryptonplayer.windows",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Krypton Player",
+        "width": 1280,
+        "height": 720,
+        "minWidth": 560,
+        "minHeight": 180,
+        "decorations": false,
+        "transparent": true,
+        "resizable": true,
+        "center": true,
+        "visible": false
+      },
+      {
+        "label": "mediainfo",
+        "create": false,
+        "title": "Krypton Player MediaInfo",
+        "width": 655,
+        "height": 685,
+        "minWidth": 460,
+        "minHeight": 360,
+        "decorations": false,
+        "transparent": false,
+        "resizable": true,
+        "alwaysOnTop": true,
+        "center": true,
+        "visible": false
+      }
+    ],
+    "security": {
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' data: blob:",
+        "font-src": "'self' data:",
+        "media-src": "'self' data: blob:",
+        "connect-src": "'self' ipc: http://ipc.localhost https://ipc.localhost",
+        "worker-src": "'none'",
+        "object-src": "'none'",
+        "frame-src": "'none'",
+        "base-uri": "'self'",
+        "form-action": "'none'"
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "windows": {
+      "nsis": {
+        "installerHooks": "nsis/installer_hooks.nsh",
+        "languages": [
+          "English"
+        ],
+        "displayLanguageSelector": false
+      },
+      "digestAlgorithm": "sha256",
+      "timestampUrl": "http://timestamp.digicert.com"
+    },
+    "resources": {
+      "binaries/libmpv-2.dll": "libmpv-2.dll",
+      "binaries/ffmpeg.exe": "ffmpeg.exe",
+      "binaries/mediainfo.dll": "mediainfo.dll",
+      "../licenses/FFmpeg-LICENSE.txt": "licenses/FFmpeg-LICENSE.txt",
+      "../licenses/Lucide-LICENSE.txt": "licenses/Lucide-LICENSE.txt",
+      "../licenses/MediaInfo-LICENSE.txt": "licenses/MediaInfo-LICENSE.txt",
+      "../licenses/Motion-LICENSE.txt": "licenses/Motion-LICENSE.txt",
+      "../licenses/dnd-kit-LICENSE.txt": "licenses/dnd-kit-LICENSE.txt",
+      "../licenses/libmpv-LICENSE.txt": "licenses/libmpv-LICENSE.txt",
+      "../LICENSE-LMPV": "LICENSE-LMPV"
+    },
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  },
+  "plugins": {}
+}

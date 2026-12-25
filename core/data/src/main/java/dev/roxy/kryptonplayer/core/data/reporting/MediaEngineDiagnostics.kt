@@ -1,5 +1,6 @@
 package dev.roxy.kryptonplayer.core.data.reporting
 
+import dev.roxy.kryptonplayer.core.common.CrashReporter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -215,6 +216,12 @@ object MediaDiagnosticsTracker {
     @Volatile
     private var tdlibLastError: String = ""
 
+    @Volatile
+    private var lastReportedPlaybackErrorKey: String = ""
+
+    @Volatile
+    private var lastReportedTdlibErrorKey: String = ""
+
     fun updateTdlibState(
         authState: String,
         credentialsConfigured: Boolean,
@@ -224,10 +231,14 @@ object MediaDiagnosticsTracker {
         tdlibAuthState = authState
         tdlibCredentialsConfigured = credentialsConfigured
         tdlibNativeLoaded = nativeLoaded
+        CrashReporter.setKey("tdlib_auth", authState)
+        CrashReporter.setKey("tdlib_native_loaded", nativeLoaded)
         if (lastError != null) {
             tdlibLastError = LogSanitizer.sanitize(lastError)
+            CrashReporter.setKey("tdlib_last_error", tdlibLastError.take(256))
         } else if (authState == "Ready") {
             tdlibLastError = ""
+            CrashReporter.setKey("tdlib_last_error", "")
         }
     }
 
@@ -253,6 +264,15 @@ object MediaDiagnosticsTracker {
         tdlibStreamingStatus = LogSanitizer.sanitize(status)
         if (errorMessage.isNotBlank()) {
             tdlibLastError = LogSanitizer.sanitize(errorMessage)
+            CrashReporter.setKey("tdlib_last_error", tdlibLastError.take(256))
+            val key = "$status:${tdlibLastError.take(120)}"
+            if (key != lastReportedTdlibErrorKey) {
+                lastReportedTdlibErrorKey = key
+                CrashReporter.recordException(
+                    RuntimeException("TDLibFailure[$tdlibStreamingStatus]: $tdlibLastError"),
+                    "TDLib failure: $tdlibStreamingStatus",
+                )
+            }
         }
     }
 
@@ -278,11 +298,20 @@ object MediaDiagnosticsTracker {
         pausedForCache: Boolean? = null,
         demuxerCacheSecs: Double? = null,
     ) {
-        if (vo != null) mpvVo = vo
+        if (vo != null) {
+            mpvVo = vo
+            CrashReporter.setKey("mpv_vo", vo)
+        }
         if (voConfigured != null) mpvVoConfigured = voConfigured
         if (hwdecOption != null) mpvHwdecOption = hwdecOption
-        if (hwdecCurrent != null) mpvHwdecCurrent = hwdecCurrent
-        if (surfaceAttached != null) mpvSurfaceAttached = surfaceAttached
+        if (hwdecCurrent != null) {
+            mpvHwdecCurrent = hwdecCurrent
+            CrashReporter.setKey("mpv_hwdec", hwdecCurrent)
+        }
+        if (surfaceAttached != null) {
+            mpvSurfaceAttached = surfaceAttached
+            CrashReporter.setKey("mpv_surface_attached", surfaceAttached)
+        }
         if (surfaceSize != null) mpvSurfaceSize = surfaceSize
         if (selectedVid != null) mpvSelectedVid = selectedVid
         if (selectedAid != null) mpvSelectedAid = selectedAid
@@ -349,6 +378,10 @@ object MediaDiagnosticsTracker {
         videoResolution = "N/A"
         frameRate = 0f
         recordEvent("START: '$title' (Scheme: $uriScheme, Local: $isLocal)")
+        CrashReporter.setKey("media_scheme", uriScheme)
+        CrashReporter.setKey("media_local", isLocal)
+        CrashReporter.setKey("playback_state", "LOADING")
+        CrashReporter.setKey("video_res", "N/A")
     }
 
     fun onVideoFormatChanged(
@@ -357,8 +390,14 @@ object MediaDiagnosticsTracker {
         height: Int,
         fps: Float = 0f,
     ) {
-        if (!codec.isNullOrBlank()) videoCodec = codec
-        if (width > 0 && height > 0) videoResolution = "${width}x${height}"
+        if (!codec.isNullOrBlank()) {
+            videoCodec = codec
+            CrashReporter.setKey("video_codec", codec)
+        }
+        if (width > 0 && height > 0) {
+            videoResolution = "${width}x${height}"
+            CrashReporter.setKey("video_res", videoResolution)
+        }
         if (fps > 0f) frameRate = fps
         recordEvent("VIDEO_FORMAT: codec=$videoCodec, res=$videoResolution, fps=$frameRate")
     }
@@ -368,7 +407,10 @@ object MediaDiagnosticsTracker {
         channels: Int,
         sampleRate: Int,
     ) {
-        if (!codec.isNullOrBlank()) audioCodec = codec
+        if (!codec.isNullOrBlank()) {
+            audioCodec = codec
+            CrashReporter.setKey("audio_codec", codec)
+        }
         if (channels > 0) audioChannels = channels
         if (sampleRate > 0) audioSampleRate = sampleRate
         recordEvent("AUDIO_FORMAT: codec=$audioCodec, channels=$audioChannels, rate=${audioSampleRate}Hz")
@@ -380,6 +422,9 @@ object MediaDiagnosticsTracker {
         positionMs: Long = 0L,
         durationMs: Long = 0L,
     ) {
+        if (playbackState != state) {
+            CrashReporter.setKey("playback_state", state)
+        }
         playbackState = state
         isPlaying = playing
         currentPositionMs = positionMs
@@ -396,10 +441,18 @@ object MediaDiagnosticsTracker {
     ) {
         lastErrorCodeName = errorCodeName
         this.lastErrorCode = errorCode
-        lastErrorMessage = message ?: "Unknown playback error"
+        lastErrorMessage = LogSanitizer.sanitize(message ?: "Unknown playback error")
         lastErrorCause = cause?.let { "${it.javaClass.simpleName}: ${it.message}" } ?: "None"
         httpResponseCode = httpCode
         recordEvent("ERROR: code=$errorCodeName ($errorCode), http=$httpCode, msg=$lastErrorMessage")
+        CrashReporter.setKey("last_playback_error", "$errorCodeName($errorCode)")
+        CrashReporter.setKey("http_code", httpCode)
+        val key = "$errorCodeName:$errorCode:${lastErrorMessage.take(120)}"
+        if (key != lastReportedPlaybackErrorKey) {
+            lastReportedPlaybackErrorKey = key
+            val throwable = cause ?: RuntimeException("PlaybackError[$errorCodeName/$errorCode]: $lastErrorMessage")
+            CrashReporter.recordException(throwable, "Playback error: $errorCodeName ($errorCode), http=$httpCode")
+        }
     }
 
     fun getDiagnostics(): MediaDiagnosticInfo {
