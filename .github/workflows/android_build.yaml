@@ -651,19 +651,11 @@ jobs:
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     steps:
-      - name: Download temporary iOS bundles artifacts
+      - name: Download temporary iOS bundles artifact
         uses: actions/download-artifact@v4
         with:
-          pattern: KryptonPlayer-iOS-*
-          merge-multiple: true
+          name: KryptonPlayer-iOS-Bundles
           path: ios-dist
-
-      - name: Compute iOS SHA-256 checksums
-        working-directory: ios-dist
-        run: |
-          ls -lh
-          shasum -a 256 KryptonPlayer-ios-unsigned.ipa KryptonPlayer-iOS-Simulator.zip > KryptonPlayer-ios.sha256 2>/dev/null || sha256sum KryptonPlayer-ios-unsigned.ipa KryptonPlayer-iOS-Simulator.zip > KryptonPlayer-ios.sha256
-          cat KryptonPlayer-ios.sha256
 
       - name: Upload iOS Bundles to Unified Release & Purge Actions Artifacts
         env:
