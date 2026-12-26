@@ -479,7 +479,7 @@ License    : GNU Affero General Public License v3.0
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **26** | **13** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 26, 2026 • 14:39 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 26, 2026 • 15:18 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -490,11 +490,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`43e0e79`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/43e0e79c140089436941cfc77f3be28b4dfca61b) | ci: re-enable unified Android+iOS+Linux+Windows builds on Android tag | `@RoxyBasicNeedBot` | Dec 26, 2026 |
+| [`cc25432`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/cc25432606aba00644536b17ca5bdafbbaf7473a) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 26, 2026 |
 | [`44a0215`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/44a02152b9ec3f41af786dd3a5304952a3053b5c) | fix(windows): restore scalloped logo, fix MTProto LIMIT_INVALID, blen... | `@RoxyBasicNeedBot` | Dec 26, 2026 |
 | [`b32b7b9`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/b32b7b9c795e3b8a4e4a2b87e98369baf7533b7f) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 26, 2026 |
 | [`b8206d5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/b8206d532d075c208a993d4ebef222426a251ff7) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 26, 2026 |
-| [`7121c3d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/7121c3df27b2cc1292936571476e2fb8fc7d1b1f) | fix(windows): use tauri::async_runtime::JoinHandle and .inner().is_fi... | `@RoxyBasicNeedBot` | Dec 26, 2026 |
-| [`104835c`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/104835cc59d67f02ce607817f785670160ff29bf) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 26, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
