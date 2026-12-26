@@ -479,7 +479,7 @@ License    : GNU Affero General Public License v3.0
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **26** | **13** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 26, 2026 • 09:38 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 26, 2026 • 12:08 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -490,11 +490,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`b8206d5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/b8206d532d075c208a993d4ebef222426a251ff7) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 26, 2026 |
 | [`7121c3d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/7121c3df27b2cc1292936571476e2fb8fc7d1b1f) | fix(windows): use tauri::async_runtime::JoinHandle and .inner().is_fi... | `@RoxyBasicNeedBot` | Dec 26, 2026 |
 | [`104835c`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/104835cc59d67f02ce607817f785670160ff29bf) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 26, 2026 |
 | [`8def71a`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8def71aaa58ff4475174816a421ba008d778774b) | fix(windows): native pure-Rust MTProto 2.0 streaming, clean squircle... | `@RoxyBasicNeedBot` | Dec 26, 2026 |
 | [`68f34ad`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/68f34ad668560f13c566af84c4231354ec7b408b) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 26, 2026 |
-| [`bb2fa11`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/bb2fa11a97c0d7117aba5aa16c47455c6e1ba4d8) | feat(windows): Trakt crimson hub UI, single-screen start splash, mult... | `@RoxyBasicNeedBot` | Dec 26, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
@@ -508,7 +508,7 @@ License    : GNU Affero General Public License v3.0
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>167 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>168 commits</sub></td>
     <td align="center" width="120"><a href="https://github.com/Zwitter01"><img src="https://avatars.githubusercontent.com/u/190810210?v=4&s=96" width="56" height="56" alt="Zwitter01" /><br /><sub><b>@Zwitter01</b></sub></a><br /><sub>1 commits</sub></td>
   </tr>
 </table>
