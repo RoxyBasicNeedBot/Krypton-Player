@@ -20,10 +20,10 @@ use grammers_client::session::types::DcOption;
 use grammers_client::session::{Session, SessionData};
 use grammers_client::{tl, Client, InvocationError, SenderPool};
 use serde::{Deserialize, Serialize};
+use tauri::async_runtime::JoinHandle;
 use tokio::io::AsyncWriteExt;
 use tokio::net::TcpStream;
 use tokio::sync::Mutex as AsyncMutex;
-use tokio::task::JoinHandle;
 
 use crate::logging::{log_info, log_warn};
 use crate::telegram::{
@@ -179,7 +179,7 @@ async fn get_or_connect(cfg: &StreamConfig) -> Result<(Client, Arc<MemorySession
     let mut guard = ACTIVE_CLIENT.lock().await;
 
     if let Some(existing) = guard.as_ref() {
-        if existing.fingerprint == fp && !existing.runner_task.is_finished() {
+        if existing.fingerprint == fp && !existing.runner_task.inner().is_finished() {
             return Ok((existing.client.clone(), Arc::clone(&existing.session)));
         }
     }
