@@ -516,11 +516,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`a39047c`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a39047cc34ec20ec0d5e04b3f7e44a7f47a9a5cd) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 26, 2026 |
 | [`23875f1`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/23875f1b45c522267c15c178f0db66303220a250) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 26, 2026 |
 | [`798f053`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/798f05339d95255f4deffd9e7986a708c4e881f8) | docs(readme): add separate Windows Desktop screenshots showcase | `@RoxyBasicNeedBot` | Dec 26, 2026 |
 | [`dae92ce`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/dae92ce901ecc1b496d1e079e6cbdea11f9f049d) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 26, 2026 |
 | [`43e0e79`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/43e0e79c140089436941cfc77f3be28b4dfca61b) | ci: re-enable unified Android+iOS+Linux+Windows builds on Android tag | `@RoxyBasicNeedBot` | Dec 26, 2026 |
-| [`cc25432`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/cc25432606aba00644536b17ca5bdafbbaf7473a) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 26, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
