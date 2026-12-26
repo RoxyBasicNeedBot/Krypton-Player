@@ -445,7 +445,7 @@ fn protect_bytes(plain: &[u8]) -> Result<Vec<u8>, String> {
         }
         let slice = std::slice::from_raw_parts(out_blob.pbData, out_blob.cbData as usize);
         let encrypted = slice.to_vec();
-        let _ = LocalFree(HLOCAL(out_blob.pbData as isize));
+        let _ = LocalFree(HLOCAL(out_blob.pbData as *mut std::ffi::c_void));
         Ok(encrypted)
     }
 }
@@ -488,7 +488,7 @@ fn unprotect_bytes(cipher: &[u8]) -> Result<Vec<u8>, String> {
         }
         let slice = std::slice::from_raw_parts(out_blob.pbData, out_blob.cbData as usize);
         let plain = slice.to_vec();
-        let _ = LocalFree(HLOCAL(out_blob.pbData as isize));
+        let _ = LocalFree(HLOCAL(out_blob.pbData as *mut std::ffi::c_void));
         Ok(plain)
     }
 }
