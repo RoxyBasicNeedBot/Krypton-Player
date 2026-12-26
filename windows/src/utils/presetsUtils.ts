@@ -1062,6 +1062,7 @@ export async function applySettingsPreset(preset: SettingsPreset): Promise<void>
   // 1. Accent color
   if (data.accentColor) {
     if (data.accentColor === "windows") {
+      localStorage.setItem("l-mpv-accent-color", "windows");
       try {
         const winHex = await invoke<string>("get_windows_accent_color");
         localStorage.setItem("l-mpv-accent-color-windows", winHex);
@@ -1069,10 +1070,9 @@ export async function applySettingsPreset(preset: SettingsPreset): Promise<void>
       } catch {
         applyAccentColor("#7fc7ff");
       }
-      localStorage.setItem("l-mpv-accent-color", "windows");
     } else {
-      applyAccentColor(data.accentColor);
       localStorage.setItem("l-mpv-accent-color", data.accentColor);
+      applyAccentColor(data.accentColor);
     }
   }
 

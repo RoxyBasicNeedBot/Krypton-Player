@@ -14,6 +14,11 @@
   background: var(--bg-primary);
 }
 
+.app-container--hub .video-area--empty {
+  background: #0f0e12;
+  z-index: auto;
+}
+
 /* ─── Idle Splash Screen (No Media) ────────────────────
  * Large Krypton Player wordmark (Permanent Marker, hyphen in accent)
  * over a grid of player mini-logos.

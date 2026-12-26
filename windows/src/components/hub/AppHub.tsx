@@ -304,22 +304,27 @@ export function AppHub({ onOpenFile, onOpenSettings }: AppHubProps) {
   );
 
   const handleOpenExploreItem = useCallback((item: ExploreItem) => {
+    setSearchQuery("");
     dispatchOpenExploreTarget({ kind: "explore", item });
-    setSearchQuery(item.title);
     setActiveTab("explore");
   }, []);
 
   const handleOpenExploreAnime = useCallback((item: AnimeMediaItem) => {
+    setSearchQuery("");
     dispatchOpenExploreTarget({ kind: "anime", item });
-    setSearchQuery(item.title);
     setActiveTab("explore");
   }, []);
 
   const handleNavigate = useCallback((tab: HubTab) => {
-    if (tab !== "explore") {
-      setSearchQuery("");
-    }
+    setSearchQuery("");
     setActiveTab(tab);
+    if (typeof window !== "undefined" && window.innerWidth < 980) {
+      setSidebarCollapsed(true);
+    }
+  }, []);
+
+  const handleAmbientChange = useCallback((rgb: string | null) => {
+    setAmbientRgb(rgb ?? DEFAULT_AMBIENT_RGB);
   }, []);
 
   const handleToggleSidebar = useCallback(() => {
@@ -354,6 +359,14 @@ export function AppHub({ onOpenFile, onOpenSettings }: AppHubProps) {
       onContextMenu={(e) => e.stopPropagation()}
     >
       <div className="kp-ambient-glow" aria-hidden="true" />
+
+      {!sidebarCollapsed && (
+        <div
+          className="kp-sidebar-backdrop"
+          aria-hidden="true"
+          onClick={() => setSidebarCollapsed(true)}
+        />
+      )}
 
       {/* Trakt-Web-Style Left Rail: 3-line Menu Top, Centered Pill Capsule Mid, Actions Bottom */}
       <aside
@@ -447,7 +460,7 @@ export function AppHub({ onOpenFile, onOpenSettings }: AppHubProps) {
               title={isRu ? "Сделать основным" : "Set Default"}
               onClick={() => void handleSetDefault()}
             >
-              <Check size={15} strokeWidth={2} aria-hidden="true" />
+              <Check size={17} strokeWidth={2} aria-hidden="true" />
               <span className="kp-sidebar__label">
                 {isRu ? "По умолчанию" : "Set Default"}
               </span>
@@ -459,7 +472,7 @@ export function AppHub({ onOpenFile, onOpenSettings }: AppHubProps) {
             title={isRu ? "Настройки" : "Settings"}
             onClick={onOpenSettings}
           >
-            <Settings size={15} strokeWidth={1.9} aria-hidden="true" />
+            <Settings size={17} strokeWidth={1.9} aria-hidden="true" />
             <span className="kp-sidebar__label">
               {isRu ? "Настройки" : "Settings"}
             </span>
@@ -524,7 +537,7 @@ export function AppHub({ onOpenFile, onOpenSettings }: AppHubProps) {
               telegramVideos={telegramVideos}
               onOpenExploreItem={handleOpenExploreItem}
               onOpenTelegramVideo={(v) => void handleOpenTelegramVideo(v)}
-              onAmbientChange={setAmbientRgb}
+              onAmbientChange={handleAmbientChange}
             />
           )}
           {activeTab === "local" && (
@@ -547,10 +560,11 @@ export function AppHub({ onOpenFile, onOpenSettings }: AppHubProps) {
           {activeTab === "explore" && (
             <ExploreView
               searchQuery={searchQuery}
+              onClearSearch={() => setSearchQuery("")}
               onOpenFile={onOpenFile}
               localVideos={videos}
               telegramVideos={telegramVideos}
-              onAmbientChange={setAmbientRgb}
+              onAmbientChange={handleAmbientChange}
             />
           )}
           {activeTab === "telegram" && (

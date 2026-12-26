@@ -90,7 +90,7 @@ function defineTheme(d: ThemeDefinition): PlayerThemeConfig {
 }
 
 export const PLAYER_THEMES: Record<PlayerThemeId, PlayerThemeConfig> = {
-  graphite: defineTheme({id:"graphite",name:"Тёмный графит",desc:"Нейтральный фирменный графит Krypton Player",base:"#0b0d12",surface:"#13161d",dot:"#383f4c",badge:"Стандарт"}),
+  graphite: defineTheme({id:"graphite",name:"Тёмный графит",desc:"Нейтральный фирменный графит Krypton Player",base:"#0f0e12",surface:"#16151a",dot:"#36323f",badge:"Стандарт"}),
   oled: defineTheme({id:"oled",name:"Глубокий OLED",desc:"Настоящий чёрный и отдельные тёмные островки интерфейса",base:"#000000",surface:"#09090b",dot:"#08080a"}),
   sapphire: defineTheme({id:"sapphire",name:"Ночной кобальт",desc:"Чернильная глубина с чистым синим подтоном",base:"#060d1d",surface:"#101e38"}),
   emerald: defineTheme({id:"emerald",name:"Тёмный изумруд",desc:"Глубокий хвойно-нефритовый фон",base:"#06130e",surface:"#0a1d15",glass:"#0b1f17",dot:"#1b5844"}),

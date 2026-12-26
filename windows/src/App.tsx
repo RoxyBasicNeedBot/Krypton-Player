@@ -18,6 +18,7 @@ import { useAutoUpscale } from "./hooks/useAutoUpscale";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import { AppHub } from "./components/hub/AppHub";
+import { KryptonObsidianBadge } from "./components/common/KryptonBrandIcons";
 import { OnboardingModal } from "./components/onboarding/OnboardingModal";
 import type { OnboardingState } from "./types/hub";
 import "./index.css";
@@ -167,6 +168,33 @@ function App() {
   });
   const [onboardingState, setOnboardingState] = useState<OnboardingState | null>(null);
   const [onboardingLoaded, setOnboardingLoaded] = useState(false);
+  const [accentIsDefault, setAccentIsDefault] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem("l-mpv-accent-color")?.trim().toLowerCase();
+      return !saved || saved === "#7fc7ff";
+    } catch {
+      return true;
+    }
+  });
+
+  useEffect(() => {
+    const syncAccentDefault = () => {
+      try {
+        const saved = localStorage.getItem("l-mpv-accent-color")?.trim().toLowerCase();
+        setAccentIsDefault(!saved || saved === "#7fc7ff");
+      } catch {
+        setAccentIsDefault(true);
+      }
+    };
+    window.addEventListener("l-mpv-accent-changed", syncAccentDefault);
+    window.addEventListener("l-mpv-settings-changed", syncAccentDefault);
+    window.addEventListener("storage", syncAccentDefault);
+    return () => {
+      window.removeEventListener("l-mpv-accent-changed", syncAccentDefault);
+      window.removeEventListener("l-mpv-settings-changed", syncAccentDefault);
+      window.removeEventListener("storage", syncAccentDefault);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -1069,11 +1097,37 @@ function App() {
   // ─── Open file / attach external track ───────────────────
   const { handleDroppedFile, handleDragOver, handleDrop } = useFileDrop(latestRef);
 
+  const isHubActive =
+    !hasMedia &&
+    !startupPending &&
+    onboardingLoaded &&
+    Boolean(onboardingState?.onboarding_completed);
+
+  useEffect(() => {
+    document.body.classList.toggle("kp-hub-active", isHubActive);
+    document.body.classList.toggle(
+      "kp-hub-crimson",
+      isHubActive && accentIsDefault
+    );
+    document.body.classList.toggle("kp-accent-crimson", accentIsDefault);
+    return () => {
+      document.body.classList.remove(
+        "kp-hub-active",
+        "kp-hub-crimson",
+        "kp-accent-crimson"
+      );
+    };
+  }, [isHubActive, accentIsDefault]);
+
   return (
     <div
       className={`app-container ${
         isIdle && hasMedia ? "app-container--idle" : ""
       } ${!hasMedia ? "app-container--empty" : ""} ${
+        isHubActive ? "app-container--hub" : ""
+      } ${
+        isHubActive && accentIsDefault ? "app-container--hub-crimson" : ""
+      } ${
         shouldHideControlsInUpperHalf ? "app-container--hide-controls" : ""
       } ${isPlaylistOpen ? "app-container--playlist-open" : ""}`}
       onDrop={handleDrop}
@@ -1122,7 +1176,7 @@ function App() {
           videoReady={Boolean(mediaInfo?.video_ready)}
         />
 
-        {!hasMedia && !startupPending && (
+        {isHubActive && (
           <AppHub
             onOpenFile={(p?: string) => void handleOpenFile(p)}
             onOpenSettings={openSettings}
@@ -1160,6 +1214,31 @@ function App() {
         videoReady={Boolean(mediaInfo?.video_ready)}
         mediaPath={mediaInfo?.path ?? ""}
       />
+      {((!hasMedia && startupPending) || (hasMedia && !isPlaybackReady)) && (
+        <div
+          className="kp-playback-loader"
+          role="status"
+          aria-live="polite"
+          aria-label={hasMedia ? "Loading video" : "Starting Krypton Player"}
+        >
+          <div className="kp-playback-loader__card">
+            <div className="kp-playback-loader__badge-wrap">
+              <span className="kp-playback-loader__ring" aria-hidden="true" />
+              <KryptonObsidianBadge size={44} />
+            </div>
+            <div className="kp-playback-loader__title">
+              {hasMedia && mediaTitle ? mediaTitle : "Krypton Player"}
+            </div>
+            <div className="kp-playback-loader__sub">
+              {hasMedia
+                ? mediaInfo?.path?.startsWith("http://127.0.0.1:")
+                  ? "Buffering Telegram MTProto stream…"
+                  : "Loading video…"
+                : "Starting…"}
+            </div>
+          </div>
+        </div>
+      )}
       {hasMedia && (
         <PlayerControls
           controlsVisible={isControlsVisible}

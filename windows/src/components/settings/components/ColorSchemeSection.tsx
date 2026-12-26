@@ -160,12 +160,12 @@ export const ColorSchemeSection: React.FC<ColorSchemeSectionProps> = React.memo(
   // Select accent color
   const handleSelectAccentColor = useCallback((hex: string) => {
     setActiveColor(hex);
-    applyAccentColor(hex);
     try {
       localStorage.setItem("l-mpv-accent-color", hex);
     } catch (e) {
       console.error("Ошибка сохранения акцентного цвета:", e);
     }
+    applyAccentColor(hex);
     window.dispatchEvent(new Event("l-mpv-settings-changed"));
     onAccentChange?.(hex);
   }, [onAccentChange]);
@@ -175,8 +175,8 @@ export const ColorSchemeSection: React.FC<ColorSchemeSectionProps> = React.memo(
     try {
       const winColor = await invoke<string>("get_windows_accent_color");
       localStorage.setItem("l-mpv-accent-color-windows", winColor);
-      applyAccentColor(winColor);
       localStorage.setItem("l-mpv-accent-color", "windows");
+      applyAccentColor(winColor);
       setActiveColor("windows");
       window.dispatchEvent(new Event("l-mpv-settings-changed"));
       onAccentChange?.("windows");

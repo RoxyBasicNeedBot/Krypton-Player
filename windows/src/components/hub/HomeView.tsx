@@ -52,7 +52,7 @@ export interface HomeViewProps {
   telegramVideos?: TelegramVideoItem[];
   onOpenExploreItem?: (item: ExploreItem) => void;
   onOpenTelegramVideo?: (video: TelegramVideoItem) => void;
-  onAmbientChange?: (rgb: string) => void;
+  onAmbientChange?: (rgb: string | null) => void;
 }
 
 type SpotlightSlide =
@@ -419,12 +419,12 @@ export function HomeView({
   const activeImageKind = activeSlide?.kind === "local" ? "local" : "explore";
   const { src: activeHeroSrc } = useRemoteImage(activeImageUrl, activeImageKind);
 
-  // Sync ambient top glow to active spotlight artwork.
+  // Sync ambient top glow to active spotlight artwork (reset to default when neutral).
   useEffect(() => {
     if (!onAmbientChange || !activeHeroSrc) return;
     let cancelled = false;
     void extractAmbientRgb(activeHeroSrc).then((rgb) => {
-      if (!cancelled && rgb) {
+      if (!cancelled) {
         onAmbientChange(rgb);
       }
     });

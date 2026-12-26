@@ -1200,7 +1200,7 @@ fn pick_tmdb_logo(logos: Option<&Value>, use_gateway: bool) -> Option<String> {
             }
         });
     }
-    tmdb_image_url(chosen, use_gateway, "w500")
+    tmdb_image_url(chosen, use_gateway, "w780")
 }
 
 fn pick_tmdb_certification(d: &Value, kind: &str) -> Option<String> {
@@ -1282,7 +1282,7 @@ fn map_tmdb_item(raw: &Value, default_kind: &str, use_gateway: bool) -> Option<E
         source: "tmdb".to_string(),
         year,
         rating: positive_rating(raw.get("vote_average")),
-        poster_url: tmdb_image_url(raw.get("poster_path"), use_gateway, "w500"),
+        poster_url: tmdb_image_url(raw.get("poster_path"), use_gateway, "w780"),
         backdrop_url: tmdb_image_url(raw.get("backdrop_path"), use_gateway, "w1280"),
         overview: non_empty_string(raw.get("overview")),
     })
@@ -1475,7 +1475,7 @@ async fn fetch_tmdb_detail(
                         role: non_empty_string(p.get("character"))
                             .unwrap_or_else(|| "Cast".to_string()),
                         category: "actor".to_string(),
-                        image_url: tmdb_image_url(p.get("profile_path"), use_gateway, "w342"),
+                        image_url: tmdb_image_url(p.get("profile_path"), use_gateway, "w500"),
                         person_id: non_empty_string(p.get("id")),
                     })
                 })
@@ -1531,7 +1531,7 @@ async fn fetch_tmdb_detail(
                 .or_else(|| non_empty_string(cr.get("department")))
                 .unwrap_or_else(|| "Crew".to_string()),
             category: "crew".to_string(),
-            image_url: tmdb_image_url(cr.get("profile_path"), use_gateway, "w342"),
+            image_url: tmdb_image_url(cr.get("profile_path"), use_gateway, "w500"),
             person_id: pid,
         });
         if crew.len() >= 12 {
@@ -1624,7 +1624,7 @@ async fn fetch_tmdb_detail(
                             .unwrap_or_else(|| format!("Season {s_num}")),
                         episode_count: parse_u32_flexible(s.get("episode_count")).unwrap_or(0),
                         air_date: non_empty_string(s.get("air_date")),
-                        poster_url: tmdb_image_url(s.get("poster_path"), use_gateway, "w342"),
+                        poster_url: tmdb_image_url(s.get("poster_path"), use_gateway, "w500"),
                         overview: non_empty_string(s.get("overview")),
                     })
                 })
@@ -1677,7 +1677,7 @@ async fn fetch_tmdb_detail(
         runtime: format_runtime_minutes(runtime_mins),
         rating,
         genres,
-        poster_url: tmdb_image_url(d.get("poster_path"), use_gateway, "w500"),
+        poster_url: tmdb_image_url(d.get("poster_path"), use_gateway, "w780"),
         backdrop_url: tmdb_image_url(d.get("backdrop_path"), use_gateway, "w1280"),
         overview: non_empty_string(d.get("overview")),
         cast,

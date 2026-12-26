@@ -4,6 +4,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   AlertCircle,
   ArrowLeft,
+  ArrowRight,
   Bookmark,
   Calendar,
   Check,
@@ -65,10 +66,11 @@ type ScheduleMode = "anime" | "tv";
 
 interface ExploreViewProps {
   searchQuery: string;
+  onClearSearch?: () => void;
   onOpenFile?: (path?: string) => void;
   localVideos?: LocalVideoItem[];
   telegramVideos?: TelegramVideoItem[];
-  onAmbientChange?: (rgb: string) => void;
+  onAmbientChange?: (rgb: string | null) => void;
 }
 
 const ANIME_GENRES = [
@@ -159,6 +161,8 @@ function ExplorePosterCard({
           style={{
             position: "absolute",
             inset: 0,
+            width: "100%",
+            height: "100%",
             padding: 0,
             border: "none",
             background: "transparent",
@@ -202,18 +206,13 @@ function ExplorePosterCard({
         )}
 
         <div
-          style={{
-            position: "absolute",
-            top: 8,
-            left: 8,
-            display: "flex",
-            gap: 4,
-            zIndex: 3,
-          }}
+          className={`kp-poster-card__actions ${
+            inWatchlist ? "kp-poster-card__actions--saved" : ""
+          }`}
         >
           <button
             type="button"
-            className="kp-icon-btn"
+            className="kp-icon-btn kp-poster-card__action-btn"
             aria-label={inWatchlist ? "Remove from watchlist" : "Add to watchlist"}
             onClick={(e) => {
               e.stopPropagation();
@@ -223,11 +222,11 @@ function ExplorePosterCard({
               width: 26,
               height: 26,
               background: inWatchlist
-                ? "var(--kp-red)"
-                : "rgba(15, 14, 18, 0.84)",
+                ? "#c82331"
+                : "rgba(15, 14, 18, 0.86)",
               color: inWatchlist ? "#fcfbfe" : "var(--kp-text-1)",
               borderColor: inWatchlist
-                ? "rgba(240, 71, 79, 0.72)"
+                ? "rgba(240, 71, 79, 0.78)"
                 : "rgba(255,255,255,0.16)",
             }}
           >
@@ -240,7 +239,7 @@ function ExplorePosterCard({
           {onQuickInfo && (
             <button
               type="button"
-              className="kp-icon-btn"
+              className="kp-icon-btn kp-poster-card__action-btn kp-poster-card__info-btn"
               aria-label="Quick preview"
               onClick={(e) => {
                 e.stopPropagation();
@@ -249,7 +248,7 @@ function ExplorePosterCard({
               style={{
                 width: 26,
                 height: 26,
-                background: "rgba(8, 8, 11, 0.78)",
+                background: "rgba(15, 14, 18, 0.86)",
                 borderColor: "rgba(255,255,255,0.16)",
               }}
             >
@@ -300,7 +299,7 @@ function ExploreSpotlight({
   isRu,
 }: {
   slides: SpotlightSlide[];
-  onAmbientChange?: (rgb: string) => void;
+  onAmbientChange?: (rgb: string | null) => void;
   isRu: boolean;
 }) {
   const [idx, setIdx] = useState(0);
@@ -314,7 +313,7 @@ function ExploreSpotlight({
     if (!onAmbientChange || !bgSrc) return;
     let cancelled = false;
     void extractAmbientRgb(bgSrc).then((rgb) => {
-      if (!cancelled && rgb) onAmbientChange(rgb);
+      if (!cancelled) onAmbientChange(rgb);
     });
     return () => {
       cancelled = true;
@@ -333,13 +332,7 @@ function ExploreSpotlight({
 
   return (
     <section
-      className="kp-spotlight"
-      style={{
-        minHeight: 340,
-        height: "clamp(320px, 42vh, 420px)",
-        borderRadius: "var(--kp-r-xl)",
-        border: "1px solid var(--kp-border)",
-      }}
+      className="kp-spotlight kp-spotlight--card"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
     >
@@ -448,6 +441,7 @@ function ExploreSpotlight({
 
 export function ExploreView({
   searchQuery,
+  onClearSearch,
   onOpenFile,
   localVideos: propLocalVideos,
   telegramVideos: propTelegramVideos,
@@ -535,7 +529,7 @@ export function ExploreView({
     if (!onAmbientChange || !detailBackdropSrc) return;
     let cancelled = false;
     void extractAmbientRgb(detailBackdropSrc).then((rgb) => {
-      if (!cancelled && rgb) onAmbientChange(rgb);
+      if (!cancelled) onAmbientChange(rgb);
     });
     return () => {
       cancelled = true;
@@ -550,6 +544,10 @@ export function ExploreView({
 
   useEffect(() => {
     const trimmed = searchQuery.trim();
+    if (!trimmed) {
+      setDebouncedQuery("");
+      return;
+    }
     const timer = window.setTimeout(() => setDebouncedQuery(trimmed), 300);
     return () => window.clearTimeout(timer);
   }, [searchQuery]);
@@ -568,12 +566,15 @@ export function ExploreView({
   const openFullDetail = useCallback(
     async (target: PendingExploreTarget) => {
       const reqId = ++detailReqRef.current;
+      setOpenMenu(null);
       setDrawerTarget(null);
       setDetailTarget(target);
       setExploreDetail(null);
       setAnimeDetail(null);
       setDetailError(null);
       setDetailLoading(true);
+      const scrollEl = document.querySelector<HTMLElement>(".kp-hub__scroll");
+      if (scrollEl) scrollEl.scrollTop = 0;
 
       // Lazy fetch library lists once if parent didn't supply them.
       if (!propLocalVideos) {
@@ -777,7 +778,9 @@ export function ExploreView({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        if (detailTarget) {
+        if (openMenu) {
+          setOpenMenu(null);
+        } else if (detailTarget) {
           detailReqRef.current += 1;
           setDetailTarget(null);
         } else if (drawerTarget) {
@@ -787,7 +790,7 @@ export function ExploreView({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [detailTarget, drawerTarget]);
+  }, [detailTarget, drawerTarget, openMenu]);
 
   const watchlistMap = useMemo(() => {
     const map = new Map<string, WatchlistStatus>();
@@ -984,23 +987,26 @@ export function ExploreView({
     return (
       <div className="kp-detail-page">
         <div className="kp-detail-hero">
-          {detailBackdropSrc ? (
-            <img
-              src={detailBackdropSrc}
-              alt=""
-              decoding="async"
-              className="kp-detail-hero__bg"
-            />
-          ) : (
-            <div className="kp-spotlight__fallback" />
-          )}
-          <div className="kp-detail-hero__scrim" aria-hidden="true" />
+          <div className="kp-detail-hero__media" aria-hidden="true">
+            {detailBackdropSrc ? (
+              <img
+                src={detailBackdropSrc}
+                alt=""
+                decoding="async"
+                className="kp-detail-hero__bg"
+              />
+            ) : (
+              <div className="kp-spotlight__fallback" />
+            )}
+            <div className="kp-detail-hero__scrim" />
+          </div>
 
           <button
             type="button"
             className="kp-btn kp-btn--secondary kp-btn--sm kp-detail-hero__back"
             onClick={() => {
               detailReqRef.current += 1;
+              setOpenMenu(null);
               setDetailTarget(null);
             }}
           >
@@ -1067,7 +1073,10 @@ export function ExploreView({
                   typeof (
                     animeDetail?.average_score ??
                     detailTarget.item.average_score
-                  ) === "number" && (
+                  ) === "number" &&
+                  (animeDetail?.average_score ??
+                    detailTarget.item.average_score ??
+                    0) > 0 && (
                     <span className="kp-rating-chip kp-rating-chip--mal">
                       <Sparkles size={12} aria-hidden="true" />
                       <span>
@@ -1175,6 +1184,7 @@ export function ExploreView({
                   <button
                     type="button"
                     className="kp-btn kp-btn--secondary kp-btn--lg"
+                    aria-expanded={openMenu === "wl"}
                     onClick={() =>
                       setOpenMenu((cur) => (cur === "wl" ? null : "wl"))
                     }
@@ -1226,9 +1236,7 @@ export function ExploreView({
                               poster_url: isAnime
                                 ? detailTarget.item.cover_image ?? null
                                 : detailTarget.item.poster_url ?? null,
-                              rating: isAnime
-                                ? detailTarget.item.rating ?? null
-                                : detailTarget.item.rating ?? null,
+                              rating: detailTarget.item.rating ?? null,
                               status: st,
                               updated_at: Date.now(),
                             });
@@ -1484,27 +1492,39 @@ export function ExploreView({
           <span className="kp-count">{capBadges.join(" · ")}</span>
         </div>
 
-        <button
-          type="button"
-          className="kp-btn kp-btn--secondary kp-btn--sm"
-          onClick={() => {
-            if (subTab === "anime") void loadAnime();
-            else if (subTab === "schedule") void loadSchedules();
-            else void loadExploreCategory();
-          }}
-        >
-          <RefreshCw
-            size={13}
-            strokeWidth={2}
-            className={
-              feedLoading || animeLoading || scheduleLoading
-                ? "kp-spin"
-                : undefined
-            }
-            aria-hidden="true"
-          />
-          <span>{isRu ? "Обновить" : "Refresh"}</span>
-        </button>
+        <div className="kp-toolbar">
+          {debouncedQuery && onClearSearch && (
+            <button
+              type="button"
+              className="kp-btn kp-btn--ghost kp-btn--sm"
+              onClick={onClearSearch}
+            >
+              <X size={13} strokeWidth={2} aria-hidden="true" />
+              <span>{isRu ? "Сбросить поиск" : "Clear Search"}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="kp-btn kp-btn--secondary kp-btn--sm"
+            onClick={() => {
+              if (subTab === "anime") void loadAnime();
+              else if (subTab === "schedule") void loadSchedules();
+              else void loadExploreCategory();
+            }}
+          >
+            <RefreshCw
+              size={13}
+              strokeWidth={2}
+              className={
+                feedLoading || animeLoading || scheduleLoading
+                  ? "kp-spin"
+                  : undefined
+              }
+              aria-hidden="true"
+            />
+            <span>{isRu ? "Обновить" : "Refresh"}</span>
+          </button>
+        </div>
       </div>
 
       {!debouncedQuery && (
@@ -1538,7 +1558,7 @@ export function ExploreView({
               >
                 <span>{isRu ? tab.ru : tab.en}</span>
                 {tab.id === "watchlist" && watchlist.length > 0 && (
-                  <span style={{ opacity: 0.7 }}>{watchlist.length}</span>
+                  <span className="kp-count">{watchlist.length}</span>
                 )}
               </button>
             ))}
@@ -1549,6 +1569,7 @@ export function ExploreView({
               <button
                 type="button"
                 className="kp-pill"
+                aria-expanded={openMenu === "sort"}
                 onClick={() =>
                   setOpenMenu((cur) => (cur === "sort" ? null : "sort"))
                 }
@@ -1603,6 +1624,7 @@ export function ExploreView({
                 <button
                   type="button"
                   className="kp-pill"
+                  aria-expanded={openMenu === "genre"}
                   onClick={() =>
                     setOpenMenu((cur) => (cur === "genre" ? null : "genre"))
                   }
@@ -1618,6 +1640,7 @@ export function ExploreView({
                   >
                     <button
                       type="button"
+                      role="menuitem"
                       className={`kp-popover__item ${!animeGenre ? "kp-popover__item--active" : ""}`}
                       onClick={() => {
                         setAnimeGenre(null);
@@ -1630,6 +1653,7 @@ export function ExploreView({
                       <button
                         key={g}
                         type="button"
+                        role="menuitem"
                         className={`kp-popover__item ${animeGenre === g ? "kp-popover__item--active" : ""}`}
                         onClick={() => {
                           setAnimeGenre(g);
@@ -1647,6 +1671,7 @@ export function ExploreView({
                 <button
                   type="button"
                   className="kp-pill"
+                  aria-expanded={openMenu === "season"}
                   onClick={() =>
                     setOpenMenu((cur) => (cur === "season" ? null : "season"))
                   }
@@ -1658,6 +1683,7 @@ export function ExploreView({
                   <div className="kp-popover" role="menu">
                     <button
                       type="button"
+                      role="menuitem"
                       className={`kp-popover__item ${!animeSeason ? "kp-popover__item--active" : ""}`}
                       onClick={() => {
                         setAnimeSeason(null);
@@ -1670,6 +1696,7 @@ export function ExploreView({
                       <button
                         key={s}
                         type="button"
+                        role="menuitem"
                         className={`kp-popover__item ${animeSeason === s ? "kp-popover__item--active" : ""}`}
                         onClick={() => {
                           setAnimeSeason(s);
@@ -1844,6 +1871,16 @@ export function ExploreView({
                 ))}
               </div>
               {activeDay && (
+                activeDay.entries.length === 0 ? (
+                  <div className="kp-empty">
+                    <Calendar size={22} aria-hidden="true" />
+                    <p className="kp-empty__desc">
+                      {isRu
+                        ? "На этот день нет запланированных релизов."
+                        : "No anime episodes scheduled for this day."}
+                    </p>
+                  </div>
+                ) : (
                 <div className="kp-schedule-grid" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))" }}>
                   {activeDay.entries.map((entry) => (
                     <button
@@ -1886,6 +1923,7 @@ export function ExploreView({
                     </button>
                   ))}
                 </div>
+                )
               )}
             </>
           ) : tvSchedule ? (
@@ -2058,6 +2096,18 @@ export function ExploreView({
                       <div key={i} className="kp-poster-card__media kp-skeleton" />
                     ))}
                 </div>
+                {!feedLoading && !feedError && discoverItems.length === 0 && (
+                  <div className="kp-empty">
+                    <div className="kp-empty__icon">
+                      <Film size={20} aria-hidden="true" />
+                    </div>
+                    <p className="kp-empty__desc">
+                      {isRu
+                        ? "Каталог временно недоступен. Попробуйте обновить."
+                        : "Catalog is temporarily unavailable. Try refreshing."}
+                    </p>
+                  </div>
+                )}
               </section>
 
               {animeFeed && animeFeed.trending.length > 0 && (
@@ -2071,7 +2121,8 @@ export function ExploreView({
                       className="kp-btn kp-btn--ghost kp-btn--sm"
                       onClick={() => setSubTab("anime")}
                     >
-                      {isRu ? "Все →" : "See All →"}
+                      <span>{isRu ? "Все" : "See All"}</span>
+                      <ArrowRight size={13} strokeWidth={2.2} aria-hidden="true" />
                     </button>
                   </div>
                   <div className="kp-poster-grid">
@@ -2110,6 +2161,22 @@ export function ExploreView({
           )}
 
           {subTab === "movies" && (
+            feedLoading && moviesItems.length === 0 ? (
+              <div className="kp-poster-grid">
+                {Array.from({ length: 12 }).map((_, i) => (
+                  <div key={i} className="kp-poster-card__media kp-skeleton" />
+                ))}
+              </div>
+            ) : !feedError && moviesItems.length === 0 ? (
+              <div className="kp-empty">
+                <div className="kp-empty__icon">
+                  <Film size={20} aria-hidden="true" />
+                </div>
+                <p className="kp-empty__desc">
+                  {isRu ? "Фильмы не найдены." : "No movies available right now."}
+                </p>
+              </div>
+            ) : (
             <div className="kp-poster-grid">
               {sortExploreList(moviesItems).map((item) => (
                 <ExplorePosterCard
@@ -2127,9 +2194,26 @@ export function ExploreView({
                 />
               ))}
             </div>
+            )
           )}
 
           {subTab === "series" && (
+            feedLoading && seriesItems.length === 0 ? (
+              <div className="kp-poster-grid">
+                {Array.from({ length: 12 }).map((_, i) => (
+                  <div key={i} className="kp-poster-card__media kp-skeleton" />
+                ))}
+              </div>
+            ) : !feedError && seriesItems.length === 0 ? (
+              <div className="kp-empty">
+                <div className="kp-empty__icon">
+                  <Tv size={20} aria-hidden="true" />
+                </div>
+                <p className="kp-empty__desc">
+                  {isRu ? "Сериалы не найдены." : "No series available right now."}
+                </p>
+              </div>
+            ) : (
             <div className="kp-poster-grid">
               {sortExploreList(seriesItems).map((item) => (
                 <ExplorePosterCard
@@ -2147,6 +2231,7 @@ export function ExploreView({
                 />
               ))}
             </div>
+            )
           )}
 
           {subTab === "anime" && (
@@ -2445,7 +2530,7 @@ function QuickInspectorDrawer({
               position: "absolute",
               inset: 0,
               background:
-                "linear-gradient(180deg, rgba(17,17,22,0.18) 0%, rgba(17,17,22,0.96) 100%)",
+                "linear-gradient(180deg, rgba(22, 21, 26, 0.16) 0%, rgba(22, 21, 26, 0.96) 100%)",
             }}
           />
           <button

@@ -43,24 +43,34 @@ mod windows_impl {
         let target_name = format!("{ASSOC_ICON_PREFIX}{normalized}.ico");
         let target_path = dir.join(&target_name);
 
-        let needs_write = fs::metadata(&target_path)
-            .map(|m| m.len() < 128)
+        let ico_bytes = build_ico_bytes(normalized).ok()?;
+        let needs_write = fs::read(&target_path)
+            .map(|existing| existing != ico_bytes)
             .unwrap_or(true);
+        let mut rewrote = false;
         if needs_write {
-            let ico_bytes = build_ico_bytes(normalized).ok()?;
             fs::write(&target_path, &ico_bytes).ok()?;
+            rewrote = true;
         }
 
         if let Ok(entries) = fs::read_dir(&dir) {
             for entry in entries.flatten() {
                 let name = entry.file_name();
                 let name_str = name.to_string_lossy();
-                if name_str.starts_with(ASSOC_ICON_PREFIX)
+                let is_old_krypton = name_str.starts_with(ASSOC_ICON_PREFIX)
                     && name_str.ends_with(".ico")
-                    && name_str != target_name
-                {
+                    && name_str != target_name;
+                let is_legacy_lmpv =
+                    name_str.starts_with("lmpv_assoc_") && name_str.ends_with(".ico");
+                if is_old_krypton || is_legacy_lmpv {
                     let _ = fs::remove_file(entry.path());
                 }
+            }
+        }
+
+        if rewrote {
+            unsafe {
+                SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST | SHCNF_FLUSH, None, None);
             }
         }
 

@@ -697,9 +697,62 @@ export async function extractAmbientRgb(
       gSum / weightSum,
       bSum / weightSum,
     );
-    const clampedS = Math.min(0.62, Math.max(0.24, s * 1.05));
-    const clampedL = Math.min(0.56, Math.max(0.38, l));
-    const [outR, outG, outB] = hslToRgb(h, clampedS, clampedL);
+    const hDeg = h * 360;
+    // Monochrome / near-gray posters fall back to the default Trakt crimson glow
+    // instead of swinging sharply on ±2 RGB rounding noise.
+    if (s < 0.12) {
+      ambientCache.set(key, null);
+      return null;
+    }
+
+    const smoothstep = (e0: number, e1: number, x: number) => {
+      const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+      return t * t * (3 - 2 * t);
+    };
+
+    // Unified obsidian-blended lightness/saturation band across every hue (no cliffs).
+    const baseS = Math.min(0.38, Math.max(0.18, s * 0.72));
+    const baseL = Math.min(0.41, Math.max(0.32, l * 0.85));
+
+    let outH = hDeg;
+    let outS = baseS;
+    let outL = baseL;
+
+    if (hDeg >= 244 && hDeg <= 345) {
+      // Shift violet/magenta posters cleanly to Trakt crimson (355°) without
+      // turning blues (<=244°) purple or jumping in lightness/hue at a hard boundary.
+      if (hDeg < 262) {
+        // Cross the blue→crimson pivot smoothly through low-chroma slate/obsidian.
+        const u = (hDeg - 244) / 18;
+        if (u < 0.5) {
+          outH = 244;
+          outS = baseS * (1 - smoothstep(0, 0.5, u) * 0.88);
+        } else {
+          outH = 355;
+          const v = smoothstep(0.5, 1, u);
+          outS = baseS * 0.12 + (Math.min(0.44, Math.max(0.24, s * 0.65)) - baseS * 0.12) * v;
+        }
+      } else if (hDeg <= 325) {
+        outH = 355;
+        outS = Math.min(0.44, Math.max(0.24, s * 0.65));
+      } else {
+        const w = smoothstep(325, 345, hDeg);
+        outH = 355 - w * (355 - hDeg);
+        outS = Math.min(0.44, Math.max(0.24, s * 0.65)) * (1 - w) + baseS * w;
+      }
+      outL = Math.min(0.41, Math.max(0.34, l * 0.85));
+    } else if (hDeg > 345 || hDeg < 38) {
+      // Slightly enrich warm reds/oranges toward crimson-friendly obsidian glow.
+      outS = Math.min(0.44, Math.max(0.22, s * 0.72));
+      outL = Math.min(0.41, Math.max(0.33, l * 0.85));
+    }
+
+    const [rawR, rawG, rawB] = hslToRgb(outH / 360, outS, outL);
+    // Gentle pull toward obsidian (#16151a) so every hue blends seamlessly on #0f0e12.
+    const obsidianBlend = 0.18;
+    const outR = Math.round(rawR * (1 - obsidianBlend) + 22 * obsidianBlend);
+    const outG = Math.round(rawG * (1 - obsidianBlend) + 21 * obsidianBlend);
+    const outB = Math.round(rawB * (1 - obsidianBlend) + 26 * obsidianBlend);
     const rgb = `${outR}, ${outG}, ${outB}`;
 
     if (ambientCache.size > 120) {

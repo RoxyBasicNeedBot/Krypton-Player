@@ -32,9 +32,13 @@ use crate::telegram::{
 
 const LOG_CTX: &str = "telegram-mtproto";
 const MTPROTO_SESSION_FILE: &str = "tg_mtproto_session.dat";
-const MTPROTO_ALIGN: u64 = 4096;
 const CHUNK_REQUEST_SIZE: i32 = 512 * 1024;
+// Telegram upload.getFile requires `offset % limit == 0` when `precise = false` (and `1 MiB % limit == 0`).
+// Aligning start offsets to CHUNK_REQUEST_SIZE (512 KiB) satisfies all DC alignment rules strictly.
+const MTPROTO_ALIGN: u64 = CHUNK_REQUEST_SIZE as u64;
 const MAX_REFRESH_RETRIES: usize = 1;
+const MAX_FLOOD_RETRIES: usize = 3;
+const MAX_FLOOD_WAIT_SECS: u64 = 10;
 const REQUEST_TIMEOUT_SECS: u64 = 35;
 
 /// Decoded Bot API v4 document/video file location (`InputDocumentFileLocation` + `dc_id`).
@@ -603,7 +607,16 @@ pub async fn stream_http_range(
     let mut offset = aligned_start;
     let mut remaining = content_len;
     let mut refreshed = 0usize;
+    let mut flood_retries = 0usize;
     let mut auth_copied_once = false;
+
+    log_info(
+        LOG_CTX,
+        &format!(
+            "Streaming MTProto dc={dc_id} start={start} aligned={aligned_start} total={total_size} ({})",
+            target.file_name
+        ),
+    );
 
     loop {
         if matches!(remaining, Some(0)) {
@@ -626,6 +639,7 @@ pub async fn stream_http_range(
 
         match result {
             Ok(tl::enums::upload::File::File(file)) => {
+                flood_retries = 0;
                 let raw_len = file.bytes.len();
                 if raw_len == 0 {
                     break;
@@ -659,6 +673,13 @@ pub async fn stream_http_range(
             Ok(tl::enums::upload::File::CdnRedirect(_)) => {
                 log_warn(LOG_CTX, "Telegram returned unexpected CDN redirect");
                 break;
+            }
+            Err(InvocationError::Rpc(rpc)) if rpc.code == 420 && flood_retries < MAX_FLOOD_RETRIES => {
+                flood_retries += 1;
+                let wait_secs = (rpc.value.unwrap_or(2) as u64).clamp(1, MAX_FLOOD_WAIT_SECS);
+                log_warn(LOG_CTX, &format!("MTProto flood wait {wait_secs}s (retry {flood_retries})"));
+                tokio::time::sleep(Duration::from_secs(wait_secs)).await;
+                continue;
             }
             Err(InvocationError::Rpc(rpc)) if rpc.code == 303 => {
                 if let Some(new_dc) = rpc.value {
@@ -716,5 +737,15 @@ mod tests {
         assert_eq!(parse_range_header(Some("bytes=100-199"), 1000), Some((100, 199)));
         assert_eq!(parse_range_header(Some("bytes=-100"), 1000), Some((900, 999)));
         assert_eq!(parse_range_header(Some("bytes=1000-"), 1000), None);
+    }
+
+    #[test]
+    fn aligns_offsets_to_chunk_request_size_for_telegram_dcs() {
+        for raw_start in [0u64, 8192, 532_480, 449_318_912, 1_048_577] {
+            let aligned = raw_start - (raw_start % MTPROTO_ALIGN);
+            assert_eq!(aligned % (CHUNK_REQUEST_SIZE as u64), 0);
+            assert!(aligned <= raw_start);
+            assert!(raw_start - aligned < CHUNK_REQUEST_SIZE as u64);
+        }
     }
 }

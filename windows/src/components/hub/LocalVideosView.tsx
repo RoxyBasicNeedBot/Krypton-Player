@@ -173,7 +173,7 @@ function LocalGridCard({
   return (
     <article
       ref={setRef}
-      className="kp-media-card"
+      className={`kp-media-card ${menuOpen ? "kp-media-card--menu-open" : ""}`}
       style={{ position: "relative" }}
     >
       <div
@@ -633,6 +633,7 @@ export function LocalVideosView({
   ];
 
   return (
+    <>
     <div
       className="kp-view"
       onDragEnter={(e) => {
@@ -961,7 +962,7 @@ export function LocalVideosView({
           style={showAzRail ? { paddingRight: 28 } : undefined}
         >
           <div
-            className="kp-table-row"
+            className="kp-table-row kp-table-row--header"
             style={{
               height: 32,
               cursor: "default",
@@ -972,7 +973,6 @@ export function LocalVideosView({
               textTransform: "uppercase",
               position: "sticky",
               top: "calc(var(--titlebar-height, 40px) + 54px)",
-              background: "var(--kp-canvas)",
               zIndex: 5,
             }}
           >
@@ -1057,45 +1057,46 @@ export function LocalVideosView({
           ))}
         </div>
       )}
-
-      {/* Right-Edge A–Z Quick Jump Rail */}
-      {showAzRail && (
-        <nav
-          className="kp-az-rail"
-          aria-label={isRu ? "Алфавитный указатель" : "Alphabet jump rail"}
-        >
-          {ALPHABET.map((letter) => {
-            const enabled = populatedLetters.has(letter);
-            return (
-              <button
-                key={letter}
-                type="button"
-                disabled={!enabled}
-                className={`kp-az-rail__btn ${
-                  activeLetter === letter ? "kp-az-rail__btn--active" : ""
-                }`}
-                onClick={() => handleJumpLetter(letter)}
-              >
-                {letter}
-              </button>
-            );
-          })}
-        </nav>
-      )}
-
-      {dragActive && (
-        <div className="kp-drop-zone" aria-hidden="true">
-          <Upload size={28} strokeWidth={1.7} />
-          <span style={{ fontSize: 15, fontWeight: 600 }}>
-            {isRu ? "Отпустите видеофайл для открытия" : "Drop video file to play"}
-          </span>
-          <span style={{ fontSize: 12.5, color: "var(--kp-text-2)" }}>
-            {isRu
-              ? "Или нажмите «Добавить папку», чтобы проиндексировать библиотеку"
-              : "Or use Add Folder to index a directory"}
-          </span>
-        </div>
-      )}
     </div>
+
+    {/* Render fixed overlays outside .kp-view so kpViewIn's transform never traps them */}
+    {showAzRail && (
+      <nav
+        className="kp-az-rail"
+        aria-label={isRu ? "Алфавитный указатель" : "Alphabet jump rail"}
+      >
+        {ALPHABET.map((letter) => {
+          const enabled = populatedLetters.has(letter);
+          return (
+            <button
+              key={letter}
+              type="button"
+              disabled={!enabled}
+              className={`kp-az-rail__btn ${
+                activeLetter === letter ? "kp-az-rail__btn--active" : ""
+              }`}
+              onClick={() => handleJumpLetter(letter)}
+            >
+              {letter}
+            </button>
+          );
+        })}
+      </nav>
+    )}
+
+    {dragActive && (
+      <div className="kp-drop-zone" aria-hidden="true">
+        <Upload size={28} strokeWidth={1.7} />
+        <span style={{ fontSize: 15, fontWeight: 600 }}>
+          {isRu ? "Отпустите видеофайл для открытия" : "Drop video file to play"}
+        </span>
+        <span style={{ fontSize: 12.5, color: "var(--kp-text-2)" }}>
+          {isRu
+            ? "Или нажмите «Добавить папку», чтобы проиндексировать библиотеку"
+            : "Or use Add Folder to index a directory"}
+        </span>
+      </div>
+    )}
+    </>
   );
 }

@@ -185,6 +185,12 @@
 }
 
 .titlebar__btn--back:hover {
+  background: var(--window-control-hover);
+  border-color: var(--border-pill-hover);
+  color: #ffffff;
+}
+
+body.kp-accent-crimson .titlebar__btn--back:hover {
   background: rgba(229, 57, 69, 0.22);
   border-color: rgba(229, 57, 69, 0.72);
   color: #ffffff;
@@ -218,4 +224,31 @@
 [data-glow="off"] .titlebar__btn svg,
 html[data-glow="off"] .titlebar__btn svg {
   filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.6)) !important;
+}
+
+/* Blend Titlebar seamlessly with the Trakt-style obsidian & crimson Hub */
+.app-container--hub .titlebar__title {
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(252, 251, 254, 0.72);
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7);
+}
+
+.app-container--hub.app-container--hub-crimson .titlebar__btn:not(.titlebar__btn--close):hover {
+  background: rgba(229, 57, 69, 0.16);
+  color: #fcfbfe;
+}
+
+.app-container--hub.app-container--hub-crimson .titlebar__btn:not(.titlebar__btn--close):hover svg {
+  filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.65));
+}
+
+.app-container--hub .titlebar__btn:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--accent));
+  outline-offset: -2px;
+}
+
+.app-container--hub.app-container--hub-crimson .titlebar__btn:focus-visible {
+  outline-color: #f0474f;
 }

@@ -380,9 +380,9 @@ fn run_ffmpeg_thumb(ffmpeg: &Path, input: &str, seek: &str, output: &Path) -> bo
         "-frames:v",
         "1",
         "-vf",
-        "scale=320:-2",
+        "scale=720:-2",
         "-q:v",
-        "5",
+        "3",
         &out_str,
     ])
     .stdin(Stdio::null())
@@ -456,7 +456,7 @@ pub async fn get_local_video_thumbnail(path: String) -> Result<Option<String>, S
         let key = canonical_path_key(video_path);
 
         let mut hasher = blake3::Hasher::new();
-        hasher.update(b"library-thumb-v1:");
+        hasher.update(b"library-thumb-v2:");
         hasher.update(key.as_bytes());
         hasher.update(&size.to_le_bytes());
         hasher.update(&mtime_nanos.to_le_bytes());

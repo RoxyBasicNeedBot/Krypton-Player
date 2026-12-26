@@ -104,7 +104,7 @@ function TelegramVideoCard({
   return (
     <article
       ref={ref}
-      className="kp-media-card"
+      className={`kp-media-card ${isConfirming ? "kp-media-card--menu-open" : ""}`}
       style={{ position: "relative" }}
     >
       <div className="kp-media-card__thumb">
@@ -115,6 +115,8 @@ function TelegramVideoCard({
           style={{
             position: "absolute",
             inset: 0,
+            width: "100%",
+            height: "100%",
             padding: 0,
             border: "none",
             background: "transparent",
@@ -175,8 +177,8 @@ function TelegramVideoCard({
                   gap: 4,
                   padding: "3px 4px 3px 8px",
                   borderRadius: "var(--kp-r-pill)",
-                  background: "rgba(17, 17, 22, 0.94)",
-                  border: "1px solid rgba(255, 122, 132, 0.42)",
+                  background: "rgba(22, 21, 26, 0.96)",
+                  border: "1px solid rgba(248, 113, 113, 0.42)",
                   fontSize: 11,
                 }}
               >
@@ -207,7 +209,7 @@ function TelegramVideoCard({
                 style={{
                   width: 28,
                   height: 28,
-                  background: "rgba(8, 8, 11, 0.78)",
+                  background: "rgba(15, 14, 18, 0.84)",
                   borderColor: "rgba(255, 255, 255, 0.14)",
                 }}
                 aria-label={isRu ? "Удалить видео" : "Delete video"}
@@ -431,6 +433,7 @@ function TelegramFeaturedHero({
 
       {thumb && (
         <div
+          className="kp-tg-hero__preview"
           style={{
             position: "relative",
             zIndex: 1,
@@ -506,7 +509,7 @@ export function TelegramCloudView({
   );
 
   useEffect(() => {
-    if (!sortOpen && !profileMenuOpen && !confirmDeleteId) return;
+    if (!sortOpen && !profileMenuOpen && !confirmDeleteId && !confirmRemoveChannelId) return;
     const onPointerDown = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
       if (target?.closest(".kp-popover-anchor")) return;
@@ -519,6 +522,7 @@ export function TelegramCloudView({
         setSortOpen(false);
         setProfileMenuOpen(false);
         setConfirmDeleteId(null);
+        setConfirmRemoveChannelId(null);
       }
     };
     window.addEventListener("mousedown", onPointerDown);
@@ -527,7 +531,7 @@ export function TelegramCloudView({
       window.removeEventListener("mousedown", onPointerDown);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [confirmDeleteId, profileMenuOpen, sortOpen]);
+  }, [confirmDeleteId, confirmRemoveChannelId, profileMenuOpen, sortOpen]);
 
   const loadStatus = useCallback(async () => {
     setStatusLoading(true);
@@ -1143,8 +1147,8 @@ export function TelegramCloudView({
                       gap: 8,
                       padding: "9px 12px",
                       borderRadius: "var(--kp-r-md)",
-                      background: "rgba(255, 122, 132, 0.1)",
-                      border: "1px solid rgba(255, 122, 132, 0.3)",
+                      background: "rgba(248, 113, 113, 0.1)",
+                      border: "1px solid rgba(248, 113, 113, 0.32)",
                       color: "var(--kp-danger)",
                       fontSize: 12,
                       textAlign: "left",
@@ -1395,7 +1399,7 @@ export function TelegramCloudView({
                       height: 22,
                       borderRadius: "50%",
                       background: active
-                        ? "rgba(8,8,11,0.14)"
+                        ? "rgba(229, 57, 69, 0.28)"
                         : "rgba(255,255,255,0.1)",
                       display: "inline-flex",
                       alignItems: "center",
@@ -1497,8 +1501,8 @@ export function TelegramCloudView({
             gap: 8,
             padding: "10px 14px",
             borderRadius: "var(--kp-r-md)",
-            background: "rgba(255, 122, 132, 0.1)",
-            border: "1px solid rgba(255, 122, 132, 0.3)",
+            background: "rgba(248, 113, 113, 0.1)",
+            border: "1px solid rgba(248, 113, 113, 0.32)",
             color: "var(--kp-danger)",
             fontSize: 12.5,
           }}
@@ -1602,14 +1606,24 @@ export function TelegramCloudView({
                   ? "Перешлите любое видео боту @kryptonplayerbot и нажмите «Синхронизировать»."
                   : "Forward any video to @kryptonplayerbot and sync your cloud."}
             </p>
-            <button
-              type="button"
-              className="kp-btn kp-btn--secondary kp-btn--sm"
-              onClick={() => void openUrl(BOT_URL)}
-            >
-              <ExternalLink size={13} aria-hidden="true" />
-              <span>@kryptonplayerbot</span>
-            </button>
+            {filter !== "all" ? (
+              <button
+                type="button"
+                className="kp-btn kp-btn--secondary kp-btn--sm"
+                onClick={() => setFilter("all")}
+              >
+                <span>{isRu ? "Сбросить фильтр" : "Reset Filter"}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="kp-btn kp-btn--secondary kp-btn--sm"
+                onClick={() => void openUrl(BOT_URL)}
+              >
+                <ExternalLink size={13} aria-hidden="true" />
+                <span>@kryptonplayerbot</span>
+              </button>
+            )}
           </div>
         ) : (
           <div className="kp-media-grid">
