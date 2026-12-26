@@ -479,7 +479,7 @@ License    : GNU Affero General Public License v3.0
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **26** | **13** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 26, 2026 • 09:28 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 26, 2026 • 09:38 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -490,11 +490,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`7121c3d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/7121c3df27b2cc1292936571476e2fb8fc7d1b1f) | fix(windows): use tauri::async_runtime::JoinHandle and .inner().is_fi... | `@RoxyBasicNeedBot` | Dec 26, 2026 |
+| [`104835c`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/104835cc59d67f02ce607817f785670160ff29bf) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 26, 2026 |
 | [`8def71a`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8def71aaa58ff4475174816a421ba008d778774b) | fix(windows): native pure-Rust MTProto 2.0 streaming, clean squircle... | `@RoxyBasicNeedBot` | Dec 26, 2026 |
 | [`68f34ad`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/68f34ad668560f13c566af84c4231354ec7b408b) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 26, 2026 |
 | [`bb2fa11`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/bb2fa11a97c0d7117aba5aa16c47455c6e1ba4d8) | feat(windows): Trakt crimson hub UI, single-screen start splash, mult... | `@RoxyBasicNeedBot` | Dec 26, 2026 |
-| [`3b9cd65`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/3b9cd6588cf7e4fa4ab3918f1dfd050cebc67c6c) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 26, 2026 |
-| [`7e91436`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/7e91436aba91a13196c5a1d62526cf54fdc88761) | fix(windows): pass *mut c_void to windows 0.52 HLOCAL in DPAPI LocalFree | `@RoxyBasicNeedBot` | Dec 26, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
