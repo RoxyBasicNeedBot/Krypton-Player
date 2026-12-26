@@ -22,12 +22,19 @@ export interface DotGridFieldProps {
   readonly palette: EmptyScreenPalette;
   readonly motionAllowed: boolean;
   readonly containerRef: React.RefObject<HTMLDivElement | null>;
+  /** When true, bypasses the `.video-area` occlusion check (e.g. frameless Start screen). */
+  readonly allowAllTargets?: boolean;
+  /** Optional predicate overriding target filtering for pointer move / down events. */
+  readonly isInteractiveTarget?: (
+    target: EventTarget | null,
+    eventType: "move" | "down",
+  ) => boolean;
 }
 
 /**
- * Interactive Dot Grid background of L-MPV mini-logos.
+ * Interactive Dot Grid background of Krypton mini-logos.
  * Sleeps at 0 FPS whenever all spring oscillations and shockwaves settle,
- * waking on demand only upon pointer movement or click inside `.video-area`.
+ * waking on demand only upon pointer movement or click inside the active surface.
  */
 export const DotGridField = memo(function DotGridField({
   width,
@@ -35,12 +42,18 @@ export const DotGridField = memo(function DotGridField({
   palette,
   motionAllowed,
   containerRef,
+  allowAllTargets = false,
+  isInteractiveTarget,
 }: DotGridFieldProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<DotGridCanvasRenderer | null>(null);
   const simRef = useRef<DotGridSimulationState | null>(null);
   const paletteRef = useRef<EmptyScreenPalette>(palette);
   const motionAllowedRef = useRef<boolean>(motionAllowed);
+  const allowAllTargetsRef = useRef<boolean>(allowAllTargets);
+  const isInteractiveTargetRef = useRef<DotGridFieldProps["isInteractiveTarget"]>(
+    isInteractiveTarget,
+  );
   const rafIdRef = useRef<number | null>(null);
   const lastFrameTimeRef = useRef<number>(0);
   const lastPointerTimeRef = useRef<number>(0);
@@ -56,6 +69,8 @@ export const DotGridField = memo(function DotGridField({
 
   paletteRef.current = palette;
   motionAllowedRef.current = motionAllowed;
+  allowAllTargetsRef.current = allowAllTargets;
+  isInteractiveTargetRef.current = isInteractiveTarget;
 
   const stopLoop = useRef<() => void>(() => {});
   const wakeLoop = useRef<() => void>(() => {});
@@ -133,8 +148,21 @@ export const DotGridField = memo(function DotGridField({
       wakeLoop.current();
     };
 
+    const canAcceptTarget = (
+      target: EventTarget | null,
+      eventType: "move" | "down",
+    ): boolean => {
+      if (isInteractiveTargetRef.current) {
+        return isInteractiveTargetRef.current(target, eventType);
+      }
+      if (allowAllTargetsRef.current) {
+        return true;
+      }
+      return isDirectVideoAreaEvent(target);
+    };
+
     const handlePointerMove = (event: PointerEvent) => {
-      if (!motionAllowedRef.current || !isDirectVideoAreaEvent(event.target)) {
+      if (!motionAllowedRef.current || !canAcceptTarget(event.target, "move")) {
         deactivatePointer();
         return;
       }
@@ -174,7 +202,7 @@ export const DotGridField = memo(function DotGridField({
       if (
         event.button !== 0 ||
         !motionAllowedRef.current ||
-        !isDirectVideoAreaEvent(event.target)
+        !canAcceptTarget(event.target, "down")
       ) {
         return;
       }

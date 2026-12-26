@@ -51,6 +51,12 @@ export const EtherBrandMark = memo(function EtherBrandMark({
   const lastTickRef = useRef<number>(0);
   const accumulatedTimeRef = useRef<number>(STATIC_POSE_TIME_SECONDS);
   const revealElapsedRef = useRef<number>(motionAllowed ? 0 : REVEAL_DURATION_SECONDS);
+  const pointerUvRef = useRef<{ x: number; y: number }>({ x: 0.5, y: 0.5 });
+  const targetPointerUvRef = useRef<{ x: number; y: number }>({ x: 0.5, y: 0.5 });
+  const pointerVelRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const wakeEnergyRef = useRef<number>(0);
+  const hasPointerRef = useRef<boolean>(false);
+  const lastPointerSampleRef = useRef<{ x: number; y: number; time: number } | null>(null);
   const isWindowFocusedRef = useRef<boolean>(
     typeof document !== "undefined" ? document.hasFocus() : true,
   );
@@ -73,11 +79,11 @@ export const EtherBrandMark = memo(function EtherBrandMark({
     renderer.renderFrame(
       cssWidthRef.current,
       accumulatedTimeRef.current,
-      0.5,
-      0.5,
-      0,
-      0,
-      0,
+      pointerUvRef.current.x,
+      pointerUvRef.current.y,
+      pointerVelRef.current.x,
+      pointerVelRef.current.y,
+      wakeEnergyRef.current,
       reveal,
       paletteRef.current.accent,
     );
@@ -127,9 +133,11 @@ export const EtherBrandMark = memo(function EtherBrandMark({
 
       const prevDraw = lastDrawTimestampRef.current;
       const isRevealing = revealElapsedRef.current < REVEAL_DURATION_SECONDS;
-      const targetInterval = isRevealing
-        ? INTERACTIVE_FRAME_INTERVAL_MS
-        : AMBIENT_FRAME_INTERVAL_MS;
+      const isPointerActive = wakeEnergyRef.current > 0.01;
+      const targetInterval =
+        isRevealing || isPointerActive
+          ? INTERACTIVE_FRAME_INTERVAL_MS
+          : AMBIENT_FRAME_INTERVAL_MS;
 
       if (prevDraw === 0 || now - prevDraw >= targetInterval - 2) {
         lastDrawTimestampRef.current = now;
@@ -142,6 +150,25 @@ export const EtherBrandMark = memo(function EtherBrandMark({
             REVEAL_DURATION_SECONDS,
             revealElapsedRef.current + dt,
           );
+        }
+        if (hasPointerRef.current || wakeEnergyRef.current > 0) {
+          const follow = 1 - Math.exp(-12 * dt);
+          pointerUvRef.current.x +=
+            (targetPointerUvRef.current.x - pointerUvRef.current.x) * follow;
+          pointerUvRef.current.y +=
+            (targetPointerUvRef.current.y - pointerUvRef.current.y) * follow;
+          const velDecay = Math.exp(-5.5 * dt);
+          pointerVelRef.current.x *= velDecay;
+          pointerVelRef.current.y *= velDecay;
+          wakeEnergyRef.current *= Math.exp(-2.1 * dt);
+          if (
+            wakeEnergyRef.current < 0.008 &&
+            Math.hypot(pointerVelRef.current.x, pointerVelRef.current.y) < 0.008
+          ) {
+            wakeEnergyRef.current = 0;
+            pointerVelRef.current.x = 0;
+            pointerVelRef.current.y = 0;
+          }
         }
 
         renderSingleFrame.current();
@@ -195,6 +222,78 @@ export const EtherBrandMark = memo(function EtherBrandMark({
       });
     }
 
+    const resetPointerWake = () => {
+      hasPointerRef.current = false;
+      lastPointerSampleRef.current = null;
+      pointerUvRef.current.x = 0.5;
+      pointerUvRef.current.y = 0.5;
+      targetPointerUvRef.current.x = 0.5;
+      targetPointerUvRef.current.y = 0.5;
+      pointerVelRef.current.x = 0;
+      pointerVelRef.current.y = 0;
+      wakeEnergyRef.current = 0;
+    };
+
+    const handlePointerMove = (event: PointerEvent) => {
+      if (
+        pausedRef.current ||
+        !motionAllowedRef.current ||
+        document.hidden ||
+        !isWindowFocusedRef.current
+      ) {
+        return;
+      }
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      const rawUvX = (event.clientX - rect.left) / rect.width;
+      const rawUvY = (event.clientY - rect.top) / rect.height;
+      const dxOutside = rawUvX < 0 ? -rawUvX : rawUvX > 1 ? rawUvX - 1 : 0;
+      const dyOutside = (rawUvY < 0 ? -rawUvY : rawUvY > 1 ? rawUvY - 1 : 0) * 0.45;
+      const outsideDist = Math.hypot(dxOutside, dyOutside);
+      if (outsideDist > 0.55) {
+        lastPointerSampleRef.current = null;
+        return;
+      }
+
+      const proximity = Math.max(0, 1 - outsideDist / 0.55);
+      const uvX = Math.max(-0.5, Math.min(1.5, rawUvX));
+      const uvY = Math.max(-0.8, Math.min(1.8, rawUvY));
+      const now = performance.now();
+
+      const prevSample = lastPointerSampleRef.current;
+      if (prevSample) {
+        const dt = Math.max(0.008, (now - prevSample.time) * 0.001);
+        const rawVx = Math.max(-2.2, Math.min(2.2, (uvX - prevSample.x) / dt));
+        const rawVy = Math.max(-2.2, Math.min(2.2, (uvY - prevSample.y) / dt));
+        pointerVelRef.current.x = pointerVelRef.current.x * 0.4 + rawVx * 0.6;
+        pointerVelRef.current.y = pointerVelRef.current.y * 0.4 + rawVy * 0.6;
+        const speed = Math.hypot(rawVx, rawVy);
+        const nextEnergy = Math.min(1.15, proximity * (0.42 + speed * 0.38));
+        if (nextEnergy > wakeEnergyRef.current) {
+          wakeEnergyRef.current = nextEnergy;
+        }
+      } else {
+        pointerUvRef.current.x = uvX;
+        pointerUvRef.current.y = uvY;
+        const entryEnergy = Math.min(0.85, proximity * 0.55);
+        if (entryEnergy > wakeEnergyRef.current) {
+          wakeEnergyRef.current = entryEnergy;
+        }
+      }
+
+      targetPointerUvRef.current.x = uvX;
+      targetPointerUvRef.current.y = uvY;
+      hasPointerRef.current = true;
+      lastPointerSampleRef.current = { x: uvX, y: uvY, time: now };
+      syncLoopState.current();
+    };
+
+    const handlePointerLeave = () => {
+      hasPointerRef.current = false;
+      lastPointerSampleRef.current = null;
+    };
+
     const handleFocus = () => {
       isWindowFocusedRef.current = true;
       syncLoopState.current();
@@ -202,6 +301,7 @@ export const EtherBrandMark = memo(function EtherBrandMark({
 
     const handleBlur = () => {
       isWindowFocusedRef.current = false;
+      resetPointerWake();
       stopLoop.current();
     };
 
@@ -225,6 +325,8 @@ export const EtherBrandMark = memo(function EtherBrandMark({
 
     canvas.addEventListener("webglcontextlost", handleContextLost);
     canvas.addEventListener("webglcontextrestored", handleContextRestored);
+    window.addEventListener("pointermove", handlePointerMove, { passive: true });
+    document.documentElement.addEventListener("mouseleave", handlePointerLeave);
     window.addEventListener("focus", handleFocus);
     window.addEventListener("blur", handleBlur);
     document.addEventListener("visibilitychange", handleVisibilityChange);
@@ -237,6 +339,8 @@ export const EtherBrandMark = memo(function EtherBrandMark({
       resizeObserver.disconnect();
       canvas.removeEventListener("webglcontextlost", handleContextLost);
       canvas.removeEventListener("webglcontextrestored", handleContextRestored);
+      window.removeEventListener("pointermove", handlePointerMove);
+      document.documentElement.removeEventListener("mouseleave", handlePointerLeave);
       window.removeEventListener("focus", handleFocus);
       window.removeEventListener("blur", handleBlur);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
@@ -252,6 +356,15 @@ export const EtherBrandMark = memo(function EtherBrandMark({
   useEffect(() => {
     if (!motionAllowed) {
       revealElapsedRef.current = REVEAL_DURATION_SECONDS;
+      hasPointerRef.current = false;
+      lastPointerSampleRef.current = null;
+      pointerUvRef.current.x = 0.5;
+      pointerUvRef.current.y = 0.5;
+      targetPointerUvRef.current.x = 0.5;
+      targetPointerUvRef.current.y = 0.5;
+      pointerVelRef.current.x = 0;
+      pointerVelRef.current.y = 0;
+      wakeEnergyRef.current = 0;
     }
     syncLoopState.current();
   }, [motionAllowed, paused]);

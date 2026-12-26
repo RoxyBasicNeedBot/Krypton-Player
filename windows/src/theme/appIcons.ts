@@ -51,6 +51,7 @@ export interface AppIconPreset {
 
 export const APP_ICON_STORAGE_KEY = "l-mpv-app-icon";
 export const APP_ICON_CHANGED_EVENT = "l-mpv-app-icon-changed";
+export const APP_ICON_MIGRATION_KEY = "krypton-icon-migrated-v1";
 export const DEFAULT_APP_ICON_VARIANT: AppIconVariantId = "monochrome";
 
 /** Exact viewBox geometry from `krypton-brand-symbolic.svg`. */
@@ -193,8 +194,28 @@ export function getAppIconPreset(variantId?: AppIconVariantId | string | null): 
   return APP_ICON_PRESETS.find((p) => p.id === normalized) || APP_ICON_PRESETS[0];
 }
 
+/** One-time migration resetting legacy `"aqua"` default to Krypton `"monochrome"`. */
+function ensureAppIconMigration(): void {
+  try {
+    if (localStorage.getItem(APP_ICON_MIGRATION_KEY)) {
+      return;
+    }
+    if (localStorage.getItem(APP_ICON_STORAGE_KEY) === "aqua") {
+      localStorage.setItem(APP_ICON_STORAGE_KEY, DEFAULT_APP_ICON_VARIANT);
+    }
+    localStorage.setItem(APP_ICON_MIGRATION_KEY, "1");
+  } catch {
+    // Ignore storage access errors in restricted environments.
+  }
+}
+
+if (typeof window !== "undefined") {
+  ensureAppIconMigration();
+}
+
 /** Returns the explicitly saved preset from localStorage, or undefined if not yet set. */
 export function getExplicitSavedAppIcon(): AppIconVariantId | undefined {
+  ensureAppIconMigration();
   try {
     const raw = localStorage.getItem(APP_ICON_STORAGE_KEY);
     return raw ? normalizeAppIconVariant(raw) : undefined;
@@ -205,6 +226,7 @@ export function getExplicitSavedAppIcon(): AppIconVariantId | undefined {
 
 /** Reads the saved icon preset from localStorage. */
 export function getSavedAppIcon(): AppIconVariantId {
+  ensureAppIconMigration();
   try {
     return normalizeAppIconVariant(localStorage.getItem(APP_ICON_STORAGE_KEY));
   } catch {

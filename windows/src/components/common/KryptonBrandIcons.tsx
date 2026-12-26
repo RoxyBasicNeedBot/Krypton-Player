@@ -21,39 +21,150 @@ export const TELEGRAM_ICON_VIEWBOX = "0 0 24 24";
 export const TELEGRAM_ICON_PATH =
   "M9.78 18.65l.28-4.23l7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3L3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42Z";
 
+export interface KryptonObsidianBadgeProps {
+  size: number;
+  className?: string;
+}
+
+/**
+ * Crisp obsidian rounded-square badge bearing the official 4-path Krypton Player
+ * mark in 3D-feel metallic silver-white gradients matching `src-tauri/icons/icon.ico`.
+ */
+export const KryptonObsidianBadge: React.FC<KryptonObsidianBadgeProps> = React.memo(({
+  size,
+  className,
+}) => {
+  const uid = React.useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const bgGradId = `${uid}-bg`;
+  const rimGradId = `${uid}-rim`;
+  const ringGradId = `${uid}-ring`;
+  const playGradId = `${uid}-play`;
+  const wingGradId = `${uid}-wing`;
+  const spearGradId = `${uid}-spear`;
+
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox={KRYPTON_LOGO_VIEWBOX}
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={className}
+      aria-hidden="true"
+      style={{ display: "block", flexShrink: 0 }}
+    >
+      <defs>
+        <radialGradient id={bgGradId} cx="32%" cy="24%" r="82%">
+          <stop offset="0%" stopColor="#232833" />
+          <stop offset="52%" stopColor="#101319" />
+          <stop offset="100%" stopColor="#07080c" />
+        </radialGradient>
+        <linearGradient id={rimGradId} x1="64" y1="24" x2="448" y2="488" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="rgba(255,255,255,0.28)" />
+          <stop offset="45%" stopColor="rgba(255,255,255,0.08)" />
+          <stop offset="100%" stopColor="rgba(255,255,255,0.16)" />
+        </linearGradient>
+        <linearGradient id={ringGradId} x1="72" y1="56" x2="440" y2="456" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ffffff" />
+          <stop offset="38%" stopColor="#e2e8f0" />
+          <stop offset="72%" stopColor="#94a3b8" />
+          <stop offset="100%" stopColor="#cbd5e1" />
+        </linearGradient>
+        <linearGradient id={playGradId} x1="184" y1="182" x2="328" y2="326" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ffffff" />
+          <stop offset="34%" stopColor="#e2e8f0" />
+          <stop offset="68%" stopColor="#94a3b8" />
+          <stop offset="100%" stopColor="#f1f5f9" />
+        </linearGradient>
+        <linearGradient id={wingGradId} x1="296" y1="196" x2="404" y2="314" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#f8fafc" />
+          <stop offset="44%" stopColor="#cbd5e1" />
+          <stop offset="78%" stopColor="#64748b" />
+          <stop offset="100%" stopColor="#e2e8f0" />
+        </linearGradient>
+        <linearGradient id={spearGradId} x1="108" y1="228" x2="212" y2="284" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#cbd5e1" />
+          <stop offset="48%" stopColor="#ffffff" />
+          <stop offset="100%" stopColor="#94a3b8" />
+        </linearGradient>
+      </defs>
+
+      <rect x="16" y="16" width="480" height="480" rx="116" ry="116" fill={`url(#${bgGradId})`} />
+      <rect
+        x="18"
+        y="18"
+        width="476"
+        height="476"
+        rx="114"
+        ry="114"
+        stroke={`url(#${rimGradId})`}
+        strokeWidth="4"
+      />
+      <g transform="translate(256 256) scale(0.84) translate(-256 -256)">
+        <path
+          fillRule="evenodd"
+          clipRule="evenodd"
+          d={KRYPTON_LOGO_BADGE_PATH}
+          fill={`url(#${ringGradId})`}
+          fillOpacity="0.94"
+        />
+        <g transform="translate(0 7)" fill="#000000" fillOpacity="0.42">
+          {KRYPTON_LOGO_EMBLEM_PATHS.map((d, idx) => (
+            <path key={`sh-${idx}`} d={d} />
+          ))}
+        </g>
+        <path d={KRYPTON_LOGO_EMBLEM_PATHS[0]} fill={`url(#${playGradId})`} />
+        <path d={KRYPTON_LOGO_EMBLEM_PATHS[1]} fill={`url(#${wingGradId})`} />
+        <path d={KRYPTON_LOGO_EMBLEM_PATHS[2]} fill={`url(#${spearGradId})`} />
+      </g>
+    </svg>
+  );
+});
+
+KryptonObsidianBadge.displayName = "KryptonObsidianBadge";
+
 export interface KryptonLogoMarkProps {
   size: number;
   color?: string;
+  /** Visual mark variant (`obsidianBadge` renders the 3D metallic obsidian app tile). */
+  variant?: "badge" | "emblem" | "obsidianBadge";
   /** When true, renders only the inner play emblem without the scalloped badge border. */
   emblemOnly?: boolean;
   className?: string;
 }
 
-/** Monochrome Krypton Player vector logo mark. */
+/** Monochrome or obsidian-badged Krypton Player vector logo mark. */
 export const KryptonLogoMark: React.FC<KryptonLogoMarkProps> = React.memo(({
   size,
   color = "currentColor",
+  variant,
   emblemOnly = false,
   className,
-}) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox={emblemOnly ? "88 88 336 336" : KRYPTON_LOGO_VIEWBOX}
-    fill={color}
-    xmlns="http://www.w3.org/2000/svg"
-    className={className}
-    aria-hidden="true"
-    style={{ display: "block", flexShrink: 0 }}
-  >
-    {!emblemOnly && (
-      <path fillRule="evenodd" clipRule="evenodd" d={KRYPTON_LOGO_BADGE_PATH} />
-    )}
-    {KRYPTON_LOGO_EMBLEM_PATHS.map((d, idx) => (
-      <path key={idx} d={d} />
-    ))}
-  </svg>
-));
+}) => {
+  if (variant === "obsidianBadge") {
+    return <KryptonObsidianBadge size={size} className={className} />;
+  }
+  const showEmblemOnly = variant ? variant === "emblem" : emblemOnly;
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox={showEmblemOnly ? "88 88 336 336" : KRYPTON_LOGO_VIEWBOX}
+      fill={color}
+      xmlns="http://www.w3.org/2000/svg"
+      className={className}
+      aria-hidden="true"
+      style={{ display: "block", flexShrink: 0 }}
+    >
+      {!showEmblemOnly && (
+        <path fillRule="evenodd" clipRule="evenodd" d={KRYPTON_LOGO_BADGE_PATH} />
+      )}
+      {KRYPTON_LOGO_EMBLEM_PATHS.map((d, idx) => (
+        <path key={idx} d={d} />
+      ))}
+    </svg>
+  );
+});
 
 KryptonLogoMark.displayName = "KryptonLogoMark";
 

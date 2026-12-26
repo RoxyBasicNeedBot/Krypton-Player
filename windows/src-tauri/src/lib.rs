@@ -355,10 +355,18 @@ pub fn run() {
             telegram::telegram_fetch_thumbnail,
             telegram::telegram_prepare_stream,
             // Explore
+            explore::explore_get_capabilities,
             explore::explore_get_feed,
             explore::explore_search,
             explore::explore_get_detail,
             explore::explore_fetch_image,
+            explore::explore_get_anime_feed,
+            explore::explore_get_anime_schedule,
+            explore::explore_get_anime_detail,
+            explore::explore_search_anime,
+            explore::explore_get_tv_schedule,
+            explore::explore_get_fanart_logo,
+            explore::explore_get_mdblist_shelf,
         ])
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::CloseRequested { api, .. } => {

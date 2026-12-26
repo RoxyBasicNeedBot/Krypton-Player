@@ -1,19 +1,14 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-} from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   AlertCircle,
   Check,
+  ChevronDown,
   Copy,
   ExternalLink,
   Eye,
+  EyeOff,
   Loader2,
   LogOut,
   Play,
@@ -25,7 +20,10 @@ import {
   X,
 } from "lucide-react";
 import { useTranslation } from "../../i18n/LanguageContext";
-import { KryptonLogoMark, TelegramMonoIcon } from "../common/KryptonBrandIcons";
+import {
+  KryptonObsidianBadge,
+  TelegramMonoIcon,
+} from "../common/KryptonBrandIcons";
 import {
   extractErrorMessage,
   formatBytes,
@@ -35,14 +33,419 @@ import {
   type TelegramStatus,
   type TelegramVideoItem,
 } from "../../types/hub";
+import {
+  formatRelativeDate,
+  parseMediaFilename,
+  useLazyVisible,
+  useRemoteImage,
+} from "../../utils/hubMedia";
 
 const BOT_URL = "https://t.me/kryptonplayerbot";
+const TWENTY_MB = 20 * 1024 * 1024;
 
 type CloudTab = "cloud" | "channels";
+type CloudFilter =
+  | "all"
+  | "uhd"
+  | "fhd"
+  | "movies"
+  | "series"
+  | "large"
+  | "recent";
+type CloudSort = "newest" | "name" | "largest" | "duration";
 
 interface TelegramCloudViewProps {
   searchQuery: string;
   onOpenFile: (path?: string) => void;
+}
+
+function parseDateEpoch(raw?: string | null): number {
+  if (!raw) return 0;
+  const trimmed = raw.trim();
+  if (/^\d+$/.test(trimmed)) {
+    const n = Number(trimmed);
+    return n > 1e12 ? n : n * 1000;
+  }
+  const ms = Date.parse(trimmed);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+interface TgCardProps {
+  video: TelegramVideoItem;
+  allowDelete: boolean;
+  isPlaying: boolean;
+  isConfirming: boolean;
+  isRu: boolean;
+  onPlay: (v: TelegramVideoItem) => void;
+  onAskDelete: (dbId: string | null) => void;
+  onConfirmDelete: (dbId: string) => void;
+}
+
+function TelegramVideoCard({
+  video,
+  allowDelete,
+  isPlaying,
+  isConfirming,
+  isRu,
+  onPlay,
+  onAskDelete,
+  onConfirmDelete,
+}: TgCardProps) {
+  const { ref, visible } = useLazyVisible<HTMLElement>("280px");
+  const { src: thumb } = useRemoteImage(
+    visible ? video.thumbnail_id : null,
+    "telegram",
+  );
+  const meta = useMemo(() => parseMediaFilename(video.name), [video.name]);
+  const durationLabel = formatDurationCompact(video.duration);
+  const relDate = formatRelativeDate(video.date_added, isRu);
+  const isLarge = video.size_bytes > TWENTY_MB;
+
+  return (
+    <article
+      ref={ref}
+      className="kp-media-card"
+      style={{ position: "relative" }}
+    >
+      <div className="kp-media-card__thumb">
+        <button
+          type="button"
+          onClick={() => onPlay(video)}
+          aria-label={meta.title}
+          style={{
+            position: "absolute",
+            inset: 0,
+            padding: 0,
+            border: "none",
+            background: "transparent",
+            cursor: "pointer",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          {thumb ? (
+            <img
+              src={thumb}
+              alt={meta.title}
+              decoding="async"
+              className="kp-media-card__img"
+            />
+          ) : (
+            <div className="kp-media-card__placeholder">
+              <Video size={26} strokeWidth={1.5} aria-hidden="true" />
+            </div>
+          )}
+          <span className="kp-media-card__play" aria-hidden="true">
+            {isPlaying ? (
+              <Loader2 size={16} className="kp-spin" />
+            ) : (
+              <Play size={16} fill="currentColor" strokeWidth={1.5} />
+            )}
+          </span>
+        </button>
+
+        {meta.badges.length > 0 && (
+          <div className="kp-media-card__badges" style={{ pointerEvents: "none" }}>
+            {meta.badges.slice(0, 2).map((badge) => (
+              <span
+                key={badge}
+                className={`kp-badge ${
+                  badge === "DV" || badge === "HDR10+" || badge === "HDR"
+                    ? "kp-badge--hdr"
+                    : ""
+                }`}
+              >
+                {badge}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {allowDelete && video.db_id && (
+          <div
+            className="kp-popover-anchor"
+            style={{ position: "absolute", top: 8, right: 8, zIndex: 3 }}
+          >
+            {isConfirming ? (
+              <div
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 4,
+                  padding: "3px 4px 3px 8px",
+                  borderRadius: "var(--kp-r-pill)",
+                  background: "rgba(17, 17, 22, 0.94)",
+                  border: "1px solid rgba(255, 122, 132, 0.42)",
+                  fontSize: 11,
+                }}
+              >
+                <span style={{ color: "var(--kp-text-1)" }}>
+                  {isRu ? "Удалить?" : "Delete?"}
+                </span>
+                <button
+                  type="button"
+                  className="kp-btn kp-btn--ghost kp-btn--sm"
+                  style={{ height: 22, padding: "0 7px", fontSize: 11 }}
+                  onClick={() => onAskDelete(null)}
+                >
+                  {isRu ? "Нет" : "Cancel"}
+                </button>
+                <button
+                  type="button"
+                  className="kp-btn kp-btn--danger kp-btn--sm"
+                  style={{ height: 22, padding: "0 8px", fontSize: 11 }}
+                  onClick={() => onConfirmDelete(video.db_id!)}
+                >
+                  {isRu ? "Да" : "Delete"}
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="kp-icon-btn"
+                style={{
+                  width: 28,
+                  height: 28,
+                  background: "rgba(8, 8, 11, 0.78)",
+                  borderColor: "rgba(255, 255, 255, 0.14)",
+                }}
+                aria-label={isRu ? "Удалить видео" : "Delete video"}
+                onClick={() => onAskDelete(video.db_id ?? null)}
+              >
+                <Trash2 size={13} strokeWidth={1.9} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        )}
+
+        {durationLabel && (
+          <span
+            className="kp-media-card__duration"
+            style={{ pointerEvents: "none" }}
+          >
+            {durationLabel}
+          </span>
+        )}
+      </div>
+
+      <button
+        type="button"
+        onClick={() => onPlay(video)}
+        style={{
+          padding: 0,
+          border: "none",
+          background: "transparent",
+          textAlign: "left",
+          cursor: "pointer",
+          color: "inherit",
+        }}
+      >
+        <div className="kp-media-card__meta">
+          <span className="kp-media-card__title" title={video.name}>
+            {meta.title}
+          </span>
+          <span className="kp-media-card__sub">
+            {meta.year && <span>{meta.year}</span>}
+            {meta.episodeLabel && <span>{meta.episodeLabel}</span>}
+            <span>{formatBytes(video.size_bytes)}</span>
+            {relDate && <span>· {relDate}</span>}
+            {isLarge && (
+              <span
+                title={
+                  isRu
+                    ? "Файл больше 20 МБ (нужен прямой MTProto)"
+                    : "Over 20 MB — requires direct MTProto relay"
+                }
+                style={{ color: "var(--kp-badge-hdr)" }}
+              >
+                · &gt;20 MB
+              </span>
+            )}
+          </span>
+        </div>
+      </button>
+    </article>
+  );
+}
+
+interface FeaturedHeroProps {
+  video: TelegramVideoItem;
+  isPlaying: boolean;
+  isConfirming: boolean;
+  isRu: boolean;
+  onPlay: (v: TelegramVideoItem) => void;
+  onAskDelete: (dbId: string | null) => void;
+  onConfirmDelete: (dbId: string) => void;
+}
+
+function TelegramFeaturedHero({
+  video,
+  isPlaying,
+  isConfirming,
+  isRu,
+  onPlay,
+  onAskDelete,
+  onConfirmDelete,
+}: FeaturedHeroProps) {
+  const { src: thumb } = useRemoteImage(video.thumbnail_id, "telegram");
+  const meta = useMemo(() => parseMediaFilename(video.name), [video.name]);
+  const isLarge = video.size_bytes > TWENTY_MB;
+  const duration = formatDurationCompact(video.duration);
+  const relDate = formatRelativeDate(video.date_added, isRu);
+
+  return (
+    <section className="kp-tg-hero">
+      {thumb && (
+        <img
+          src={thumb}
+          alt=""
+          aria-hidden="true"
+          className="kp-tg-hero__bg"
+          style={{
+            transform: "scale(1.12)",
+            filter: "blur(22px) brightness(0.45)",
+          }}
+        />
+      )}
+      <div className="kp-tg-hero__scrim" aria-hidden="true" />
+
+      <div className="kp-tg-hero__content" style={{ flex: "1 1 auto" }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            flexWrap: "wrap",
+          }}
+        >
+          <span className="kp-badge">
+            {isRu ? "ПОСЛЕДНЕЕ В ОБЛАКЕ" : "LATEST IN CLOUD"}
+          </span>
+          {meta.badges.map((badge) => (
+            <span
+              key={badge}
+              className={`kp-badge ${
+                badge === "DV" || badge === "HDR10+" || badge === "HDR"
+                  ? "kp-badge--hdr"
+                  : ""
+              }`}
+            >
+              {badge}
+            </span>
+          ))}
+          {isLarge && (
+            <span className="kp-badge kp-badge--hdr">&gt;20 MB</span>
+          )}
+        </div>
+        <h2
+          style={{
+            margin: "4px 0 0",
+            fontSize: "clamp(20px, 2.2vw, 26px)",
+            fontWeight: 700,
+            letterSpacing: "-0.02em",
+            color: "var(--kp-text-1)",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+          }}
+          title={video.name}
+        >
+          {meta.title}
+        </h2>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            fontSize: 12.5,
+            color: "var(--kp-text-2)",
+          }}
+        >
+          <span>{formatBytes(video.size_bytes)}</span>
+          {duration && <span>· {duration}</span>}
+          {relDate && <span>· {relDate}</span>}
+        </div>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            marginTop: 8,
+          }}
+        >
+          <button
+            type="button"
+            className="kp-btn kp-btn--primary kp-btn--sm"
+            disabled={isPlaying}
+            onClick={() => onPlay(video)}
+          >
+            {isPlaying ? (
+              <Loader2 size={13} className="kp-spin" aria-hidden="true" />
+            ) : (
+              <Play size={13} fill="currentColor" aria-hidden="true" />
+            )}
+            <span>{isRu ? "Смотреть" : "Stream Now"}</span>
+          </button>
+          {video.db_id && (
+            isConfirming ? (
+              <div style={{ display: "inline-flex", gap: 6 }}>
+                <button
+                  type="button"
+                  className="kp-btn kp-btn--danger kp-btn--sm"
+                  onClick={() => onConfirmDelete(video.db_id!)}
+                >
+                  <Check size={12} aria-hidden="true" />
+                  <span>{isRu ? "Удалить" : "Confirm Delete"}</span>
+                </button>
+                <button
+                  type="button"
+                  className="kp-btn kp-btn--ghost kp-btn--sm"
+                  onClick={() => onAskDelete(null)}
+                >
+                  {isRu ? "Отмена" : "Cancel"}
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="kp-icon-btn kp-icon-btn--bordered"
+                aria-label={isRu ? "Удалить видео" : "Delete video"}
+                onClick={() => onAskDelete(video.db_id ?? null)}
+              >
+                <Trash2 size={14} strokeWidth={1.8} aria-hidden="true" />
+              </button>
+            )
+          )}
+        </div>
+      </div>
+
+      {thumb && (
+        <div
+          style={{
+            position: "relative",
+            zIndex: 1,
+            width: 244,
+            aspectRatio: "16 / 9",
+            borderRadius: "var(--kp-r-md)",
+            overflow: "hidden",
+            border: "1px solid var(--kp-border-hover)",
+            boxShadow: "0 16px 40px rgba(0,0,0,0.55)",
+            flexShrink: 0,
+            cursor: "pointer",
+          }}
+          onClick={() => onPlay(video)}
+        >
+          <img
+            src={thumb}
+            alt={meta.title}
+            decoding="async"
+            style={{ width: "100%", height: "100%", objectFit: "cover" }}
+          />
+        </div>
+      )}
+    </section>
+  );
 }
 
 export function TelegramCloudView({
@@ -55,7 +458,7 @@ export function TelegramCloudView({
   const [status, setStatus] = useState<TelegramStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
 
-  // Unlinked pairing state
+  // Unlinked state
   const [token, setToken] = useState("");
   const [showToken, setShowToken] = useState(false);
   const [linking, setLinking] = useState(false);
@@ -63,6 +466,11 @@ export function TelegramCloudView({
 
   // Linked state
   const [tab, setTab] = useState<CloudTab>("cloud");
+  const [filter, setFilter] = useState<CloudFilter>("all");
+  const [sort, setSort] = useState<CloudSort>("newest");
+  const [sortOpen, setSortOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+
   const [videos, setVideos] = useState<TelegramVideoItem[]>([]);
   const [videosLoading, setVideosLoading] = useState(false);
   const [videosError, setVideosError] = useState<string | null>(null);
@@ -80,48 +488,37 @@ export function TelegramCloudView({
 
   const [playingFileId, setPlayingFileId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [confirmRemoveChannelId, setConfirmRemoveChannelId] = useState<
-    string | null
-  >(null);
-  const [refreshingChannelId, setRefreshingChannelId] = useState<string | null>(
-    null,
+  const [confirmRemoveChannelId, setConfirmRemoveChannelId] = useState<string | null>(null);
+  const [refreshingChannelId, setRefreshingChannelId] = useState<string | null>(null);
+
+  const { src: profileAvatarUrl } = useRemoteImage(
+    status?.linked ? status.profile?.profile_photo : null,
+    "telegram",
   );
-  const [profileAvatarUrl, setProfileAvatarUrl] = useState<string | null>(null);
 
-  const thumbCacheRef = useRef<Map<string, string | null>>(new Map());
-  const inflightThumbsRef = useRef<Set<string>>(new Set());
-  const [thumbsVersion, setThumbsVersion] = useState(0);
-
-  const ensureThumb = useCallback((idOrUrl?: string | null) => {
-    if (!idOrUrl) return;
-    if (idOrUrl.startsWith("data:")) {
-      if (!thumbCacheRef.current.has(idOrUrl)) {
-        thumbCacheRef.current.set(idOrUrl, idOrUrl);
-        setThumbsVersion((v) => v + 1);
+  useEffect(() => {
+    if (!sortOpen && !profileMenuOpen && !confirmDeleteId) return;
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest(".kp-popover-anchor")) return;
+      setSortOpen(false);
+      setProfileMenuOpen(false);
+      setConfirmDeleteId(null);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setSortOpen(false);
+        setProfileMenuOpen(false);
+        setConfirmDeleteId(null);
       }
-      return;
-    }
-    if (
-      thumbCacheRef.current.has(idOrUrl) ||
-      inflightThumbsRef.current.has(idOrUrl)
-    ) {
-      return;
-    }
-    inflightThumbsRef.current.add(idOrUrl);
-    invoke<string | null>("telegram_fetch_thumbnail", { idOrUrl })
-      .then((dataUrl) => {
-        thumbCacheRef.current.set(idOrUrl, dataUrl ?? null);
-        setThumbsVersion((v) => v + 1);
-      })
-      .catch(() => {
-        thumbCacheRef.current.set(idOrUrl, null);
-      })
-      .finally(() => {
-        inflightThumbsRef.current.delete(idOrUrl);
-      });
-  }, []);
-
-  void thumbsVersion;
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [confirmDeleteId, profileMenuOpen, sortOpen]);
 
   const loadStatus = useCallback(async () => {
     setStatusLoading(true);
@@ -138,29 +535,6 @@ export function TelegramCloudView({
   useEffect(() => {
     void loadStatus();
   }, [loadStatus]);
-
-  useEffect(() => {
-    const raw = status?.profile?.profile_photo?.trim();
-    if (!raw) {
-      setProfileAvatarUrl(null);
-      return;
-    }
-    if (raw.toLowerCase().startsWith("data:image/")) {
-      setProfileAvatarUrl(raw);
-      return;
-    }
-    let active = true;
-    invoke<string | null>("telegram_fetch_thumbnail", { idOrUrl: raw })
-      .then((res) => {
-        if (active) setProfileAvatarUrl(res ?? null);
-      })
-      .catch(() => {
-        if (active) setProfileAvatarUrl(null);
-      });
-    return () => {
-      active = false;
-    };
-  }, [status?.profile?.profile_photo]);
 
   const loadCloudVideos = useCallback(async () => {
     setVideosLoading(true);
@@ -246,37 +620,12 @@ export function TelegramCloudView({
   }, [loadChannels, loadCloudVideos, status?.linked]);
 
   useEffect(() => {
-    if (!status?.linked || tab !== "channels" || !selectedChannelId) {
-      return;
-    }
+    if (!status?.linked || tab !== "channels" || !selectedChannelId) return;
     const timer = window.setTimeout(() => {
       void loadChannelVideos(selectedChannelId, searchQuery);
     }, 240);
     return () => window.clearTimeout(timer);
   }, [loadChannelVideos, searchQuery, selectedChannelId, status?.linked, tab]);
-
-  const activeVideos = tab === "cloud" ? videos : channelVideos;
-
-  useEffect(() => {
-    let queued = 0;
-    for (const v of activeVideos) {
-      if (queued >= 24) break;
-      if (
-        v.thumbnail_id &&
-        !thumbCacheRef.current.has(v.thumbnail_id) &&
-        !inflightThumbsRef.current.has(v.thumbnail_id)
-      ) {
-        ensureThumb(v.thumbnail_id);
-        queued += 1;
-      }
-    }
-  }, [activeVideos, ensureThumb]);
-
-  const filteredCloudVideos = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return videos;
-    return videos.filter((v) => v.name.toLowerCase().includes(q));
-  }, [searchQuery, videos]);
 
   const handlePasteToken = useCallback(async () => {
     try {
@@ -286,56 +635,51 @@ export function TelegramCloudView({
         setLinkError(null);
       }
     } catch {
-      // Clipboard API may be denied; leave manual input available.
+      // Clipboard API may be unavailable; leave manual input active.
     }
   }, []);
 
-  const handleLinkSubmit = useCallback(
-    async (e?: FormEvent) => {
-      e?.preventDefault();
-      const raw = token.trim();
-      if (!raw) {
-        setLinkError(
-          isRu ? "Введите код подключения." : "Enter your linking code.",
-        );
-        return;
-      }
-      setLinking(true);
-      setLinkError(null);
-      try {
-        const profile = await invoke<TelegramProfile>("telegram_link_token", {
-          rawToken: raw,
-        });
-        setStatus({ backend_configured: true, linked: true, profile });
-        setToken("");
-      } catch (err) {
-        setLinkError(
-          extractErrorMessage(
-            err,
-            isRu
-              ? "Не удалось подключить аккаунт Telegram."
-              : "Failed to link Telegram account.",
-          ),
-        );
-      } finally {
-        setLinking(false);
-      }
-    },
-    [isRu, token],
-  );
+  const handleLinkSubmit = useCallback(async () => {
+    const raw = token.trim();
+    if (!raw) {
+      setLinkError(
+        isRu ? "Введите код подключения." : "Enter your linking code.",
+      );
+      return;
+    }
+    setLinking(true);
+    setLinkError(null);
+    try {
+      const profile = await invoke<TelegramProfile>("telegram_link_token", {
+        rawToken: raw,
+      });
+      setStatus({ backend_configured: true, linked: true, profile });
+      setToken("");
+    } catch (err) {
+      setLinkError(
+        extractErrorMessage(
+          err,
+          isRu
+            ? "Не удалось подключить аккаунт Telegram."
+            : "Failed to link Telegram account.",
+        ),
+      );
+    } finally {
+      setLinking(false);
+    }
+  }, [isRu, token]);
 
   const handleDisconnect = useCallback(async () => {
+    setProfileMenuOpen(false);
     try {
       await invoke("telegram_disconnect");
     } catch {
       // Clear local UI state regardless.
     }
-    thumbCacheRef.current.clear();
     setVideos([]);
     setChannels([]);
     setChannelVideos([]);
     setSelectedChannelId(null);
-    setProfileAvatarUrl(null);
     setStatus((prev) => ({
       backend_configured: prev?.backend_configured ?? false,
       linked: false,
@@ -388,38 +732,30 @@ export function TelegramCloudView({
     [isRu],
   );
 
-  const handleAddChannel = useCallback(
-    async (e: FormEvent) => {
-      e.preventDefault();
-      const username = newChannelUsername.trim();
-      if (!username) return;
-      setAddingChannel(true);
-      setChannelError(null);
-      try {
-        const added = await invoke<TelegramChannelItem>(
-          "telegram_add_channel",
-          { username },
-        );
-        setChannels((prev) => [
-          added,
-          ...prev.filter((c) => c.id !== added.id),
-        ]);
-        setSelectedChannelId(added.id);
-        setNewChannelUsername("");
-        setShowAddChannel(false);
-      } catch (err) {
-        setChannelError(
-          extractErrorMessage(
-            err,
-            isRu ? "Не удалось добавить канал." : "Failed to add channel.",
-          ),
-        );
-      } finally {
-        setAddingChannel(false);
-      }
-    },
-    [isRu, newChannelUsername],
-  );
+  const handleAddChannel = useCallback(async () => {
+    const username = newChannelUsername.trim();
+    if (!username) return;
+    setAddingChannel(true);
+    setChannelError(null);
+    try {
+      const added = await invoke<TelegramChannelItem>("telegram_add_channel", {
+        username,
+      });
+      setChannels((prev) => [added, ...prev.filter((c) => c.id !== added.id)]);
+      setSelectedChannelId(added.id);
+      setNewChannelUsername("");
+      setShowAddChannel(false);
+    } catch (err) {
+      setChannelError(
+        extractErrorMessage(
+          err,
+          isRu ? "Не удалось добавить канал." : "Failed to add channel.",
+        ),
+      );
+    } finally {
+      setAddingChannel(false);
+    }
+  }, [isRu, newChannelUsername]);
 
   const handleRefreshChannel = useCallback(
     async (channelId: string) => {
@@ -466,6 +802,86 @@ export function TelegramCloudView({
     [isRu],
   );
 
+  const applyFilterAndSort = useCallback(
+    (source: TelegramVideoItem[], applyQuery: boolean) => {
+      const q = searchQuery.trim().toLowerCase();
+      const nowMs = Date.now();
+      let list = source.filter((video) => {
+        if (applyQuery && q && !video.name.toLowerCase().includes(q)) {
+          return false;
+        }
+        if (filter === "all") return true;
+        const meta = parseMediaFilename(video.name);
+        if (filter === "uhd") return meta.resolution === "4K";
+        if (filter === "fhd") return meta.resolution === "1080p";
+        if (filter === "movies") return meta.categoryHint === "movie";
+        if (filter === "series") {
+          return meta.categoryHint === "series" || meta.categoryHint === "anime";
+        }
+        if (filter === "large") return video.size_bytes > TWENTY_MB;
+        if (filter === "recent") {
+          const ms = parseDateEpoch(video.date_added);
+          return ms > 0 && nowMs - ms <= 7 * 86400 * 1000;
+        }
+        return true;
+      });
+      list = [...list];
+      switch (sort) {
+        case "name":
+          list.sort((a, b) =>
+            parseMediaFilename(a.name).title.localeCompare(
+              parseMediaFilename(b.name).title,
+              isRu ? "ru" : "en",
+            ),
+          );
+          break;
+        case "largest":
+          list.sort((a, b) => b.size_bytes - a.size_bytes);
+          break;
+        case "duration":
+          list.sort((a, b) => b.duration - a.duration);
+          break;
+        case "newest":
+        default:
+          list.sort(
+            (a, b) => parseDateEpoch(b.date_added) - parseDateEpoch(a.date_added),
+          );
+          break;
+      }
+      return list;
+    },
+    [filter, isRu, searchQuery, sort],
+  );
+
+  const featuredCloudVideo = useMemo(() => {
+    if (videos.length === 0) return null;
+    const uhd = videos.find(
+      (v) => parseMediaFilename(v.name).resolution === "4K",
+    );
+    return uhd ?? videos[0];
+  }, [videos]);
+
+  const visibleCloudVideos = useMemo(
+    () => applyFilterAndSort(videos, true),
+    [applyFilterAndSort, videos],
+  );
+  const visibleChannelVideos = useMemo(
+    () => applyFilterAndSort(channelVideos, false),
+    [applyFilterAndSort, channelVideos],
+  );
+
+  const showFeatured =
+    tab === "cloud" &&
+    filter === "all" &&
+    !searchQuery.trim() &&
+    featuredCloudVideo !== null;
+
+  const gridCloudVideos = showFeatured
+    ? visibleCloudVideos.filter(
+        (v) => v.file_id !== featuredCloudVideo.file_id,
+      )
+    : visibleCloudVideos;
+
   if (statusLoading) {
     return (
       <div className="kp-view">
@@ -479,91 +895,172 @@ export function TelegramCloudView({
     );
   }
 
+  /* ── Unlinked State: Unified Calm Device-Token Connect Card ── */
   if (!status?.linked) {
     return (
       <div className="kp-view">
         <section className="kp-tg-unlinked">
-          <div className="kp-onb__pair-hero" aria-hidden="true">
-            <div className="kp-onb__pair-node">
-              <KryptonLogoMark size={30} emblemOnly />
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 14,
+            }}
+            aria-hidden="true"
+          >
+            <KryptonObsidianBadge size={48} />
+            <div style={{ display: "inline-flex", gap: 5, opacity: 0.55 }}>
+              <span
+                style={{
+                  width: 4,
+                  height: 4,
+                  borderRadius: "50%",
+                  background: "var(--kp-text-2)",
+                }}
+              />
+              <span
+                style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: "50%",
+                  background: "var(--kp-text-1)",
+                  marginTop: -1,
+                }}
+              />
+              <span
+                style={{
+                  width: 4,
+                  height: 4,
+                  borderRadius: "50%",
+                  background: "var(--kp-text-2)",
+                }}
+              />
             </div>
-            <div className="kp-onb__pair-dots">
-              <span className="kp-onb__pair-dot" />
-              <span className="kp-onb__pair-dot kp-onb__pair-dot--mid" />
-              <span className="kp-onb__pair-dot" />
-            </div>
-            <div className="kp-onb__pair-node">
-              <TelegramMonoIcon size={26} />
+            <div
+              style={{
+                width: 48,
+                height: 48,
+                borderRadius: 14,
+                background: "var(--kp-surface-2)",
+                border: "1px solid var(--kp-border)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                color: "var(--kp-text-1)",
+              }}
+            >
+              <TelegramMonoIcon size={28} />
             </div>
           </div>
 
-          <div>
-            <h1 className="kp-page-title" style={{ marginBottom: 6 }}>
-              {isRu ? "Telegram Cloud" : "Telegram Cloud"}
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <h1 className="kp-page-title" style={{ fontSize: 22 }}>
+              {isRu ? "Подключить Telegram Cloud" : "Connect Telegram Cloud"}
             </h1>
-            <p className="kp-empty__desc" style={{ margin: "0 auto" }}>
+            <p className="kp-empty__desc">
               {isRu
-                ? "Смотрите видео из вашего Telegram-облака и подключённых каналов напрямую в libmpv через токен."
-                : "Stream videos directly from your Telegram Cloud and linked channels into libmpv using a linking token."}
+                ? "Смотрите сохранённые видео и каналы прямо в libmpv."
+                : "Stream saved videos and channels straight into libmpv."}
             </p>
           </div>
 
           {!status?.backend_configured ? (
             <div
-              className="kp-onb__notice"
-              style={{ width: "100%", textAlign: "left" }}
+              style={{
+                width: "100%",
+                padding: "12px 14px",
+                borderRadius: "var(--kp-r-md)",
+                border: "1px solid var(--kp-border)",
+                background: "var(--kp-canvas)",
+                display: "flex",
+                alignItems: "flex-start",
+                gap: 10,
+                textAlign: "left",
+                fontSize: 12.5,
+                color: "var(--kp-text-2)",
+              }}
             >
-              <AlertCircle size={16} aria-hidden="true" />
+              <AlertCircle
+                size={16}
+                style={{ flexShrink: 0, marginTop: 1 }}
+                aria-hidden="true"
+              />
               <span>
                 {isRu
-                  ? "Сервер Telegram Cloud не настроен в этой сборке (отсутствует ARCH_API_URL). Вы можете использовать локальную медиатеку и Обзор."
-                  : "Telegram backend is not configured in this build (ARCH_API_URL is unset). You can continue using Local Videos and Explore."}
+                  ? "Сервер Telegram Cloud не настроен в этой сборке (отсутствует ARCH_API_URL). Локальные видео и Обзор доступны без подключения."
+                  : "Telegram Cloud backend is not configured in this build (ARCH_API_URL is unset). Local Videos and Explore remain available."}
               </span>
             </div>
           ) : (
             <>
-              <div className="kp-onb__guide" style={{ width: "100%" }}>
-                <div className="kp-onb__guide-row">
-                  <span className="kp-onb__guide-num">1</span>
-                  <span>
-                    {isRu
-                      ? "Откройте @kryptonplayerbot и перешлите ему видео."
-                      : "Open @kryptonplayerbot and forward your videos."}
-                  </span>
-                </div>
-                <div className="kp-onb__guide-row">
-                  <span className="kp-onb__guide-num">2</span>
-                  <span>
-                    {isRu
-                      ? "Отправьте команду /token, чтобы получить код."
-                      : "Send /token to receive your linking code."}
-                  </span>
-                </div>
-                <div className="kp-onb__guide-row">
-                  <span className="kp-onb__guide-num">3</span>
-                  <span>
-                    {isRu
-                      ? "Вставьте код ниже — пароль и номер телефона не нужны."
-                      : "Paste the code below — no phone number or OTP required."}
-                  </span>
-                </div>
+              <div
+                style={{
+                  width: "100%",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 10,
+                  textAlign: "left",
+                  fontSize: 12.5,
+                  color: "var(--kp-text-2)",
+                }}
+              >
+                {[
+                  isRu
+                    ? "Откройте @kryptonplayerbot и перешлите ему видео."
+                    : "Open @kryptonplayerbot and forward your videos.",
+                  isRu
+                    ? "Отправьте /token, чтобы получить одноразовый код."
+                    : "Send /token to receive your linking code.",
+                  isRu
+                    ? "Вставьте код ниже и подключите устройство."
+                    : "Paste the code below to pair this device.",
+                ].map((step, i) => (
+                  <div
+                    key={i}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 10,
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: 20,
+                        height: 20,
+                        borderRadius: "50%",
+                        background: "rgba(255,255,255,0.08)",
+                        border: "1px solid var(--kp-border)",
+                        color: "var(--kp-text-1)",
+                        fontSize: 11,
+                        fontWeight: 600,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        flexShrink: 0,
+                      }}
+                    >
+                      {i + 1}
+                    </span>
+                    <span>{step}</span>
+                  </div>
+                ))}
                 <button
                   type="button"
-                  className="kp-btn kp-btn--secondary kp-btn--sm"
-                  style={{ alignSelf: "flex-start", marginTop: 4 }}
+                  className="kp-btn kp-btn--ghost kp-btn--sm"
+                  style={{ alignSelf: "flex-start", marginLeft: 24, padding: "0 10px" }}
                   onClick={() => void openUrl(BOT_URL)}
                 >
-                  <ExternalLink size={13} strokeWidth={2} aria-hidden="true" />
-                  <span>
-                    {isRu
-                      ? "Открыть @kryptonplayerbot"
-                      : "Open @kryptonplayerbot"}
-                  </span>
+                  <ExternalLink size={12} strokeWidth={2} aria-hidden="true" />
+                  <span>@kryptonplayerbot</span>
                 </button>
               </div>
 
               <form
-                onSubmit={(e) => void handleLinkSubmit(e)}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleLinkSubmit();
+                }}
                 style={{
                   width: "100%",
                   display: "flex",
@@ -571,51 +1068,84 @@ export function TelegramCloudView({
                   gap: 10,
                 }}
               >
-                <div className="kp-onb__token-row">
+                <div style={{ position: "relative", width: "100%" }}>
                   <input
                     type={showToken ? "text" : "password"}
-                    className="kp-inline-input"
+                    className="kp-tg-token-input"
+                    style={{
+                      paddingRight: 112,
+                      fontFamily: "var(--font-mono, Consolas, monospace)",
+                    }}
                     value={token}
                     onChange={(e) => {
                       setToken(e.target.value);
                       setLinkError(null);
                     }}
-                    placeholder={
-                      isRu ? "Код (например, ARCH-XXXX)" : "Code (e.g. ARCH-XXXX)"
-                    }
+                    placeholder="ARCH-XXXX"
                     autoComplete="off"
                     spellCheck={false}
                   />
-                  <button
-                    type="button"
-                    className="kp-btn kp-btn--secondary kp-btn--sm"
-                    onClick={() => void handlePasteToken()}
+                  <div
+                    style={{
+                      position: "absolute",
+                      right: 6,
+                      top: "50%",
+                      transform: "translateY(-50%)",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 4,
+                    }}
                   >
-                    <Copy size={13} strokeWidth={2} aria-hidden="true" />
-                    <span>{isRu ? "Вставить" : "Paste"}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="kp-icon-btn kp-icon-btn--bordered"
-                    aria-label={showToken ? "Hide code" : "Show code"}
-                    onClick={() => setShowToken((v) => !v)}
-                  >
-                    <Eye size={14} strokeWidth={2} aria-hidden="true" />
-                  </button>
+                    <button
+                      type="button"
+                      className="kp-icon-btn"
+                      style={{ width: 28, height: 28 }}
+                      aria-label={showToken ? "Hide code" : "Show code"}
+                      onClick={() => setShowToken((v) => !v)}
+                    >
+                      {showToken ? (
+                        <EyeOff size={14} strokeWidth={2} aria-hidden="true" />
+                      ) : (
+                        <Eye size={14} strokeWidth={2} aria-hidden="true" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      className="kp-pill"
+                      style={{ height: 26, padding: "0 10px", fontSize: 11 }}
+                      onClick={() => void handlePasteToken()}
+                    >
+                      <Copy size={11} strokeWidth={2} aria-hidden="true" />
+                      <span>{isRu ? "Вст." : "Paste"}</span>
+                    </button>
+                  </div>
                 </div>
 
                 {linkError && (
-                  <div className="kp-onb__notice kp-onb__notice--error" role="alert">
-                    <AlertCircle size={14} aria-hidden="true" />
+                  <div
+                    role="alert"
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      padding: "9px 12px",
+                      borderRadius: "var(--kp-r-md)",
+                      background: "rgba(255, 122, 132, 0.1)",
+                      border: "1px solid rgba(255, 122, 132, 0.3)",
+                      color: "var(--kp-danger)",
+                      fontSize: 12,
+                      textAlign: "left",
+                    }}
+                  >
+                    <AlertCircle size={14} style={{ flexShrink: 0 }} aria-hidden="true" />
                     <span>{linkError}</span>
                   </div>
                 )}
 
                 <button
                   type="submit"
-                  className="kp-btn kp-btn--primary"
+                  className="kp-btn kp-btn--primary kp-tg-token-btn"
                   disabled={linking}
-                  style={{ width: "100%" }}
                 >
                   {linking ? (
                     <Loader2 size={14} className="kp-spin" aria-hidden="true" />
@@ -628,11 +1158,23 @@ export function TelegramCloudView({
                         ? "Подключение..."
                         : "Connecting..."
                       : isRu
-                        ? "Подключить Telegram Cloud"
-                        : "Connect Telegram Cloud"}
+                        ? "Подключить по токену"
+                        : "Connect with Token"}
                   </span>
                 </button>
               </form>
+
+              <p
+                style={{
+                  margin: 0,
+                  fontSize: 11.5,
+                  color: "var(--kp-text-3)",
+                }}
+              >
+                {isRu
+                  ? "Вход только по токену · Без номера телефона и пароля"
+                  : "Token-only pairing · No phone number or password required."}
+              </p>
             </>
           )}
         </section>
@@ -640,443 +1182,503 @@ export function TelegramCloudView({
     );
   }
 
+  /* ── Linked State ── */
   const profileName =
     status.profile?.first_name ||
     (status.profile?.username ? `@${status.profile.username}` : "Telegram");
   const selectedChannel =
     channels.find((c) => c.id === selectedChannelId) ?? null;
 
-  const renderVideoCard = (video: TelegramVideoItem, allowDelete: boolean) => {
-    const thumb = video.thumbnail_id
-      ? thumbCacheRef.current.get(video.thumbnail_id) ?? null
-      : null;
-    const isPlaying = playingFileId === video.file_id;
-    const isConfirming = allowDelete && video.db_id && confirmDeleteId === video.db_id;
+  const filterPills: ReadonlyArray<{ id: CloudFilter; label: string }> = [
+    { id: "all", label: isRu ? "Все" : "All" },
+    { id: "uhd", label: "4K" },
+    { id: "fhd", label: "1080p" },
+    { id: "movies", label: isRu ? "Фильмы" : "Movies" },
+    { id: "series", label: isRu ? "Сериалы" : "Series" },
+    { id: "large", label: "> 20 MB" },
+    { id: "recent", label: isRu ? "Недавние" : "Recent" },
+  ];
 
-    return (
-      <div
-        key={`${video.file_id}-${video.db_id ?? "ch"}`}
-        className="kp-video-card"
-        role="button"
-        tabIndex={0}
-        onClick={() => void handlePlayVideo(video)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            void handlePlayVideo(video);
-          }
-        }}
-      >
-        <div className="kp-video-card__thumb">
-          {thumb ? (
-            <img src={thumb} alt={video.name} className="kp-video-card__img" />
-          ) : (
-            <div className="kp-video-card__placeholder">
-              <Video size={26} strokeWidth={1.5} aria-hidden="true" />
-            </div>
-          )}
-          <div className="kp-video-card__play" aria-hidden="true">
-            {isPlaying ? (
-              <Loader2 size={16} className="kp-spin" />
-            ) : (
-              <Play size={16} fill="currentColor" strokeWidth={1.5} />
-            )}
-          </div>
-          {video.duration > 0 && (
-            <span className="kp-video-card__badge-br">
-              {formatDurationCompact(video.duration)}
-            </span>
-          )}
-        </div>
-        <div className="kp-video-card__meta">
-          <div className="kp-video-card__title" title={video.name}>
-            {video.name}
-          </div>
-          <div className="kp-video-card__sub">
-            <span>{formatBytes(video.size_bytes)}</span>
-            {video.date_added && (
-              <>
-                <span>·</span>
-                <span>{video.date_added.slice(0, 10)}</span>
-              </>
-            )}
-          </div>
-        </div>
-        {allowDelete && video.db_id && (
-          <div
-            className="kp-video-card__actions-row"
-            onClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              className="kp-btn kp-btn--secondary kp-btn--sm"
-              disabled={isPlaying}
-              onClick={() => void handlePlayVideo(video)}
-            >
-              {isPlaying ? (
-                <Loader2 size={12} className="kp-spin" aria-hidden="true" />
-              ) : (
-                <Play size={12} fill="currentColor" aria-hidden="true" />
-              )}
-              <span>{isRu ? "Смотреть" : "Play"}</span>
-            </button>
-            {isConfirming ? (
-              <div style={{ display: "inline-flex", gap: 4 }}>
-                <button
-                  type="button"
-                  className="kp-btn kp-btn--danger kp-btn--sm"
-                  onClick={() => void handleDeleteVideo(video.db_id!)}
-                >
-                  <Check size={12} aria-hidden="true" />
-                  <span>{isRu ? "Удалить" : "Delete"}</span>
-                </button>
-                <button
-                  type="button"
-                  className="kp-icon-btn"
-                  aria-label={isRu ? "Отмена" : "Cancel"}
-                  onClick={() => setConfirmDeleteId(null)}
-                >
-                  <X size={13} aria-hidden="true" />
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                className="kp-icon-btn"
-                aria-label={isRu ? "Удалить видео" : "Delete video"}
-                onClick={() => setConfirmDeleteId(video.db_id ?? null)}
-              >
-                <Trash2 size={14} strokeWidth={1.8} aria-hidden="true" />
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-    );
+  const sortLabels: Record<CloudSort, string> = {
+    newest: isRu ? "Сначала новые" : "Newest",
+    name: isRu ? "Имя А–Я" : "Name A–Z",
+    largest: isRu ? "Размер" : "Largest",
+    duration: isRu ? "Длительность" : "Duration",
   };
 
   return (
     <div className="kp-view">
-      <section className="kp-tg-profile">
-        <div className="kp-tg-profile__left">
-          <div className="kp-tg-avatar">
-            {profileAvatarUrl ? (
-              <img src={profileAvatarUrl} alt={profileName} />
-            ) : (
-              <User size={22} strokeWidth={1.8} aria-hidden="true" />
-            )}
-          </div>
-          <div>
-            <div className="kp-tg-name">{profileName}</div>
-            <div className="kp-tg-handle">
-              {status.profile?.username
-                ? `@${status.profile.username}`
-                : `ID ${status.profile?.user_id ?? ""}`}
-            </div>
-          </div>
-        </div>
-        <div className="kp-toolbar">
-          <button
-            type="button"
-            className="kp-btn kp-btn--secondary kp-btn--sm"
-            onClick={() => {
-              if (tab === "cloud") void loadCloudVideos();
-              else void loadChannels();
-            }}
-          >
-            <RefreshCw
-              size={13}
-              strokeWidth={2}
-              className={
-                videosLoading || channelsLoading || channelVideosLoading
-                  ? "kp-spin"
-                  : undefined
-              }
-              aria-hidden="true"
-            />
-            <span>{isRu ? "Обновить" : "Refresh"}</span>
-          </button>
-          <button
-            type="button"
-            className="kp-btn kp-btn--ghost kp-btn--sm"
-            onClick={() => void handleDisconnect()}
-          >
-            <LogOut size={13} strokeWidth={2} aria-hidden="true" />
-            <span>{isRu ? "Отключить" : "Disconnect"}</span>
-          </button>
-        </div>
-      </section>
-
+      {/* Compact Single-Row Cloud Header */}
       <div className="kp-section-head">
-        <div className="kp-segmented" role="tablist">
+        <div className="kp-tg-tabs" role="tablist">
           <button
             type="button"
             role="tab"
             aria-selected={tab === "cloud"}
-            className={`kp-segmented__btn ${tab === "cloud" ? "kp-segmented__btn--active" : ""}`}
+            className={`kp-tg-tab ${tab === "cloud" ? "kp-tg-tab--active" : ""}`}
             onClick={() => setTab("cloud")}
           >
-            <span>{isRu ? "Моё облако" : "My Cloud"}</span>
-            <span className="kp-count">{videos.length}</span>
+            {isRu ? "Моё облако" : "My Cloud"}{" "}
+            <span className="kp-count" style={{ marginLeft: 4 }}>
+              {videos.length}
+            </span>
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={tab === "channels"}
-            className={`kp-segmented__btn ${tab === "channels" ? "kp-segmented__btn--active" : ""}`}
+            className={`kp-tg-tab ${tab === "channels" ? "kp-tg-tab--active" : ""}`}
             onClick={() => setTab("channels")}
           >
-            <span>{isRu ? "Каналы" : "Channels"}</span>
-            <span className="kp-count">{channels.length}</span>
+            {isRu ? "Каналы" : "Channels"}{" "}
+            <span className="kp-count" style={{ marginLeft: 4 }}>
+              {channels.length}
+            </span>
           </button>
         </div>
 
-        {tab === "channels" && (
-          <button
-            type="button"
-            className="kp-btn kp-btn--primary kp-btn--sm"
-            onClick={() => setShowAddChannel((v) => !v)}
-          >
-            <Plus size={14} strokeWidth={2.2} aria-hidden="true" />
-            <span>{isRu ? "Добавить канал" : "Add Channel"}</span>
-          </button>
-        )}
+        <div className="kp-toolbar">
+          {tab === "channels" && (
+            <button
+              type="button"
+              className="kp-btn kp-btn--secondary kp-btn--sm"
+              onClick={() => setShowAddChannel((v) => !v)}
+            >
+              <Plus size={13} strokeWidth={2.2} aria-hidden="true" />
+              <span>{isRu ? "Добавить канал" : "Add Channel"}</span>
+            </button>
+          )}
+
+          <div className="kp-popover-anchor">
+            <button
+              type="button"
+              className="kp-pill"
+              style={{ paddingLeft: 6, height: 34 }}
+              aria-expanded={profileMenuOpen}
+              onClick={() => setProfileMenuOpen((v) => !v)}
+            >
+              <span
+                className="kp-tg-avatar"
+                style={{ width: 22, height: 22, border: "none" }}
+              >
+                {profileAvatarUrl ? (
+                  <img src={profileAvatarUrl} alt="" />
+                ) : (
+                  <User size={12} strokeWidth={2} aria-hidden="true" />
+                )}
+              </span>
+              <span style={{ color: "var(--kp-text-1)" }}>{profileName}</span>
+              <ChevronDown size={12} strokeWidth={2} aria-hidden="true" />
+            </button>
+            {profileMenuOpen && (
+              <div className="kp-popover" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="kp-popover__item"
+                  onClick={() => {
+                    setProfileMenuOpen(false);
+                    if (tab === "cloud") void loadCloudVideos();
+                    else void loadChannels();
+                  }}
+                >
+                  <span>{isRu ? "Синхронизировать" : "Sync Now"}</span>
+                  <RefreshCw size={12} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="kp-popover__item"
+                  onClick={() => {
+                    setProfileMenuOpen(false);
+                    void openUrl(BOT_URL);
+                  }}
+                >
+                  <span>@kryptonplayerbot</span>
+                  <ExternalLink size={12} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="kp-popover__item kp-popover__item--danger"
+                  onClick={() => void handleDisconnect()}
+                >
+                  <span>{isRu ? "Отключить" : "Disconnect"}</span>
+                  <LogOut size={12} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
-      {tab === "cloud" ? (
-        <>
-          {videosError && (
-            <div className="kp-onb__notice kp-onb__notice--error" role="alert">
-              <AlertCircle size={14} aria-hidden="true" />
-              <span>{videosError}</span>
-            </div>
-          )}
-          {videosLoading ? (
-            <div className="kp-video-grid">
-              {Array.from({ length: 8 }).map((_, idx) => (
-                <div key={idx} className="kp-video-card">
-                  <div className="kp-video-card__thumb kp-skeleton" />
-                  <div
-                    className="kp-skeleton"
-                    style={{ height: 12, width: "75%", borderRadius: 6 }}
-                  />
-                </div>
-              ))}
-            </div>
-          ) : filteredCloudVideos.length === 0 ? (
-            <div className="kp-empty">
-              <div className="kp-empty__icon">
-                <TelegramMonoIcon size={22} />
-              </div>
-              <h3 className="kp-empty__title">
-                {searchQuery.trim()
-                  ? isRu
-                    ? "Ничего не найдено"
-                    : "No matching cloud videos"
-                  : isRu
-                    ? "В облаке пока нет видео"
-                    : "No videos in your cloud yet"}
-              </h3>
-              <p className="kp-empty__desc">
-                {isRu
-                  ? "Перешлите любое видео боту @kryptonplayerbot и нажмите «Обновить»."
-                  : "Forward any video to @kryptonplayerbot and hit Refresh."}
-              </p>
-              <button
-                type="button"
-                className="kp-btn kp-btn--secondary kp-btn--sm"
-                onClick={() => void openUrl(BOT_URL)}
-              >
-                <ExternalLink size={13} aria-hidden="true" />
-                <span>@kryptonplayerbot</span>
-              </button>
-            </div>
-          ) : (
-            <div className="kp-video-grid">
-              {filteredCloudVideos.map((v) => renderVideoCard(v, true))}
-            </div>
-          )}
-        </>
-      ) : (
-        <>
-          {showAddChannel && (
-            <form
-              className="kp-inline-form"
-              onSubmit={(e) => void handleAddChannel(e)}
-            >
-              <input
-                type="text"
-                className="kp-inline-input"
-                value={newChannelUsername}
-                onChange={(e) => setNewChannelUsername(e.target.value)}
-                placeholder={isRu ? "@username канала" : "@channel_username"}
-                autoComplete="off"
-                spellCheck={false}
-              />
-              <button
-                type="submit"
-                className="kp-btn kp-btn--primary kp-btn--sm"
-                disabled={addingChannel}
-              >
-                {addingChannel && (
-                  <Loader2 size={12} className="kp-spin" aria-hidden="true" />
-                )}
-                <span>{isRu ? "Добавить" : "Add"}</span>
-              </button>
-              <button
-                type="button"
-                className="kp-btn kp-btn--ghost kp-btn--sm"
-                onClick={() => setShowAddChannel(false)}
-              >
-                {isRu ? "Отмена" : "Cancel"}
-              </button>
-            </form>
-          )}
+      {/* Add Channel Inline Bar */}
+      {tab === "channels" && showAddChannel && (
+        <form
+          className="kp-inline-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleAddChannel();
+          }}
+        >
+          <input
+            type="text"
+            className="kp-inline-input"
+            value={newChannelUsername}
+            onChange={(e) => setNewChannelUsername(e.target.value)}
+            placeholder={isRu ? "@username канала" : "@channel_username"}
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <button
+            type="submit"
+            className="kp-btn kp-btn--primary kp-btn--sm"
+            style={{ height: 36 }}
+            disabled={addingChannel}
+          >
+            {addingChannel && (
+              <Loader2 size={12} className="kp-spin" aria-hidden="true" />
+            )}
+            <span>{isRu ? "Добавить" : "Add"}</span>
+          </button>
+          <button
+            type="button"
+            className="kp-btn kp-btn--ghost kp-btn--sm"
+            style={{ height: 36 }}
+            onClick={() => setShowAddChannel(false)}
+          >
+            {isRu ? "Отмена" : "Cancel"}
+          </button>
+        </form>
+      )}
 
-          {channelError && (
-            <div className="kp-onb__notice kp-onb__notice--error" role="alert">
-              <AlertCircle size={14} aria-hidden="true" />
-              <span>{channelError}</span>
-            </div>
-          )}
-
-          {channels.length > 0 && (
-            <div className="kp-pills-row">
-              {channels.map((ch) => (
+      {/* Channel Pills Strip */}
+      {tab === "channels" && channels.length > 0 && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+            flexWrap: "wrap",
+          }}
+        >
+          <div className="kp-pills-row" style={{ flex: "1 1 auto", minWidth: 0 }}>
+            {channels.map((ch) => {
+              const title = ch.title || ch.username || ch.id;
+              const initial = title.trim().charAt(0).toUpperCase() || "#";
+              const active = selectedChannelId === ch.id;
+              return (
                 <button
                   key={ch.id}
                   type="button"
-                  className={`kp-channel-chip ${selectedChannelId === ch.id ? "kp-channel-chip--active" : ""}`}
+                  className={`kp-channel-chip ${active ? "kp-channel-chip--active" : ""}`}
+                  style={{ paddingLeft: 5 }}
                   onClick={() => setSelectedChannelId(ch.id)}
                 >
-                  <span>{ch.title || ch.username || ch.id}</span>
-                  <span style={{ opacity: 0.7 }}>{ch.video_count}</span>
+                  <span
+                    style={{
+                      width: 22,
+                      height: 22,
+                      borderRadius: "50%",
+                      background: active
+                        ? "rgba(8,8,11,0.14)"
+                        : "rgba(255,255,255,0.1)",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontSize: 10.5,
+                      fontWeight: 700,
+                      flexShrink: 0,
+                    }}
+                  >
+                    {initial}
+                  </span>
+                  <span>{title}</span>
+                  <span style={{ opacity: 0.65 }}>{ch.video_count}</span>
                 </button>
-              ))}
-            </div>
-          )}
+              );
+            })}
+          </div>
 
           {selectedChannel && (
-            <div
-              className="kp-section-head"
-              style={{ marginTop: -6, marginBottom: -6 }}
-            >
-              <div className="kp-section-title-group">
-                <h2 className="kp-section-title">{selectedChannel.title}</h2>
-                {selectedChannel.username && (
-                  <span className="kp-count">@{selectedChannel.username}</span>
-                )}
-              </div>
-              <div className="kp-toolbar">
-                <button
-                  type="button"
-                  className="kp-btn kp-btn--secondary kp-btn--sm"
-                  disabled={refreshingChannelId === selectedChannel.id}
-                  onClick={() => void handleRefreshChannel(selectedChannel.id)}
-                >
-                  <RefreshCw
-                    size={12}
-                    className={
-                      refreshingChannelId === selectedChannel.id
-                        ? "kp-spin"
-                        : undefined
-                    }
-                    aria-hidden="true"
-                  />
-                  <span>{isRu ? "Синхр." : "Sync"}</span>
-                </button>
-                {confirmRemoveChannelId === selectedChannel.id ? (
-                  <>
-                    <button
-                      type="button"
-                      className="kp-btn kp-btn--danger kp-btn--sm"
-                      onClick={() =>
-                        void handleRemoveChannel(selectedChannel.id)
-                      }
-                    >
-                      <Check size={12} aria-hidden="true" />
-                      <span>{isRu ? "Удалить" : "Remove"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="kp-icon-btn"
-                      aria-label={isRu ? "Отмена" : "Cancel"}
-                      onClick={() => setConfirmRemoveChannelId(null)}
-                    >
-                      <X size={13} aria-hidden="true" />
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    className="kp-btn kp-btn--ghost kp-btn--sm"
-                    onClick={() =>
-                      setConfirmRemoveChannelId(selectedChannel.id)
-                    }
-                  >
-                    <Trash2 size={12} aria-hidden="true" />
-                    <span>{isRu ? "Убрать" : "Remove"}</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
-          {channelsLoading || channelVideosLoading ? (
-            <div className="kp-video-grid">
-              {Array.from({ length: 6 }).map((_, idx) => (
-                <div key={idx} className="kp-video-card">
-                  <div className="kp-video-card__thumb kp-skeleton" />
-                  <div
-                    className="kp-skeleton"
-                    style={{ height: 12, width: "70%", borderRadius: 6 }}
-                  />
-                </div>
-              ))}
-            </div>
-          ) : channels.length === 0 ? (
-            <div className="kp-empty">
-              <div className="kp-empty__icon">
-                <Plus size={22} strokeWidth={1.8} aria-hidden="true" />
-              </div>
-              <h3 className="kp-empty__title">
-                {isRu ? "Нет подключённых каналов" : "No channels linked yet"}
-              </h3>
-              <p className="kp-empty__desc">
-                {isRu
-                  ? "Добавьте публичный или доступный боту Telegram-канал по @username."
-                  : "Add a Telegram channel by @username to browse and stream its videos."}
-              </p>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              {selectedChannel.username && (
+                <span className="kp-count">@{selectedChannel.username}</span>
+              )}
               <button
                 type="button"
-                className="kp-btn kp-btn--primary kp-btn--sm"
-                onClick={() => setShowAddChannel(true)}
+                className="kp-btn kp-btn--secondary kp-btn--sm"
+                disabled={refreshingChannelId === selectedChannel.id}
+                onClick={() => void handleRefreshChannel(selectedChannel.id)}
               >
-                <Plus size={13} aria-hidden="true" />
-                <span>{isRu ? "Добавить канал" : "Add Channel"}</span>
+                <RefreshCw
+                  size={12}
+                  className={
+                    refreshingChannelId === selectedChannel.id
+                      ? "kp-spin"
+                      : undefined
+                  }
+                  aria-hidden="true"
+                />
+                <span>{isRu ? "Синхр." : "Sync"}</span>
               </button>
-            </div>
-          ) : channelVideos.length === 0 ? (
-            <div className="kp-empty">
-              <div className="kp-empty__icon">
-                <Video size={22} strokeWidth={1.8} aria-hidden="true" />
-              </div>
-              <h3 className="kp-empty__title">
-                {isRu ? "Видео не найдены" : "No videos found"}
-              </h3>
-              <p className="kp-empty__desc">
-                {isRu
-                  ? "Синхронизируйте канал или измените фильтр поиска."
-                  : "Sync the channel or adjust your search query."}
-              </p>
-            </div>
-          ) : (
-            <div className="kp-video-grid">
-              {channelVideos.map((v) => renderVideoCard(v, false))}
+              {confirmRemoveChannelId === selectedChannel.id ? (
+                <>
+                  <button
+                    type="button"
+                    className="kp-btn kp-btn--danger kp-btn--sm"
+                    onClick={() => void handleRemoveChannel(selectedChannel.id)}
+                  >
+                    <Check size={12} aria-hidden="true" />
+                    <span>{isRu ? "Удалить" : "Remove"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="kp-icon-btn"
+                    style={{ width: 28, height: 28 }}
+                    aria-label={isRu ? "Отмена" : "Cancel"}
+                    onClick={() => setConfirmRemoveChannelId(null)}
+                  >
+                    <X size={13} aria-hidden="true" />
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="kp-btn kp-btn--ghost kp-btn--sm"
+                  onClick={() => setConfirmRemoveChannelId(selectedChannel.id)}
+                >
+                  <Trash2 size={12} aria-hidden="true" />
+                  <span>{isRu ? "Убрать" : "Remove"}</span>
+                </button>
+              )}
             </div>
           )}
-        </>
+        </div>
+      )}
+
+      {/* Featured Latest / 4K Hero Strip (My Cloud only) */}
+      {showFeatured && featuredCloudVideo && (
+        <TelegramFeaturedHero
+          video={featuredCloudVideo}
+          isPlaying={playingFileId === featuredCloudVideo.file_id}
+          isConfirming={
+            Boolean(featuredCloudVideo.db_id) &&
+            confirmDeleteId === featuredCloudVideo.db_id
+          }
+          isRu={isRu}
+          onPlay={(v) => void handlePlayVideo(v)}
+          onAskDelete={setConfirmDeleteId}
+          onConfirmDelete={(id) => void handleDeleteVideo(id)}
+        />
+      )}
+
+      {/* Error banner */}
+      {(tab === "cloud" ? videosError : channelError) && (
+        <div
+          role="alert"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            padding: "10px 14px",
+            borderRadius: "var(--kp-r-md)",
+            background: "rgba(255, 122, 132, 0.1)",
+            border: "1px solid rgba(255, 122, 132, 0.3)",
+            color: "var(--kp-danger)",
+            fontSize: 12.5,
+          }}
+        >
+          <AlertCircle size={15} style={{ flexShrink: 0 }} aria-hidden="true" />
+          <span>{tab === "cloud" ? videosError : channelError}</span>
+        </div>
+      )}
+
+      {/* Filter Pills + Sort Popover */}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 12,
+        }}
+      >
+        <div className="kp-pills-row" style={{ flex: "1 1 auto", minWidth: 0 }}>
+          {filterPills.map((pill) => (
+            <button
+              key={pill.id}
+              type="button"
+              className={`kp-pill ${filter === pill.id ? "kp-pill--active" : ""}`}
+              onClick={() => setFilter(pill.id)}
+            >
+              {pill.label}
+            </button>
+          ))}
+        </div>
+        <div className="kp-popover-anchor" style={{ flexShrink: 0 }}>
+          <button
+            type="button"
+            className="kp-pill"
+            aria-expanded={sortOpen}
+            onClick={() => setSortOpen((v) => !v)}
+          >
+            <span>
+              {isRu ? "Сортировка: " : "Sort: "}
+              {sortLabels[sort]}
+            </span>
+            <ChevronDown size={13} strokeWidth={2} aria-hidden="true" />
+          </button>
+          {sortOpen && (
+            <div className="kp-popover" role="menu">
+              {(Object.keys(sortLabels) as CloudSort[]).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  role="menuitem"
+                  className={`kp-popover__item ${
+                    sort === mode ? "kp-popover__item--active" : ""
+                  }`}
+                  onClick={() => {
+                    setSort(mode);
+                    setSortOpen(false);
+                  }}
+                >
+                  <span>{sortLabels[mode]}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Grids */}
+      {tab === "cloud" ? (
+        videosLoading ? (
+          <div className="kp-media-grid">
+            {Array.from({ length: 8 }).map((_, idx) => (
+              <div key={idx} className="kp-media-card">
+                <div className="kp-media-card__thumb kp-skeleton" />
+                <div
+                  className="kp-skeleton"
+                  style={{ height: 12, width: "74%", borderRadius: 6 }}
+                />
+              </div>
+            ))}
+          </div>
+        ) : visibleCloudVideos.length === 0 ? (
+          <div className="kp-empty">
+            <div className="kp-empty__icon">
+              <TelegramMonoIcon size={22} />
+            </div>
+            <h3 className="kp-empty__title">
+              {searchQuery.trim() || filter !== "all"
+                ? isRu
+                  ? "Ничего не найдено"
+                  : "No matching cloud videos"
+                : isRu
+                  ? "В облаке пока нет видео"
+                  : "No videos in your cloud yet"}
+            </h3>
+            <p className="kp-empty__desc">
+              {searchQuery.trim() || filter !== "all"
+                ? isRu
+                  ? "Попробуйте сбросить фильтр."
+                  : "Try clearing the active filter or search."
+                : isRu
+                  ? "Перешлите любое видео боту @kryptonplayerbot и нажмите «Синхронизировать»."
+                  : "Forward any video to @kryptonplayerbot and sync your cloud."}
+            </p>
+            <button
+              type="button"
+              className="kp-btn kp-btn--secondary kp-btn--sm"
+              onClick={() => void openUrl(BOT_URL)}
+            >
+              <ExternalLink size={13} aria-hidden="true" />
+              <span>@kryptonplayerbot</span>
+            </button>
+          </div>
+        ) : (
+          <div className="kp-media-grid">
+            {gridCloudVideos.map((v) => (
+              <TelegramVideoCard
+                key={`${v.file_id}-${v.db_id ?? "c"}`}
+                video={v}
+                allowDelete
+                isPlaying={playingFileId === v.file_id}
+                isConfirming={Boolean(v.db_id) && confirmDeleteId === v.db_id}
+                isRu={isRu}
+                onPlay={(vid) => void handlePlayVideo(vid)}
+                onAskDelete={setConfirmDeleteId}
+                onConfirmDelete={(id) => void handleDeleteVideo(id)}
+              />
+            ))}
+          </div>
+        )
+      ) : channelsLoading || channelVideosLoading ? (
+        <div className="kp-media-grid">
+          {Array.from({ length: 6 }).map((_, idx) => (
+            <div key={idx} className="kp-media-card">
+              <div className="kp-media-card__thumb kp-skeleton" />
+              <div
+                className="kp-skeleton"
+                style={{ height: 12, width: "68%", borderRadius: 6 }}
+              />
+            </div>
+          ))}
+        </div>
+      ) : channels.length === 0 ? (
+        <div className="kp-empty">
+          <div className="kp-empty__icon">
+            <Plus size={22} strokeWidth={1.8} aria-hidden="true" />
+          </div>
+          <h3 className="kp-empty__title">
+            {isRu ? "Нет подключённых каналов" : "No channels linked yet"}
+          </h3>
+          <p className="kp-empty__desc">
+            {isRu
+              ? "Добавьте Telegram-канал по @username для просмотра и потокового воспроизведения."
+              : "Add a Telegram channel by @username to browse and stream its videos."}
+          </p>
+          <button
+            type="button"
+            className="kp-btn kp-btn--primary kp-btn--sm"
+            onClick={() => setShowAddChannel(true)}
+          >
+            <Plus size={13} aria-hidden="true" />
+            <span>{isRu ? "Добавить канал" : "Add Channel"}</span>
+          </button>
+        </div>
+      ) : visibleChannelVideos.length === 0 ? (
+        <div className="kp-empty">
+          <div className="kp-empty__icon">
+            <Video size={22} strokeWidth={1.8} aria-hidden="true" />
+          </div>
+          <h3 className="kp-empty__title">
+            {isRu ? "Видео не найдены" : "No videos found"}
+          </h3>
+          <p className="kp-empty__desc">
+            {isRu
+              ? "Синхронизируйте канал или измените фильтр."
+              : "Sync the channel or adjust your filter."}
+          </p>
+        </div>
+      ) : (
+        <div className="kp-media-grid">
+          {visibleChannelVideos.map((v) => (
+            <TelegramVideoCard
+              key={`${v.file_id}-${v.channel_id ?? "ch"}`}
+              video={v}
+              allowDelete={false}
+              isPlaying={playingFileId === v.file_id}
+              isConfirming={false}
+              isRu={isRu}
+              onPlay={(vid) => void handlePlayVideo(vid)}
+              onAskDelete={() => {}}
+              onConfirmDelete={() => {}}
+            />
+          ))}
+        </div>
       )}
     </div>
   );

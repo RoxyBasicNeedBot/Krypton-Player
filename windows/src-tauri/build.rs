@@ -13,6 +13,14 @@ fn main() {
     println!("cargo:rerun-if-env-changed=TMDB_API_KEY");
     println!("cargo:rerun-if-env-changed=FANART_API_KEY");
     println!("cargo:rerun-if-env-changed=OPENSUBTITLES_API_KEY");
+    println!("cargo:rerun-if-env-changed=TRAKT_CLIENT_ID");
+    println!("cargo:rerun-if-env-changed=SIMKL_CLIENT_ID");
+    println!("cargo:rerun-if-env-changed=WETRAKR_CLIENT_ID");
+    println!("cargo:rerun-if-env-changed=MDBLIST_DEVICE_CLIENT_ID");
+    println!("cargo:rerun-if-env-changed=ANILIST_CLIENT_ID");
+    println!("cargo:rerun-if-env-changed=MAL_CLIENT_ID");
+    println!("cargo:rerun-if-env-changed=TVDB_API_KEY");
+    println!("cargo:rerun-if-env-changed=OMDB_API_KEY");
     // Non-existent virtual marker forces Cargo to recompute the libmpv-2.dll hash
     // on every pass (~90 ms for 122 MB via BLAKE3), preventing any mtime desync.
     println!("cargo:rerun-if-changed=binaries/.always-rehash-libmpv");

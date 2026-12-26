@@ -131,6 +131,49 @@ pub fn opensubtitles_api_key() -> Option<String> {
     resolve_secret("OPENSUBTITLES_API_KEY", option_env!("OPENSUBTITLES_API_KEY"))
 }
 
+/// Returns the Trakt client ID, if configured.
+pub fn trakt_client_id() -> Option<String> {
+    resolve_secret("TRAKT_CLIENT_ID", option_env!("TRAKT_CLIENT_ID"))
+}
+
+/// Returns the Simkl client ID, if configured.
+pub fn simkl_client_id() -> Option<String> {
+    resolve_secret("SIMKL_CLIENT_ID", option_env!("SIMKL_CLIENT_ID"))
+}
+
+/// Returns the WeTrakr client ID, if configured.
+pub fn wetrakr_client_id() -> Option<String> {
+    resolve_secret("WETRAKR_CLIENT_ID", option_env!("WETRAKR_CLIENT_ID"))
+}
+
+/// Returns the MDBList device client ID, if configured.
+pub fn mdblist_device_client_id() -> Option<String> {
+    resolve_secret(
+        "MDBLIST_DEVICE_CLIENT_ID",
+        option_env!("MDBLIST_DEVICE_CLIENT_ID"),
+    )
+}
+
+/// Returns the AniList client ID, if configured.
+pub fn anilist_client_id() -> Option<String> {
+    resolve_secret("ANILIST_CLIENT_ID", option_env!("ANILIST_CLIENT_ID"))
+}
+
+/// Returns the MyAnimeList client ID, if configured.
+pub fn mal_client_id() -> Option<String> {
+    resolve_secret("MAL_CLIENT_ID", option_env!("MAL_CLIENT_ID"))
+}
+
+/// Returns the TheTVDB API key, if configured.
+pub fn tvdb_api_key() -> Option<String> {
+    resolve_secret("TVDB_API_KEY", option_env!("TVDB_API_KEY"))
+}
+
+/// Returns the OMDb API key, if configured.
+pub fn omdb_api_key() -> Option<String> {
+    resolve_secret("OMDB_API_KEY", option_env!("OMDB_API_KEY"))
+}
+
 /// Returns the Sentry DSN, if configured.
 pub fn sentry_dsn() -> Option<String> {
     resolve_secret("SENTRY_DSN", option_env!("SENTRY_DSN"))

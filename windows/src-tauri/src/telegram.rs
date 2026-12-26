@@ -12,8 +12,9 @@ use std::time::Duration;
 
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use base64::Engine as _;
-use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, CONTENT_TYPE, RANGE, USER_AGENT};
+use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, CONTENT_TYPE, LOCATION, RANGE, USER_AGENT};
 use reqwest::redirect::Policy;
+use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -991,6 +992,7 @@ fn status_reason(status: reqwest::StatusCode) -> &'static str {
         403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
+        412 => "Precondition Failed",
         416 => "Range Not Satisfiable",
         500 => "Internal Server Error",
         502 => "Bad Gateway",
@@ -998,6 +1000,27 @@ fn status_reason(status: reqwest::StatusCode) -> &'static str {
         _ => status.canonical_reason().unwrap_or("Response"),
     }
 }
+
+fn scrub_stream_error_body(raw: &[u8], token: &str) -> String {
+    let limit = raw.len().min(512);
+    let mut text = String::from_utf8_lossy(&raw[..limit])
+        .replace('\r', " ")
+        .replace('\n', " ");
+    let trimmed_token = token.trim();
+    if !trimmed_token.is_empty() {
+        text = text.replace(trimmed_token, "[redacted]");
+    }
+    if let Some(key) = arch_client_key() {
+        let trimmed_key = key.trim();
+        if !trimmed_key.is_empty() {
+            text = text.replace(trimmed_key, "[redacted]");
+        }
+    }
+    text.trim().to_string()
+}
+
+const PROXY_MAX_REDIRECTS: usize = 3;
+const PROXY_MAX_ERROR_BODY_BYTES: usize = 4096;
 
 async fn handle_proxy_connection(mut stream: TcpStream, routes: Arc<RwLock<ProxyRouteTable>>) {
     let mut buf = Vec::with_capacity(2048);
@@ -1062,61 +1085,145 @@ async fn handle_proxy_connection(mut stream: TcpStream, routes: Arc<RwLock<Proxy
         return;
     };
 
-    let upstream_url = build_endpoint_url(
+    let base_host = Url::parse(&base)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_ascii_lowercase));
+    let mut current_url = build_endpoint_url(
         &base,
         &format!("api/stream/{}", percent_encode(&file_id)),
         &[("token", &session.token)],
     );
-    let mut headers = backend_headers();
-    headers.remove(ACCEPT);
+    let mut current_headers = backend_headers();
+    current_headers.remove(ACCEPT);
     if let Some(ref rng) = range_header {
         if let Ok(hv) = HeaderValue::from_str(rng) {
-            headers.insert(RANGE, hv);
+            current_headers.insert(RANGE, hv);
         }
     }
 
-    let req_method = if method == "HEAD" {
+    let mut req_method = if method == "HEAD" {
         reqwest::Method::HEAD
     } else {
         reqwest::Method::GET
     };
 
-    let mut upstream = match client.request(req_method, &upstream_url).headers(headers.clone()).send().await {
-        Ok(r) => r,
-        Err(err) => {
-            log_warn(
-                LOG_CTX,
-                &format!("Upstream stream request failed: {}", sanitize_reqwest_error(&err)),
-            );
-            write_simple_http_error(&mut stream, 502, "Bad Gateway").await;
-            return;
-        }
-    };
-
-    // Some backends only expose GET for api/stream/{file_id}; fall back for HEAD without streaming body.
-    if method == "HEAD" && upstream.status() == reqwest::StatusCode::METHOD_NOT_ALLOWED {
-        upstream = match client.get(&upstream_url).headers(headers).send().await {
+    let mut redirects = 0usize;
+    let mut upstream = loop {
+        let mut resp = match client
+            .request(req_method.clone(), &current_url)
+            .headers(current_headers.clone())
+            .send()
+            .await
+        {
             Ok(r) => r,
             Err(err) => {
                 log_warn(
                     LOG_CTX,
-                    &format!("Upstream HEAD fallback failed: {}", sanitize_reqwest_error(&err)),
+                    &format!("Upstream stream request failed: {}", sanitize_reqwest_error(&err)),
                 );
                 write_simple_http_error(&mut stream, 502, "Bad Gateway").await;
                 return;
             }
         };
-    }
+
+        // Some backends only expose GET for api/stream/{file_id}; fall back for HEAD without streaming body.
+        if req_method == reqwest::Method::HEAD && resp.status() == reqwest::StatusCode::METHOD_NOT_ALLOWED {
+            resp = match client.get(&current_url).headers(current_headers.clone()).send().await {
+                Ok(r) => r,
+                Err(err) => {
+                    log_warn(
+                        LOG_CTX,
+                        &format!("Upstream HEAD fallback failed: {}", sanitize_reqwest_error(&err)),
+                    );
+                    write_simple_http_error(&mut stream, 502, "Bad Gateway").await;
+                    return;
+                }
+            };
+        }
+
+        if resp.status().is_redirection() && redirects < PROXY_MAX_REDIRECTS {
+            let location = resp
+                .headers()
+                .get(LOCATION)
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_string);
+            if let Some(loc) = location {
+                if let Some(target) = Url::parse(&current_url).ok().and_then(|u| u.join(&loc).ok()) {
+                    if target.scheme() == "https" {
+                        let target_host = target.host_str().map(str::to_ascii_lowercase);
+                        if target_host != base_host {
+                            current_headers.remove("X-Arch-Client-Key");
+                            current_headers.remove("X-Device-Id");
+                        }
+                        if resp.status() == reqwest::StatusCode::SEE_OTHER && method != "HEAD" {
+                            req_method = reqwest::Method::GET;
+                        }
+                        current_url = target.to_string();
+                        redirects += 1;
+                        continue;
+                    }
+                }
+            }
+        }
+
+        break resp;
+    };
 
     let status = upstream.status();
     let code = status.as_u16();
     let reason = status_reason(status);
+
+    if !status.is_success() {
+        let ct = upstream
+            .headers()
+            .get(CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .map(sanitize_header_value);
+        let mut err_body = Vec::new();
+        if method != "HEAD" {
+            while let Ok(Some(chunk)) = upstream.chunk().await {
+                let remaining = PROXY_MAX_ERROR_BODY_BYTES.saturating_sub(err_body.len());
+                if remaining == 0 {
+                    break;
+                }
+                let take = chunk.len().min(remaining);
+                err_body.extend_from_slice(&chunk[..take]);
+                if err_body.len() >= PROXY_MAX_ERROR_BODY_BYTES {
+                    break;
+                }
+            }
+        }
+        let preview = if err_body.is_empty() {
+            "<empty>".to_string()
+        } else {
+            scrub_stream_error_body(&err_body, &session.token)
+        };
+        log_warn(
+            LOG_CTX,
+            &format!("Upstream stream returned HTTP {code} {reason}: {preview}"),
+        );
+
+        let mut response_head = format!("HTTP/1.1 {code} {reason}\r\n");
+        if let Some(ct_val) = ct {
+            response_head.push_str(&format!("Content-Type: {ct_val}\r\n"));
+        }
+        if method != "HEAD" {
+            response_head.push_str(&format!("Content-Length: {}\r\n", err_body.len()));
+        }
+        response_head.push_str("Connection: close\r\n\r\n");
+        if stream.write_all(response_head.as_bytes()).await.is_ok() && method != "HEAD" && !err_body.is_empty() {
+            let _ = stream.write_all(&err_body).await;
+        }
+        let _ = stream.flush().await;
+        return;
+    }
+
     let upstream_headers = upstream.headers();
 
     let mut response_head = format!("HTTP/1.1 {code} {reason}\r\n");
-    if let Some(ct) = upstream_headers.get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()) {
+    if let Some(ct) = upstream_headers.get(CONTENT_TYPE).and_then(|v| v.to_str().ok()) {
         response_head.push_str(&format!("Content-Type: {}\r\n", sanitize_header_value(ct)));
-    } else if code == 200 || code == 206 {
+    } else {
         response_head.push_str("Content-Type: application/octet-stream\r\n");
     }
     if let Some(cl) = upstream_headers.get(reqwest::header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()) {

@@ -20,13 +20,13 @@ export interface PlayPauseMorphIconProps {
 }
 
 /**
- * Animated Play <-> Pause icon button based on the signature L-MPV logo.
+ * Animated Play <-> Pause icon button based on the Krypton Player emblem.
  *
- * Uses a unified "liquid metal" morphing choreography across all themes:
- * - Play -> Pause: outer wave and top lobe lead by flowing into the core of the left
- *   pause bar while the inner wave and triangle unfold into the two bars.
- * - Pause -> Play: main bars begin transforming into the wave and opening the center
- *   of the triangle, while the outer wave and lobe bloom outward with a micro-delay.
+ * Uses a unified symmetric morphing choreography across all themes:
+ * - Play -> Pause: left spear accent retracts into the core of the left pause bar
+ *   while the center play ring and right wing unfold into clean rounded pause bars.
+ * - Pause -> Play: both rounded pause bars return to the center ring and right wing,
+ *   while the left spear accent blooms back out with a subtle delay.
  */
 export const PlayPauseMorphIcon: React.FC<PlayPauseMorphIconProps> = React.memo(({
   paused,
@@ -61,7 +61,7 @@ export const PlayPauseMorphIcon: React.FC<PlayPauseMorphIconProps> = React.memo(
       aria-hidden="true"
       style={{ overflow: "visible", shapeRendering: "auto" }}
     >
-      {/* Outer arc flows into the core of the left pause bar */}
+      {/* Center play ring forms the left rounded pause bar */}
       <m.path
         initial={false}
         animate={{
@@ -69,10 +69,10 @@ export const PlayPauseMorphIcon: React.FC<PlayPauseMorphIconProps> = React.memo(
             ? PLAY_PAUSE_MORPH_PATHS.outerWavePlay
             : PLAY_PAUSE_MORPH_PATHS.outerWavePause,
         }}
-        transition={accentTransition}
+        transition={bodyTransition}
       />
 
-      {/* Top lobe softly merges into the upper region of the left pause bar */}
+      {/* Left spear accent tucks smoothly into the core of the left pause bar */}
       <m.path
         initial={false}
         animate={{
@@ -83,7 +83,7 @@ export const PlayPauseMorphIcon: React.FC<PlayPauseMorphIconProps> = React.memo(
         transition={accentTransition}
       />
 
-      {/* Inner arc straightens into the full contour of the left pause bar */}
+      {/* Right wing chevron forms the right rounded pause bar */}
       <m.path
         initial={false}
         animate={{
@@ -94,7 +94,7 @@ export const PlayPauseMorphIcon: React.FC<PlayPauseMorphIconProps> = React.memo(
         transition={bodyTransition}
       />
 
-      {/* Hollow Play triangle opens/closes into the right pause bar */}
+      {/* Zero-area anchor matching APP_PLAY_ICON_PATHS[3] */}
       <m.path
         initial={false}
         fillRule="evenodd"
