@@ -30,7 +30,8 @@ License    : GNU Affero General Public License v3.0
 
   <p align="center">
     <a href="#download"><b>Download</b></a> &bull;
-    <a href="#screenshots"><b>Showcase</b></a> &bull;
+    <a href="#screenshots"><b>Android UI</b></a> &bull;
+    <a href="#windows-screenshots"><b>Windows UI</b></a> &bull;
     <a href="#stream-hub"><b>40 Stream Hosts</b></a> &bull;
     <a href="#discord-rpc"><b>Discord RPC</b></a> &bull;
     <a href="#features"><b>Features</b></a> &bull;
@@ -102,7 +103,7 @@ License    : GNU Affero General Public License v3.0
 
 <a id="screenshots"></a>
 
-## <img src="assets/stickers/duck_party.gif" width="34" align="center" alt="" /> App Showcase (38 Real Unedited Captures)
+## <img src="assets/stickers/duck_party.gif" width="34" align="center" alt="" /> Android Showcase (38 Real Unedited Captures)
 
 <div align="center">
 
@@ -342,6 +343,31 @@ License    : GNU Affero General Public License v3.0
     <td align="center" valign="top">
       <img src="assets/screenshots/showcase/shot_38.jpg" width="400" alt="Volume Gesture HUD" /><br />
       <sub><b>Volume Gesture HUD</b></sub>
+    </td>
+  </tr>
+</table>
+
+</div>
+
+---
+
+<a id="windows-screenshots"></a>
+
+## <img src="assets/icons/dark/windows.gif" width="30" height="30" align="center" alt="Windows" /> Windows Desktop Showcase (Tauri v2 &bull; libmpv)
+
+<div align="center">
+
+<p><sub><b>Separate Desktop Captures &mdash; Native Frameless Obsidian UI &amp; Capsule Player</b></sub></p>
+
+<table>
+  <tr>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/windows/win_01_start.jpg" width="430" alt="Krypton Player Windows Start Screen" /><br />
+      <sub><b>Frameless Start Screen</b><br />Interactive Krypton wordmark over monochrome logo field &amp; single Start entry</sub>
+    </td>
+    <td align="center" valign="top">
+      <img src="assets/screenshots/windows/win_02_player.jpg" width="430" alt="Krypton Player Windows Video Player" /><br />
+      <sub><b>Desktop Video Playback</b><br />Capsule control bar, audio/subtitle pickers, +90s skip, screenshot &amp; titlebar Back arrow</sub>
     </td>
   </tr>
 </table>
