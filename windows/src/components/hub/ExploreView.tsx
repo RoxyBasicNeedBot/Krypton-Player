@@ -928,6 +928,10 @@ export function ExploreView({
         const url = await invoke<string>("telegram_prepare_stream", {
           fileId: video.file_id,
           fileName: video.name || "video.mp4",
+          sizeBytes: video.size_bytes,
+          mimeType: video.mime_type ?? null,
+          messageId: video.message_id ?? null,
+          channelUsername: video.channel_username ?? null,
         });
         onOpenFile(url);
       } finally {

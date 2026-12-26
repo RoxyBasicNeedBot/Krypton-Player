@@ -254,12 +254,12 @@ function TelegramVideoCard({
               <span
                 title={
                   isRu
-                    ? "Файл больше 20 МБ (нужен прямой MTProto)"
-                    : "Over 20 MB — requires direct MTProto relay"
+                    ? "Прямой поток MTProto 2.0 (>20 МБ)"
+                    : "Direct MTProto 2.0 streaming (>20 MB)"
                 }
-                style={{ color: "var(--kp-badge-hdr)" }}
+                style={{ color: "var(--kp-status-watch)" }}
               >
-                · &gt;20 MB
+                · MTProto
               </span>
             )}
           </span>
@@ -335,7 +335,16 @@ function TelegramFeaturedHero({
             </span>
           ))}
           {isLarge && (
-            <span className="kp-badge kp-badge--hdr">&gt;20 MB</span>
+            <span
+              className="kp-badge"
+              style={{
+                color: "var(--kp-status-watch)",
+                borderColor: "rgba(47, 209, 147, 0.36)",
+                background: "rgba(47, 209, 147, 0.12)",
+              }}
+            >
+              MTProto
+            </span>
           )}
         </div>
         <h2
@@ -696,6 +705,10 @@ export function TelegramCloudView({
         const url = await invoke<string>("telegram_prepare_stream", {
           fileId: video.file_id,
           fileName: video.name || "video.mp4",
+          sizeBytes: video.size_bytes,
+          mimeType: video.mime_type ?? null,
+          messageId: video.message_id ?? null,
+          channelUsername: video.channel_username ?? null,
         });
         onOpenFile(url);
       } catch (err) {

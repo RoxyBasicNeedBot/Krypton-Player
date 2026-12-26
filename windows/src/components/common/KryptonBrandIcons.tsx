@@ -37,7 +37,6 @@ export const KryptonObsidianBadge: React.FC<KryptonObsidianBadgeProps> = React.m
   const uid = React.useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const bgGradId = `${uid}-bg`;
   const rimGradId = `${uid}-rim`;
-  const ringGradId = `${uid}-ring`;
   const playGradId = `${uid}-play`;
   const wingGradId = `${uid}-wing`;
   const spearGradId = `${uid}-spear`;
@@ -63,12 +62,6 @@ export const KryptonObsidianBadge: React.FC<KryptonObsidianBadgeProps> = React.m
           <stop offset="0%" stopColor="rgba(255,255,255,0.28)" />
           <stop offset="45%" stopColor="rgba(255,255,255,0.08)" />
           <stop offset="100%" stopColor="rgba(255,255,255,0.16)" />
-        </linearGradient>
-        <linearGradient id={ringGradId} x1="72" y1="56" x2="440" y2="456" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#ffffff" />
-          <stop offset="38%" stopColor="#e2e8f0" />
-          <stop offset="72%" stopColor="#94a3b8" />
-          <stop offset="100%" stopColor="#cbd5e1" />
         </linearGradient>
         <linearGradient id={playGradId} x1="184" y1="182" x2="328" y2="326" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#ffffff" />
@@ -100,15 +93,8 @@ export const KryptonObsidianBadge: React.FC<KryptonObsidianBadgeProps> = React.m
         stroke={`url(#${rimGradId})`}
         strokeWidth="4"
       />
-      <g transform="translate(256 256) scale(0.84) translate(-256 -256)">
-        <path
-          fillRule="evenodd"
-          clipRule="evenodd"
-          d={KRYPTON_LOGO_BADGE_PATH}
-          fill={`url(#${ringGradId})`}
-          fillOpacity="0.94"
-        />
-        <g transform="translate(0 7)" fill="#000000" fillOpacity="0.42">
+      <g transform="translate(256 256) scale(1.16) translate(-256 -256)">
+        <g transform="translate(0 7)" fill="#000000" fillOpacity="0.48">
           {KRYPTON_LOGO_EMBLEM_PATHS.map((d, idx) => (
             <path key={`sh-${idx}`} d={d} />
           ))}

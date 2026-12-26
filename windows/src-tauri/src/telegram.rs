@@ -23,6 +23,7 @@ use uuid::Uuid;
 
 use crate::build_secrets::{arch_api_url, arch_client_key};
 use crate::logging::{log_info, log_warn};
+use crate::telegram_mtproto::{self, MtprotoStreamTarget};
 
 const REQUEST_TIMEOUT_SECS: u64 = 20;
 const CONNECT_TIMEOUT_SECS: u64 = 15;
@@ -61,6 +62,12 @@ pub struct TelegramVideoItem {
     pub mime_type: Option<String>,
     pub thumbnail_id: Option<String>,
     pub channel_id: Option<String>,
+    #[serde(default)]
+    pub chat_id: Option<i64>,
+    #[serde(default)]
+    pub message_id: Option<i32>,
+    #[serde(default)]
+    pub channel_username: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -73,14 +80,28 @@ pub struct TelegramChannelItem {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct StreamConfig {
+    pub bot_token: String,
+    pub api_id: i32,
+    pub api_hash: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
 struct StoredSession {
     token: String,
     profile: TelegramProfile,
+    #[serde(default)]
+    stream_config: Option<StreamConfig>,
 }
 
 #[derive(Clone, Debug)]
 struct ProxyRouteEntry {
     file_id: String,
+    file_name: String,
+    size_bytes: u64,
+    mime_type: Option<String>,
+    message_id: Option<i32>,
+    channel_username: Option<String>,
 }
 
 #[derive(Default)]
@@ -90,11 +111,11 @@ struct ProxyRouteTable {
 }
 
 impl ProxyRouteTable {
-    fn insert(&mut self, key: String, file_id: String) {
+    fn insert(&mut self, key: String, entry: ProxyRouteEntry) {
         if !self.map.contains_key(&key) {
             self.order.push_back(key.clone());
         }
-        self.map.insert(key, ProxyRouteEntry { file_id });
+        self.map.insert(key, entry);
         while self.order.len() > PROXY_MAX_ROUTES {
             if let Some(oldest) = self.order.pop_front() {
                 self.map.remove(&oldest);
@@ -102,8 +123,8 @@ impl ProxyRouteTable {
         }
     }
 
-    fn get_file_id(&self, key: &str) -> Option<String> {
-        self.map.get(key).map(|entry| entry.file_id.clone())
+    fn get(&self, key: &str) -> Option<ProxyRouteEntry> {
+        self.map.get(key).cloned()
     }
 
     fn clear(&mut self) {
@@ -350,7 +371,7 @@ fn sanitize_proxy_filename(file_name: &str) -> String {
 // Secure session & device ID storage (DPAPI on Windows)
 // ---------------------------------------------------------------------------
 
-fn storage_dir() -> PathBuf {
+pub(crate) fn storage_dir() -> PathBuf {
     if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA") {
         if !local_app_data.is_empty() {
             return PathBuf::from(local_app_data).join("KryptonPlayer");
@@ -367,7 +388,7 @@ fn device_id_file_path() -> PathBuf {
     storage_dir().join(DEVICE_ID_FILE_NAME)
 }
 
-fn write_file_atomic(path: &PathBuf, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn write_file_atomic(path: &PathBuf, bytes: &[u8]) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|e| format!("Failed to create storage directory: {e}"))?;
@@ -408,7 +429,7 @@ pub(crate) fn device_id() -> String {
 }
 
 #[cfg(windows)]
-fn protect_bytes(plain: &[u8]) -> Result<Vec<u8>, String> {
+pub(crate) fn protect_bytes(plain: &[u8]) -> Result<Vec<u8>, String> {
     use windows::core::PCWSTR;
     use windows::Win32::Foundation::{LocalFree, HLOCAL};
     use windows::Win32::Security::Cryptography::{
@@ -452,7 +473,7 @@ fn protect_bytes(plain: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 #[cfg(windows)]
-fn unprotect_bytes(cipher: &[u8]) -> Result<Vec<u8>, String> {
+pub(crate) fn unprotect_bytes(cipher: &[u8]) -> Result<Vec<u8>, String> {
     use windows::Win32::Foundation::{LocalFree, HLOCAL};
     use windows::Win32::Security::Cryptography::{
         CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
@@ -495,12 +516,12 @@ fn unprotect_bytes(cipher: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 #[cfg(not(windows))]
-fn protect_bytes(plain: &[u8]) -> Result<Vec<u8>, String> {
+pub(crate) fn protect_bytes(plain: &[u8]) -> Result<Vec<u8>, String> {
     Ok(plain.to_vec())
 }
 
 #[cfg(not(windows))]
-fn unprotect_bytes(cipher: &[u8]) -> Result<Vec<u8>, String> {
+pub(crate) fn unprotect_bytes(cipher: &[u8]) -> Result<Vec<u8>, String> {
     Ok(cipher.to_vec())
 }
 
@@ -528,7 +549,45 @@ fn load_session_from_disk() -> Option<StoredSession> {
     Some(StoredSession {
         token: cleaned,
         profile: session.profile,
+        stream_config: session.stream_config,
     })
+}
+
+fn parse_stream_config(root: &Value) -> Option<StreamConfig> {
+    let sc = root.get("stream_config")?.as_object()?;
+    let bot_token = value_to_string(sc.get("bot_token"))?;
+    let api_id_raw = value_to_i64(sc.get("api_id"))?;
+    let api_id = i32::try_from(api_id_raw).ok().filter(|&id| id > 0)?;
+    let api_hash = value_to_string(sc.get("api_hash"))?;
+    Some(StreamConfig {
+        bot_token,
+        api_id,
+        api_hash,
+    })
+}
+
+async fn ensure_stream_config(base: &str, session: &StoredSession) -> Option<StreamConfig> {
+    if let Some(cfg) = session.stream_config.clone() {
+        return Some(cfg);
+    }
+    let data = backend_json(
+        reqwest::Method::GET,
+        base,
+        "api/auth/verify",
+        &[("token", &session.token)],
+        None,
+    )
+    .await
+    .ok()?;
+    let cfg = parse_stream_config(&data)?;
+    let mut updated = session.clone();
+    updated.stream_config = Some(cfg.clone());
+    if let Err(err) = save_session(&updated) {
+        log_warn(LOG_CTX, &format!("Could not cache stream_config in session: {err}"));
+    } else {
+        log_info(LOG_CTX, "Refreshed and cached MTProto stream_config for existing session");
+    }
+    Some(cfg)
 }
 
 fn get_cached_session() -> Option<StoredSession> {
@@ -850,6 +909,13 @@ fn parse_video_item(dto: &Value, fallback_channel_id: Option<&str>) -> Option<Te
         .filter(|s| s != "0")
         .or_else(|| value_to_string(dto.get("chat_id")).filter(|s| s != "0"))
         .or_else(|| fallback_channel_id.map(str::to_string));
+    let chat_id = value_to_i64(dto.get("chat_id")).filter(|&id| id != 0);
+    let message_id = value_to_i64(dto.get("message_id"))
+        .and_then(|id| i32::try_from(id).ok())
+        .filter(|&id| id > 0);
+    let channel_username = value_to_string(dto.get("channel_username"))
+        .map(|s| clean_channel_username(&s))
+        .filter(|s| !s.is_empty());
 
     Some(TelegramVideoItem {
         db_id,
@@ -861,6 +927,9 @@ fn parse_video_item(dto: &Value, fallback_channel_id: Option<&str>) -> Option<Te
         mime_type,
         thumbnail_id,
         channel_id,
+        chat_id,
+        message_id,
+        channel_username,
     })
 }
 
@@ -1067,19 +1136,52 @@ async fn handle_proxy_connection(mut stream: TcpStream, routes: Arc<RwLock<Proxy
         write_simple_http_error(&mut stream, 404, "Not Found").await;
         return;
     };
-    let file_id = {
+    let Some(route) = ({
         let guard = routes.read().unwrap_or_else(|e| e.into_inner());
-        guard.get_file_id(key)
-    };
-    let Some(file_id) = file_id else {
+        guard.get(key)
+    }) else {
         write_simple_http_error(&mut stream, 404, "Not Found").await;
         return;
     };
+    let file_id = route.file_id.clone();
 
     let Ok((base, session)) = require_linked_context() else {
         write_simple_http_error(&mut stream, 401, "Unauthorized").await;
         return;
     };
+
+    const BOT_HTTP_LIMIT_BYTES: u64 = 20 * 1024 * 1024;
+    let can_decode_mtproto =
+        telegram_mtproto::unpack_bot_file_id_v4(&route.file_id).is_some() || route.message_id.is_some();
+    let mtproto_target = MtprotoStreamTarget {
+        file_id: route.file_id.clone(),
+        file_name: route.file_name.clone(),
+        size_bytes: route.size_bytes,
+        mime_type: route.mime_type.clone(),
+        channel_username: route.channel_username.clone(),
+        message_id: route.message_id,
+    };
+
+    // Stream large files directly via pure-Rust MTProto 2.0 to avoid HTTP 412 round-trips.
+    if route.size_bytes > BOT_HTTP_LIMIT_BYTES && can_decode_mtproto {
+        if let Some(cfg) = ensure_stream_config(&base, &session).await {
+            match telegram_mtproto::stream_http_range(
+                &mut stream,
+                &cfg,
+                &mtproto_target,
+                &method,
+                range_header.as_deref(),
+            )
+            .await
+            {
+                Ok(()) => return,
+                Err(err) => {
+                    log_warn(LOG_CTX, &format!("Direct MTProto stream failed, falling back to HTTP: {err}"));
+                }
+            }
+        }
+    }
+
     let Ok(client) = stream_client() else {
         write_simple_http_error(&mut stream, 502, "Bad Gateway").await;
         return;
@@ -1203,6 +1305,26 @@ async fn handle_proxy_connection(mut stream: TcpStream, routes: Arc<RwLock<Proxy
             &format!("Upstream stream returned HTTP {code} {reason}: {preview}"),
         );
 
+        let wants_mtproto = code == 412 || preview.contains("\"direct_mtproto\":true");
+        if wants_mtproto && can_decode_mtproto {
+            if let Some(cfg) = ensure_stream_config(&base, &session).await {
+                match telegram_mtproto::stream_http_range(
+                    &mut stream,
+                    &cfg,
+                    &mtproto_target,
+                    &method,
+                    range_header.as_deref(),
+                )
+                .await
+                {
+                    Ok(()) => return,
+                    Err(err) => {
+                        log_warn(LOG_CTX, &format!("MTProto fallback after HTTP {code} failed: {err}"));
+                    }
+                }
+            }
+        }
+
         let mut response_head = format!("HTTP/1.1 {code} {reason}\r\n");
         if let Some(ct_val) = ct {
             response_head.push_str(&format!("Content-Type: {ct_val}\r\n"));
@@ -1301,6 +1423,7 @@ pub async fn telegram_link_token(raw_token: String) -> Result<TelegramProfile, S
     let first_name = value_to_string(data.get("first_name"));
     let profile_photo = value_to_string(data.get("profile_photo"));
 
+    let stream_config = parse_stream_config(&data);
     let profile = TelegramProfile {
         user_id,
         username,
@@ -1310,6 +1433,7 @@ pub async fn telegram_link_token(raw_token: String) -> Result<TelegramProfile, S
     save_session(&StoredSession {
         token: clean,
         profile: profile.clone(),
+        stream_config,
     })?;
     log_info(LOG_CTX, "Telegram account linked successfully");
     Ok(profile)
@@ -1318,6 +1442,7 @@ pub async fn telegram_link_token(raw_token: String) -> Result<TelegramProfile, S
 #[tauri::command]
 pub async fn telegram_disconnect() -> Result<(), String> {
     clear_session();
+    telegram_mtproto::reset().await;
     {
         let mut guard = PROXY_ROUTES.write().unwrap_or_else(|e| e.into_inner());
         guard.clear();
@@ -1611,6 +1736,10 @@ pub async fn telegram_fetch_thumbnail(id_or_url: String) -> Result<Option<String
 pub async fn telegram_prepare_stream(
     file_id: String,
     file_name: String,
+    size_bytes: Option<u64>,
+    mime_type: Option<String>,
+    message_id: Option<i32>,
+    channel_username: Option<String>,
 ) -> Result<String, String> {
     let clean_file_id = file_id.trim();
     if clean_file_id.is_empty() {
@@ -1623,7 +1752,19 @@ pub async fn telegram_prepare_stream(
 
     {
         let mut guard = PROXY_ROUTES.write().unwrap_or_else(|e| e.into_inner());
-        guard.insert(key.clone(), clean_file_id.to_string());
+        guard.insert(
+            key.clone(),
+            ProxyRouteEntry {
+                file_id: clean_file_id.to_string(),
+                file_name: file_name.trim().to_string(),
+                size_bytes: size_bytes.unwrap_or(0),
+                mime_type: mime_type.filter(|s| !s.trim().is_empty()),
+                message_id: message_id.filter(|&id| id > 0),
+                channel_username: channel_username
+                    .map(|s| clean_channel_username(&s))
+                    .filter(|s| !s.is_empty()),
+            },
+        );
     }
 
     Ok(format!("http://127.0.0.1:{port}/tg/{key}/{safe_name}"))

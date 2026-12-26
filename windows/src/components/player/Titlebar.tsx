@@ -4,6 +4,7 @@ import { useCallback, useMemo, memo, useState, useEffect } from "react";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import {
+  ArrowLeft,
   Minus,
   X,
 } from "lucide-react";
@@ -40,7 +41,7 @@ interface TitlebarProps {
 export const Titlebar = memo(function Titlebar({ title, mediaTitle }: TitlebarProps) {
   const appWindow = useMemo(() => getCurrentWindow(), []);
   const { isFullscreen, toggleFullscreen, hasMedia, mediaInfo } = usePlayerState();
-  const { dict } = useTranslation();
+  const { dict, locale } = useTranslation();
   const motionAllowed = useMotionAllowed();
   const [timePosition, setTimePosition] = useState<TimeDisplayPosition>(() => getSavedTimePosition());
   const [timeFormat, setTimeFormat] = useState<TimeFormatMode>(() => getSavedTimeFormat());
@@ -130,12 +131,38 @@ export const Titlebar = memo(function Titlebar({ title, mediaTitle }: TitlebarPr
     appWindow.close();
   }, [appWindow]);
 
+  const handleBackToHub = useCallback(async () => {
+    if (isFullscreen) {
+      await toggleFullscreen().catch(() => {});
+    }
+    await invoke("stop_playback").catch((err) => {
+      console.error("Failed to stop playback:", err);
+    });
+    void invoke("clear_smtc").catch(() => {});
+    void invoke("reset_window_aspect_ratio").catch(() => {});
+  }, [isFullscreen, toggleFullscreen]);
+
   const dragAttr = !isFullscreen ? true : undefined;
 
   return (
     <div className="titlebar" data-tauri-drag-region={dragAttr}>
-      {/* Left section: Krypton Player title */}
+      {/* Left section: Back button (when playing) + Krypton Player title */}
       <div className="titlebar__left" data-tauri-drag-region={dragAttr}>
+        {hasMedia && (
+          <button
+            type="button"
+            className="titlebar__btn titlebar__btn--back"
+            onClick={(e) => {
+              e.stopPropagation();
+              void handleBackToHub();
+            }}
+            id="titlebar-back"
+            title={locale === "ru" ? "Назад в библиотеку" : "Back to library"}
+            aria-label={locale === "ru" ? "Назад в библиотеку" : "Back to library"}
+          >
+            <ArrowLeft size={16} strokeWidth={2.4} aria-hidden="true" />
+          </button>
+        )}
         <span className="titlebar__title" data-tauri-drag-region={dragAttr}>
           {title}
         </span>

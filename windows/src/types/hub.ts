@@ -56,6 +56,9 @@ export interface TelegramVideoItem {
   mime_type?: string | null;
   thumbnail_id?: string | null;
   channel_id?: string | null;
+  chat_id?: number | null;
+  message_id?: number | null;
+  channel_username?: string | null;
 }
 
 export interface TelegramChannelItem {

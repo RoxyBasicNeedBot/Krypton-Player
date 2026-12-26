@@ -2,11 +2,11 @@
 //!
 //! Source artwork is the embedded multi-layer file `src-tauri/icons/icon.ico`
 //! (7 PNG layers: 16x16, 24x24, 32x32, 48x48, 64x64, 128x128, and 256x256),
-//! containing the full-color Krypton badge (opaque white scalloped outer frame,
-//! dark obsidian rounded square, and metallic silver-white play emblem).
+//! containing the clean dark obsidian rounded squircle with the metallic
+//! silver-white Krypton Player play emblem and transparent outer corners.
 //! Monochrome and Pearl preserve the exact original RGBA pixels losslessly;
 //! all other presets tint only the bright inner emblem while keeping the dark
-//! rounded square and crisp white scalloped frame intact.
+//! obsidian squircle and thin specular rim intact.
 
 use image::{ColorType, ImageEncoder, ImageFormat};
 use std::io::Cursor;
@@ -282,13 +282,13 @@ fn smoothstep(edge0: f64, edge1: f64, x: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// Returns `0.0..=1.0` mask strictly inside the inner dark rounded square cutout
-/// (`half = 0.318`, `radius = 0.238` in normalized `[0, 1]` coordinates), keeping
-/// the outer white scalloped frame crisp and untouched when tinting the emblem.
+/// Returns `0.0..=1.0` mask strictly inside the dark obsidian squircle
+/// (`half = 0.435`, `radius = 0.19` in normalized `[0, 1]` coordinates), keeping
+/// the outer specular rim and transparent corners untouched when tinting.
 #[inline]
 fn inner_square_mask(px: u32, py: u32, width: u32, height: u32) -> f64 {
-    const HALF: f64 = 0.318;
-    const RADIUS: f64 = 0.238;
+    const HALF: f64 = 0.435;
+    const RADIUS: f64 = 0.19;
     const BOX: f64 = HALF - RADIUS;
 
     let nx = (px as f64 + 0.5) / width.max(1) as f64;
@@ -525,14 +525,15 @@ mod tests {
             [rgba[idx], rgba[idx + 1], rgba[idx + 2], rgba[idx + 3]]
         };
 
-        // Dark center rounded square must remain dark (never flooded into a uniform blob)
+        // Dark obsidian tile center stays dark (never flooded into a uniform blob)
         let center = pixel(128, 128);
         assert!(center[0] < 50 && center[1] < 50 && center[2] < 50);
-        // White scalloped outer rim and bright metallic emblem remain bright
-        let rim = pixel(128, 10);
-        assert!(rim[0] > 230 && rim[1] > 230 && rim[2] > 230);
-        let emblem = pixel(170, 128);
-        assert!(emblem[0] > 170 && emblem[1] > 170 && emblem[2] > 170);
+        // Outer corners stay transparent (no white scalloped frame)
+        let corner = pixel(2, 2);
+        assert_eq!(corner[3], 0);
+        // Bright metallic emblem pixel remains bright
+        let emblem = pixel(208, 128);
+        assert!(emblem[0] > 160 && emblem[1] > 160 && emblem[2] > 160);
     }
 
     #[test]
@@ -547,14 +548,14 @@ mod tests {
             [rgba[idx], rgba[idx + 1], rgba[idx + 2], rgba[idx + 3]]
         };
 
-        // Dark center square stays untouched dark obsidian
+        // Dark center stays untouched dark obsidian
         let center = pixel(128, 128);
         assert!(center[0] < 50 && center[1] < 50 && center[2] < 50);
-        // Outer white scalloped frame stays crisp white
-        let rim = pixel(128, 10);
-        assert!(rim[0] > 230 && rim[1] > 230 && rim[2] > 230);
+        // Outer corners stay transparent
+        let corner = pixel(2, 2);
+        assert_eq!(corner[3], 0);
         // Bright inner emblem pixel gets tinted red
-        let emblem = pixel(170, 128);
+        let emblem = pixel(208, 128);
         assert!(emblem[0] > emblem[1].saturating_add(80));
         assert!(emblem[0] > emblem[2].saturating_add(80));
     }

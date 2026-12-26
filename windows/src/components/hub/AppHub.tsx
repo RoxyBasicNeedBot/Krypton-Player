@@ -103,13 +103,11 @@ export function AppHub({ onOpenFile, onOpenSettings }: AppHubProps) {
     };
   }, []);
 
-  // Auto-collapse left rail on narrow viewports unless manually overridden.
+  // Keep Trakt-style collapsed rail by default; collapse expanded drawer on narrow windows.
   useEffect(() => {
     const onResize = () => {
       if (window.innerWidth < 980) {
         setSidebarCollapsed(true);
-      } else if (!manualCollapseRef.current) {
-        setSidebarCollapsed(false);
       }
     };
     window.addEventListener("resize", onResize);
@@ -289,6 +287,10 @@ export function AppHub({ onOpenFile, onOpenSettings }: AppHubProps) {
         const streamUrl = await invoke<string>("telegram_prepare_stream", {
           fileId: video.file_id,
           fileName: video.name,
+          sizeBytes: video.size_bytes,
+          mimeType: video.mime_type ?? null,
+          messageId: video.message_id ?? null,
+          channelUsername: video.channel_username ?? null,
         });
         if (streamUrl) {
           onOpenFile(streamUrl);

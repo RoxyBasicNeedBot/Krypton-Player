@@ -50,6 +50,8 @@
 .titlebar__left {
   display: flex;
   align-items: center;
+  gap: 8px;
+  z-index: var(--z-in-raised);
 }
 
 /* On the idle splash screen (no media), no top shadow is needed; kept during video playback */
@@ -170,6 +172,22 @@
 .titlebar__btn:active {
   transform: scale(0.92);
   transition: transform var(--t-fast) var(--ease-spring-smooth);
+}
+
+.titlebar__btn--back {
+  width: 30px;
+  height: 30px;
+  border-radius: 9999px;
+  background: rgba(15, 14, 18, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.titlebar__btn--back:hover {
+  background: rgba(229, 57, 69, 0.22);
+  border-color: rgba(229, 57, 69, 0.72);
+  color: #ffffff;
 }
 
 .titlebar__btn--close {

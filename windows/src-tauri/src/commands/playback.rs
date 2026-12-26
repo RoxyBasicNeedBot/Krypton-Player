@@ -260,6 +260,23 @@ pub fn set_pause(
     invalidate_ambient_result(&state, result)
 }
 
+/// Stops active playback, saves watch position to disk, clears the playlist,
+/// and returns the player UI cleanly to the Hub screen.
+#[tauri::command]
+pub fn stop_playback(
+    state: State<'_, PlayerState>,
+) -> Result<(), String> {
+    super::startup::cancel_startup_playback(&state, true)?;
+    if !state.mpv.get_property_string("path").unwrap_or_default().is_empty() {
+        save_current_playback_position(&state);
+        save_history_to_disk();
+    }
+    let _ = state.mpv.command("playlist-clear");
+    let _ = state.mpv.command("stop");
+    state.ambient_controller.invalidate();
+    Ok(())
+}
+
 /// Seeks by a relative number of seconds.
 #[tauri::command]
 pub fn seek(

@@ -29,6 +29,7 @@ mod startup_profiler;
 mod startup_runtime;
 mod subtitle_position;
 pub mod telegram;
+mod telegram_mtproto;
 pub mod upscale;
 pub use logging::log_error;
 mod system_integration;
@@ -140,6 +141,7 @@ pub fn run() {
             commands::get_startup_window_mode,
             startup_profiler::report_startup_profile,
             commands::toggle_pause,
+            commands::stop_playback,
             commands::set_pause,
             commands::seek,
             commands::seek_absolute,
