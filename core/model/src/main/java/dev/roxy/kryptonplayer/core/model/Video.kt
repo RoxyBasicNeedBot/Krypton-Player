@@ -28,7 +28,11 @@ data class Video(
 ) : Serializable {
 
     val displayName: String = nameWithExtension.substringBeforeLast(".")
-    val playedPercentage: Float = (playbackPosition.toFloat() / duration.toFloat()).takeIf { playbackPosition >= 0 } ?: 1f
+    val playedPercentage: Float = when {
+        playbackPosition >= 0 && duration > 0L -> (playbackPosition.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+        playbackPosition >= 0 -> 0f
+        else -> 1f
+    }
 
     companion object {
         val sample = Video(
