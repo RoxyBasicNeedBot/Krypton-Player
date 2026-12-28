@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "description": "Krypton Player dynamic host-domain alias feed (declarative host tokens only, no executable code).",
+  "aliases": {
+    "FILEMOON": ["filemoon.to", "filemoon.sx", "filemoon.in", "bysebuho.com"],
+    "LULUSTREAM": ["lulustream.com", "luluvdo.com", "luluvid.com"],
+    "STREAMTAPE": ["streamtape.com", "streamtape.to", "streamta.pe"],
+    "DOODSTREAM": ["doodstream.com", "dsvplay.com", "myvidplay.com"],
+    "STREAMWISH": ["streamwish.to", "streamwish.com", "hglink.to"],
+    "VIDHIDE": ["vidhidepro.com", "vidhidevip.com", "callistanise.com"],
+    "VOE": ["voe.sx", "tinycat-voe-fashion.com"],
+    "MIXDROP": ["mixdrop.ag", "mixdrop.sb", "mdy48tn97.com"]
+  },
+  "blockedHosts": []
+}

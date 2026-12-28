@@ -209,6 +209,7 @@ class SmartTelegramStreamResolver(
             !hasConfiguredBotCreds
 
         // Guard once against cold-start race where DataStore hasn't emitted persisted prefs into StateFlow yet.
+        val prefsRepo = preferencesRepository
         if (isTdlibUri &&
             !coldStartPrefsAwaitDone &&
             !hasConfiguredBotCreds &&
@@ -216,13 +217,13 @@ class SmartTelegramStreamResolver(
             !tdlibManager.isReady() &&
             tdlibManager.authState.value is TdlibManager.AuthState.Idle &&
             !tdlibManager.hasCachedSession() &&
-            preferencesRepository != null
+            prefsRepo != null
         ) {
             coldStartPrefsAwaitDone = true
             val loadedPrefs = runCatching {
                 runBlocking {
                     withTimeoutOrNull(1500L) {
-                        preferencesRepository.playerPreferences.first {
+                        prefsRepo.playerPreferences.first {
                             (it.telegramBotToken.isNotBlank() && it.telegramApiId != 0 && it.telegramApiHash.isNotBlank()) ||
                                 it.telegramToken.isNotBlank()
                         }

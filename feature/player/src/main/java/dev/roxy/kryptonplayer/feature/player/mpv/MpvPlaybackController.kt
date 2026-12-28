@@ -13,6 +13,7 @@ import dev.roxy.kryptonplayer.core.common.playback.PlaybackFailure
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackLoopMode
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackMediaItem
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackStateSnapshot
+import dev.roxy.kryptonplayer.core.data.network.extractor.NetworkStreamRoomBridge
 import dev.roxy.kryptonplayer.core.data.reporting.MediaDiagnosticsTracker
 import dev.roxy.kryptonplayer.core.data.repository.MediaRepository
 import dev.roxy.kryptonplayer.core.data.repository.PreferencesRepository
@@ -852,13 +853,32 @@ class MpvPlaybackController @Inject constructor(
     ) {
         val watchFlush = drainPendingWatchDuration(clearActiveUri = clearActiveUri)
         val persistMediaId = mediaId?.takeIf { it.isNotBlank() && positionMs > 0L }
-        if (watchFlush == null && persistMediaId == null) return
+        val activeUriString = _state.value.currentItem?.uri?.toString().orEmpty()
+        val isRemoteHttpStream = (activeUriString.startsWith("http://", true) || activeUriString.startsWith("https://", true)) &&
+            !activeUriString.startsWith("http://127.0.0.1:", true) &&
+            !activeUriString.startsWith("http://localhost:", true)
+        val canonicalRemoteKey = if (isRemoteHttpStream && positionMs > 0L) {
+            activeUriString.trim().trimEnd('/').lowercase(java.util.Locale.US)
+        } else {
+            null
+        }
+        val persistDurationMs = _state.value.durationMs.coerceAtLeast(0L)
+        if (watchFlush == null && persistMediaId == null && canonicalRemoteKey == null) return
         scope.launch(Dispatchers.IO) {
             if (watchFlush != null) {
                 mediaRepository.addWatchDuration(watchFlush.first, watchFlush.second)
             }
             if (persistMediaId != null) {
                 mediaRepository.updateMediumPosition(persistMediaId, positionMs)
+            }
+            if (canonicalRemoteKey != null) {
+                NetworkStreamRoomBridge.updatePlaybackPosition(
+                    context = context,
+                    canonicalUrl = canonicalRemoteKey,
+                    positionMs = positionMs,
+                    durationMs = persistDurationMs,
+                    playedAtMs = System.currentTimeMillis(),
+                )
             }
         }
     }

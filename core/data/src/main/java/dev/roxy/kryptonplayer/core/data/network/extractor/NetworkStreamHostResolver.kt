@@ -46,9 +46,19 @@ class NetworkStreamHostResolver private constructor(
         rawUrl: String,
         customHeaders: Map<String, String> = emptyMap(),
         autoResolveHosters: Boolean = true,
+        enableMirrorRace: Boolean = true,
     ): ResolvedStreamResult = withContext(Dispatchers.IO) {
         val normalized = StreamHostDetector.normalizeUrl(rawUrl)
         val kind = StreamHostDetector.detectHostKind(normalized)
+        if (kind != StreamHostKind.DIRECT && DynamicHostRegistry.isHostBlocked(StreamHostDetector.extractHost(normalized))) {
+            return@withContext ResolvedStreamResult(
+                originalUrl = normalized,
+                hostKind = kind,
+                hostDisplayName = kind.displayName,
+                needsBrowserSniff = false,
+                diagnosticMessage = "Blocked host from dynamic alias blocklist",
+            )
+        }
         val safeCustomHeaders = sanitizeCustomHeaders(customHeaders)
         val allowPrivateInput = !StreamSecurityGuard.isPublicOriginUrl(normalized)
         val sessionCookieJar = createEphemeralCookieJar()
@@ -217,7 +227,16 @@ class NetworkStreamHostResolver private constructor(
                 diagnosticMessage = blockedReason ?: "Blocked suspicious stream redirect (non-video or unsafe file)",
             )
         }
-        rawResult.copy(sources = safeSources)
+        val rankedSources = if (enableMirrorRace && safeSources.size > 1) {
+            MirrorHealthRacer.raceAndRank(
+                sources = safeSources,
+                client = scopedHttp,
+                allowPrivateNetwork = allowPrivateInput,
+            )
+        } else {
+            safeSources
+        }
+        rawResult.copy(sources = rankedSources)
     }
 
     private fun verifyAndFilterSourcesInternal(

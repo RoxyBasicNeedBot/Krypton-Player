@@ -4,7 +4,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import dev.roxy.kryptonplayer.core.data.network.extractor.NetworkStreamDbConfigRecord
+import dev.roxy.kryptonplayer.core.data.network.extractor.NetworkStreamDbHistoryRecord
 import dev.roxy.kryptonplayer.core.data.network.extractor.NetworkStreamDownloader
+import dev.roxy.kryptonplayer.core.data.network.extractor.NetworkStreamRoomBridge
 import dev.roxy.kryptonplayer.core.data.network.extractor.StreamHostDetector
 import dev.roxy.kryptonplayer.core.data.network.extractor.StreamHostKind
 import dev.roxy.kryptonplayer.core.data.network.extractor.StreamSecurityGuard
@@ -34,40 +37,75 @@ data class NetworkStreamHistoryEntry(
     val thumbnailUrl: String? = null,
     val lastPlayedAtMs: Long,
     val durationMs: Long = 0L,
+    val lastPositionMs: Long = 0L,
     val formatHint: String = "STREAM",
     val isDownloadedInApp: Boolean = false,
     val isFavorite: Boolean = false,
     val qualityLabel: String? = null,
+    val savedHeaders: Map<String, String> = emptyMap(),
+    val savedSubtitles: List<String> = emptyList(),
 )
 
 /**
- * Persisted Stream Engine & custom request header configuration stored privately on-device.
+ * Persisted Stream Engine & custom request header configuration stored in Room DB (with
+ * SharedPreferences fallback/migration for legacy installs).
  */
 data class NetworkStreamEngineConfig(
     val customReferer: String = "",
     val customUserAgent: String = "",
+    val customCookie: String = "",
+    val customOrigin: String = "",
+    val customAuth: String = "",
+    val extraHeaders: Map<String, String> = emptyMap(),
     val autoResolveHosters: Boolean = true,
     val hwAccelEnabled: Boolean = true,
     val downloadNotificationsEnabled: Boolean = true,
+    val remoteAliasesUrl: String = "",
+    val mirrorRaceEnabled: Boolean = true,
+    val autoSniffOnFail: Boolean = true,
 ) {
     fun toSafeHeadersMap(): Map<String, String> = buildMap {
         val referer = NetworkStreamEngineStore.sanitizeReferer(customReferer)
         val ua = NetworkStreamEngineStore.sanitizeUserAgent(customUserAgent)
+        val cookie = NetworkStreamEngineStore.sanitizeHeaderValue(customCookie, 4096)
+        val origin = NetworkStreamEngineStore.sanitizeReferer(customOrigin)
+        val auth = NetworkStreamEngineStore.sanitizeHeaderValue(customAuth, 1024)
         if (referer.isNotEmpty()) put("Referer", referer)
         if (ua.isNotEmpty()) put("User-Agent", ua)
+        if (cookie.isNotEmpty()) put("Cookie", cookie)
+        if (origin.isNotEmpty()) put("Origin", origin)
+        if (auth.isNotEmpty()) put("Authorization", auth)
+        extraHeaders.forEach { (k, v) ->
+            val ck = NetworkStreamEngineStore.sanitizeHeaderKey(k)
+            val cv = NetworkStreamEngineStore.sanitizeHeaderValue(v, 1024)
+            if (ck.isNotEmpty() && cv.isNotEmpty() && !containsKey(ck)) put(ck, cv)
+        }
     }
 
     val hasCustomHeaders: Boolean
-        get() = customReferer.isNotBlank() || customUserAgent.isNotBlank()
+        get() = customReferer.isNotBlank() ||
+            customUserAgent.isNotBlank() ||
+            customCookie.isNotBlank() ||
+            customOrigin.isNotBlank() ||
+            customAuth.isNotBlank() ||
+            extraHeaders.isNotEmpty()
 }
 
 object NetworkStreamEngineStore {
     private const val PREFS_NAME = "krypton_network_streams"
     private const val KEY_REFERER = "engine_custom_referer"
     private const val KEY_USER_AGENT = "engine_custom_user_agent"
+    private const val KEY_COOKIE = "engine_custom_cookie"
+    private const val KEY_ORIGIN = "engine_custom_origin"
+    private const val KEY_AUTH = "engine_custom_auth"
+    private const val KEY_EXTRA_HEADERS = "engine_extra_headers_json"
     private const val KEY_AUTO_RESOLVE = "engine_auto_resolve_hosters"
     private const val KEY_HW_ACCEL = "engine_hw_accel"
+    private const val KEY_REMOTE_ALIASES_URL = "engine_remote_aliases_url"
+    private const val KEY_MIRROR_RACE = "engine_mirror_race"
+    private const val KEY_AUTO_SNIFF = "engine_auto_sniff_on_fail"
     private const val KEY_DOWNLOAD_NOTIFICATIONS = NetworkStreamDownloader.KEY_DOWNLOAD_NOTIFICATIONS
+    private const val KEY_CONFIG_MIGRATED = "engine_config_migrated_room_v9"
     private const val MAX_UA_LENGTH = 256
 
     private val lock = Any()
@@ -84,34 +122,168 @@ object NetworkStreamEngineStore {
     fun sanitizeUserAgent(raw: String): String =
         raw.replace("\r", "").replace("\n", "").trim().take(MAX_UA_LENGTH)
 
+    fun sanitizeHeaderKey(raw: String): String =
+        raw.replace("\r", "").replace("\n", "").replace(":", "").trim().take(64)
+
+    fun sanitizeHeaderValue(raw: String, maxLen: Int = 1024): String =
+        raw.replace("\r", "").replace("\n", "").trim().take(maxLen)
+
+    fun parseHeadersJson(rawJson: String?): Map<String, String> {
+        if (rawJson.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val obj = JSONObject(rawJson)
+            buildMap {
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val k = sanitizeHeaderKey(keys.next())
+                    val v = sanitizeHeaderValue(obj.optString(k), 4096)
+                    if (k.isNotEmpty() && v.isNotEmpty()) put(k, v)
+                }
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    fun headersToJson(headers: Map<String, String>): String {
+        if (headers.isEmpty()) return "{}"
+        val obj = JSONObject()
+        headers.forEach { (k, v) ->
+            val ck = sanitizeHeaderKey(k)
+            val cv = sanitizeHeaderValue(v, 4096)
+            if (ck.isNotEmpty() && cv.isNotEmpty()) obj.put(ck, cv)
+        }
+        return obj.toString()
+    }
+
+    fun parseStringListJson(rawJson: String?): List<String> {
+        if (rawJson.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(rawJson)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val item = arr.optString(i).trim()
+                    if (item.isNotEmpty()) add(item)
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun stringListToJson(items: List<String>): String {
+        if (items.isEmpty()) return "[]"
+        val arr = JSONArray()
+        items.forEach { if (it.isNotBlank()) arr.put(it.trim()) }
+        return arr.toString()
+    }
+
+    private fun sanitizeConfig(config: NetworkStreamEngineConfig): NetworkStreamEngineConfig =
+        config.copy(
+            customReferer = sanitizeReferer(config.customReferer),
+            customUserAgent = sanitizeUserAgent(config.customUserAgent),
+            customCookie = sanitizeHeaderValue(config.customCookie, 4096),
+            customOrigin = sanitizeReferer(config.customOrigin),
+            customAuth = sanitizeHeaderValue(config.customAuth, 1024),
+            extraHeaders = config.extraHeaders.entries.associate {
+                sanitizeHeaderKey(it.key) to sanitizeHeaderValue(it.value, 1024)
+            }.filter { it.key.isNotEmpty() && it.value.isNotEmpty() },
+            remoteAliasesUrl = config.remoteAliasesUrl.trim().takeIf {
+                it.startsWith("https://", ignoreCase = true)
+            }.orEmpty(),
+        )
+
+    private fun NetworkStreamEngineConfig.toDbRecord() = NetworkStreamDbConfigRecord(
+        customReferer = customReferer,
+        customUserAgent = customUserAgent,
+        customCookie = customCookie,
+        customOrigin = customOrigin,
+        customAuth = customAuth,
+        extraHeadersJson = headersToJson(extraHeaders),
+        autoResolveHosters = autoResolveHosters,
+        hwAccelEnabled = hwAccelEnabled,
+        downloadNotificationsEnabled = downloadNotificationsEnabled,
+        remoteAliasesUrl = remoteAliasesUrl,
+        mirrorRaceEnabled = mirrorRaceEnabled,
+        autoSniffOnFail = autoSniffOnFail,
+    )
+
+    private fun NetworkStreamDbConfigRecord.toConfig() = sanitizeConfig(
+        NetworkStreamEngineConfig(
+            customReferer = customReferer,
+            customUserAgent = customUserAgent,
+            customCookie = customCookie,
+            customOrigin = customOrigin,
+            customAuth = customAuth,
+            extraHeaders = parseHeadersJson(extraHeadersJson),
+            autoResolveHosters = autoResolveHosters,
+            hwAccelEnabled = hwAccelEnabled,
+            downloadNotificationsEnabled = downloadNotificationsEnabled,
+            remoteAliasesUrl = remoteAliasesUrl,
+            mirrorRaceEnabled = mirrorRaceEnabled,
+            autoSniffOnFail = autoSniffOnFail,
+        ),
+    )
+
+    suspend fun loadRoomFirst(context: Context): NetworkStreamEngineConfig {
+        val appContext = context.applicationContext
+        val roomRecord = NetworkStreamRoomBridge.getConfig(appContext)
+        if (roomRecord != null) {
+            return roomRecord.toConfig()
+        }
+        val legacy = load(appContext)
+        val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(KEY_CONFIG_MIGRATED, false) && NetworkStreamRoomBridge.isAvailable(appContext)) {
+            if (NetworkStreamRoomBridge.upsertConfig(appContext, legacy.toDbRecord())) {
+                prefs.edit().putBoolean(KEY_CONFIG_MIGRATED, true).apply()
+            }
+        }
+        return legacy
+    }
+
+    suspend fun saveRoom(context: Context, config: NetworkStreamEngineConfig): NetworkStreamEngineConfig {
+        val clean = save(context, config)
+        NetworkStreamRoomBridge.upsertConfig(context.applicationContext, clean.toDbRecord())
+        return clean
+    }
+
     fun load(context: Context): NetworkStreamEngineConfig {
         val appContext = context.applicationContext
         return synchronized(lock) {
             val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            NetworkStreamEngineConfig(
-                customReferer = sanitizeReferer(prefs.getString(KEY_REFERER, "").orEmpty()),
-                customUserAgent = sanitizeUserAgent(prefs.getString(KEY_USER_AGENT, "").orEmpty()),
-                autoResolveHosters = prefs.getBoolean(KEY_AUTO_RESOLVE, true),
-                hwAccelEnabled = prefs.getBoolean(KEY_HW_ACCEL, true),
-                downloadNotificationsEnabled = prefs.getBoolean(KEY_DOWNLOAD_NOTIFICATIONS, true),
+            sanitizeConfig(
+                NetworkStreamEngineConfig(
+                    customReferer = prefs.getString(KEY_REFERER, "").orEmpty(),
+                    customUserAgent = prefs.getString(KEY_USER_AGENT, "").orEmpty(),
+                    customCookie = prefs.getString(KEY_COOKIE, "").orEmpty(),
+                    customOrigin = prefs.getString(KEY_ORIGIN, "").orEmpty(),
+                    customAuth = prefs.getString(KEY_AUTH, "").orEmpty(),
+                    extraHeaders = parseHeadersJson(prefs.getString(KEY_EXTRA_HEADERS, null)),
+                    autoResolveHosters = prefs.getBoolean(KEY_AUTO_RESOLVE, true),
+                    hwAccelEnabled = prefs.getBoolean(KEY_HW_ACCEL, true),
+                    downloadNotificationsEnabled = prefs.getBoolean(KEY_DOWNLOAD_NOTIFICATIONS, true),
+                    remoteAliasesUrl = prefs.getString(KEY_REMOTE_ALIASES_URL, "").orEmpty(),
+                    mirrorRaceEnabled = prefs.getBoolean(KEY_MIRROR_RACE, true),
+                    autoSniffOnFail = prefs.getBoolean(KEY_AUTO_SNIFF, true),
+                ),
             )
         }
     }
 
     fun save(context: Context, config: NetworkStreamEngineConfig): NetworkStreamEngineConfig {
-        val clean = config.copy(
-            customReferer = sanitizeReferer(config.customReferer),
-            customUserAgent = sanitizeUserAgent(config.customUserAgent),
-        )
+        val clean = sanitizeConfig(config)
         val appContext = context.applicationContext
         synchronized(lock) {
             appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY_REFERER, clean.customReferer)
                 .putString(KEY_USER_AGENT, clean.customUserAgent)
+                .putString(KEY_COOKIE, clean.customCookie)
+                .putString(KEY_ORIGIN, clean.customOrigin)
+                .putString(KEY_AUTH, clean.customAuth)
+                .putString(KEY_EXTRA_HEADERS, headersToJson(clean.extraHeaders))
                 .putBoolean(KEY_AUTO_RESOLVE, clean.autoResolveHosters)
                 .putBoolean(KEY_HW_ACCEL, clean.hwAccelEnabled)
                 .putBoolean(KEY_DOWNLOAD_NOTIFICATIONS, clean.downloadNotificationsEnabled)
+                .putString(KEY_REMOTE_ALIASES_URL, clean.remoteAliasesUrl)
+                .putBoolean(KEY_MIRROR_RACE, clean.mirrorRaceEnabled)
+                .putBoolean(KEY_AUTO_SNIFF, clean.autoSniffOnFail)
                 .apply()
         }
         return clean
@@ -127,10 +299,67 @@ object NetworkStreamHistoryStore {
 
     private const val PREFS_NAME = "krypton_network_streams"
     private const val KEY_HISTORY = "recent_urls"
-    private const val MAX_ITEMS = 30
+    private const val KEY_HISTORY_MIGRATED = "history_migrated_room_v9"
+    private const val MAX_ITEMS = 100
 
     private val storeLock = Any()
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private fun NetworkStreamHistoryEntry.toDbRecord(context: Context) = NetworkStreamDbHistoryRecord(
+        canonicalUrl = canonicalUrlKey(url),
+        url = StreamHostDetector.normalizeUrl(url),
+        title = title,
+        hostLabel = hostLabel,
+        thumbnailUrl = sanitizePersistedThumbnailRef(context, thumbnailUrl),
+        lastPlayedAtMs = lastPlayedAtMs,
+        durationMs = durationMs.coerceAtLeast(0L),
+        lastPositionMs = lastPositionMs.coerceAtLeast(0L),
+        formatHint = formatHint,
+        isFavorite = isFavorite,
+        qualityLabel = qualityLabel,
+        savedHeadersJson = NetworkStreamEngineStore.headersToJson(savedHeaders),
+        savedSubtitlesJson = NetworkStreamEngineStore.stringListToJson(savedSubtitles),
+    )
+
+    private fun NetworkStreamDbHistoryRecord.toEntry(appContext: Context): NetworkStreamHistoryEntry {
+        val safeThumb = sanitizePersistedThumbnailRef(appContext, thumbnailUrl)
+            ?: NetworkStreamThumbnailCache.getCachedThumbPath(appContext, url)
+        return NetworkStreamHistoryEntry(
+            url = url,
+            title = title,
+            hostLabel = hostLabel,
+            thumbnailUrl = safeThumb,
+            lastPlayedAtMs = lastPlayedAtMs,
+            durationMs = durationMs.coerceAtLeast(0L),
+            lastPositionMs = lastPositionMs.coerceAtLeast(0L),
+            formatHint = formatHint,
+            isDownloadedInApp = NetworkStreamDownloader.hasInAppDownload(appContext, url, title),
+            isFavorite = isFavorite,
+            qualityLabel = qualityLabel,
+            savedHeaders = NetworkStreamEngineStore.parseHeadersJson(savedHeadersJson),
+            savedSubtitles = NetworkStreamEngineStore.parseStringListJson(savedSubtitlesJson),
+        )
+    }
+
+    suspend fun loadRoomFirst(context: Context): List<NetworkStreamHistoryEntry> {
+        val appContext = context.applicationContext
+        val roomRows = NetworkStreamRoomBridge.getAllHistory(appContext)
+        if (!roomRows.isNullOrEmpty()) {
+            return roomRows.map { it.toEntry(appContext) }
+        }
+        val legacy = load(appContext)
+        val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (legacy.isNotEmpty() && !prefs.getBoolean(KEY_HISTORY_MIGRATED, false) && NetworkStreamRoomBridge.isAvailable(appContext)) {
+            if (NetworkStreamRoomBridge.upsertAllHistory(appContext, legacy.map { it.toDbRecord(appContext) })) {
+                prefs.edit().putBoolean(KEY_HISTORY_MIGRATED, true).apply()
+            }
+        }
+        return legacy
+    }
+
+    suspend fun syncEntryToRoom(context: Context, entry: NetworkStreamHistoryEntry) {
+        NetworkStreamRoomBridge.upsertHistory(context.applicationContext, entry.toDbRecord(context.applicationContext))
+    }
 
     fun recordAndExtractAsync(
         context: Context,
@@ -141,12 +370,14 @@ object NetworkStreamHistoryStore {
         durationMs: Long = 0L,
         formatHint: String? = null,
         qualityLabel: String? = null,
+        savedHeaders: Map<String, String> = emptyMap(),
+        savedSubtitles: List<String> = emptyList(),
         extractDirectPlayUrl: String? = null,
         extractHeaders: Map<String, String> = emptyMap(),
     ) {
         val appContext = context.applicationContext
         ioScope.launch {
-            record(
+            val updated = record(
                 context = appContext,
                 url = url,
                 title = title,
@@ -155,7 +386,10 @@ object NetworkStreamHistoryStore {
                 durationMs = durationMs,
                 formatHint = formatHint,
                 qualityLabel = qualityLabel,
+                savedHeaders = savedHeaders,
+                savedSubtitles = savedSubtitles,
             )
+            updated.firstOrNull()?.let { syncEntryToRoom(appContext, it) }
             if (thumbnailUrl.isNullOrBlank()) {
                 NetworkStreamThumbnailCache.extractAndSaveForPlayedStream(
                     context = appContext,
@@ -198,8 +432,11 @@ object NetworkStreamHistoryStore {
                         ) ?: NetworkStreamThumbnailCache.getCachedThumbPath(appContext, url)
                         val lastPlayed = obj.optLong("lastPlayedAtMs", 0L)
                         val durationMs = obj.optLong("durationMs", 0L).coerceAtLeast(0L)
+                        val lastPositionMs = obj.optLong("lastPositionMs", 0L).coerceAtLeast(0L)
                         val isFavorite = obj.optBoolean("isFavorite", false)
                         val qualityLabel = obj.optString("qualityLabel").trim().takeIf { it.isNotBlank() }
+                        val savedHeaders = NetworkStreamEngineStore.parseHeadersJson(obj.optString("savedHeadersJson", null))
+                        val savedSubtitles = NetworkStreamEngineStore.parseStringListJson(obj.optString("savedSubtitlesJson", null))
                         add(
                             NetworkStreamHistoryEntry(
                                 url = url,
@@ -208,10 +445,13 @@ object NetworkStreamHistoryStore {
                                 thumbnailUrl = safeThumb,
                                 lastPlayedAtMs = lastPlayed,
                                 durationMs = durationMs,
+                                lastPositionMs = lastPositionMs,
                                 formatHint = formatHint,
                                 isDownloadedInApp = NetworkStreamDownloader.hasInAppDownload(appContext, url, title),
                                 isFavorite = isFavorite,
                                 qualityLabel = qualityLabel,
+                                savedHeaders = savedHeaders,
+                                savedSubtitles = savedSubtitles,
                             ),
                         )
                     } else {
@@ -253,6 +493,9 @@ object NetworkStreamHistoryStore {
         durationMs: Long = 0L,
         formatHint: String? = null,
         qualityLabel: String? = null,
+        lastPositionMs: Long = 0L,
+        savedHeaders: Map<String, String> = emptyMap(),
+        savedSubtitles: List<String> = emptyList(),
     ): List<NetworkStreamHistoryEntry> {
         val appContext = context.applicationContext
         val normalized = StreamHostDetector.normalizeUrl(url)
@@ -279,6 +522,9 @@ object NetworkStreamHistoryStore {
                 ?: safeIncomingThumb
                 ?: existing?.thumbnailUrl
             val resolvedDuration = if (durationMs > 0L) durationMs else (existing?.durationMs ?: 0L)
+            val resolvedPosition = if (lastPositionMs > 0L) lastPositionMs else (existing?.lastPositionMs ?: 0L)
+            val resolvedHeaders = if (savedHeaders.isNotEmpty()) savedHeaders else (existing?.savedHeaders ?: emptyMap())
+            val resolvedSubs = if (savedSubtitles.isNotEmpty()) savedSubtitles else (existing?.savedSubtitles ?: emptyList())
 
             val updatedEntry = NetworkStreamHistoryEntry(
                 url = normalized,
@@ -287,14 +533,18 @@ object NetworkStreamHistoryStore {
                 thumbnailUrl = resolvedThumb,
                 lastPlayedAtMs = System.currentTimeMillis(),
                 durationMs = resolvedDuration,
+                lastPositionMs = resolvedPosition,
                 formatHint = resolvedFormat,
                 isDownloadedInApp = NetworkStreamDownloader.hasInAppDownload(appContext, normalized, resolvedTitle),
                 isFavorite = existing?.isFavorite ?: false,
                 qualityLabel = resolvedQuality,
+                savedHeaders = resolvedHeaders,
+                savedSubtitles = resolvedSubs,
             )
             val updated = (listOf(updatedEntry) + current.filterNot { canonicalUrlKey(it.url) == key })
                 .take(MAX_ITEMS)
             saveLocked(appContext, updated)
+            ioScope.launch { syncEntryToRoom(appContext, updatedEntry) }
             updated
         }
     }
@@ -305,15 +555,20 @@ object NetworkStreamHistoryStore {
         return synchronized(storeLock) {
             val current = load(appContext)
             var changed = false
+            var nextFav = false
             val updated = current.map { entry ->
                 if (canonicalUrlKey(entry.url) == key) {
                     changed = true
-                    entry.copy(isFavorite = !entry.isFavorite)
+                    nextFav = !entry.isFavorite
+                    entry.copy(isFavorite = nextFav)
                 } else {
                     entry
                 }
             }
-            if (changed) saveLocked(appContext, updated)
+            if (changed) {
+                saveLocked(appContext, updated)
+                ioScope.launch { NetworkStreamRoomBridge.updateFavorite(appContext, key, nextFav) }
+            }
             updated
         }
     }
@@ -331,14 +586,15 @@ object NetworkStreamHistoryStore {
 
         return synchronized(storeLock) {
             val current = load(appContext)
-            var changed = false
+            var changedEntry: NetworkStreamHistoryEntry? = null
             val updated = current.map { entry ->
                 if (canonicalUrlKey(entry.url) == key) {
                     val nextThumb = safeThumb ?: entry.thumbnailUrl
                     val nextDuration = if (durationMs > 0L) durationMs else entry.durationMs
                     if (nextThumb != entry.thumbnailUrl || nextDuration != entry.durationMs) {
-                        changed = true
-                        entry.copy(thumbnailUrl = nextThumb, durationMs = nextDuration)
+                        val next = entry.copy(thumbnailUrl = nextThumb, durationMs = nextDuration)
+                        changedEntry = next
+                        next
                     } else {
                         entry
                     }
@@ -346,7 +602,11 @@ object NetworkStreamHistoryStore {
                     entry
                 }
             }
-            if (changed) saveLocked(appContext, updated)
+            if (changedEntry != null) {
+                saveLocked(appContext, updated)
+                val toSync = changedEntry!!
+                ioScope.launch { syncEntryToRoom(appContext, toSync) }
+            }
             updated
         }
     }
@@ -358,6 +618,7 @@ object NetworkStreamHistoryStore {
         return synchronized(storeLock) {
             val updated = load(appContext).filterNot { canonicalUrlKey(it.url) == key }
             saveLocked(appContext, updated)
+            ioScope.launch { NetworkStreamRoomBridge.deleteHistory(appContext, key) }
             updated
         }
     }
@@ -370,6 +631,7 @@ object NetworkStreamHistoryStore {
                 .edit()
                 .remove(KEY_HISTORY)
                 .apply()
+            ioScope.launch { NetworkStreamRoomBridge.clearHistory(appContext) }
         }
     }
 
@@ -388,12 +650,21 @@ object NetworkStreamHistoryStore {
                     if (entry.durationMs > 0L) {
                         put("durationMs", entry.durationMs)
                     }
+                    if (entry.lastPositionMs > 0L) {
+                        put("lastPositionMs", entry.lastPositionMs)
+                    }
                     put("formatHint", entry.formatHint)
                     if (entry.isFavorite) {
                         put("isFavorite", true)
                     }
                     if (!entry.qualityLabel.isNullOrBlank()) {
                         put("qualityLabel", entry.qualityLabel)
+                    }
+                    if (entry.savedHeaders.isNotEmpty()) {
+                        put("savedHeadersJson", NetworkStreamEngineStore.headersToJson(entry.savedHeaders))
+                    }
+                    if (entry.savedSubtitles.isNotEmpty()) {
+                        put("savedSubtitlesJson", NetworkStreamEngineStore.stringListToJson(entry.savedSubtitles))
                     }
                 },
             )

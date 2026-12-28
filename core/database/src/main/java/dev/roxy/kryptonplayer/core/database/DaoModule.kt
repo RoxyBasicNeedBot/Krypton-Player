@@ -25,4 +25,7 @@ object DaoModule {
 
     @Provides
     fun provideBookmarkDao(db: MediaDatabase): dev.roxy.kryptonplayer.core.database.dao.BookmarkDao = db.bookmarkDao()
+
+    @Provides
+    fun provideNetworkStreamDao(db: MediaDatabase): dev.roxy.kryptonplayer.core.database.dao.NetworkStreamDao = db.networkStreamDao()
 }

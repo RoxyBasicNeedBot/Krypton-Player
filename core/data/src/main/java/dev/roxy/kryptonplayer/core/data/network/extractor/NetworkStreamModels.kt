@@ -70,6 +70,9 @@ data class ResolvedStreamSource(
     val isDash: Boolean = false,
     val headers: Map<String, String> = emptyMap(),
     val isMediaVerified: Boolean = false,
+    val latencyMs: Long = -1L,
+    val contentLengthBytes: Long = -1L,
+    val isSeekable: Boolean = false,
 )
 
 data class ResolvedStreamResult(
@@ -268,6 +271,7 @@ object StreamHostDetector {
             hostMatches(host, "bilibili.com") || hostMatches(host, "b23.tv") -> StreamHostKind.BILIBILI
             hostMatches(host, "twitch.tv") -> StreamHostKind.TWITCH
             hostMatches(host, "streamable.com") -> StreamHostKind.STREAMABLE
+            DynamicHostRegistry.detectDynamicHostKind(host) != null -> DynamicHostRegistry.detectDynamicHostKind(host)!!
             scheme == "http" || scheme == "https" -> StreamHostKind.GENERIC_WEB
             else -> StreamHostKind.DIRECT
         }

@@ -29,8 +29,10 @@ import dev.roxy.kryptonplayer.core.database.dao.WatchLaterDao
         DownloadEntity::class,
         WatchLaterEntity::class,
         dev.roxy.kryptonplayer.core.database.entities.BookmarkEntity::class,
+        dev.roxy.kryptonplayer.core.database.entities.NetworkStreamHistoryEntity::class,
+        dev.roxy.kryptonplayer.core.database.entities.NetworkStreamConfigEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 abstract class MediaDatabase : RoomDatabase() {
@@ -46,6 +48,8 @@ abstract class MediaDatabase : RoomDatabase() {
     abstract fun watchLaterDao(): WatchLaterDao
 
     abstract fun bookmarkDao(): dev.roxy.kryptonplayer.core.database.dao.BookmarkDao
+
+    abstract fun networkStreamDao(): dev.roxy.kryptonplayer.core.database.dao.NetworkStreamDao
 
     companion object {
         const val DATABASE_NAME = "media_db"
@@ -267,6 +271,51 @@ abstract class MediaDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `media_state` ADD COLUMN `watch_duration_ms` INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("UPDATE `media_state` SET `watch_duration_ms` = `playback_position` WHERE `playback_position` > 0")
+            }
+        }
+
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `network_stream_history` (
+                        `canonicalUrl` TEXT NOT NULL,
+                        `url` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `hostLabel` TEXT NOT NULL,
+                        `thumbnailUrl` TEXT,
+                        `lastPlayedAtMs` INTEGER NOT NULL,
+                        `durationMs` INTEGER NOT NULL,
+                        `lastPositionMs` INTEGER NOT NULL,
+                        `formatHint` TEXT NOT NULL,
+                        `isFavorite` INTEGER NOT NULL,
+                        `qualityLabel` TEXT,
+                        `savedHeadersJson` TEXT NOT NULL,
+                        `savedSubtitlesJson` TEXT NOT NULL,
+                        PRIMARY KEY(`canonicalUrl`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `network_stream_config` (
+                        `id` INTEGER NOT NULL,
+                        `customReferer` TEXT NOT NULL,
+                        `customUserAgent` TEXT NOT NULL,
+                        `customCookie` TEXT NOT NULL,
+                        `customOrigin` TEXT NOT NULL,
+                        `customAuth` TEXT NOT NULL,
+                        `extraHeadersJson` TEXT NOT NULL,
+                        `autoResolveHosters` INTEGER NOT NULL,
+                        `hwAccelEnabled` INTEGER NOT NULL,
+                        `downloadNotificationsEnabled` INTEGER NOT NULL,
+                        `remoteAliasesUrl` TEXT NOT NULL,
+                        `mirrorRaceEnabled` INTEGER NOT NULL,
+                        `autoSniffOnFail` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
             }
         }
     }

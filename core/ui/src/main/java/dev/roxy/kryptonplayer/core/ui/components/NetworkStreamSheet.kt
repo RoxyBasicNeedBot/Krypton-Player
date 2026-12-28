@@ -102,6 +102,7 @@ import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
@@ -181,13 +182,19 @@ import coil3.request.crossfade
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackController
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackIntentExtras
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackStateSnapshot
+import dev.roxy.kryptonplayer.core.data.network.extractor.DynamicHostRegistry
+import dev.roxy.kryptonplayer.core.data.network.extractor.M3uPlaylist
+import dev.roxy.kryptonplayer.core.data.network.extractor.M3uPlaylistParser
 import dev.roxy.kryptonplayer.core.data.network.extractor.NetworkDownloadDestination
 import dev.roxy.kryptonplayer.core.data.network.extractor.NetworkDownloadItem
 import dev.roxy.kryptonplayer.core.data.network.extractor.NetworkDownloadStatus
 import dev.roxy.kryptonplayer.core.data.network.extractor.NetworkStreamDownloader
 import dev.roxy.kryptonplayer.core.data.network.extractor.NetworkStreamHostResolver
+import dev.roxy.kryptonplayer.core.data.network.extractor.OpenDirectoryListing
+import dev.roxy.kryptonplayer.core.data.network.extractor.OpenDirectoryParser
 import dev.roxy.kryptonplayer.core.data.network.extractor.ResolvedStreamResult
 import dev.roxy.kryptonplayer.core.data.network.extractor.ResolvedStreamSource
+import dev.roxy.kryptonplayer.core.data.network.extractor.SmartStreamInputParser
 import dev.roxy.kryptonplayer.core.data.network.extractor.StreamHostDetector
 import dev.roxy.kryptonplayer.core.data.network.extractor.StreamHostKind
 import dev.roxy.kryptonplayer.core.data.network.extractor.StreamSecurityGuard
@@ -558,8 +565,14 @@ fun MochyNetworkStreamSheet(
     var pendingDownload by remember { mutableStateOf<PendingDownloadTarget?>(null) }
     var menuEntry by remember { mutableStateOf<NetworkStreamHistoryEntry?>(null) }
     var showClearConfirm by remember { mutableStateOf(false) }
+    var showWebViewSniffer by remember { mutableStateOf(false) }
+    var activeM3uPlaylist by remember { mutableStateOf<M3uPlaylist?>(null) }
+    var activeOpenDir by remember { mutableStateOf<OpenDirectoryListing?>(null) }
+    var openDirHistory by remember { mutableStateOf<List<OpenDirectoryListing>>(emptyList()) }
+    var openDirLoading by remember { mutableStateOf(false) }
     var recentEntries by remember { mutableStateOf<List<NetworkStreamHistoryEntry>>(emptyList()) }
     var engineConfig by remember { mutableStateOf(NetworkStreamEngineConfig()) }
+    val aliasStatus by DynamicHostRegistry.status.collectAsState()
     val morph = remember { Animatable(0f) }
     var isClosing by remember { mutableStateOf(false) }
     val anchorRect = remember { NetworkStreamLaunchAnchor.boundsInWindow }
@@ -576,6 +589,12 @@ fun MochyNetworkStreamSheet(
     // Draft header fields inside Engine tab
     var draftReferer by rememberSaveable { mutableStateOf("") }
     var draftUserAgent by rememberSaveable { mutableStateOf("") }
+    var draftCookie by rememberSaveable { mutableStateOf("") }
+    var draftOrigin by rememberSaveable { mutableStateOf("") }
+    var draftAuth by rememberSaveable { mutableStateOf("") }
+    var draftExtraHeadersText by rememberSaveable { mutableStateOf("") }
+    var draftSubtitleUrl by rememberSaveable { mutableStateOf("") }
+    var draftAliasesUrl by rememberSaveable { mutableStateOf("") }
 
     // In-window floating toast pill
     var toastMessage by remember { mutableStateOf<String?>(null) }
@@ -605,16 +624,27 @@ fun MochyNetworkStreamSheet(
         }
         clipboardUrl = readClipboardStreamUrl(appContext)
         NetworkStreamDownloader.ensureSavedInAppLoaded(appContext)
+        DynamicHostRegistry.ensureLoaded(appContext)
         val loadedHistory = withContext(Dispatchers.IO) {
-            NetworkStreamHistoryStore.load(appContext)
+            NetworkStreamHistoryStore.loadRoomFirst(appContext)
         }
         val loadedEngine = withContext(Dispatchers.IO) {
-            NetworkStreamEngineStore.load(appContext)
+            NetworkStreamEngineStore.loadRoomFirst(appContext)
         }
         recentEntries = loadedHistory
         engineConfig = loadedEngine
         draftReferer = loadedEngine.customReferer
         draftUserAgent = loadedEngine.customUserAgent
+        draftCookie = loadedEngine.customCookie
+        draftOrigin = loadedEngine.customOrigin
+        draftAuth = loadedEngine.customAuth
+        draftExtraHeadersText = loadedEngine.extraHeaders.entries.joinToString("\n") { "${it.key}: ${it.value}" }
+        draftAliasesUrl = loadedEngine.remoteAliasesUrl
+        if (loadedEngine.remoteAliasesUrl.isNotBlank()) {
+            scope.launch {
+                DynamicHostRegistry.syncFromUrl(appContext, loadedEngine.remoteAliasesUrl, force = false)
+            }
+        }
     }
 
     // Reconcile In-App download badges & extract thumbnails as downloads finish
@@ -708,6 +738,11 @@ fun MochyNetworkStreamSheet(
         )
         val customHeaders = engineConfig.toSafeHeadersMap()
         val effectiveHeaders = if (source != null) source.headers else customHeaders
+        val manualSub = draftSubtitleUrl.trim().takeIf {
+            (it.startsWith("http://", true) || it.startsWith("https://", true)) &&
+                !StreamSecurityGuard.inspectRequestUrl(it, blockPrivateNetwork = false).isBlocked
+        }
+        val mergedSubtitles = (subtitles + listOfNotNull(manualSub)).distinct()
         NetworkStreamHistoryStore.recordAndExtractAsync(
             context = appContext,
             url = normalizedPage,
@@ -716,6 +751,8 @@ fun MochyNetworkStreamSheet(
             thumbnailUrl = safeThumb,
             formatHint = formatHint,
             qualityLabel = source?.qualityLabel,
+            savedHeaders = effectiveHeaders,
+            savedSubtitles = mergedSubtitles,
             extractDirectPlayUrl = source?.url,
             extractHeaders = effectiveHeaders,
         )
@@ -725,7 +762,7 @@ fun MochyNetworkStreamSheet(
             url = source?.url ?: normalizedPage,
             title = resolvedTitle,
             headers = effectiveHeaders,
-            subtitleUrls = subtitles,
+            subtitleUrls = mergedSubtitles,
             hwAccelEnabled = engineConfig.hwAccelEnabled,
         )
         val hasCustomExtras = payload.headers.isNotEmpty() ||
@@ -741,12 +778,44 @@ fun MochyNetworkStreamSheet(
         }
     }
 
+    fun applySmartPaste(rawInput: String): String {
+        val parsed = SmartStreamInputParser.parse(rawInput)
+        if (parsed.hasExtractedHeaders) {
+            val next = engineConfig.copy(
+                customReferer = if (parsed.referer.isNotBlank()) NetworkStreamEngineStore.sanitizeReferer(parsed.referer) else engineConfig.customReferer,
+                customUserAgent = if (parsed.userAgent.isNotBlank()) NetworkStreamEngineStore.sanitizeUserAgent(parsed.userAgent) else engineConfig.customUserAgent,
+                customCookie = if (parsed.cookie.isNotBlank()) NetworkStreamEngineStore.sanitizeHeaderValue(parsed.cookie, 4096) else engineConfig.customCookie,
+                customOrigin = if (parsed.origin.isNotBlank()) NetworkStreamEngineStore.sanitizeReferer(parsed.origin) else engineConfig.customOrigin,
+                customAuth = if (parsed.authorization.isNotBlank()) NetworkStreamEngineStore.sanitizeHeaderValue(parsed.authorization, 1024) else engineConfig.customAuth,
+                extraHeaders = if (parsed.extraHeaders.isNotEmpty()) engineConfig.extraHeaders + parsed.extraHeaders else engineConfig.extraHeaders,
+            )
+            engineConfig = next
+            draftReferer = next.customReferer
+            draftUserAgent = next.customUserAgent
+            draftCookie = next.customCookie
+            draftOrigin = next.customOrigin
+            draftAuth = next.customAuth
+            draftExtraHeadersText = next.extraHeaders.entries.joinToString("\n") { "${it.key}: ${it.value}" }
+            scope.launch {
+                withContext(Dispatchers.IO) {
+                    NetworkStreamEngineStore.saveRoom(appContext, next)
+                }
+            }
+            val label = if (parsed.detectedFormat == "curl") "cURL" else "pipe"
+            showToastPill("Parsed $label link + headers")
+        }
+        return parsed.url.ifBlank { rawInput.trim() }
+    }
+
     fun startResolve(
         rawInput: String,
         autoPlayOnSuccess: Boolean,
         downloadDestinationOnSuccess: NetworkDownloadDestination? = null,
+        overrideHeaders: Map<String, String> = emptyMap(),
+        overrideSubtitles: List<String> = emptyList(),
     ) {
-        val cleaned = normalizeStreamInput(rawInput)
+        val smartCleaned = applySmartPaste(rawInput)
+        val cleaned = normalizeStreamInput(smartCleaned)
         if (!detectNetworkStreamInfo(cleaned).isPlayable) {
             haptics.play(HapticCue.REJECT)
             showToastPill("Enter a valid stream URL")
@@ -792,20 +861,37 @@ fun MochyNetworkStreamSheet(
         }
 
         val currentEngine = engineConfig
-        val customHeaders = currentEngine.toSafeHeadersMap()
+        val customHeaders = currentEngine.toSafeHeadersMap() + overrideHeaders
 
         scope.launch {
+            // Check for multi-channel IPTV .m3u / .m3u8 playlists before single-video resolution
+            if (isHttpScheme && downloadDestinationOnSuccess == null) {
+                val lowerUrl = cleaned.lowercase(Locale.US)
+                val pathOnly = lowerUrl.substringBefore('?').substringBefore('#')
+                if (pathOnly.endsWith(".m3u") || pathOnly.endsWith(".m3u8") || "playlist" in lowerUrl) {
+                    val m3u = M3uPlaylistParser.fetchAndParse(cleaned, customHeaders)
+                    if (m3u != null && m3u.channels.size > 1) {
+                        isResolving = false
+                        statusMessage = null
+                        activeM3uPlaylist = m3u
+                        showToastPill("Loaded ${m3u.channels.size} channels")
+                        return@launch
+                    }
+                }
+            }
+
             val result = resolver.resolve(
                 rawUrl = cleaned,
                 customHeaders = customHeaders,
                 autoResolveHosters = currentEngine.autoResolveHosters,
+                enableMirrorRace = currentEngine.mirrorRaceEnabled,
             )
             val resolvedSources = result.sources
             val resolvedTitle = result.title
             val resolvedThumb = result.thumbnailUrl
             val resolvedHostKind = result.hostKind
             val resolvedDiagnostic = result.diagnosticMessage
-            val subUrls = result.subtitles.map { it.url }
+            val subUrls = (result.subtitles.map { it.url } + overrideSubtitles).distinct()
 
             isResolving = false
             resolvedResult = result
@@ -866,8 +952,25 @@ fun MochyNetworkStreamSheet(
                     }
                 }
             } else {
+                // Fallback: auto-detect Apache / nginx / Caddy `Index of /...` open directories
+                val openDir = if (isHttpScheme && downloadDestinationOnSuccess == null) {
+                    OpenDirectoryParser.fetchAndParse(cleaned, customHeaders)
+                } else {
+                    null
+                }
+                if (openDir != null) {
+                    statusMessage = null
+                    openDirHistory = emptyList()
+                    activeOpenDir = openDir
+                    showToastPill("Opened folder (${openDir.videoCount} videos)")
+                    return@launch
+                }
                 haptics.play(HapticCue.REJECT)
-                statusMessage = resolvedDiagnostic ?: "No playable stream found"
+                statusMessage = if (result.needsBrowserSniff && currentEngine.autoSniffOnFail) {
+                    (resolvedDiagnostic ?: "No direct stream found") + " — tap Sniff to capture in browser"
+                } else {
+                    resolvedDiagnostic ?: "No playable stream found"
+                }
             }
         }
     }
@@ -1133,6 +1236,8 @@ fun MochyNetworkStreamSheet(
                                         activePlayingUri = activePlayingUri,
                                         isCurrentlyPlaying = playbackSnapshot.isPlaying,
                                         profilePicUri = profilePicUri,
+                                        subtitleUrlInput = draftSubtitleUrl,
+                                        onSubtitleUrlChange = { draftSubtitleUrl = it },
                                         urlFocusRequester = urlFocusRequester,
                                         onBack = {
                                             haptics.play(HapticCue.TAP)
@@ -1165,10 +1270,9 @@ fun MochyNetworkStreamSheet(
                                         },
                                         onUseClipboardSuggestion = { detected ->
                                             haptics.play(HapticCue.TAP)
-                                            url = detected
+                                            url = applySmartPaste(detected)
                                             clipboardUrl = null
                                             clearResolutionState()
-                                            showToastPill("Stream URL pasted from clipboard")
                                         },
                                         onPasteClick = {
                                             haptics.play(HapticCue.TAP)
@@ -1176,10 +1280,13 @@ fun MochyNetworkStreamSheet(
                                             if (pasted.isNullOrBlank()) {
                                                 showToastPill("Clipboard is empty")
                                             } else {
-                                                url = pasted
+                                                val cleanPasted = applySmartPaste(pasted)
+                                                url = cleanPasted
                                                 clipboardUrl = null
                                                 clearResolutionState()
-                                                showToastPill("Stream URL pasted from clipboard")
+                                                if (cleanPasted == pasted.trim()) {
+                                                    showToastPill("Stream URL pasted from clipboard")
+                                                }
                                             }
                                         },
                                         onHeroPlayClick = {
@@ -1206,6 +1313,10 @@ fun MochyNetworkStreamSheet(
                                         },
                                         onPlayInput = { startResolve(url, autoPlayOnSuccess = true) },
                                         onRetryResolve = { startResolve(url, autoPlayOnSuccess = false) },
+                                        onOpenSniffer = {
+                                            haptics.play(HapticCue.SHEET_OPEN)
+                                            showWebViewSniffer = true
+                                        },
                                         onQueueInput = { queueUrlToRecent(url) },
                                         onDownloadInput = {
                                             val cleaned = normalizeStreamInput(url)
@@ -1237,7 +1348,12 @@ fun MochyNetworkStreamSheet(
                                         },
                                         onPlayRecent = { entry ->
                                             url = entry.url
-                                            startResolve(entry.url, autoPlayOnSuccess = true)
+                                            startResolve(
+                                                rawInput = entry.url,
+                                                autoPlayOnSuccess = true,
+                                                overrideHeaders = entry.savedHeaders,
+                                                overrideSubtitles = entry.savedSubtitles,
+                                            )
                                         },
                                         onOpenRecentMenu = { entry ->
                                             haptics.play(HapticCue.SHEET_OPEN)
@@ -1398,6 +1514,12 @@ fun MochyNetworkStreamSheet(
                                         bottomPadding = bottomContentPadding,
                                         refererInput = draftReferer,
                                         userAgentInput = draftUserAgent,
+                                        cookieInput = draftCookie,
+                                        originInput = draftOrigin,
+                                        authInput = draftAuth,
+                                        extraHeadersInput = draftExtraHeadersText,
+                                        aliasesUrlInput = draftAliasesUrl,
+                                        aliasStatus = aliasStatus,
                                         engineConfig = engineConfig,
                                         onBack = {
                                             haptics.play(HapticCue.TICK)
@@ -1405,6 +1527,11 @@ fun MochyNetworkStreamSheet(
                                         },
                                         onRefererChange = { draftReferer = it },
                                         onUserAgentChange = { draftUserAgent = it },
+                                        onCookieChange = { draftCookie = it },
+                                        onOriginChange = { draftOrigin = it },
+                                        onAuthChange = { draftAuth = it },
+                                        onExtraHeadersChange = { draftExtraHeadersText = it },
+                                        onAliasesUrlChange = { draftAliasesUrl = it },
                                         onApplyHeaders = {
                                             val rawRef = draftReferer.trim()
                                             val cleanRef = NetworkStreamEngineStore.sanitizeReferer(rawRef)
@@ -1413,30 +1540,66 @@ fun MochyNetworkStreamSheet(
                                                 showToastPill("Referer must be a safe http:// or https:// URL")
                                                 return@StreamEngineHeadersTab
                                             }
+                                            val rawOrigin = draftOrigin.trim()
+                                            val cleanOrigin = NetworkStreamEngineStore.sanitizeReferer(rawOrigin)
+                                            if (rawOrigin.isNotEmpty() && cleanOrigin.isEmpty()) {
+                                                haptics.play(HapticCue.REJECT)
+                                                showToastPill("Origin must be a safe http:// or https:// URL")
+                                                return@StreamEngineHeadersTab
+                                            }
+                                            val parsedExtras = buildMap<String, String> {
+                                                draftExtraHeadersText.lineSequence().forEach { line ->
+                                                    val colon = line.indexOf(':')
+                                                    if (colon > 0) {
+                                                        val k = NetworkStreamEngineStore.sanitizeHeaderKey(line.substring(0, colon))
+                                                        val v = NetworkStreamEngineStore.sanitizeHeaderValue(line.substring(colon + 1), 1024)
+                                                        if (k.isNotEmpty() && v.isNotEmpty()) put(k, v)
+                                                    }
+                                                }
+                                            }
                                             val next = engineConfig.copy(
                                                 customReferer = cleanRef,
                                                 customUserAgent = NetworkStreamEngineStore.sanitizeUserAgent(draftUserAgent),
+                                                customCookie = NetworkStreamEngineStore.sanitizeHeaderValue(draftCookie, 4096),
+                                                customOrigin = cleanOrigin,
+                                                customAuth = NetworkStreamEngineStore.sanitizeHeaderValue(draftAuth, 1024),
+                                                extraHeaders = parsedExtras,
                                             )
                                             engineConfig = next
                                             draftReferer = next.customReferer
                                             draftUserAgent = next.customUserAgent
+                                            draftCookie = next.customCookie
+                                            draftOrigin = next.customOrigin
+                                            draftAuth = next.customAuth
+                                            draftExtraHeadersText = next.extraHeaders.entries.joinToString("\n") { "${it.key}: ${it.value}" }
                                             haptics.play(HapticCue.CONFIRM)
                                             scope.launch {
                                                 withContext(Dispatchers.IO) {
-                                                    NetworkStreamEngineStore.save(appContext, next)
+                                                    NetworkStreamEngineStore.saveRoom(appContext, next)
                                                 }
                                             }
-                                            showToastPill("Request headers applied")
+                                            showToastPill("Request headers saved to Room DB")
                                         },
                                         onResetHeaders = {
-                                            val next = engineConfig.copy(customReferer = "", customUserAgent = "")
+                                            val next = engineConfig.copy(
+                                                customReferer = "",
+                                                customUserAgent = "",
+                                                customCookie = "",
+                                                customOrigin = "",
+                                                customAuth = "",
+                                                extraHeaders = emptyMap(),
+                                            )
                                             engineConfig = next
                                             draftReferer = ""
                                             draftUserAgent = ""
+                                            draftCookie = ""
+                                            draftOrigin = ""
+                                            draftAuth = ""
+                                            draftExtraHeadersText = ""
                                             haptics.play(HapticCue.TAP)
                                             scope.launch {
                                                 withContext(Dispatchers.IO) {
-                                                    NetworkStreamEngineStore.save(appContext, next)
+                                                    NetworkStreamEngineStore.saveRoom(appContext, next)
                                                 }
                                             }
                                             showToastPill("Headers reset to defaults")
@@ -1447,7 +1610,7 @@ fun MochyNetworkStreamSheet(
                                             engineConfig = next
                                             scope.launch {
                                                 withContext(Dispatchers.IO) {
-                                                    NetworkStreamEngineStore.save(appContext, next)
+                                                    NetworkStreamEngineStore.saveRoom(appContext, next)
                                                 }
                                             }
                                         },
@@ -1457,15 +1620,69 @@ fun MochyNetworkStreamSheet(
                                             engineConfig = next
                                             scope.launch {
                                                 withContext(Dispatchers.IO) {
-                                                    NetworkStreamEngineStore.save(appContext, next)
+                                                    NetworkStreamEngineStore.saveRoom(appContext, next)
                                                 }
                                             }
+                                        },
+                                        onToggleMirrorRace = { enabled ->
+                                            haptics.play(if (enabled) HapticCue.TOGGLE_ON else HapticCue.TOGGLE_OFF)
+                                            val next = engineConfig.copy(mirrorRaceEnabled = enabled)
+                                            engineConfig = next
+                                            scope.launch {
+                                                withContext(Dispatchers.IO) {
+                                                    NetworkStreamEngineStore.saveRoom(appContext, next)
+                                                }
+                                            }
+                                        },
+                                        onToggleAutoSniff = { enabled ->
+                                            haptics.play(if (enabled) HapticCue.TOGGLE_ON else HapticCue.TOGGLE_OFF)
+                                            val next = engineConfig.copy(autoSniffOnFail = enabled)
+                                            engineConfig = next
+                                            scope.launch {
+                                                withContext(Dispatchers.IO) {
+                                                    NetworkStreamEngineStore.saveRoom(appContext, next)
+                                                }
+                                            }
+                                        },
+                                        onSyncAliases = {
+                                            val feed = draftAliasesUrl.trim()
+                                            val next = engineConfig.copy(remoteAliasesUrl = feed)
+                                            engineConfig = next
+                                            haptics.play(HapticCue.TAP)
+                                            scope.launch {
+                                                withContext(Dispatchers.IO) {
+                                                    NetworkStreamEngineStore.saveRoom(appContext, next)
+                                                }
+                                                val result = DynamicHostRegistry.syncFromUrl(appContext, feed, force = true)
+                                                showToastPill(
+                                                    result.lastError
+                                                        ?: "Synced ${result.aliasCount} host aliases",
+                                                )
+                                            }
+                                        },
+                                        onClearAliases = {
+                                            DynamicHostRegistry.clearAliases(appContext)
+                                            val next = engineConfig.copy(remoteAliasesUrl = "")
+                                            engineConfig = next
+                                            draftAliasesUrl = ""
+                                            haptics.play(HapticCue.TAP)
+                                            scope.launch {
+                                                withContext(Dispatchers.IO) {
+                                                    NetworkStreamEngineStore.saveRoom(appContext, next)
+                                                }
+                                            }
+                                            showToastPill("Dynamic host aliases cleared")
                                         },
                                         onToggleDownloadNotifications = { enabled ->
                                             haptics.play(if (enabled) HapticCue.TOGGLE_ON else HapticCue.TOGGLE_OFF)
                                             val next = engineConfig.copy(downloadNotificationsEnabled = enabled)
                                             engineConfig = next
                                             NetworkStreamDownloader.setNotificationsEnabled(appContext, enabled)
+                                            scope.launch {
+                                                withContext(Dispatchers.IO) {
+                                                    NetworkStreamEngineStore.saveRoom(appContext, next)
+                                                }
+                                            }
                                             showToastPill(
                                                 if (enabled) "Download notifications enabled"
                                                 else "Download notifications disabled",
@@ -1668,6 +1885,139 @@ fun MochyNetworkStreamSheet(
                 )
             }
         }
+    }
+
+    // M3U / IPTV Playlist Channel Browser
+    activeM3uPlaylist?.let { playlist ->
+        M3uPlaylistBrowserDialog(
+            playlist = playlist,
+            onDismiss = { activeM3uPlaylist = null },
+            onPlayChannel = { ch ->
+                activeM3uPlaylist = null
+                haptics.play(HapticCue.PLAY)
+                dispatchPlayback(
+                    rawPageUrl = ch.url,
+                    hostKind = StreamHostDetector.detectHostKind(ch.url),
+                    source = ResolvedStreamSource(
+                        url = ch.url,
+                        label = ch.name,
+                        qualityLabel = ch.group,
+                        isHls = ".m3u8" in ch.url.lowercase(Locale.US),
+                        headers = engineConfig.toSafeHeadersMap() + ch.headers,
+                    ),
+                    resolvedTitle = ch.name,
+                    resolvedThumbUrl = ch.logoUrl,
+                    subtitles = emptyList(),
+                )
+            },
+            onDownloadChannel = { ch ->
+                activeM3uPlaylist = null
+                openDownloadDialog(
+                    pageUrl = ch.url,
+                    source = ResolvedStreamSource(
+                        url = ch.url,
+                        label = ch.name,
+                        isHls = ".m3u8" in ch.url.lowercase(Locale.US),
+                        headers = engineConfig.toSafeHeadersMap() + ch.headers,
+                    ),
+                    title = ch.name,
+                )
+            },
+        )
+    }
+
+    // Open-Directory (`Index of /...`) Folder & Episode Browser
+    activeOpenDir?.let { listing ->
+        OpenDirectoryBrowserDialog(
+            listing = listing,
+            canNavigateUp = openDirHistory.isNotEmpty(),
+            isLoading = openDirLoading,
+            onNavigateUp = {
+                val prev = openDirHistory.lastOrNull()
+                if (prev != null) {
+                    openDirHistory = openDirHistory.dropLast(1)
+                    activeOpenDir = prev
+                }
+            },
+            onOpenFolder = { folder ->
+                openDirLoading = true
+                scope.launch {
+                    val sub = OpenDirectoryParser.fetchAndParse(folder.url, engineConfig.toSafeHeadersMap())
+                    openDirLoading = false
+                    if (sub != null) {
+                        openDirHistory = openDirHistory + listing
+                        activeOpenDir = sub
+                    } else {
+                        showToastPill("Could not read folder listing")
+                    }
+                }
+            },
+            onPlayFile = { fileEntry ->
+                activeOpenDir = null
+                openDirHistory = emptyList()
+                haptics.play(HapticCue.PLAY)
+                dispatchPlayback(
+                    rawPageUrl = fileEntry.url,
+                    hostKind = StreamHostKind.DIRECT,
+                    source = ResolvedStreamSource(
+                        url = fileEntry.url,
+                        label = fileEntry.name,
+                        qualityLabel = fileEntry.sizeHint.ifBlank { "Direct" },
+                        headers = engineConfig.toSafeHeadersMap(),
+                    ),
+                    resolvedTitle = fileEntry.name,
+                    resolvedThumbUrl = null,
+                    subtitles = fileEntry.matchingSubtitles,
+                )
+            },
+            onDownloadFile = { fileEntry ->
+                activeOpenDir = null
+                openDirHistory = emptyList()
+                openDownloadDialog(
+                    pageUrl = fileEntry.url,
+                    source = ResolvedStreamSource(
+                        url = fileEntry.url,
+                        label = fileEntry.name,
+                        headers = engineConfig.toSafeHeadersMap(),
+                    ),
+                    title = fileEntry.name,
+                )
+            },
+            onDismiss = {
+                activeOpenDir = null
+                openDirHistory = emptyList()
+            },
+        )
+    }
+
+    // 1DM-style visible in-app WebView Media Sniffer
+    if (showWebViewSniffer) {
+        WebViewMediaSnifferDialog(
+            initialUrl = normalizeStreamInput(url).ifBlank { "https://example.com" },
+            customUserAgent = engineConfig.customUserAgent,
+            onDismiss = { showWebViewSniffer = false },
+            onPlayCaptured = { item, subs ->
+                showWebViewSniffer = false
+                url = item.pageUrl
+                haptics.play(HapticCue.PLAY)
+                dispatchPlayback(
+                    rawPageUrl = item.pageUrl,
+                    hostKind = StreamHostDetector.detectHostKind(item.pageUrl),
+                    source = item.toResolvedSource(),
+                    resolvedTitle = item.pageTitle.takeIf { it.isNotBlank() },
+                    resolvedThumbUrl = null,
+                    subtitles = subs,
+                )
+            },
+            onDownloadCaptured = { item ->
+                showWebViewSniffer = false
+                openDownloadDialog(
+                    pageUrl = item.pageUrl,
+                    source = item.toResolvedSource(),
+                    title = item.pageTitle.takeIf { it.isNotBlank() },
+                )
+            },
+        )
     }
 
     // 2-Option Download Destination Dialog (In-App vs Local Storage)
@@ -1889,6 +2239,8 @@ private fun StreamHomeTab(
     activePlayingUri: String?,
     isCurrentlyPlaying: Boolean,
     profilePicUri: String?,
+    subtitleUrlInput: String = "",
+    onSubtitleUrlChange: (String) -> Unit = {},
     urlFocusRequester: FocusRequester,
     onBack: () -> Unit,
     onProfileClick: () -> Unit,
@@ -1902,6 +2254,7 @@ private fun StreamHomeTab(
     onHeroFavoriteClick: () -> Unit,
     onPlayInput: () -> Unit,
     onRetryResolve: () -> Unit,
+    onOpenSniffer: () -> Unit,
     onQueueInput: () -> Unit,
     onDownloadInput: () -> Unit,
     onPlayResolvedSource: (ResolvedStreamResult, ResolvedStreamSource) -> Unit,
@@ -1920,6 +2273,7 @@ private fun StreamHomeTab(
     val recentPagerFling = rememberSnapFlingBehavior(recentPagerState, SnapPosition.Start)
     val recentColumns = remember(recentEntries) { recentEntries.chunked(3) }
     var showAllSupported by rememberSaveable { mutableStateOf(false) }
+    var showSubtitleField by rememberSaveable { mutableStateOf(subtitleUrlInput.isNotBlank()) }
 
     LazyColumn(
         modifier = Modifier
@@ -2432,6 +2786,70 @@ private fun StreamHomeTab(
                                     }
                                 }
 
+                                // Optional external subtitle URL attachment (collapsed until tapped)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = if (subtitleUrlInput.isNotBlank()) "Subtitle attached" else "+ Sub (.srt/.vtt)",
+                                        fontFamily = JioHotstarFontFamily,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (subtitleUrlInput.isNotBlank()) NS_ACCENT else NS_TEXT_MUTED,
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.06f))
+                                            .clickable { showSubtitleField = !showSubtitleField }
+                                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                                    )
+                                    if (subtitleUrlInput.isNotBlank()) {
+                                        Text(
+                                            text = "Clear",
+                                            fontFamily = JioHotstarFontFamily,
+                                            fontSize = 11.sp,
+                                            color = NS_TEXT_DIM,
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .clickable { onSubtitleUrlChange("") }
+                                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                                        )
+                                    }
+                                }
+                                AnimatedVisibility(visible = showSubtitleField) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(NS_INPUT_BG)
+                                            .border(0.5.dp, NS_BORDER, RoundedCornerShape(12.dp))
+                                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    ) {
+                                        if (subtitleUrlInput.isEmpty()) {
+                                            Text(
+                                                text = "https://example.com/subtitles.srt",
+                                                fontFamily = FontFamily.Monospace,
+                                                fontSize = 11.5.sp,
+                                                color = NS_PLACEHOLDER,
+                                            )
+                                        }
+                                        BasicTextField(
+                                            value = subtitleUrlInput,
+                                            onValueChange = onSubtitleUrlChange,
+                                            singleLine = true,
+                                            textStyle = TextStyle(
+                                                fontFamily = FontFamily.Monospace,
+                                                fontSize = 11.5.sp,
+                                                color = Color.White,
+                                            ),
+                                            cursorBrush = SolidColor(NS_ACCENT),
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
+                                }
+
                                 // 3-control Action Row: Play / Download / + Queue
                                 val actionEnabled = descriptor.isPlayable && !isResolving
                                 Row(
@@ -2546,6 +2964,28 @@ private fun StreamHomeTab(
                                             contentDescription = "Add URL to recent played",
                                             tint = if (descriptor.isPlayable) NS_ACCENT_INK else NS_ACCENT_INK.copy(alpha = 0.6f),
                                             modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+
+                                    Box(
+                                        modifier = Modifier
+                                            .size(42.dp)
+                                            .clip(CircleShape)
+                                            .background(NS_SECONDARY_BTN)
+                                            .border(0.5.dp, NS_BORDER_STRONG, CircleShape)
+                                            .bouncyPress(0.94f)
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = remember { RoundedHighlight(21.dp) },
+                                                onClick = onOpenSniffer,
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Radar,
+                                            contentDescription = "Sniff stream in browser",
+                                            tint = NS_ACCENT,
+                                            modifier = Modifier.size(19.dp),
                                         )
                                     }
                                 }
@@ -2733,21 +3173,38 @@ private fun StreamHomeTab(
                                 modifier = Modifier.weight(1f),
                             )
                             if (descriptor.isPlayable && !resolving && !isBlocked) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(NS_SECONDARY_BTN)
-                                        .border(0.5.dp, NS_BORDER_STRONG, CircleShape)
-                                        .clickable(onClick = onRetryResolve)
-                                        .padding(horizontal = 12.dp, vertical = 5.dp),
-                                ) {
-                                    Text(
-                                        text = "Retry",
-                                        fontFamily = JioHotstarFontFamily,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = NS_TEXT_PRIMARY,
-                                    )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(NS_ACCENT)
+                                            .clickable(onClick = onOpenSniffer)
+                                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                                    ) {
+                                        Text(
+                                            text = "Sniff",
+                                            fontFamily = JioHotstarFontFamily,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = NS_ACCENT_INK,
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(NS_SECONDARY_BTN)
+                                            .border(0.5.dp, NS_BORDER_STRONG, CircleShape)
+                                            .clickable(onClick = onRetryResolve)
+                                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                                    ) {
+                                        Text(
+                                            text = "Retry",
+                                            fontFamily = JioHotstarFontFamily,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = NS_TEXT_PRIMARY,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -2871,6 +3328,21 @@ private fun StreamHomeTab(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
+                                        val telemetry = buildList {
+                                            if (src.latencyMs >= 0L) add("${src.latencyMs}ms")
+                                            if (src.isSeekable) add("Seekable")
+                                            if (src.contentLengthBytes > 0L) add(NetworkStreamDownloader.formatFileSize(src.contentLengthBytes))
+                                        }.joinToString(" · ")
+                                        if (telemetry.isNotEmpty()) {
+                                            Text(
+                                                text = telemetry,
+                                                fontFamily = JioHotstarFontFamily,
+                                                fontSize = 10.sp,
+                                                color = NS_ACCENT,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
                                     }
                                     IconButton(
                                         onClick = { onDownloadResolvedSource(resolvedItem, src) },
@@ -3908,18 +4380,43 @@ private fun StreamEngineHeadersTab(
     bottomPadding: Dp,
     refererInput: String,
     userAgentInput: String,
+    cookieInput: String,
+    originInput: String,
+    authInput: String,
+    extraHeadersInput: String,
+    aliasesUrlInput: String,
+    aliasStatus: dev.roxy.kryptonplayer.core.data.network.extractor.DynamicHostRegistryStatus,
     engineConfig: NetworkStreamEngineConfig,
     onBack: () -> Unit,
     onRefererChange: (String) -> Unit,
     onUserAgentChange: (String) -> Unit,
+    onCookieChange: (String) -> Unit,
+    onOriginChange: (String) -> Unit,
+    onAuthChange: (String) -> Unit,
+    onExtraHeadersChange: (String) -> Unit,
+    onAliasesUrlChange: (String) -> Unit,
     onApplyHeaders: () -> Unit,
     onResetHeaders: () -> Unit,
     onToggleAutoResolve: (Boolean) -> Unit,
     onToggleHwAccel: (Boolean) -> Unit,
+    onToggleMirrorRace: (Boolean) -> Unit,
+    onToggleAutoSniff: (Boolean) -> Unit,
+    onSyncAliases: () -> Unit,
+    onClearAliases: () -> Unit,
     onToggleDownloadNotifications: (Boolean) -> Unit = {},
 ) {
     var showAdvancedHeaders by rememberSaveable {
-        mutableStateOf(engineConfig.hasCustomHeaders || refererInput.isNotBlank() || userAgentInput.isNotBlank())
+        mutableStateOf(
+            engineConfig.hasCustomHeaders ||
+                refererInput.isNotBlank() ||
+                userAgentInput.isNotBlank() ||
+                cookieInput.isNotBlank() ||
+                originInput.isNotBlank() ||
+                authInput.isNotBlank(),
+        )
+    }
+    var showDynamicAliases by rememberSaveable {
+        mutableStateOf(aliasesUrlInput.isNotBlank() || aliasStatus.aliasCount > 0)
     }
 
     LazyColumn(
@@ -3977,6 +4474,165 @@ private fun StreamEngineHeadersTab(
                         checked = engineConfig.hwAccelEnabled,
                         onCheckedChange = onToggleHwAccel,
                     )
+                    HorizontalDivider(thickness = 0.5.dp, color = NS_DIVIDER)
+                    EngineToggleRow(
+                        title = "Parallel mirror racing",
+                        subtitle = "Probes multiple mirrors simultaneously to rank the fastest, seekable, highest-quality stream first.",
+                        checked = engineConfig.mirrorRaceEnabled,
+                        onCheckedChange = onToggleMirrorRace,
+                    )
+                    HorizontalDivider(thickness = 0.5.dp, color = NS_DIVIDER)
+                    EngineToggleRow(
+                        title = "Browser sniffer fallback",
+                        subtitle = "Suggests the built-in 1DM-style browser sniffer when direct extraction cannot find a playable stream.",
+                        checked = engineConfig.autoSniffOnFail,
+                        onCheckedChange = onToggleAutoSniff,
+                    )
+                }
+            }
+        }
+
+        // CloudStream-style dynamic host-domain alias feed
+        item(key = "eng_dynamic_aliases_card") {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = NS_SURFACE_ALT,
+                border = BorderStroke(0.5.dp, NS_BORDER_STRONG),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateContentSize(animationSpec = tween(220)),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { showDynamicAliases = !showDynamicAliases }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = "Dynamic host aliases",
+                                fontFamily = JioHotstarFontFamily,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                            )
+                            Text(
+                                text = if (aliasStatus.aliasCount > 0) {
+                                    "${aliasStatus.aliasCount} aliases · ${aliasStatus.blockedHostCount} blocked"
+                                } else {
+                                    "Update rotated FileMoon/VOE/StreamWish domains from an HTTPS JSON feed"
+                                },
+                                fontFamily = JioHotstarFontFamily,
+                                fontSize = 11.5.sp,
+                                color = Color(0xFF959A91),
+                            )
+                        }
+                        Icon(
+                            imageVector = if (showDynamicAliases) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.72f),
+                        )
+                    }
+
+                    AnimatedVisibility(visible = showDynamicAliases) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(NS_INPUT_BG)
+                                    .border(0.5.dp, NS_BORDER, RoundedCornerShape(13.dp))
+                                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                            ) {
+                                if (aliasesUrlInput.isEmpty()) {
+                                    Text(
+                                        text = "https://your-host/aliases.json",
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 12.sp,
+                                        color = NS_PLACEHOLDER,
+                                    )
+                                }
+                                BasicTextField(
+                                    value = aliasesUrlInput,
+                                    onValueChange = onAliasesUrlChange,
+                                    singleLine = true,
+                                    textStyle = TextStyle(
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 12.sp,
+                                        color = Color.White,
+                                    ),
+                                    cursorBrush = SolidColor(NS_ACCENT),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                            aliasStatus.lastError?.takeIf { it.isNotBlank() }?.let { err ->
+                                Text(
+                                    text = err,
+                                    fontFamily = JioHotstarFontFamily,
+                                    fontSize = 11.5.sp,
+                                    color = NS_DANGER,
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(40.dp)
+                                        .clip(CircleShape)
+                                        .background(NS_ACCENT)
+                                        .clickable(enabled = !aliasStatus.isSyncing, onClick = onSyncAliases),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = if (aliasStatus.isSyncing) "Syncing…" else "Sync Now",
+                                        fontFamily = JioHotstarFontFamily,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = NS_ACCENT_INK,
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .height(40.dp)
+                                        .clip(CircleShape)
+                                        .background(NS_SECONDARY_BTN)
+                                        .border(0.5.dp, NS_BORDER, CircleShape)
+                                        .clickable(onClick = onClearAliases)
+                                        .padding(horizontal = 16.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = "Clear",
+                                        fontFamily = JioHotstarFontFamily,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = NS_TEXT_PRIMARY,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -4051,7 +4707,14 @@ private fun StreamEngineHeadersTab(
                                     fontWeight = FontWeight.SemiBold,
                                     color = Color(0xFFCFD4CB),
                                 )
-                                if (engineConfig.hasCustomHeaders || refererInput.isNotBlank() || userAgentInput.isNotBlank()) {
+                                if (engineConfig.hasCustomHeaders ||
+                                    refererInput.isNotBlank() ||
+                                    userAgentInput.isNotBlank() ||
+                                    cookieInput.isNotBlank() ||
+                                    originInput.isNotBlank() ||
+                                    authInput.isNotBlank() ||
+                                    extraHeadersInput.isNotBlank()
+                                ) {
                                     Text(
                                         text = "Reset",
                                         fontFamily = JioHotstarFontFamily,
@@ -4129,6 +4792,182 @@ private fun StreamEngineHeadersTab(
                                     textStyle = TextStyle(
                                         fontFamily = FontFamily.Monospace,
                                         fontSize = 12.sp,
+                                        color = Color.White,
+                                    ),
+                                    cursorBrush = SolidColor(NS_ACCENT),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+
+                            LazyRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                items(SmartStreamInputParser.USER_AGENT_PRESETS, key = { it.label }) { preset ->
+                                    val active = userAgentInput.trim() == preset.value
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(if (active) NS_ACCENT else NS_SECONDARY_BTN)
+                                            .border(0.5.dp, if (active) NS_ACCENT else NS_BORDER, CircleShape)
+                                            .clickable { onUserAgentChange(preset.value) }
+                                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                                    ) {
+                                        Text(
+                                            text = preset.label,
+                                            fontFamily = JioHotstarFontFamily,
+                                            fontSize = 11.sp,
+                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (active) NS_ACCENT_INK else NS_TEXT_PRIMARY,
+                                        )
+                                    }
+                                }
+                            }
+
+                            Text(
+                                text = "Origin URL",
+                                fontFamily = JioHotstarFontFamily,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFFCFD4CB),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(NS_INPUT_BG)
+                                    .border(0.5.dp, NS_BORDER, RoundedCornerShape(13.dp))
+                                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                            ) {
+                                if (originInput.isEmpty()) {
+                                    Text(
+                                        text = "https://example.com",
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 12.sp,
+                                        color = NS_PLACEHOLDER,
+                                    )
+                                }
+                                BasicTextField(
+                                    value = originInput,
+                                    onValueChange = onOriginChange,
+                                    singleLine = true,
+                                    textStyle = TextStyle(
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 12.sp,
+                                        color = Color.White,
+                                    ),
+                                    cursorBrush = SolidColor(NS_ACCENT),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+
+                            Text(
+                                text = "Cookie header",
+                                fontFamily = JioHotstarFontFamily,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFFCFD4CB),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(NS_INPUT_BG)
+                                    .border(0.5.dp, NS_BORDER, RoundedCornerShape(13.dp))
+                                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                            ) {
+                                if (cookieInput.isEmpty()) {
+                                    Text(
+                                        text = "session=...; token=...",
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 12.sp,
+                                        color = NS_PLACEHOLDER,
+                                    )
+                                }
+                                BasicTextField(
+                                    value = cookieInput,
+                                    onValueChange = onCookieChange,
+                                    minLines = 1,
+                                    maxLines = 3,
+                                    textStyle = TextStyle(
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 12.sp,
+                                        color = Color.White,
+                                    ),
+                                    cursorBrush = SolidColor(NS_ACCENT),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+
+                            Text(
+                                text = "Authorization header",
+                                fontFamily = JioHotstarFontFamily,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFFCFD4CB),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(NS_INPUT_BG)
+                                    .border(0.5.dp, NS_BORDER, RoundedCornerShape(13.dp))
+                                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                            ) {
+                                if (authInput.isEmpty()) {
+                                    Text(
+                                        text = "Bearer ...",
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 12.sp,
+                                        color = NS_PLACEHOLDER,
+                                    )
+                                }
+                                BasicTextField(
+                                    value = authInput,
+                                    onValueChange = onAuthChange,
+                                    singleLine = true,
+                                    textStyle = TextStyle(
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 12.sp,
+                                        color = Color.White,
+                                    ),
+                                    cursorBrush = SolidColor(NS_ACCENT),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+
+                            Text(
+                                text = "Extra headers (Key: Value per line)",
+                                fontFamily = JioHotstarFontFamily,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFFCFD4CB),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(NS_INPUT_BG)
+                                    .border(0.5.dp, NS_BORDER, RoundedCornerShape(13.dp))
+                                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                            ) {
+                                if (extraHeadersInput.isEmpty()) {
+                                    Text(
+                                        text = "X-Custom-Token: value\nAccept-Language: en-US",
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 11.5.sp,
+                                        color = NS_PLACEHOLDER,
+                                    )
+                                }
+                                BasicTextField(
+                                    value = extraHeadersInput,
+                                    onValueChange = onExtraHeadersChange,
+                                    minLines = 2,
+                                    maxLines = 4,
+                                    textStyle = TextStyle(
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 11.5.sp,
                                         color = Color.White,
                                     ),
                                     cursorBrush = SolidColor(NS_ACCENT),
