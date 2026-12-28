@@ -7,6 +7,7 @@ import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.SurfaceHolder
 import android.view.ViewGroup
+import dev.roxy.kryptonplayer.core.data.reporting.MediaDiagnosticsTracker
 import dev.roxy.kryptonplayer.core.model.Font
 import dev.roxy.kryptonplayer.core.model.PlayerPreferences
 import dev.roxy.kryptonplayer.feature.player.R
@@ -287,6 +288,10 @@ class MPVView(
                 PlaybackSession.setOptionString("audio-channels", "stereo")
                 PlaybackSession.setOptionString("audio-buffer", "0.25")
             }
+            MediaDiagnosticsTracker.recordEvent(
+                "MPV_INIT_PROFILE: api=${Build.VERSION.SDK_INT}, unisoc=${VideoCodecSupportInspector.isLegacyUnisocDevice()}, " +
+                    "lowEnd=$isLowEndDevice, safeGles=$useSafeLegacyGles, hwdec=${VideoCodecSupportInspector.resolveHwdecOption(preferences.decoderPriority)}",
+            )
 
             if (preferences.preferredAudioLanguage.isNotBlank()) {
                 PlaybackSession.setOptionString("alang", preferences.preferredAudioLanguage)

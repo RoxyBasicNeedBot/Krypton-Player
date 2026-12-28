@@ -65,37 +65,6 @@ fun percentage(
     range: ClosedRange<Int>,
 ): Float = if (range.endInclusive == range.start) 0f else ((value - range.start - 0f) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
 
-private val LiquidGlassPillShape = RoundedCornerShape(28.dp)
-private val LiquidGlassTrackShape = RoundedCornerShape(20.dp)
-private val LiquidGlassPillFill = Brush.verticalGradient(
-    colors = listOf(
-        Color(0x8C1E222B),
-        Color(0x6B0D0F14),
-        Color(0x7A090B0E),
-    ),
-)
-private val LiquidGlassPillBorder = Brush.verticalGradient(
-    colors = listOf(
-        Color.White.copy(alpha = 0.44f),
-        Color.White.copy(alpha = 0.12f),
-        Color.White.copy(alpha = 0.24f),
-    ),
-)
-private val LiquidGlassTrackBorder = Brush.verticalGradient(
-    colors = listOf(
-        Color.White.copy(alpha = 0.22f),
-        Color.White.copy(alpha = 0.06f),
-        Color.White.copy(alpha = 0.18f),
-    ),
-)
-private val LiquidGlassTrackBg = Color(0x7507090D)
-private val LiquidGlassFillRim = Brush.verticalGradient(
-    colors = listOf(
-        Color.White.copy(alpha = 0.48f),
-        Color.White.copy(alpha = 0.08f),
-    ),
-)
-
 @Composable
 fun VerticalSlider(
     value: Float,
@@ -106,25 +75,17 @@ fun VerticalSlider(
     colorStart: Color = MpvrxPrimaryContainer,
     colorEnd: Color = MpvrxPrimary,
     overflowColor: Color = MpvrxBoostError,
-    glassStyle: Boolean = true,
 ) {
     val coercedValue = value.coerceIn(range)
     val gradientBrush = remember(colorStart, colorEnd) { Brush.verticalGradient(listOf(colorStart, colorEnd)) }
-    val trackShape = if (glassStyle) LiquidGlassTrackShape else RoundedCornerShape(20.dp)
     Box(
         modifier =
         modifier
             .height(130.dp)
             .width(36.dp)
-            .clip(trackShape)
-            .background(if (glassStyle) LiquidGlassTrackBg else Color(0xD90A0A0D))
-            .then(
-                if (glassStyle) {
-                    Modifier.border(0.9.dp, LiquidGlassTrackBorder, trackShape)
-                } else {
-                    Modifier.border(0.9.dp, Color.White.copy(alpha = 0.14f), trackShape)
-                },
-            ),
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color(0xD90A0A0D))
+            .border(0.9.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp)),
         contentAlignment = Alignment.BottomCenter,
     ) {
         val targetHeight by animateFloatAsState(
@@ -136,11 +97,8 @@ fun VerticalSlider(
             Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(targetHeight)
-                .clip(trackShape)
-                .background(gradientBrush)
-                .then(
-                    if (glassStyle) Modifier.border(0.75.dp, LiquidGlassFillRim, trackShape) else Modifier,
-                ),
+                .clip(RoundedCornerShape(20.dp))
+                .background(gradientBrush),
         )
         if (overflowRange != null && overflowValue != null) {
             val overflowHeight by animateFloatAsState(
@@ -151,11 +109,8 @@ fun VerticalSlider(
                 Modifier
                     .fillMaxWidth()
                     .fillMaxHeight(overflowHeight)
-                    .clip(trackShape)
-                    .background(overflowColor)
-                    .then(
-                        if (glassStyle) Modifier.border(0.75.dp, LiquidGlassFillRim, trackShape) else Modifier,
-                    ),
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(overflowColor),
             )
         }
     }
@@ -171,25 +126,17 @@ fun VerticalSlider(
     colorStart: Color = MpvrxPrimaryContainer,
     colorEnd: Color = MpvrxPrimary,
     overflowColor: Color = MpvrxBoostError,
-    glassStyle: Boolean = true,
 ) {
     val coercedValue = value.coerceIn(range)
     val gradientBrush = remember(colorStart, colorEnd) { Brush.verticalGradient(listOf(colorStart, colorEnd)) }
-    val trackShape = if (glassStyle) LiquidGlassTrackShape else RoundedCornerShape(20.dp)
     Box(
         modifier =
         modifier
             .height(130.dp)
             .width(36.dp)
-            .clip(trackShape)
-            .background(if (glassStyle) LiquidGlassTrackBg else Color(0xD90A0A0D))
-            .then(
-                if (glassStyle) {
-                    Modifier.border(0.9.dp, LiquidGlassTrackBorder, trackShape)
-                } else {
-                    Modifier.border(0.9.dp, Color.White.copy(alpha = 0.14f), trackShape)
-                },
-            ),
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color(0xD90A0A0D))
+            .border(0.9.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp)),
         contentAlignment = Alignment.BottomCenter,
     ) {
         val targetHeight by animateFloatAsState(
@@ -201,11 +148,8 @@ fun VerticalSlider(
             Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(targetHeight)
-                .clip(trackShape)
-                .background(gradientBrush)
-                .then(
-                    if (glassStyle) Modifier.border(0.75.dp, LiquidGlassFillRim, trackShape) else Modifier,
-                ),
+                .clip(RoundedCornerShape(20.dp))
+                .background(gradientBrush),
         )
         if (overflowRange != null && overflowValue != null) {
             val overflowHeight by animateFloatAsState(
@@ -216,11 +160,8 @@ fun VerticalSlider(
                 Modifier
                     .fillMaxWidth()
                     .fillMaxHeight(overflowHeight)
-                    .clip(trackShape)
-                    .background(overflowColor)
-                    .then(
-                        if (glassStyle) Modifier.border(0.75.dp, LiquidGlassFillRim, trackShape) else Modifier,
-                    ),
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(overflowColor),
             )
         }
     }
@@ -241,16 +182,13 @@ fun BrightnessSlider(
     val percentInt = (coercedBrightness * 100).toInt()
     val percentText = remember(percentInt) { "$percentInt%" }
     Surface(
-        modifier = modifier
-            .border(1.dp, LiquidGlassPillBorder, LiquidGlassPillShape),
-        shape = LiquidGlassPillShape,
-        color = Color.Transparent,
+        modifier = modifier,
+        shape = RoundedCornerShape(28.dp),
+        color = Color.Black.copy(alpha = 0.5f),
         contentColor = Color.White,
     ) {
         Column(
-            modifier = Modifier
-                .background(LiquidGlassPillFill, LiquidGlassPillShape)
-                .padding(horizontal = 14.dp, vertical = 20.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -338,7 +276,6 @@ fun VolumeSlider(
                 colorStart = colorStart,
                 colorEnd = colorEnd,
                 overflowColor = overflowColor,
-                glassStyle = false,
             )
             if (customIcon != null) {
                 Icon(

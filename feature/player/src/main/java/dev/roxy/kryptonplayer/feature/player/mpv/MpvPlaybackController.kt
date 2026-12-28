@@ -1423,14 +1423,12 @@ class MpvPlaybackController @Inject constructor(
     private fun applyAspectOverride(normalized: String) {
         if (normalized == "auto" || normalized == "-1" || normalized == "no" || normalized == "default") {
             PlaybackSession.setPropertyString("video-aspect-override", "no")
-            PlaybackSession.setPropertyString("video-aspect-mode", "container")
         } else {
             val ratio = resolveAspectOverrideDouble(normalized)
             if (ratio > 0.0) {
                 PlaybackSession.setPropertyDouble("video-aspect-override", ratio)
             } else {
                 PlaybackSession.setPropertyString("video-aspect-override", "no")
-                PlaybackSession.setPropertyString("video-aspect-mode", "container")
             }
         }
     }

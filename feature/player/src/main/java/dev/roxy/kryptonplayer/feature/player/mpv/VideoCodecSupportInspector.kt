@@ -35,8 +35,8 @@ object VideoCodecSupportInspector {
 
     fun resolveHwdecOption(priority: DecoderPriority): String = when (priority) {
         DecoderPriority.PREFER_APP -> "no"
-        DecoderPriority.DEVICE_ONLY -> "mediacodec,mediacodec-copy"
-        DecoderPriority.PREFER_DEVICE -> "mediacodec,mediacodec-copy,no"
+        DecoderPriority.DEVICE_ONLY -> if (isLegacyUnisocDevice()) "mediacodec-copy" else "mediacodec,mediacodec-copy"
+        DecoderPriority.PREFER_DEVICE -> if (isLegacyUnisocDevice()) "mediacodec-copy,no" else "mediacodec,mediacodec-copy,no"
     }
 
     fun resolveSupportedHwdecCodecs(priority: DecoderPriority): String {

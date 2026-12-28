@@ -310,9 +310,9 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
         ensureVideoTrackSelectedLocked()
 
         val activeLoaded = loadedGeneration > 0L && loadedGeneration == _state.value.generation
-        val voConfigured = runCatching { MPVLib.getPropertyBoolean("vo-configured") }.getOrNull()
-        val videoWidth = runCatching { MPVLib.getPropertyInt("video-params/w") }.getOrNull() ?: 0
-        val vidInt = runCatching { MPVLib.getPropertyInt("vid") }.getOrNull()
+        val voConfigured = if (activeLoaded) runCatching { MPVLib.getPropertyBoolean("vo-configured") }.getOrNull() else null
+        val videoWidth = if (activeLoaded) runCatching { MPVLib.getPropertyInt("video-params/w") }.getOrNull() ?: 0 else 0
+        val vidInt = runCatching { MPVLib.getPropertyString("vid") }.getOrNull()?.trim()?.toIntOrNull()
         if (activeLoaded && !wasAlreadyAttached && vidInt != null && vidInt > 0 && (voConfigured != true || videoWidth <= 0)) {
             // Re-kick video track selection when surface attaches after FILE_LOADED under vo=null
             runCatching {
@@ -852,12 +852,12 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
     private fun ensureVideoTrackSelectedLocked() {
         if (!nativeCoreReady) return
         val vidStr = runCatching { MPVLib.getPropertyString("vid") }.getOrNull()?.trim()
-        val vidInt = runCatching { MPVLib.getPropertyInt("vid") }.getOrNull()
+        val vidInt = vidStr?.toIntOrNull()
+        val isAuto = vidStr.equals("auto", ignoreCase = true)
         val isDisabled = vidStr.isNullOrBlank() ||
             vidStr.equals("no", ignoreCase = true) ||
             vidStr.equals("false", ignoreCase = true) ||
-            vidInt == null ||
-            vidInt <= 0
+            (!isAuto && (vidInt == null || vidInt <= 0))
         if (isDisabled) {
             runCatching { MPVLib.setPropertyString("vid", "auto") }
         }
