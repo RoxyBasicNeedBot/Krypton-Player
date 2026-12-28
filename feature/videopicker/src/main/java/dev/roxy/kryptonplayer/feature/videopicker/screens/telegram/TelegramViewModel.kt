@@ -1226,36 +1226,101 @@ class TelegramViewModel @Inject constructor(
         }
     }
 
-    fun createSyncRoom(fileId: String, onResult: (String?, String?) -> Unit) {
-        val token = preferencesRepository.playerPreferences.value.telegramToken
-        if (token.isEmpty()) {
-            onResult(null, "Not logged in")
+    fun createSyncRoom(
+        video: Video,
+        hostControlOnly: Boolean = false,
+        onResult: (roomId: String?, clientId: String?, error: String?) -> Unit,
+    ) {
+        if (!dev.roxy.kryptonplayer.core.common.AppSecurityManager.watchPartyEnabled) {
+            onResult(null, null, "Watch Party is temporarily paused.")
             return
         }
+        val prefs = preferencesRepository.playerPreferences.value
+        val hostClientId = if (prefs.telegramUserId != 0L) {
+            "tg_${prefs.telegramUserId}"
+        } else {
+            "guest_${java.util.UUID.randomUUID().toString().replace("-", "").take(12)}"
+        }
+        val hostUsername = prefs.telegramFirstName
+            .ifBlank { prefs.telegramUsername }
+            .ifBlank { "Host" }
+            .take(48)
+
+        val parsed = runCatching { android.net.Uri.parse(video.uriString) }.getOrNull()
+        val rawScheme = parsed?.scheme?.lowercase().orEmpty()
+        val isTdlib = rawScheme == "tdlib" || video.uriString.contains("/api/stream/")
+        val isHttp = rawScheme == "http" || rawScheme == "https"
+        val sourceType = when {
+            isTdlib -> "tdlib"
+            isHttp -> "direct_url"
+            else -> "local_match"
+        }
+        val extractedFileId = when {
+            rawScheme == "tdlib" -> parsed?.getQueryParameter("fileId").orEmpty()
+            video.uriString.contains("/api/stream/") -> video.uriString
+                .substringAfter("/api/stream/")
+                .substringBefore("?")
+                .substringBefore("/")
+            !video.externalId.isNullOrBlank() -> video.externalId.orEmpty()
+            else -> video.uriString.substringAfterLast("/").substringBefore("?")
+        }
+        val chatId = if (rawScheme == "tdlib") parsed?.getQueryParameter("chatId")?.toLongOrNull() else null
+        val messageId = if (rawScheme == "tdlib") parsed?.getQueryParameter("messageId")?.toLongOrNull() else null
+        val fileSize = video.size.takeIf { it > 0L }
+            ?: parsed?.getQueryParameter("size")?.toLongOrNull()?.takeIf { it > 0L }
+            ?: 0L
+
+        val request = dev.roxy.kryptonplayer.core.data.network.models.CreateSyncRoomRequest(
+            fileId = extractedFileId.ifBlank { video.nameWithExtension },
+            videoName = video.nameWithExtension,
+            sourceType = sourceType,
+            streamUrl = if (sourceType == "direct_url") video.uriString else null,
+            chatId = chatId,
+            messageId = messageId,
+            fileSize = fileSize,
+            hostUsername = hostUsername,
+            hostClientId = hostClientId,
+            hostControlOnly = hostControlOnly,
+        )
+
         viewModelScope.launch {
-            val response = watchPartyRepository.createSyncRoom(token, fileId)
-            if (response != null) {
-                onResult(response.roomId, null)
-            } else {
-                onResult(null, "Failed to create watch party")
-            }
+            watchPartyRepository.createSyncRoom(request)
+                .onSuccess { response ->
+                    onResult(response.roomId, hostClientId, null)
+                }
+                .onFailure { err ->
+                    onResult(null, null, err.message ?: "Failed to create Watch Party")
+                }
         }
     }
 
     fun joinSyncRoom(roomId: String, onResult: (String?, String?, String?) -> Unit) {
-        val token = preferencesRepository.playerPreferences.value.telegramToken
-        if (token.isEmpty()) {
-            onResult(null, null, "Not logged in")
+        if (!dev.roxy.kryptonplayer.core.common.AppSecurityManager.watchPartyEnabled) {
+            onResult(null, null, "Watch Party is temporarily paused.")
+            return
+        }
+        val sanitizedRoomId = roomId.trim().uppercase()
+        if (!Regex("^ROXY-[0-9A-F]{4}$").matches(sanitizedRoomId)) {
+            onResult(null, null, "Invalid Room Code format. Must be ROXY-XXXX.")
             return
         }
         viewModelScope.launch {
-            val response = watchPartyRepository.joinSyncRoom(roomId, token)
-            if (response != null) {
-                val fullUrl = dev.roxy.kryptonplayer.core.data.network.NetworkConfig.streamUrl(response.fileId)
-                onResult(fullUrl, response.videoName ?: "Watch Party Video", null)
-            } else {
-                onResult(null, null, "Room not found or is full")
-            }
+            watchPartyRepository.joinSyncRoom(sanitizedRoomId)
+                .onSuccess { response ->
+                    val playbackUri = response.toPlaybackUri()
+                    if (playbackUri.isNullOrBlank()) {
+                        onResult(
+                            null,
+                            response.videoName,
+                            "This room uses a local video (${response.videoName ?: "unknown"}). Open that file on your device to join.",
+                        )
+                    } else {
+                        onResult(playbackUri, response.videoName ?: "Watch Party Video", null)
+                    }
+                }
+                .onFailure { err ->
+                    onResult(null, null, err.message ?: "Room not found or is full")
+                }
         }
     }
 

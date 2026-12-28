@@ -89,9 +89,11 @@ fun NavGraphBuilder.mediaNavGraph(
                     data = uri
                     putExtra("title", title)
                     putExtra("is_telegram_cloud", true)
-                    if (roomId != null && token != null) {
+                    if (roomId != null) {
                         putExtra("watch_party_room_id", roomId)
-                        putExtra("watch_party_token", token)
+                        if (!token.isNullOrBlank()) {
+                            putExtra("watch_party_token", token)
+                        }
                     }
                 }
                 context.startActivity(intent)

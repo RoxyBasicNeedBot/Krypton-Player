@@ -166,6 +166,7 @@ fun TelegramRoute(
 
     var showCreatedDialog by remember { mutableStateOf(false) }
     var createdRoomCode by remember { mutableStateOf<String?>(null) }
+    var createdClientId by remember { mutableStateOf<String?>(null) }
     var createdVideo by remember { mutableStateOf<Video?>(null) }
     var activeVideoOptions by remember { mutableStateOf<Video?>(null) }
     val channels by viewModel.filteredChannels.collectAsState()
@@ -313,10 +314,10 @@ fun TelegramRoute(
                     icon = Icons.Rounded.LiveTv,
                     onClick = {
                         activeVideoOptions = null
-                        val fileId = video.uriString.substringAfterLast("/")
-                        viewModel.createSyncRoom(fileId) { roomId, err ->
+                        viewModel.createSyncRoom(video) { roomId, clientId, err ->
                             if (roomId != null) {
                                 createdRoomCode = roomId
+                                createdClientId = clientId
                                 createdVideo = video
                                 showCreatedDialog = true
                             } else {
@@ -477,8 +478,8 @@ fun TelegramRoute(
                                 onPlayVideo(
                                     Uri.parse(streamUrl),
                                     videoName ?: "Watch Party",
-                                    joinRoomCode,
-                                    playerPreferences.telegramToken
+                                    joinRoomCode.trim().uppercase(),
+                                    null
                                 )
                             }
                         }
@@ -605,7 +606,7 @@ fun TelegramRoute(
                     }
 
                     Text(
-                        text = "Share the room code or invite link. Friends can join using the link or by entering the code.",
+                        text = "Share the room code or invite link. Video streams directly on each device (0 server bandwidth). Shared channel videos, direct links, and matching local files work best.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
@@ -620,7 +621,7 @@ fun TelegramRoute(
                             Uri.parse(createdVideo!!.uriString),
                             createdVideo!!.nameWithExtension,
                             createdRoomCode,
-                            playerPreferences.telegramToken
+                            createdClientId
                         )
                     }
                 ) {

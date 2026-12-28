@@ -1,17 +1,24 @@
 package dev.roxy.kryptonplayer.core.data.network
 
+import android.net.Uri
 import android.util.Log
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import dev.roxy.kryptonplayer.core.data.network.models.SyncEvent
 import dev.roxy.kryptonplayer.core.data.network.models.SyncMember
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -21,17 +28,48 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * Zero-cost Cloudflare Durable Objects WebSocket client for Krypton Watch Party.
+ *
+ * Cost & privacy guarantees:
+ * - Derives `wss://` dynamically from [NetworkConfig.WATCH_PARTY_WS_URL] (no hardcoded Render dyno).
+ * - Reuses the injected shared [OkHttpClient] connection/thread pools.
+ * - Sends plain `"ping"` text frames answered by Cloudflare's `setWebSocketAutoResponse("ping", "pong")`
+ *   so hibernated rooms stay asleep and incur zero compute duration when idle.
+ * - Never puts raw Telegram tokens in the WebSocket URL or logcat.
+ */
 @Singleton
-class SyncWebSocketClient @Inject constructor() {
+class SyncWebSocketClient @Inject constructor(
+    private val sharedOkHttpClient: OkHttpClient,
+) {
 
     companion object {
         private const val TAG = "SyncWebSocket"
-        private const val BASE_WS_URL = "wss://your-backup.onrender.com"
+        private const val KEEPALIVE_INTERVAL_MS = 30_000L
+        private const val MAX_RECONNECT_ATTEMPTS = 3
+        private const val INITIAL_RECONNECT_DELAY_MS = 2_000L
     }
 
     private val gson = Gson()
+    private val wsScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val wsClient: OkHttpClient by lazy {
+        sharedOkHttpClient.newBuilder()
+            .pingInterval(0, TimeUnit.SECONDS) // Use text "ping" for Cloudflare auto-response hibernation
+            .readTimeout(0, TimeUnit.MILLISECONDS)
+            .build()
+    }
+
+    @Volatile
     private var webSocket: WebSocket? = null
-    private var okHttpClient: OkHttpClient? = null
+    private var keepaliveJob: Job? = null
+    private var reconnectJob: Job? = null
+
+    @Volatile
+    private var intentionalClose = false
+    private var reconnectAttempts = 0
+    private var activeRoomId: String? = null
+    private var activeUsername: String = "Guest"
+    private var activeClientId: String = ""
 
     private val _syncEvents = MutableSharedFlow<SyncEvent>(extraBufferCapacity = 64)
     val syncEvents: SharedFlow<SyncEvent> = _syncEvents.asSharedFlow()
@@ -39,139 +77,267 @@ class SyncWebSocketClient @Inject constructor() {
     private val _isConnected = MutableStateFlow(false)
     val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
 
-    fun connect(roomId: String, token: String) {
-        disconnect() // Ensure clean state
+    fun connect(roomId: String, username: String, clientId: String) {
+        val cleanRoom = roomId.trim().uppercase()
+        val cleanUser = username.trim().ifBlank { "Guest" }.take(48)
+        val cleanClientId = clientId.trim().ifBlank { "anon" }.take(64)
 
-        okHttpClient = OkHttpClient.Builder()
-            .pingInterval(30, TimeUnit.SECONDS)
+        disconnectInternal(resetTarget = true)
+        intentionalClose = false
+        reconnectAttempts = 0
+        activeRoomId = cleanRoom
+        activeUsername = cleanUser
+        activeClientId = cleanClientId
+
+        openSocket(cleanRoom, cleanUser, cleanClientId)
+    }
+
+    private fun openSocket(roomId: String, username: String, clientId: String) {
+        val wsBase = NetworkConfig.WATCH_PARTY_WS_URL
+        val url = Uri.parse("$wsBase/ws/sync/$roomId").buildUpon()
+            .appendQueryParameter("username", username)
+            .appendQueryParameter("client_id", clientId)
             .build()
+            .toString()
 
-        val url = "$BASE_WS_URL/ws/sync/$roomId?token=$token"
-        Log.d(TAG, "Connecting to: $url")
+        Log.d(TAG, "Connecting to room $roomId at $wsBase")
 
         val request = Request.Builder()
             .url(url)
             .build()
 
-        webSocket = okHttpClient?.newWebSocket(request, object : WebSocketListener() {
+        webSocket = wsClient.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 Log.d(TAG, "WebSocket connected to room $roomId")
                 _isConnected.value = true
+                reconnectAttempts = 0
+                sendJson(
+                    mapOf(
+                        "type" to "hello",
+                        "username" to username,
+                        "client_id" to clientId,
+                        "client_sent_at" to System.currentTimeMillis(),
+                    ),
+                )
+                sendClockPing()
+                startKeepalive(webSocket)
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
-                Log.d(TAG, "Received: $text")
+                if (text == "pong") return
                 try {
                     val json = JsonParser.parseString(text).asJsonObject
                     val event = parseEvent(json)
                     if (event != null) {
+                        if (event is SyncEvent.RoomClosed) {
+                            intentionalClose = true
+                        }
                         _syncEvents.tryEmit(event)
                     }
                 } catch (e: Exception) {
-                    Log.e(TAG, "Error parsing message: $text", e)
+                    Log.w(TAG, "Error parsing WS message: ${e.message}")
                 }
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                Log.d(TAG, "WebSocket closing: $code $reason")
                 _isConnected.value = false
+                stopKeepalive()
                 webSocket.close(1000, null)
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                Log.d(TAG, "WebSocket closed: $code $reason")
                 _isConnected.value = false
-                _syncEvents.tryEmit(SyncEvent.Disconnected)
+                stopKeepalive()
+                if (!intentionalClose) {
+                    scheduleReconnect()
+                } else {
+                    _syncEvents.tryEmit(SyncEvent.Disconnected)
+                }
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                Log.e(TAG, "WebSocket failure", t)
+                Log.w(TAG, "WebSocket failure for room $roomId: ${t.message}")
                 _isConnected.value = false
-                _syncEvents.tryEmit(SyncEvent.Disconnected)
+                stopKeepalive()
+                if (!intentionalClose && response?.code != 404 && response?.code != 409) {
+                    scheduleReconnect()
+                } else {
+                    _syncEvents.tryEmit(SyncEvent.Disconnected)
+                }
             }
         })
     }
 
+    private fun startKeepalive(socket: WebSocket) {
+        stopKeepalive()
+        keepaliveJob = wsScope.launch {
+            while (_isConnected.value && webSocket === socket) {
+                delay(KEEPALIVE_INTERVAL_MS)
+                // Plain text "ping" hits Cloudflare Durable Object auto-response without waking it.
+                if (_isConnected.value && webSocket === socket) {
+                    runCatching { socket.send("ping") }
+                }
+            }
+        }
+    }
+
+    private fun stopKeepalive() {
+        keepaliveJob?.cancel()
+        keepaliveJob = null
+    }
+
+    private fun scheduleReconnect() {
+        val roomId = activeRoomId ?: return
+        if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
+            _syncEvents.tryEmit(SyncEvent.Disconnected)
+            return
+        }
+        val attempt = ++reconnectAttempts
+        val delayMs = INITIAL_RECONNECT_DELAY_MS * (1L shl (attempt - 1))
+        reconnectJob?.cancel()
+        reconnectJob = wsScope.launch {
+            delay(delayMs)
+            if (!intentionalClose && activeRoomId == roomId) {
+                Log.d(TAG, "Reconnecting to room $roomId (attempt $attempt/$MAX_RECONNECT_ATTEMPTS)")
+                openSocket(roomId, activeUsername, activeClientId)
+            }
+        }
+    }
+
+    private fun parseMembers(json: JsonObject): List<SyncMember> {
+        return json.getAsJsonArray("members")?.mapNotNull { elem ->
+            runCatching {
+                val m = elem.asJsonObject
+                SyncMember(
+                    userId = m.get("user_id")?.asInt ?: 0,
+                    username = m.get("username")?.asString ?: "Guest",
+                    isHost = m.get("is_host")?.asBoolean ?: false,
+                )
+            }.getOrNull()
+        } ?: emptyList()
+    }
+
     private fun parseEvent(json: JsonObject): SyncEvent? {
         val serverTime = json.get("server_time")?.asLong ?: 0L
+        val clientSentAt = json.get("client_sent_at")?.asLong ?: 0L
         return when (json.get("type")?.asString) {
             "room_info" -> SyncEvent.RoomInfo(
                 roomId = json.get("room_id")?.asString ?: "",
                 fileId = json.get("file_id")?.asString ?: "",
                 hostUsername = json.get("host_username")?.asString ?: "",
-                members = json.getAsJsonArray("members")?.map {
-                    val m = it.asJsonObject
-                    SyncMember(m.get("user_id")?.asInt ?: 0, m.get("username")?.asString ?: "")
-                } ?: emptyList(),
-                memberCount = json.get("member_count")?.asInt ?: 0
+                members = parseMembers(json),
+                memberCount = json.get("member_count")?.asInt ?: 0,
+                hostControlOnly = json.get("host_control_only")?.asBoolean ?: false,
+                sourceType = json.get("source_type")?.asString ?: "tdlib",
+                lastPositionMs = json.get("last_position_ms")?.asLong ?: 0L,
+                lastState = json.get("last_state")?.asString ?: "pause",
+                lastStateServerTime = json.get("last_state_server_time")?.asLong ?: 0L,
+                serverTime = serverTime,
             )
             "play" -> SyncEvent.Play(
-                positionMs = json.get("position_ms")?.asLong ?: 0,
+                positionMs = json.get("position_ms")?.asLong ?: 0L,
                 fromUser = json.get("from_user")?.asString ?: "",
-                serverTime = serverTime
+                serverTime = serverTime,
+                clientSentAt = clientSentAt,
             )
             "pause" -> SyncEvent.Pause(
-                positionMs = json.get("position_ms")?.asLong ?: 0,
+                positionMs = json.get("position_ms")?.asLong ?: 0L,
                 fromUser = json.get("from_user")?.asString ?: "",
-                serverTime = serverTime
+                serverTime = serverTime,
+                clientSentAt = clientSentAt,
             )
             "seek" -> SyncEvent.Seek(
-                positionMs = json.get("position_ms")?.asLong ?: 0,
+                positionMs = json.get("position_ms")?.asLong ?: 0L,
                 fromUser = json.get("from_user")?.asString ?: "",
-                serverTime = serverTime
+                serverTime = serverTime,
+                clientSentAt = clientSentAt,
+            )
+            "sync_position" -> SyncEvent.SyncPosition(
+                positionMs = json.get("position_ms")?.asLong ?: 0L,
+                isPlaying = json.get("is_playing")?.asBoolean ?: true,
+                fromUser = json.get("from_user")?.asString ?: "",
+                serverTime = serverTime,
+                clientSentAt = clientSentAt,
+            )
+            "pong_clock" -> SyncEvent.PongClock(
+                clientSentAt = clientSentAt,
+                serverTime = serverTime,
             )
             "user_joined" -> SyncEvent.UserJoined(
                 username = json.get("username")?.asString ?: "",
-                memberCount = json.get("member_count")?.asInt ?: 0
+                memberCount = json.get("member_count")?.asInt ?: 0,
+                members = parseMembers(json),
             )
             "user_left" -> SyncEvent.UserLeft(
                 username = json.get("username")?.asString ?: "",
-                memberCount = json.get("member_count")?.asInt ?: 0
+                memberCount = json.get("member_count")?.asInt ?: 0,
+                members = parseMembers(json),
             )
             "chat" -> SyncEvent.Chat(
                 message = json.get("message")?.asString ?: "",
                 fromUser = json.get("from_user")?.asString ?: "",
-                timestamp = json.get("timestamp")?.asString ?: ""
+                timestamp = json.get("timestamp")?.asString ?: "",
             )
             "error" -> SyncEvent.Error(
-                message = json.get("message")?.asString ?: "Unknown error"
+                message = json.get("message")?.asString ?: "Unknown error",
             )
             "room_closed" -> SyncEvent.RoomClosed
             else -> null
         }
     }
 
+    fun sendClockPing() {
+        sendJson(mapOf("type" to "ping_clock", "client_sent_at" to System.currentTimeMillis()))
+    }
+
     fun sendPlay(positionMs: Long) {
-        sendJson(mapOf("type" to "play", "position_ms" to positionMs))
+        sendJson(mapOf("type" to "play", "position_ms" to positionMs, "client_sent_at" to System.currentTimeMillis()))
     }
 
     fun sendPause(positionMs: Long) {
-        sendJson(mapOf("type" to "pause", "position_ms" to positionMs))
+        sendJson(mapOf("type" to "pause", "position_ms" to positionMs, "client_sent_at" to System.currentTimeMillis()))
     }
 
     fun sendSeek(positionMs: Long) {
-        sendJson(mapOf("type" to "seek", "position_ms" to positionMs))
+        sendJson(mapOf("type" to "seek", "position_ms" to positionMs, "client_sent_at" to System.currentTimeMillis()))
     }
 
     fun sendChat(message: String) {
-        sendJson(mapOf("type" to "chat", "message" to message))
+        sendJson(mapOf("type" to "chat", "message" to message.take(240)))
     }
 
-    fun sendSyncPosition(positionMs: Long) {
-        sendJson(mapOf("type" to "sync_position", "position_ms" to positionMs))
+    fun sendSyncPosition(positionMs: Long, isPlaying: Boolean) {
+        sendJson(
+            mapOf(
+                "type" to "sync_position",
+                "position_ms" to positionMs,
+                "is_playing" to isPlaying,
+                "client_sent_at" to System.currentTimeMillis(),
+            ),
+        )
     }
 
     private fun sendJson(data: Map<String, Any>) {
+        val socket = webSocket ?: return
         val json = gson.toJson(data)
-        Log.d(TAG, "Sending: $json")
-        webSocket?.send(json)
+        runCatching { socket.send(json) }
     }
 
     fun disconnect() {
+        disconnectInternal(resetTarget = true)
+    }
+
+    private fun disconnectInternal(resetTarget: Boolean) {
+        intentionalClose = true
+        stopKeepalive()
+        reconnectJob?.cancel()
+        reconnectJob = null
+        if (resetTarget) {
+            activeRoomId = null
+            reconnectAttempts = 0
+        }
         _isConnected.value = false
         webSocket?.close(1000, "User disconnected")
         webSocket = null
-        okHttpClient?.dispatcher?.executorService?.shutdown()
-        okHttpClient = null
     }
 }

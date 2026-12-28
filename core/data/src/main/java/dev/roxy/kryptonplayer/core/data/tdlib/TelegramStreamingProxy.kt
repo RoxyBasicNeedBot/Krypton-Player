@@ -320,7 +320,18 @@ class TelegramStreamingProxy @Inject constructor(
                 addHeader("Accept-Ranges", "bytes")
                 addHeader("Connection", "close")
             }
+        } catch (e: TdlibStreamClosedException) {
+            Log.d(TAG, "Proxy stream closed/cancelled while prebuffering for ${entry.originalUri}: ${e.message}")
+            emptyResponse(Response.Status.INTERNAL_ERROR, "text/plain", 0L).apply {
+                addHeader("Connection", "close")
+            }
         } catch (e: Throwable) {
+            if (!entriesByToken.containsKey(token)) {
+                Log.d(TAG, "Proxy stream cancelled after unregister for ${entry.originalUri}: ${e.message}")
+                return emptyResponse(Response.Status.INTERNAL_ERROR, "text/plain", 0L).apply {
+                    addHeader("Connection", "close")
+                }
+            }
             if (!tdlibManager.isReady() || e is TdlibDownloadException) {
                 entry.cachedProbe = null
             }

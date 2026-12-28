@@ -39,6 +39,9 @@ object AppSecurityManager {
     @Volatile
     var currentUsbPolicy: UsbDebugPolicy = UsbDebugPolicy.STRICT
 
+    @Volatile
+    var watchPartyEnabled: Boolean = true
+
     fun isDebuggable(context: Context): Boolean {
         return (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
     }

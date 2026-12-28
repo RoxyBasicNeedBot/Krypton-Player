@@ -56,6 +56,14 @@ android {
         }
         buildConfigField("String", "ARCH_API_URL", "\"$archApiUrl\"")
 
+        val rawWatchPartyUrl = getSecret("WATCH_PARTY_URL", "")
+        val watchPartyUrl = if (rawWatchPartyUrl.contains("onrender.com") || rawWatchPartyUrl.contains("streamlit.app")) {
+            ""
+        } else {
+            rawWatchPartyUrl
+        }
+        buildConfigField("String", "WATCH_PARTY_URL", "\"$watchPartyUrl\"")
+
         val archClientKey = getSecret("ARCH_CLIENT_KEY", "")
         buildConfigField("String", "ARCH_CLIENT_KEY", "\"$archClientKey\"")
 

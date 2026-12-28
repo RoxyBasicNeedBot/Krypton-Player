@@ -276,6 +276,7 @@ jobs:
           APP_VERSION_CODE: ${{ steps.app_version.outputs.version_code }}
           ARCH_API_URL: ${{ secrets.ARCH_API_URL }}
           ARCH_CLIENT_KEY: ${{ secrets.ARCH_CLIENT_KEY }}
+          WATCH_PARTY_URL: ${{ secrets.WATCH_PARTY_URL }}
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           FANART_API_KEY: ${{ secrets.FANART_API_KEY }}
           OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}

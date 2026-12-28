@@ -30,6 +30,10 @@ class TdlibDownloadException(
     message: String = "[TDLib MTProto] DownloadFile failed ($errorCode): $errorMessage",
 ) : IOException(message)
 
+class TdlibStreamClosedException(
+    message: String = "[TDLib MTProto] Stream closed while prebuffering",
+) : IOException(message)
+
 class TdlibRandomAccessStream(
     private val tdlibManager: TdlibManager,
     private val tdlibFileId: Int,
@@ -580,7 +584,7 @@ class TdlibRandomAccessStream(
     @Throws(IOException::class)
     fun open(offset: Long = 0L, length: Long = LENGTH_UNSET): Long {
         if (closed.get()) {
-            throw IOException("[TDLib MTProto] Stream already closed")
+            throw TdlibStreamClosedException("[TDLib MTProto] Stream already closed")
         }
         if (offset < 0L) {
             throw IOException("[TDLib MTProto] Invalid negative offset: $offset")
@@ -720,7 +724,7 @@ class TdlibRandomAccessStream(
             }
 
             if (closed.get()) {
-                throw IOException("[TDLib MTProto] Stream closed while prebuffering")
+                throw TdlibStreamClosedException("[TDLib MTProto] Stream closed while prebuffering")
             }
 
             Log.d(

@@ -46,8 +46,15 @@ object NetworkModule {
                 } catch (_: Exception) {
                     "your-worker.domain.workers.dev"
                 }
+                val watchPartyHost = try {
+                    java.net.URI(NetworkConfig.WATCH_PARTY_BASE_URL).host
+                } catch (_: Exception) {
+                    null
+                }
                 val backupHost = "your-backup.onrender.com"
-                val isGatewayRequest = originalUrl.host == primaryHost || originalUrl.host == backupHost
+                val isGatewayRequest = originalUrl.host == primaryHost ||
+                    (watchPartyHost != null && originalUrl.host == watchPartyHost) ||
+                    originalUrl.host == backupHost
 
                 if (!isGatewayRequest) {
                     val cleanExternalReq = original.newBuilder()
@@ -227,6 +234,23 @@ object NetworkModule {
     @Singleton
     fun provideTelegramApi(retrofit: Retrofit): TelegramApi {
         return retrofit.create(TelegramApi::class.java)
+    }
+
+    @Provides
+    @Singleton
+    @Named("watchParty")
+    fun provideWatchPartyRetrofit(okHttpClient: OkHttpClient): Retrofit {
+        return Retrofit.Builder()
+            .baseUrl(NetworkConfig.WATCH_PARTY_BASE_URL)
+            .client(okHttpClient)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+    }
+
+    @Provides
+    @Singleton
+    fun provideWatchPartyApi(@Named("watchParty") retrofit: Retrofit): WatchPartyApi {
+        return retrofit.create(WatchPartyApi::class.java)
     }
 
     @Provides

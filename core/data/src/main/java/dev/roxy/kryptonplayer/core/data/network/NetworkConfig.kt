@@ -22,6 +22,29 @@ object NetworkConfig {
             return if (effective.endsWith("/")) effective else "$effective/"
         }
 
+    /** Dedicated zero-cost Cloudflare Watch Party Worker URL (falls back to [BASE_URL]). */
+    val WATCH_PARTY_BASE_URL: String
+        get() {
+            val raw = BuildConfig.WATCH_PARTY_URL.trim()
+            val effective = if (raw.isNotBlank() && !raw.contains("onrender.com")) {
+                raw
+            } else {
+                BASE_URL
+            }
+            return if (effective.endsWith("/")) effective else "$effective/"
+        }
+
+    /** WebSocket endpoint derived cleanly from [WATCH_PARTY_BASE_URL] (no trailing slash). */
+    val WATCH_PARTY_WS_URL: String
+        get() {
+            val httpBase = WATCH_PARTY_BASE_URL.trimEnd('/')
+            return when {
+                httpBase.startsWith("https://", ignoreCase = true) -> "wss://${httpBase.substring(8)}"
+                httpBase.startsWith("http://", ignoreCase = true) -> "ws://${httpBase.substring(7)}"
+                else -> "wss://$httpBase"
+            }
+        }
+
     val CLIENT_KEY: String
         get() = BuildConfig.ARCH_CLIENT_KEY.trim()
 
@@ -68,7 +91,7 @@ object NetworkConfig {
     }
 
     fun syncJoinUrl(roomId: String): String {
-        return "${BASE_URL}sync/join/$roomId"
+        return "${WATCH_PARTY_BASE_URL}sync/join/$roomId"
     }
 
     fun isWorkerHost(host: String?): Boolean {
@@ -78,7 +101,13 @@ object NetworkConfig {
         } catch (_: Exception) {
             null
         }
-        return baseHost != null && host.equals(baseHost, ignoreCase = true)
+        val watchPartyHost = try {
+            android.net.Uri.parse(WATCH_PARTY_BASE_URL).host
+        } catch (_: Exception) {
+            null
+        }
+        return (baseHost != null && host.equals(baseHost, ignoreCase = true)) ||
+            (watchPartyHost != null && host.equals(watchPartyHost, ignoreCase = true))
     }
 
     fun isWorkerUrl(url: String?): Boolean {

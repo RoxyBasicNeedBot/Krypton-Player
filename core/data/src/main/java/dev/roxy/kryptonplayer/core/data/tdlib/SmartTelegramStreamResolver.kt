@@ -329,6 +329,11 @@ class SmartTelegramStreamResolver(
                     rangeEndInclusive = rangeEndInclusive,
                     onStreamCreated = onStreamCreated,
                 )
+            } catch (e: TdlibStreamClosedException) {
+                // Stream was explicitly closed/cancelled (seek, stop, video switch, or unregister);
+                // keep the cached TDLib fileId intact and do not report a Crashlytics failure.
+                Log.d(TAG, "TDLib stream cancelled while opening at $start: ${e.message}")
+                throw e
             } catch (e: Throwable) {
                 tdlibManager.invalidateFileCache(resolvedProbe.tdlibFileId, meta.fileId)
                 if (e is TdlibDownloadException && e.errorCode != 503 && meta.chatId != null && meta.messageId != null) {
@@ -357,6 +362,9 @@ class SmartTelegramStreamResolver(
                                 rangeEndInclusive = rangeEndInclusive,
                                 onStreamCreated = onStreamCreated,
                             )
+                        } catch (retryErr: TdlibStreamClosedException) {
+                            Log.d(TAG, "TDLib stream retry cancelled while opening at $start: ${retryErr.message}")
+                            throw retryErr
                         } catch (retryErr: Throwable) {
                             tdlibManager.invalidateFileCache(refreshed.fileId, meta.fileId)
                             Log.w(TAG, "TDLib retry after message refresh failed at $start: ${retryErr.message}")
