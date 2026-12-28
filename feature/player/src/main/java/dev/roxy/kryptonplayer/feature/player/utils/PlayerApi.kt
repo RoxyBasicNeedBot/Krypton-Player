@@ -23,12 +23,12 @@ class PlayerApi(val activity: PlayerActivity) {
         get() = if (hasPosition) extras?.getInt(API_POSITION) else null
 
     fun getSubs(): List<Sub> {
-        if (extras == null) return emptyList()
-        if (!extras.containsKey(API_SUBS)) return emptyList()
+        val currentExtras = extras ?: return emptyList()
+        if (!currentExtras.containsKey(API_SUBS)) return emptyList()
 
-        val subs = extras.getParcelableUriArray(API_SUBS) ?: return emptyList()
-        val subsName = extras.getStringArray(API_SUBS_NAME)
-        val subsEnable = extras.getParcelableUriArray(API_SUBS_ENABLE)
+        val subs = currentExtras.getParcelableUriArray(API_SUBS) ?: return emptyList()
+        val subsName = currentExtras.getStringArray(API_SUBS_NAME)
+        val subsEnable = currentExtras.getParcelableUriArray(API_SUBS_ENABLE)
         val selectedSubUri = subsEnable?.firstOrNull() as? Uri
 
         return subs.mapIndexedNotNull { index, parcelable ->
@@ -40,8 +40,8 @@ class PlayerApi(val activity: PlayerActivity) {
     }
 
     fun getPlaylist(): List<String> {
-        if (extras == null) return emptyList()
-        val videoList = extras.getParcelableUriArray(API_VIDEO_LIST) ?: return emptyList()
+        val currentExtras = extras ?: return emptyList()
+        val videoList = currentExtras.getParcelableUriArray(API_VIDEO_LIST) ?: return emptyList()
         return videoList.map { it.toString() }
     }
 
@@ -50,10 +50,10 @@ class PlayerApi(val activity: PlayerActivity) {
      * (`[key, value, ...]`) or `http_headers_json` map JSON string.
      */
     fun getHeaders(): Map<String, String> {
-        if (extras == null) return emptyMap()
+        val currentExtras = extras ?: return emptyMap()
         val result = linkedMapOf<String, String>()
 
-        val rawArray = extras.getStringArray(PlaybackIntentExtras.EXTRA_HEADERS)
+        val rawArray = currentExtras.getStringArray(PlaybackIntentExtras.EXTRA_HEADERS)
         if (rawArray != null) {
             var i = 0
             while (i + 1 < rawArray.size) {
@@ -66,7 +66,7 @@ class PlayerApi(val activity: PlayerActivity) {
             }
         }
 
-        val rawJson = extras.getString(PlaybackIntentExtras.EXTRA_HTTP_HEADERS_JSON)
+        val rawJson = currentExtras.getString(PlaybackIntentExtras.EXTRA_HTTP_HEADERS_JSON)
         if (!rawJson.isNullOrBlank()) {
             runCatching {
                 val json = JSONObject(rawJson)
