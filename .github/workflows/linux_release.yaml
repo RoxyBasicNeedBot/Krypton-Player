@@ -7,18 +7,19 @@ on:
         description: "Override version (e.g. 0.16.78)"
         required: false
         default: ""
-  push:
-    branches: [ "main", "dev" ]
-    paths:
-      - "linux/**"
-      - "scripts/version_sync.py"
-      - ".github/workflows/linux_release.yaml"
-  pull_request:
-    branches: [ "main", "dev" ]
-    paths:
-      - "linux/**"
-      - "scripts/version_sync.py"
-      - ".github/workflows/linux_release.yaml"
+  # Paused automatic Linux validation while focusing on Android builds only.
+  # push:
+  #   branches: [ "main", "dev" ]
+  #   paths:
+  #     - "linux/**"
+  #     - "scripts/version_sync.py"
+  #     - ".github/workflows/linux_release.yaml"
+  # pull_request:
+  #   branches: [ "main", "dev" ]
+  #   paths:
+  #     - "linux/**"
+  #     - "scripts/version_sync.py"
+  #     - ".github/workflows/linux_release.yaml"
 
 concurrency:
   group: linux-release-${{ github.ref }}

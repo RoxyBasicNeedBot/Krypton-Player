@@ -50,7 +50,9 @@ permissions:
 jobs:
   build-ios:
     name: Build iOS SwiftUI (.ipa + Simulator .zip)
+    # Paused non-Android builds while focusing on Android builds only.
     if: >-
+      false &&
       github.actor != 'dependabot[bot]' &&
       github.actor != 'renovate[bot]' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
@@ -370,7 +372,9 @@ jobs:
   build-linux-flatpak:
     name: Build Linux Flatpak (.flatpak Bundle)
     needs: [build]
+    # Paused non-Android builds while focusing on Android builds only.
     if: >-
+      false &&
       needs.build.result == 'success' &&
       needs.build.outputs.release_id != '' &&
       github.actor != 'dependabot[bot]' &&
@@ -491,7 +495,9 @@ jobs:
   build-linux-snap:
     name: Build & Auto-Publish Linux Snap (.snap Bundle)
     needs: [build]
+    # Paused non-Android builds while focusing on Android builds only.
     if: >-
+      false &&
       needs.build.result == 'success' &&
       needs.build.outputs.release_id != '' &&
       github.actor != 'dependabot[bot]' &&
@@ -624,7 +630,9 @@ jobs:
   build-windows:
     name: Build Windows x64 (.exe Installer, .msix & .zip Bundle)
     needs: [build]
+    # Paused non-Android builds while focusing on Android builds only.
     if: >-
+      false &&
       needs.build.result == 'success' &&
       needs.build.outputs.release_id != '' &&
       github.actor != 'dependabot[bot]' &&
@@ -642,7 +650,9 @@ jobs:
   attach-ios-release:
     name: Attach iOS Bundles to Unified Release
     needs: [build, build-ios]
+    # Paused non-Android builds while focusing on Android builds only.
     if: >-
+      false &&
       needs.build.result == 'success' &&
       needs.build-ios.result == 'success' &&
       needs.build.outputs.release_id != '' &&
