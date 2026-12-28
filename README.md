@@ -505,7 +505,7 @@ License    : GNU Affero General Public License v3.0
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **30** | **17** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 28, 2026 • 15:08 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 28, 2026 • 17:52 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -516,11 +516,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`1a76651`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/1a766513bba940ffd4e752947cf65a954438baa2) | feat(watchparty,tdlib): animated Telegram emojis, chat upgrade & Idle... | `@RoxyBasicNeedBot` | Dec 28, 2026 |
+| [`40ad431`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/40ad431364bf98831437a8905c6efb7da6f34fc3) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 28, 2026 |
 | [`9eeef64`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/9eeef64c76f5bad960fd57a4b5baa220a1acaa7e) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 28, 2026 |
 | [`16ea65b`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/16ea65baf0422c6be9611d466c4988c06c10c9f5) | fix(watch-party): connect WS on QR/deep-link join, wait for host star... | `@RoxyBasicNeedBot` | Dec 28, 2026 |
 | [`c28bc07`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c28bc079a06a5806850455a2af651bf07b1cab41) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 28, 2026 |
-| [`97daffc`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/97daffcf25078628d4673928c5c4c83ad6d1bda7) | fix(ui): remove verbose zero-bandwidth and Cloudflare copy from Watch... | `@RoxyBasicNeedBot` | Dec 28, 2026 |
-| [`db6072b`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/db6072b851a460457505695058b11e9b47a0ccc6) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 28, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
