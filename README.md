@@ -505,7 +505,7 @@ License    : GNU Affero General Public License v3.0
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **30** | **17** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 28, 2026 • 14:32 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 28, 2026 • 15:08 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -516,11 +516,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`9eeef64`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/9eeef64c76f5bad960fd57a4b5baa220a1acaa7e) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 28, 2026 |
 | [`16ea65b`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/16ea65baf0422c6be9611d466c4988c06c10c9f5) | fix(watch-party): connect WS on QR/deep-link join, wait for host star... | `@RoxyBasicNeedBot` | Dec 28, 2026 |
 | [`c28bc07`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c28bc079a06a5806850455a2af651bf07b1cab41) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 28, 2026 |
 | [`97daffc`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/97daffcf25078628d4673928c5c4c83ad6d1bda7) | fix(ui): remove verbose zero-bandwidth and Cloudflare copy from Watch... | `@RoxyBasicNeedBot` | Dec 28, 2026 |
 | [`db6072b`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/db6072b851a460457505695058b11e9b47a0ccc6) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 28, 2026 |
-| [`dce62e5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/dce62e5ef9fcc63a87cf76cf844ffd007781f62e) | fix(player): revert volume/brightness sliders to clean dark pill, use... | `@RoxyBasicNeedBot` | Dec 28, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
@@ -534,7 +534,7 @@ License    : GNU Affero General Public License v3.0
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>183 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>186 commits</sub></td>
     <td align="center" width="120"><a href="https://github.com/Zwitter01"><img src="https://avatars.githubusercontent.com/u/190810210?v=4&s=96" width="56" height="56" alt="Zwitter01" /><br /><sub><b>@Zwitter01</b></sub></a><br /><sub>1 commits</sub></td>
   </tr>
 </table>
