@@ -505,7 +505,7 @@ License    : GNU Affero General Public License v3.0
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **30** | **17** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 28, 2026 • 03:55 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 28, 2026 • 03:59 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -516,11 +516,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`7bb2d93`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/7bb2d93c5faf82573c2f21b13b862de418337925) | fix(settings): add missing Brush import in MochyHubContent | `@RoxyBasicNeedBot` | Dec 28, 2026 |
+| [`8af4a19`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8af4a1921c43e54da1732fc4f63e7aff16177599) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 28, 2026 |
 | [`dc20ea7`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/dc20ea702a82285f682d5d985583e6d9da7b3821) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 28, 2026 |
 | [`0e784a1`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/0e784a106dbe11de6bb4c65a69496b3bfd4cfe3d) | feat(android): Liquid Glass QR scanner, Share Link fix, Unisoc/GC lag... | `@RoxyBasicNeedBot` | Dec 28, 2026 |
 | [`147a469`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/147a4698c88426d5f0ba4b92a53dba2114a77a93) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 28, 2026 |
-| [`2d805d8`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/2d805d8d88dc6184fd0752628463ffade4706884) | fix(ui): qualify AnimatedVisibility inside Box within ColumnScope | `@RoxyBasicNeedBot` | Dec 28, 2026 |
-| [`473fcce`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/473fcce55d9cd18eb63bfba40b71c3fb1332614d) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 28, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
