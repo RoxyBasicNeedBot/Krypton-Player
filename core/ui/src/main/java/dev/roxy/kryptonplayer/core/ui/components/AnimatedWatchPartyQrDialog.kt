@@ -7,7 +7,6 @@ import android.content.Intent
 import android.graphics.Paint
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -767,7 +766,7 @@ private fun QrWhiteCenterCard(
                     .aspectRatio(1f),
                 contentAlignment = Alignment.Center,
             ) {
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = qrMatrix != null,
                     enter = fadeIn(tween(220)) + scaleIn(initialScale = 0.92f, animationSpec = tween(260)),
                     exit = fadeOut(tween(120)),
