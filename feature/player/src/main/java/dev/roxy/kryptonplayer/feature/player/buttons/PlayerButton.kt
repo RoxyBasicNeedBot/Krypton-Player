@@ -34,6 +34,14 @@ import dev.roxy.kryptonplayer.feature.player.LocalUseMaterialYouControls
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
+private val PlayerButtonGlassBorder = Brush.verticalGradient(
+    colors = listOf(
+        Color.White.copy(alpha = 0.40f),
+        Color.White.copy(alpha = 0.10f),
+        Color.White.copy(alpha = 0.22f),
+    ),
+)
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PlayerButton(
@@ -91,18 +99,13 @@ fun PlayerButton(
     } else {
         val effectiveBg = when {
             containerColor != Color.Transparent -> containerColor
-            glassStyle -> Color.White.copy(alpha = 0.13f)
+            glassStyle -> Color(0x52181B22)
             else -> Color.Transparent
         }
         val effectiveBorder = when {
             glassStyle -> Modifier.border(
-                width = 0.85.dp,
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.28f),
-                        Color.White.copy(alpha = 0.10f),
-                    ),
-                ),
+                width = 0.9.dp,
+                brush = PlayerButtonGlassBorder,
                 shape = CircleShape,
             )
             containerColor != Color.Transparent -> Modifier.border(0.85.dp, containerColor.copy(alpha = 0.35f), CircleShape)

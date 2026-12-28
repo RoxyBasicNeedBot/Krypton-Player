@@ -1212,7 +1212,15 @@ class TelegramViewModel @Inject constructor(
         }
     }
 
-    fun createShareLink(fileId: String, durationHours: Int, onResult: (String?) -> Unit) {
+    fun createShareLink(
+        fileId: String,
+        durationHours: Int,
+        title: String? = null,
+        size: Long? = null,
+        chatId: String? = null,
+        messageId: Long? = null,
+        onResult: (String?) -> Unit,
+    ) {
         val token = preferencesRepository.playerPreferences.value.telegramToken
         if (token.isEmpty()) {
             onResult(null)
@@ -1220,7 +1228,15 @@ class TelegramViewModel @Inject constructor(
         }
         viewModelScope.launch {
             _isLoading.value = true
-            val shareUrl = telegramRepository.createShareLink(token, fileId, durationHours)
+            val shareUrl = telegramRepository.createShareLink(
+                token = token,
+                fileId = fileId,
+                durationHours = durationHours,
+                title = title,
+                size = size,
+                chatId = chatId,
+                messageId = messageId,
+            )
             _isLoading.value = false
             onResult(shareUrl)
         }

@@ -369,48 +369,135 @@ fun TelegramRoute(
     // Share Link Dialog
     if (showShareDialog != null) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-        AlertDialog(
-            onDismissRequest = { showShareDialog = null },
-            title = { Text("Share Link") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text("Generate a temporary link for ${showShareDialog!!.nameWithExtension}. Anyone with this link can stream or download the file from a browser.")
-                    Text("Select Expiry:", style = MaterialTheme.typography.labelLarge)
-                    
-                    val options = listOf(
-                        "1 Hour" to 1,
-                        "24 Hours" to 24,
-                        "7 Days" to 168
-                    )
-                    
-                    options.forEach { (label, hours) ->
-                        OutlinedButton(
-                            onClick = {
-                                val video = showShareDialog!!
-                                val fileId = video.uriString.substringAfterLast("/")
-                                showShareDialog = null
-                                viewModel.createShareLink(fileId, hours) { url ->
-                                    if (url != null) {
-                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Share Link", url))
-                                        Toast.makeText(context, "Link copied! Expires in $label", Toast.LENGTH_LONG).show()
-                                    } else {
-                                        Toast.makeText(context, "Failed to generate link", Toast.LENGTH_SHORT).show()
-                                    }
+        var generatedShareUrl by remember(showShareDialog) { mutableStateOf<String?>(null) }
+        var generatedShareExpiryLabel by remember(showShareDialog) { mutableStateOf("") }
+        var generatedShareExpiryHours by remember(showShareDialog) { mutableStateOf(24) }
+        var showShareQr by remember(showShareDialog) { mutableStateOf(false) }
+
+        val shareUrlNow = generatedShareUrl
+        if (showShareQr && shareUrlNow != null) {
+            dev.roxy.kryptonplayer.core.ui.components.AnimatedWatchPartyQrDialog(
+                roomId = "SHARE",
+                inviteLink = shareUrlNow,
+                title = showShareDialog!!.nameWithExtension.ifBlank { "Shared Video" },
+                subtitle = "Scan with Krypton Player QR scanner to stream instantly.",
+                expiresInSeconds = generatedShareExpiryHours * 3600,
+                onDismiss = {
+                    showShareQr = false
+                    showShareDialog = null
+                },
+            )
+        } else {
+            AlertDialog(
+                onDismissRequest = { showShareDialog = null },
+                title = { Text("Share Link") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (shareUrlNow == null) {
+                            Text("Generate a temporary link for ${showShareDialog!!.nameWithExtension}. Friends can open it in a browser or scan its QR inside Krypton Player.")
+                            Text("Select Expiry:", style = MaterialTheme.typography.labelLarge)
+
+                            val options = listOf(
+                                "1 Hour" to 1,
+                                "24 Hours" to 24,
+                                "7 Days" to 168,
+                            )
+
+                            options.forEach { (label, hours) ->
+                                OutlinedButton(
+                                    onClick = {
+                                        val video = showShareDialog!!
+                                        val parsedUri = runCatching { Uri.parse(video.uriString) }.getOrNull()
+                                        val resolvedFileId = when {
+                                            parsedUri?.scheme.equals("tdlib", ignoreCase = true) ->
+                                                parsedUri?.getQueryParameter("fileId").orEmpty()
+                                            video.uriString.contains("/api/stream/") ->
+                                                video.uriString.substringAfter("/api/stream/").substringBefore('?').substringBefore('/')
+                                            !video.externalId.isNullOrBlank() -> video.externalId.orEmpty()
+                                            else -> video.uriString.substringAfterLast("/").substringBefore('?')
+                                        }.trim()
+                                        if (resolvedFileId.isBlank()) {
+                                            Toast.makeText(context, "Missing Telegram file ID for this video", Toast.LENGTH_SHORT).show()
+                                            return@OutlinedButton
+                                        }
+                                        val chatId = parsedUri?.getQueryParameter("chatId")?.takeIf { it.isNotBlank() }
+                                        val messageId = parsedUri?.getQueryParameter("messageId")?.toLongOrNull()
+                                        val size = parsedUri?.getQueryParameter("size")?.toLongOrNull() ?: video.size.takeIf { it > 0L }
+                                        generatedShareExpiryLabel = label
+                                        generatedShareExpiryHours = hours
+                                        viewModel.createShareLink(
+                                            fileId = resolvedFileId,
+                                            durationHours = hours,
+                                            title = video.nameWithExtension,
+                                            size = size,
+                                            chatId = chatId,
+                                            messageId = messageId,
+                                        ) { url ->
+                                            if (!url.isNullOrBlank()) {
+                                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Share Link", url))
+                                                generatedShareUrl = url
+                                                Toast.makeText(context, "Link copied! Expires in $label", Toast.LENGTH_LONG).show()
+                                            } else {
+                                                Toast.makeText(context, "Failed to generate share link", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(label)
                                 }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(label)
+                            }
+                        } else {
+                            Text(
+                                text = "Link copied! Expires in $generatedShareExpiryLabel.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = shareUrlNow,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Button(
+                                onClick = { showShareQr = true },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("Show Animated QR")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Share Link", shareUrlNow))
+                                    Toast.makeText(context, "Share link copied!", Toast.LENGTH_SHORT).show()
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("Copy Link")
+                            }
                         }
                     }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showShareDialog = null }) {
-                    Text("Cancel")
-                }
-            }
-        )
+                },
+                confirmButton = {
+                    if (shareUrlNow != null) {
+                        TextButton(onClick = {
+                            val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(android.content.Intent.EXTRA_TEXT, shareUrlNow)
+                            }
+                            runCatching { context.startActivity(android.content.Intent.createChooser(shareIntent, "Share Video Link")) }
+                        }) {
+                            Text("Share")
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showShareDialog = null }) {
+                        Text(if (shareUrlNow != null) "Close" else "Cancel")
+                    }
+                },
+            )
+        }
     }
 
     // Join Watch Party Dialog

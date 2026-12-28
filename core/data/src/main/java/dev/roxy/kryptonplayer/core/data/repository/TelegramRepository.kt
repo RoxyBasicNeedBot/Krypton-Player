@@ -124,9 +124,27 @@ class TelegramRepository @Inject constructor(
         }
     }
 
-    suspend fun createShareLink(token: String, fileId: String, durationHours: Int): String? {
+    suspend fun createShareLink(
+        token: String,
+        fileId: String,
+        durationHours: Int,
+        title: String? = null,
+        size: Long? = null,
+        chatId: String? = null,
+        messageId: Long? = null,
+    ): String? {
         return try {
-            val response = telegramApi.createShareLink(token, dev.roxy.kryptonplayer.core.data.network.CreateShareRequest(fileId, durationHours))
+            val response = telegramApi.createShareLink(
+                token,
+                dev.roxy.kryptonplayer.core.data.network.CreateShareRequest(
+                    fileId = fileId,
+                    durationHours = durationHours,
+                    title = title,
+                    size = size,
+                    chatId = chatId,
+                    messageId = messageId,
+                ),
+            )
             response.shareUrl
         } catch (e: Exception) {
             e.printStackTrace()

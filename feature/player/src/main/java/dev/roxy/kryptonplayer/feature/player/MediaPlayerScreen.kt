@@ -137,6 +137,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.foundation.clickable
 
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 val LocalControlsVisibilityState = compositionLocalOf<ControlsVisibilityState?> { null }
 
@@ -515,7 +517,6 @@ fun MediaPlayerScreen(
                     )
                 }
 
-                val playbackSnapshot by player.state.collectAsStateWithLifecycle()
                 AnimatedVisibility(
                     modifier = Modifier
                         .safeDrawingPadding()
@@ -628,22 +629,50 @@ fun MediaPlayerScreen(
                             when {
                                 videoZoomAndContentScaleState.isZooming -> InfoView(info = "${(videoZoomAndContentScaleState.zoom * 100).toInt()}%")
                                 videoZoomAndContentScaleState.showContentScaleIndicator -> InfoView(info = stringResource(videoZoomAndContentScaleState.videoContentScale.nameRes()))
-                                controlsVisibilityState.controlsVisible -> ControlsMiddleView(
-                                    player = player,
-                                    seekDurationSeconds = playerPreferences.seekIncrement,
-                                    showBufferSpeed = playerPreferences.showBufferSpeed,
-                                    showSeekButtons = playerPreferences.showSeekButtons,
-                                    showNextPrevButtons = playerPreferences.showNextPrevButtons,
-                                    isBuffering = playbackSnapshot.isBuffering,
-                                    cacheSpeedBytesPerSec = playbackSnapshot.cacheSpeedBytesPerSec,
-                                    cacheDurationSeconds = playbackSnapshot.cacheDurationSeconds,
-                                )
-                                playerPreferences.showBufferSpeed && playbackSnapshot.isBuffering -> BufferSpeedPill(
-                                    isBuffering = true,
-                                    cacheSpeedBytesPerSec = playbackSnapshot.cacheSpeedBytesPerSec,
-                                    cacheDurationSeconds = playbackSnapshot.cacheDurationSeconds,
-                                    modifier = Modifier.offset(y = (-52).dp),
-                                )
+                                controlsVisibilityState.controlsVisible -> {
+                                    val bufferHud by remember(player) {
+                                        player.state
+                                            .map { Triple(it.isBuffering, it.cacheSpeedBytesPerSec, it.cacheDurationSeconds) }
+                                            .distinctUntilChanged()
+                                    }.collectAsStateWithLifecycle(
+                                        initialValue = Triple(
+                                            player.state.value.isBuffering,
+                                            player.state.value.cacheSpeedBytesPerSec,
+                                            player.state.value.cacheDurationSeconds,
+                                        ),
+                                    )
+                                    ControlsMiddleView(
+                                        player = player,
+                                        seekDurationSeconds = playerPreferences.seekIncrement,
+                                        showBufferSpeed = playerPreferences.showBufferSpeed,
+                                        showSeekButtons = playerPreferences.showSeekButtons,
+                                        showNextPrevButtons = playerPreferences.showNextPrevButtons,
+                                        isBuffering = bufferHud.first,
+                                        cacheSpeedBytesPerSec = bufferHud.second,
+                                        cacheDurationSeconds = bufferHud.third,
+                                    )
+                                }
+                                playerPreferences.showBufferSpeed -> {
+                                    val bufferHud by remember(player) {
+                                        player.state
+                                            .map { Triple(it.isBuffering, it.cacheSpeedBytesPerSec, it.cacheDurationSeconds) }
+                                            .distinctUntilChanged()
+                                    }.collectAsStateWithLifecycle(
+                                        initialValue = Triple(
+                                            player.state.value.isBuffering,
+                                            player.state.value.cacheSpeedBytesPerSec,
+                                            player.state.value.cacheDurationSeconds,
+                                        ),
+                                    )
+                                    if (bufferHud.first) {
+                                        BufferSpeedPill(
+                                            isBuffering = true,
+                                            cacheSpeedBytesPerSec = bufferHud.second,
+                                            cacheDurationSeconds = bufferHud.third,
+                                            modifier = Modifier.offset(y = (-52).dp),
+                                        )
+                                    }
+                                }
                                 else -> Unit
                             }
                         },

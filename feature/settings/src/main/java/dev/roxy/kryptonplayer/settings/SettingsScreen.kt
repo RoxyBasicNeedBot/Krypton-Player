@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -71,6 +72,7 @@ import dev.roxy.kryptonplayer.core.data.update.AppUpdateInfo
 import dev.roxy.kryptonplayer.core.data.update.UpdateState
 import dev.roxy.kryptonplayer.core.ui.R
 import dev.roxy.kryptonplayer.core.ui.components.AppUpdateSheet
+import dev.roxy.kryptonplayer.core.ui.components.LiquidGlassQrScannerDialog
 import dev.roxy.kryptonplayer.core.ui.components.MochiActionBottomSheet
 import dev.roxy.kryptonplayer.core.ui.components.MochiActionSheetHeader
 import dev.roxy.kryptonplayer.core.ui.components.MochiActionSheetRow
@@ -185,6 +187,7 @@ fun SettingsScreen(
     var awaitingManualCheckFeedback by remember { mutableStateOf(false) }
     var isMoreMenuExpanded by rememberSaveable { mutableStateOf(false) }
     var showNetworkStreamDialog by rememberSaveable { mutableStateOf(false) }
+    var showQrScannerDialog by rememberSaveable { mutableStateOf(false) }
     var showDumpLogSheet by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(enabled = showAllSettings) {
@@ -333,6 +336,12 @@ fun SettingsScreen(
         )
     }
 
+    if (showQrScannerDialog) {
+        LiquidGlassQrScannerDialog(
+            onDismiss = { showQrScannerDialog = false },
+        )
+    }
+
     val quickMenu: @Composable () -> Unit = {
         SettingsQuickMenu(
             expanded = isMoreMenuExpanded,
@@ -345,6 +354,10 @@ fun SettingsScreen(
                 isMoreMenuExpanded = false
                 NetworkStreamLaunchAnchor.clear()
                 showNetworkStreamDialog = true
+            },
+            onOpenQrScanner = {
+                isMoreMenuExpanded = false
+                showQrScannerDialog = true
             },
             onOpenDumpLog = {
                 isMoreMenuExpanded = false
@@ -429,6 +442,7 @@ fun SettingsScreen(
                         onUpdateAction = handleUpdateAction,
                         onOpenLocalVideo = { selectVideoFileLauncher.launch("video/*") },
                         onOpenNetworkStream = { showNetworkStreamDialog = true },
+                        onOpenQrScanner = { showQrScannerDialog = true },
                         onOpenTelegram = { openUriSafely(HUB_TELEGRAM_URL) },
                         onOpenGitHub = { openUriSafely(HUB_GITHUB_URL) },
                         onNavigateToHome = onNavigateToHome,
@@ -480,6 +494,7 @@ private fun SettingsQuickMenu(
     onDismissRequest: () -> Unit,
     onOpenLocalVideo: () -> Unit,
     onOpenNetworkStream: () -> Unit,
+    onOpenQrScanner: () -> Unit,
     onOpenDumpLog: () -> Unit,
     onCheckForUpdates: () -> Unit,
 ) {
@@ -509,6 +524,11 @@ private fun SettingsQuickMenu(
             title = stringResource(id = R.string.open_network_stream),
             painter = painterResource(id = NextIcons.NetworkStreamCustom),
             onClick = onOpenNetworkStream,
+        )
+        MochiActionSheetRow(
+            title = "Scan QR Code",
+            icon = Icons.Rounded.QrCodeScanner,
+            onClick = onOpenQrScanner,
         )
         MochiActionSheetRow(
             title = "Dump Log & Create Issue",

@@ -224,7 +224,9 @@ class PlayerViewModel @Inject constructor(
 
             // 2. User Requirement: For video/unverified media, DO NOT fetch purely by title (prevents false lyrics on movies).
             // Process audio with Shazam up to first 3 minutes (in ~30-second windows) to detect genuine song.
-            if (context != null && videoUri != null) {
+            val uriScheme = videoUri?.scheme?.lowercase()
+            val supportsDirectExtraction = uriScheme == null || uriScheme == "file" || uriScheme == "content"
+            if (context != null && videoUri != null && supportsDirectExtraction) {
                 // Sample at 15s, 45s, 75s, 105s, 135s, 165s (max 3 minutes)
                 val sampleOffsetsMs = listOf(15_000L, 45_000L, 75_000L, 105_000L, 135_000L, 165_000L)
                 for (samplePosMs in sampleOffsetsMs) {

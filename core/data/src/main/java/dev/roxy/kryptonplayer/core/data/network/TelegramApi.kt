@@ -113,7 +113,11 @@ interface TelegramApi {
 @Keep
 data class CreateShareRequest(
     @SerializedName("file_id") val fileId: String,
-    @SerializedName("duration_hours") val durationHours: Int
+    @SerializedName("duration_hours") val durationHours: Int,
+    @SerializedName("title") val title: String? = null,
+    @SerializedName("size") val size: Long? = null,
+    @SerializedName("chat_id") val chatId: String? = null,
+    @SerializedName("message_id") val messageId: Long? = null,
 )
 
 @Keep

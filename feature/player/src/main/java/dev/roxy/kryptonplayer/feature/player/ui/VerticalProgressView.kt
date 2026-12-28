@@ -65,6 +65,37 @@ fun percentage(
     range: ClosedRange<Int>,
 ): Float = if (range.endInclusive == range.start) 0f else ((value - range.start - 0f) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
 
+private val LiquidGlassPillShape = RoundedCornerShape(28.dp)
+private val LiquidGlassTrackShape = RoundedCornerShape(20.dp)
+private val LiquidGlassPillFill = Brush.verticalGradient(
+    colors = listOf(
+        Color(0x8C1E222B),
+        Color(0x6B0D0F14),
+        Color(0x7A090B0E),
+    ),
+)
+private val LiquidGlassPillBorder = Brush.verticalGradient(
+    colors = listOf(
+        Color.White.copy(alpha = 0.44f),
+        Color.White.copy(alpha = 0.12f),
+        Color.White.copy(alpha = 0.24f),
+    ),
+)
+private val LiquidGlassTrackBorder = Brush.verticalGradient(
+    colors = listOf(
+        Color.White.copy(alpha = 0.22f),
+        Color.White.copy(alpha = 0.06f),
+        Color.White.copy(alpha = 0.18f),
+    ),
+)
+private val LiquidGlassTrackBg = Color(0x7507090D)
+private val LiquidGlassFillRim = Brush.verticalGradient(
+    colors = listOf(
+        Color.White.copy(alpha = 0.48f),
+        Color.White.copy(alpha = 0.08f),
+    ),
+)
+
 @Composable
 fun VerticalSlider(
     value: Float,
@@ -83,9 +114,9 @@ fun VerticalSlider(
         modifier
             .height(130.dp)
             .width(36.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(Color(0xD90A0A0D))
-            .border(0.9.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp)),
+            .clip(LiquidGlassTrackShape)
+            .background(LiquidGlassTrackBg)
+            .border(0.9.dp, LiquidGlassTrackBorder, LiquidGlassTrackShape),
         contentAlignment = Alignment.BottomCenter,
     ) {
         val targetHeight by animateFloatAsState(
@@ -97,8 +128,9 @@ fun VerticalSlider(
             Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(targetHeight)
-                .clip(RoundedCornerShape(20.dp))
-                .background(gradientBrush),
+                .clip(LiquidGlassTrackShape)
+                .background(gradientBrush)
+                .border(0.75.dp, LiquidGlassFillRim, LiquidGlassTrackShape),
         )
         if (overflowRange != null && overflowValue != null) {
             val overflowHeight by animateFloatAsState(
@@ -109,8 +141,9 @@ fun VerticalSlider(
                 Modifier
                     .fillMaxWidth()
                     .fillMaxHeight(overflowHeight)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(overflowColor),
+                    .clip(LiquidGlassTrackShape)
+                    .background(overflowColor)
+                    .border(0.75.dp, LiquidGlassFillRim, LiquidGlassTrackShape),
             )
         }
     }
@@ -134,9 +167,9 @@ fun VerticalSlider(
         modifier
             .height(130.dp)
             .width(36.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(Color(0xD90A0A0D))
-            .border(0.9.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp)),
+            .clip(LiquidGlassTrackShape)
+            .background(LiquidGlassTrackBg)
+            .border(0.9.dp, LiquidGlassTrackBorder, LiquidGlassTrackShape),
         contentAlignment = Alignment.BottomCenter,
     ) {
         val targetHeight by animateFloatAsState(
@@ -148,8 +181,9 @@ fun VerticalSlider(
             Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(targetHeight)
-                .clip(RoundedCornerShape(20.dp))
-                .background(gradientBrush),
+                .clip(LiquidGlassTrackShape)
+                .background(gradientBrush)
+                .border(0.75.dp, LiquidGlassFillRim, LiquidGlassTrackShape),
         )
         if (overflowRange != null && overflowValue != null) {
             val overflowHeight by animateFloatAsState(
@@ -160,8 +194,9 @@ fun VerticalSlider(
                 Modifier
                     .fillMaxWidth()
                     .fillMaxHeight(overflowHeight)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(overflowColor),
+                    .clip(LiquidGlassTrackShape)
+                    .background(overflowColor)
+                    .border(0.75.dp, LiquidGlassFillRim, LiquidGlassTrackShape),
             )
         }
     }
@@ -182,13 +217,16 @@ fun BrightnessSlider(
     val percentInt = (coercedBrightness * 100).toInt()
     val percentText = remember(percentInt) { "$percentInt%" }
     Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(28.dp),
-        color = Color.Black.copy(alpha = 0.5f),
+        modifier = modifier
+            .border(1.dp, LiquidGlassPillBorder, LiquidGlassPillShape),
+        shape = LiquidGlassPillShape,
+        color = Color.Transparent,
         contentColor = Color.White,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 20.dp),
+            modifier = Modifier
+                .background(LiquidGlassPillFill, LiquidGlassPillShape)
+                .padding(horizontal = 14.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -246,13 +284,16 @@ fun VolumeSlider(
 ) {
     val percentage = volumePercentage.coerceIn(0, 100)
     Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(28.dp),
-        color = Color.Black.copy(alpha = 0.5f),
+        modifier = modifier
+            .border(1.dp, LiquidGlassPillBorder, LiquidGlassPillShape),
+        shape = LiquidGlassPillShape,
+        color = Color.Transparent,
         contentColor = Color.White,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 20.dp),
+            modifier = Modifier
+                .background(LiquidGlassPillFill, LiquidGlassPillShape)
+                .padding(horizontal = 14.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {

@@ -254,6 +254,26 @@ class MPVView(
             PlaybackSession.setOptionString("keep-open", "no")
             PlaybackSession.setOptionString("hr-seek", "yes")
             PlaybackSession.setOptionString("hr-seek-framedrop", "yes")
+            PlaybackSession.setOptionString("framedrop", "vo")
+            val cpuCores = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
+            PlaybackSession.setOptionString("vd-lavc-threads", cpuCores.toString())
+            PlaybackSession.setOptionString("vd-lavc-dr", "yes")
+
+            val isLowEndDevice = VideoCodecSupportInspector.isLegacyUnisocDevice() || isLowMemoryDevice(context)
+            if (isLowEndDevice && !anime4kEnabled && hdrMode == HdrScreenMode.OFF) {
+                // Fast software HEVC & single-pass GL path for budget GPUs (e.g. Unisoc / Mali-G52)
+                if (!gpuNextEnabled) {
+                    PlaybackSession.setOptionString("gpu-dumb-mode", "yes")
+                }
+                PlaybackSession.setOptionString("scale", "bilinear")
+                PlaybackSession.setOptionString("cscale", "bilinear")
+                PlaybackSession.setOptionString("dscale", "bilinear")
+                PlaybackSession.setOptionString("deband", "no")
+                PlaybackSession.setOptionString("dither-depth", "no")
+                PlaybackSession.setOptionString("vd-lavc-skiploopfilter", "nonref")
+                PlaybackSession.setOptionString("vd-lavc-fast", "yes")
+                PlaybackSession.setOptionString("audio-channels", "stereo")
+            }
 
             if (preferences.preferredAudioLanguage.isNotBlank()) {
                 PlaybackSession.setOptionString("alang", preferences.preferredAudioLanguage)
@@ -353,3 +373,12 @@ private fun Font.toMpvFontName(): String = when (this) {
     Font.SANS_SERIF -> "sans-serif"
     Font.SERIF -> "serif"
 }
+
+private fun isLowMemoryDevice(context: Context): Boolean = runCatching {
+    val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+        ?: return@runCatching false
+    if (am.isLowRamDevice) return@runCatching true
+    val memInfo = android.app.ActivityManager.MemoryInfo()
+    am.getMemoryInfo(memInfo)
+    memInfo.totalMem in 1L..4_500_000_000L
+}.getOrDefault(false)

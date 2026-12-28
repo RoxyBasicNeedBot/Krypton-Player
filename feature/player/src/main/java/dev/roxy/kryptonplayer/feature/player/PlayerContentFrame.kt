@@ -31,6 +31,8 @@ import dev.roxy.kryptonplayer.feature.player.state.VideoZoomAndContentScaleState
 import dev.roxy.kryptonplayer.feature.player.state.VolumeAndBrightnessGestureState
 import dev.roxy.kryptonplayer.feature.player.ui.PlayerGestures
 import dev.roxy.kryptonplayer.feature.player.ui.ShutterView
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlin.math.ln
 
 @Composable
@@ -46,12 +48,24 @@ fun PlayerContentFrame(
     volumeAndBrightnessGestureState: VolumeAndBrightnessGestureState,
     subtitleOptionsState: SubtitleOptionsState,
 ) {
-    val snapshot by player.state.collectAsState()
+    val initialSnap = player.state.value
+    val isInitialized by remember(player) {
+        player.state.map { it.isInitialized }.distinctUntilChanged()
+    }.collectAsState(initial = initialSnap.isInitialized)
+    val showShutter by remember(player) {
+        player.state.map { !it.isInitialized || (it.isLoading && it.currentPositionMs == 0L && !it.isPlaying) }.distinctUntilChanged()
+    }.collectAsState(initial = !initialSnap.isInitialized || (initialSnap.isLoading && initialSnap.currentPositionMs == 0L && !initialSnap.isPlaying))
+    val anime4kMode by remember(player) {
+        player.state.map { it.anime4kMode }.distinctUntilChanged()
+    }.collectAsState(initial = initialSnap.anime4kMode)
+    val hdrMode by remember(player) {
+        player.state.map { it.hdrMode }.distinctUntilChanged()
+    }.collectAsState(initial = initialSnap.hdrMode)
     var mpvViewRef by remember { mutableStateOf<MPVView?>(null) }
     var viewWidthPx by remember { mutableStateOf(1) }
     var viewHeightPx by remember { mutableStateOf(1) }
 
-    LaunchedEffect(snapshot.isInitialized, videoZoomAndContentScaleState.videoContentScale) {
+    LaunchedEffect(isInitialized, videoZoomAndContentScaleState.videoContentScale) {
         if (!PlaybackSession.isInitialized) return@LaunchedEffect
         when (videoZoomAndContentScaleState.videoContentScale) {
             VideoContentScale.BEST_FIT -> {
@@ -78,7 +92,7 @@ fun PlayerContentFrame(
     }
 
     LaunchedEffect(
-        snapshot.isInitialized,
+        isInitialized,
         videoZoomAndContentScaleState.zoom,
         videoZoomAndContentScaleState.offset,
         viewWidthPx,
@@ -94,25 +108,25 @@ fun PlayerContentFrame(
         PlaybackSession.setPropertyDouble("video-pan-y", panY)
     }
 
-    LaunchedEffect(snapshot.anime4kMode) {
+    LaunchedEffect(anime4kMode) {
         val mode = Anime4KManager.Mode.entries.firstOrNull {
-            it.name.equals(snapshot.anime4kMode, ignoreCase = true)
+            it.name.equals(anime4kMode, ignoreCase = true)
         } ?: Anime4KManager.Mode.OFF
         mpvViewRef?.applyAnime4KMode(mode)
     }
 
-    LaunchedEffect(snapshot.hdrMode) {
+    LaunchedEffect(hdrMode) {
         val screenMode = HdrScreenMode.entries.firstOrNull {
-            it.name.equals(snapshot.hdrMode, ignoreCase = true)
+            it.name.equals(hdrMode, ignoreCase = true)
         } ?: HdrScreenMode.OFF
         val toysProfile = HdrToysProfile.entries.firstOrNull {
-            it.name.equals(snapshot.hdrMode, ignoreCase = true)
+            it.name.equals(hdrMode, ignoreCase = true)
         } ?: HdrToysProfile.OFF
         mpvViewRef?.applyHdrMode(screenMode, toysProfile)
     }
 
     LaunchedEffect(
-        snapshot.isInitialized,
+        isInitialized,
         playerPreferences.preferredSubtitleLanguage,
         playerPreferences.subtitleFont,
         playerPreferences.subtitleTextSize,
@@ -165,7 +179,7 @@ fun PlayerContentFrame(
             },
         )
 
-        if (!snapshot.isInitialized || (snapshot.isLoading && snapshot.currentPositionMs == 0L && !snapshot.isPlaying)) {
+        if (showShutter) {
             ShutterView()
         }
 

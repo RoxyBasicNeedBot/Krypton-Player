@@ -43,6 +43,10 @@ class ShazamAudioRecognizer @Inject constructor(
         boostMode: Boolean = true
     ): Result<ShazamRecognizedTrack> = withContext(Dispatchers.IO) {
         try {
+            val scheme = videoUri.scheme?.lowercase()
+            if (scheme != null && scheme != "file" && scheme != "content") {
+                return@withContext Result.failure(UnsupportedOperationException("Audio extraction not supported for $scheme URIs"))
+            }
             var audioBuffer = extractPcmAudioFromVideo(context, videoUri, positionMs, durationMs = 5000L)
             if (audioBuffer == null || audioBuffer.isEmpty()) {
                 val fallbackPos = (positionMs - 2000L).coerceAtLeast(0L)

@@ -90,6 +90,12 @@ class MpvPlaybackController @Inject constructor(
     private var hasDemuxerCacheDuration: Boolean = false
     @Volatile
     private var lastPositionPersistElapsedMs: Long = 0L
+    @Volatile
+    private var lastTimePosStateEmitElapsedMs: Long = 0L
+    @Volatile
+    private var lastCacheStateEmitElapsedMs: Long = 0L
+    @Volatile
+    private var lastCacheDiagEmitElapsedMs: Long = 0L
     private val watchLock = Any()
     private var activeWatchUri: String? = null
     private var lastActiveWatchTimestampMs: Long? = null
@@ -534,7 +540,7 @@ class MpvPlaybackController @Inject constructor(
         val normalized = normalizeAspectOverride(ratio)
         _state.update { it.copy(videoAspectOverride = normalized) }
         if (!PlaybackSession.isInitialized) return
-        PlaybackSession.setPropertyDouble("video-aspect-override", resolveAspectOverrideDouble(normalized))
+        applyAspectOverride(normalized)
     }
 
     override fun setVideoEqualizer(
@@ -972,10 +978,7 @@ class MpvPlaybackController @Inject constructor(
             setSkipSilenceEnabled(true)
         }
         val currentSnap = _state.value
-        PlaybackSession.setPropertyDouble(
-            "video-aspect-override",
-            resolveAspectOverrideDouble(currentSnap.videoAspectOverride),
-        )
+        applyAspectOverride(currentSnap.videoAspectOverride)
         PlaybackSession.setPropertyInt("brightness", currentSnap.videoBrightness)
         PlaybackSession.setPropertyInt("contrast", currentSnap.videoContrast)
         PlaybackSession.setPropertyInt("gamma", currentSnap.videoGamma)
@@ -1040,7 +1043,14 @@ class MpvPlaybackController @Inject constructor(
             }
             "video-bitrate" -> _state.update { it.copy(videoBitrate = value.toInt()) }
             "audio-bitrate" -> _state.update { it.copy(audioBitrate = value.toInt()) }
-            "cache-speed" -> _state.update { it.copy(cacheSpeedBytesPerSec = value.coerceAtLeast(0L)) }
+            "cache-speed" -> {
+                val now = SystemClock.elapsedRealtime()
+                val speed = value.coerceAtLeast(0L)
+                if (now - lastCacheStateEmitElapsedMs >= 500L || speed == 0L) {
+                    lastCacheStateEmitElapsedMs = now
+                    _state.update { it.copy(cacheSpeedBytesPerSec = speed) }
+                }
+            }
         }
     }
 
@@ -1133,14 +1143,18 @@ class MpvPlaybackController @Inject constructor(
         when (property) {
             "time-pos" -> {
                 val posMs = (value * 1000.0).toLong().coerceAtLeast(0L)
-                _state.update { it.copy(currentPositionMs = posMs) }
+                val now = SystemClock.elapsedRealtime()
+                val prevPosMs = _state.value.currentPositionMs
+                if (now - lastTimePosStateEmitElapsedMs >= 100L || posMs == 0L || kotlin.math.abs(posMs - prevPosMs) >= 900L) {
+                    lastTimePosStateEmitElapsedMs = now
+                    _state.update { it.copy(currentPositionMs = posMs) }
+                }
                 val snap = _state.value
                 if (isActivelyWatchingSnapshot(snap)) {
                     snap.currentItem?.mediaId?.let(::recordWatchTick)
                 } else {
                     pauseWatchTimerOnly()
                 }
-                val now = SystemClock.elapsedRealtime()
                 if (now - lastPositionPersistElapsedMs >= 3000L) {
                     lastPositionPersistElapsedMs = now
                     persistCurrentPositionAsync()
@@ -1154,28 +1168,42 @@ class MpvPlaybackController @Inject constructor(
                 val cacheSec = value.takeIf { it.isFinite() && it >= 0.0 }?.toFloat() ?: 0f
                 val cacheMs = (cacheSec * 1000.0).toLong().coerceAtLeast(0L)
                 hasDemuxerCacheDuration = true
-                MediaDiagnosticsTracker.updateMpvEngineState(demuxerCacheSecs = cacheSec.toDouble())
-                _state.update {
-                    it.copy(
-                        cacheDurationSeconds = cacheSec,
-                        bufferedPositionMs = it.currentPositionMs + cacheMs,
-                    )
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastCacheDiagEmitElapsedMs >= 1000L) {
+                    lastCacheDiagEmitElapsedMs = now
+                    MediaDiagnosticsTracker.updateMpvEngineState(demuxerCacheSecs = cacheSec.toDouble())
+                }
+                if (now - lastCacheStateEmitElapsedMs >= 500L || pausedForCache) {
+                    lastCacheStateEmitElapsedMs = now
+                    _state.update {
+                        it.copy(
+                            cacheDurationSeconds = cacheSec,
+                            bufferedPositionMs = it.currentPositionMs + cacheMs,
+                        )
+                    }
                 }
             }
             "demuxer-cache-time" -> {
                 // libmpv demuxer-cache-time is an absolute timestamp (seconds), not a relative duration ahead.
                 val cacheEndMs = value.takeIf { it.isFinite() && it >= 0.0 }?.let { (it * 1000.0).toLong() } ?: 0L
-                _state.update { current ->
-                    val resolvedBuffered = maxOf(cacheEndMs, current.currentPositionMs)
-                    if (hasDemuxerCacheDuration) {
-                        current.copy(bufferedPositionMs = resolvedBuffered)
-                    } else {
-                        val fallbackSec = ((resolvedBuffered - current.currentPositionMs).coerceAtLeast(0L)) / 1000f
-                        MediaDiagnosticsTracker.updateMpvEngineState(demuxerCacheSecs = fallbackSec.toDouble())
-                        current.copy(
-                            bufferedPositionMs = resolvedBuffered,
-                            cacheDurationSeconds = fallbackSec,
-                        )
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastCacheStateEmitElapsedMs >= 500L || pausedForCache) {
+                    lastCacheStateEmitElapsedMs = now
+                    _state.update { current ->
+                        val resolvedBuffered = maxOf(cacheEndMs, current.currentPositionMs)
+                        if (hasDemuxerCacheDuration) {
+                            current.copy(bufferedPositionMs = resolvedBuffered)
+                        } else {
+                            val fallbackSec = ((resolvedBuffered - current.currentPositionMs).coerceAtLeast(0L)) / 1000f
+                            if (now - lastCacheDiagEmitElapsedMs >= 1000L) {
+                                lastCacheDiagEmitElapsedMs = now
+                                MediaDiagnosticsTracker.updateMpvEngineState(demuxerCacheSecs = fallbackSec.toDouble())
+                            }
+                            current.copy(
+                                bufferedPositionMs = resolvedBuffered,
+                                cacheDurationSeconds = fallbackSec,
+                            )
+                        }
                     }
                 }
             }
@@ -1186,8 +1214,13 @@ class MpvPlaybackController @Inject constructor(
             }
             "video-params/aspect" -> _state.update { it.copy(videoAspectRatio = value.toFloat()) }
             "container-fps" -> _state.update { it.copy(containerFps = value.toFloat()) }
-            "cache-speed" -> _state.update {
-                it.copy(cacheSpeedBytesPerSec = value.takeIf { v -> v.isFinite() && v >= 0.0 }?.toLong() ?: 0L)
+            "cache-speed" -> {
+                val now = SystemClock.elapsedRealtime()
+                val speed = value.takeIf { v -> v.isFinite() && v >= 0.0 }?.toLong() ?: 0L
+                if (now - lastCacheStateEmitElapsedMs >= 500L || speed == 0L) {
+                    lastCacheStateEmitElapsedMs = now
+                    _state.update { it.copy(cacheSpeedBytesPerSec = speed) }
+                }
             }
         }
     }
@@ -1384,6 +1417,21 @@ class MpvPlaybackController @Inject constructor(
         return when (trimmed) {
             "", "auto", "-1", "no", "default" -> "auto"
             else -> trimmed
+        }
+    }
+
+    private fun applyAspectOverride(normalized: String) {
+        if (normalized == "auto" || normalized == "-1" || normalized == "no" || normalized == "default") {
+            PlaybackSession.setPropertyString("video-aspect-override", "no")
+            PlaybackSession.setPropertyString("video-aspect-mode", "container")
+        } else {
+            val ratio = resolveAspectOverrideDouble(normalized)
+            if (ratio > 0.0) {
+                PlaybackSession.setPropertyDouble("video-aspect-override", ratio)
+            } else {
+                PlaybackSession.setPropertyString("video-aspect-override", "no")
+                PlaybackSession.setPropertyString("video-aspect-mode", "container")
+            }
         }
     }
 

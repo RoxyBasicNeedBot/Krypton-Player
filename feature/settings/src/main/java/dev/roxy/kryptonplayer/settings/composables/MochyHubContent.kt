@@ -72,10 +72,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddAPhoto
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -167,6 +169,7 @@ import dev.roxy.kryptonplayer.core.ui.R
 import dev.roxy.kryptonplayer.core.ui.components.AnimatedStickerImage
 import dev.roxy.kryptonplayer.core.ui.components.CancelButton
 import dev.roxy.kryptonplayer.core.ui.components.DoneButton
+import dev.roxy.kryptonplayer.core.ui.components.LiquidGlassIconButton
 import dev.roxy.kryptonplayer.core.ui.components.LottieStickerImage
 import dev.roxy.kryptonplayer.core.ui.components.MochiSettingsColors
 import dev.roxy.kryptonplayer.core.ui.components.MochyBottomBlurScrim
@@ -256,6 +259,7 @@ fun MochyHubContent(
     onUpdateAction: () -> Unit,
     onOpenLocalVideo: () -> Unit,
     onOpenNetworkStream: () -> Unit,
+    onOpenQrScanner: () -> Unit = {},
     onOpenTelegram: () -> Unit,
     onOpenGitHub: () -> Unit,
     onNavigateToHome: () -> Unit,
@@ -1071,6 +1075,13 @@ fun MochyHubContent(
 
                                 Spacer(modifier = Modifier.height(12.dp))
 
+                                // Liquid Glass QR Scanner Banner (Watch Party + shared video QR)
+                                HubQrScannerBannerCard(
+                                    onClick = onOpenQrScanner,
+                                )
+
+                                Spacer(modifier = Modifier.height(12.dp))
+
                                 // Watching Stats Card (expands smoothly into Stats & shrinks back)
                                 HubWatchingStatsCard(
                                     userStats = userStats,
@@ -1333,6 +1344,27 @@ fun MochyHubContent(
                                     renderEffect = createMochy10ElementBlur((1f - eased) * 8f)
                                 },
                         )
+                        LiquidGlassIconButton(
+                            onClick = onOpenQrScanner,
+                            size = 32.dp,
+                            backdrop = backdrop,
+                            contentColor = Color.White,
+                            modifier = Modifier
+                                .padding(end = 8.dp)
+                                .graphicsLayer {
+                                    val p = ((collapseProgress - 0.30f) / 0.70f).coerceIn(0f, 1f)
+                                    val eased = mochyEaseOutCubic(p)
+                                    alpha = eased
+                                    scaleX = 0.8f + 0.2f * eased
+                                    scaleY = 0.8f + 0.2f * eased
+                                },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.QrCodeScanner,
+                                contentDescription = "Scan QR Code",
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                         Box(
                             modifier = Modifier
                                 .size(32.dp)
@@ -1373,6 +1405,96 @@ fun MochyHubContent(
         }
 
         // Bottom dock & scrim are hoisted to MainActivity so tab switching stays pinned with zero duplicate blurs.
+    }
+}
+
+@Composable
+private fun HubQrScannerBannerCard(
+    onClick: () -> Unit,
+) {
+    val shape = HubPageCardShape
+    val glassBorder = Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = 0.26f),
+            Color.White.copy(alpha = 0.06f),
+        ),
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(
+                Brush.horizontalGradient(
+                    colors = listOf(
+                        Color(0xFF141B26).copy(alpha = 0.92f),
+                        Color(0xFF191522).copy(alpha = 0.92f),
+                    ),
+                ),
+            )
+            .border(0.9.dp, glassBorder, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .testTag("hub_quick_qr_scanner"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFF48CAE4).copy(alpha = 0.28f),
+                            Color.White.copy(alpha = 0.08f),
+                        ),
+                    ),
+                )
+                .border(
+                    width = 1.dp,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.42f),
+                            Color(0xFF48CAE4).copy(alpha = 0.16f),
+                        ),
+                    ),
+                    shape = CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.QrCodeScanner,
+                contentDescription = "Scan QR Code",
+                tint = Color(0xFF72EFDD),
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = "Scan QR code",
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "Join Watch Party or play shared video link",
+                color = Color.White.copy(alpha = 0.62f),
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.48f),
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 

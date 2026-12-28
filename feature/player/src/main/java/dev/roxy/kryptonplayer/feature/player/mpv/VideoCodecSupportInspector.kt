@@ -63,6 +63,22 @@ object VideoCodecSupportInspector {
         }.getOrDefault("h264,hevc,vp9")
     }
 
+    @Volatile
+    private var cachedLegacyUnisoc: Boolean? = null
+
+    fun isLegacyUnisocDevice(): Boolean {
+        cachedLegacyUnisoc?.let { return it }
+        val detected = runCatching {
+            MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
+                !info.isEncoder && UNSAFE_HEVC_HWDEC_PREFIXES.any { prefix ->
+                    info.name.startsWith(prefix, ignoreCase = true)
+                }
+            }
+        }.getOrDefault(false)
+        cachedLegacyUnisoc = detected
+        return detected
+    }
+
     private fun isHardwareDecoder(info: MediaCodecInfo): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             return info.isHardwareAccelerated
