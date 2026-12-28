@@ -346,7 +346,7 @@ fun TelegramRoute(
 
             MochiActionSheetRow(
                 title = "Share Link",
-                subtitle = "App-only TDLib stream link & QR (no Cloudflare)",
+                subtitle = "Generate share link & QR",
                 icon = Icons.Rounded.Share,
                 onClick = {
                     showShareDialog = video
@@ -380,7 +380,7 @@ fun TelegramRoute(
                 roomId = "SHARE",
                 inviteLink = shareUrlNow,
                 title = showShareDialog!!.nameWithExtension.ifBlank { "Shared Video" },
-                subtitle = "Scan with Krypton Player QR scanner. Plays only inside Krypton Player.",
+                subtitle = "Scan to play in Krypton Player",
                 expiresInSeconds = if (generatedShareExpiryHours > 0) generatedShareExpiryHours * 3600 else 24 * 3600,
                 onDismiss = {
                     showShareQr = false
@@ -394,7 +394,7 @@ fun TelegramRoute(
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (shareUrlNow == null) {
-                            Text("Generate a direct TDLib link for ${showShareDialog!!.nameWithExtension}. Plays only inside Krypton Player (no Cloudflare server used).")
+                            Text("Create a share link for ${showShareDialog!!.nameWithExtension}.")
                             Text("Select Expiry:", style = MaterialTheme.typography.labelLarge)
 
                             val options = listOf(
@@ -594,7 +594,6 @@ fun TelegramRoute(
             roomId = roomId,
             inviteLink = inviteLink,
             title = "Watch Party Created",
-            subtitle = "Zero server bandwidth • Shared channels, direct links & matching local files sync best.",
             primaryActionLabel = "Start Watch Party",
             onPrimaryAction = {
                 showCreatedDialog = false
