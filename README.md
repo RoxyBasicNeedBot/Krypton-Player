@@ -505,7 +505,7 @@ License    : GNU Affero General Public License v3.0
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **30** | **17** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 28, 2026 • 01:26 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 28, 2026 • 01:32 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -516,11 +516,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`cb5ea83`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/cb5ea8392517f609a4c4e58e5b9a8e5d15e492a5) | fix(ui): remove invalid FontFeatureSettings import & use CircularProg... | `@RoxyBasicNeedBot` | Dec 28, 2026 |
+| [`47c168d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/47c168d852f1e640f58402dd9370e5be355d4823) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 28, 2026 |
 | [`f6f8464`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/f6f84646988985033973f145338d1057e836bdd7) | fix(player): Unisoc HEVC software decode, overlay default off & anima... | `@RoxyBasicNeedBot` | Dec 28, 2026 |
 | [`d337fba`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/d337fbaa9635ec41a9905fce77073ff3a7bd499c) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 28, 2026 |
 | [`4368ec6`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/4368ec6ca8ca515be78930ee57d59b5071bdebcd) | fix(android): guard playedPercentage division by zero in Video | `@RoxyBasicNeedBot` | Dec 28, 2026 |
-| [`a7268b1`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a7268b1148a83d21fcb7eef758c5e5ed2535972d) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 28, 2026 |
-| [`c5704d4`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c5704d47c3dafccea8b93789b14bf6920d0c8d97) | ci: run Android builds only, pause iOS/Linux/Windows/Snap jobs | `@RoxyBasicNeedBot` | Dec 28, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
