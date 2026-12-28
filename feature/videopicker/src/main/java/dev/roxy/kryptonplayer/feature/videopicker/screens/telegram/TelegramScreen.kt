@@ -180,24 +180,6 @@ fun TelegramRoute(
     var showStorageSettings by remember { mutableStateOf(false) }
     var showTdlibDiagnostics by remember { mutableStateOf(false) }
 
-    var qrCodeBitmap by remember { mutableStateOf<Bitmap?>(null) }
-
-    LaunchedEffect(createdRoomCode, showCreatedDialog) {
-        val code = createdRoomCode
-        if (code != null && showCreatedDialog) {
-            val inviteLink = dev.roxy.kryptonplayer.core.data.network.NetworkConfig.syncJoinUrl(code)
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                try {
-                    qrCodeBitmap = dev.roxy.kryptonplayer.core.ui.utils.QrCodeGenerator.generate(inviteLink, 400)
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
-            }
-        } else {
-            qrCodeBitmap = null
-        }
-    }
-
     if (playerPreferences.telegramToken.isEmpty()) {
         TelegramConnectScreen(
             isLinking = isLinking,
@@ -509,130 +491,22 @@ fun TelegramRoute(
         val roomId = createdRoomCode!!
         val inviteLink = dev.roxy.kryptonplayer.core.data.network.NetworkConfig.syncJoinUrl(roomId)
 
-        AlertDialog(
-            onDismissRequest = { showCreatedDialog = false },
-            shape = RoundedCornerShape(28.dp),
-            title = { Text("Watch Party Created") },
-            text = {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    // Room Code Display
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "Room Code",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Surface(
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.clickable {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                val clip = android.content.ClipData.newPlainText("Watch Party Room Code", roomId)
-                                clipboard.setPrimaryClip(clip)
-                                Toast.makeText(context, "Code copied to clipboard!", Toast.LENGTH_SHORT).show()
-                            }
-                        ) {
-                            Text(
-                                text = roomId,
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-
-                    // QR Code Image
-                    if (qrCodeBitmap != null) {
-                        Image(
-                            bitmap = qrCodeBitmap!!.asImageBitmap(),
-                            contentDescription = "Watch Party QR Code",
-                            modifier = Modifier
-                                .size(160.dp)
-                                .background(Color.White, shape = RoundedCornerShape(8.dp))
-                                .padding(8.dp)
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(160.dp)
-                                .background(MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            LoadingIndicator(
-                                modifier = Modifier.size(36.dp),
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-
-                    // Invite Link Display & Copy Button
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp))
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = inviteLink,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        IconButton(
-                            onClick = {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                val clip = android.content.ClipData.newPlainText("Watch Party Invite Link", inviteLink)
-                                clipboard.setPrimaryClip(clip)
-                                Toast.makeText(context, "Invite link copied to clipboard!", Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier.size(24.dp)
-                        ) {
-                            Icon(
-                                imageVector = androidx.compose.material.icons.Icons.Default.ContentCopy,
-                                contentDescription = "Copy Link",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = "Share the room code or invite link. Video streams directly on each device (0 server bandwidth). Shared channel videos, direct links, and matching local files work best.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                }
+        dev.roxy.kryptonplayer.core.ui.components.AnimatedWatchPartyQrDialog(
+            roomId = roomId,
+            inviteLink = inviteLink,
+            title = "Watch Party Created",
+            subtitle = "Zero server bandwidth • Shared channels, direct links & matching local files sync best.",
+            primaryActionLabel = "Start Watch Party",
+            onPrimaryAction = {
+                showCreatedDialog = false
+                onPlayVideo(
+                    Uri.parse(createdVideo!!.uriString),
+                    createdVideo!!.nameWithExtension,
+                    createdRoomCode,
+                    createdClientId,
+                )
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showCreatedDialog = false
-                        onPlayVideo(
-                            Uri.parse(createdVideo!!.uriString),
-                            createdVideo!!.nameWithExtension,
-                            createdRoomCode,
-                            createdClientId
-                        )
-                    }
-                ) {
-                    Text("Start Watch Party")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCreatedDialog = false }) {
-                    Text("Close")
-                }
-            }
+            onDismiss = { showCreatedDialog = false },
         )
     }
 }

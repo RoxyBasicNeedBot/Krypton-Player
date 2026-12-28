@@ -41,7 +41,7 @@ data class PlayerPreferences(
     val showSeekbarThumbnails: Boolean = true,
     val showBufferSpeed: Boolean = false,
     val showRemainingTime: Boolean = false,
-    val showBatteryClockOverlay: Boolean = true,
+    val showBatteryClockOverlay: Boolean = false,
     val showSeekButtons: Boolean = true,
     val showNextPrevButtons: Boolean = true,
     val keepAwakeAlways: Boolean = true,

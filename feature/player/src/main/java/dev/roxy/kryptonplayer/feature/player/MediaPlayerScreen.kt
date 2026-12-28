@@ -310,24 +310,6 @@ fun MediaPlayerScreen(
             )
         }
     }
-    var qrCodeBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
-
-    LaunchedEffect(uiState.watchPartyRoomId, showWatchPartyInfoDialog) {
-        val roomId = uiState.watchPartyRoomId
-        if (roomId != null && showWatchPartyInfoDialog) {
-            val inviteLink = dev.roxy.kryptonplayer.core.data.network.NetworkConfig.syncJoinUrl(roomId)
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                try {
-                    qrCodeBitmap = dev.roxy.kryptonplayer.core.ui.utils.QrCodeGenerator.generate(inviteLink, 400)
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
-            }
-        } else {
-            qrCodeBitmap = null
-        }
-    }
-
     // Track user-initiated actions vs remote sync actions
     LaunchedEffect(player, uiState.isConnectedToWatchParty) {
         if (uiState.isConnectedToWatchParty) {
@@ -1051,145 +1033,21 @@ fun MediaPlayerScreen(
             if (showWatchPartyInfoDialog && uiState.watchPartyRoomId != null) {
                 val roomId = uiState.watchPartyRoomId!!
                 val inviteLink = dev.roxy.kryptonplayer.core.data.network.NetworkConfig.syncJoinUrl(roomId)
-                val clipboardManager = LocalClipboardManager.current
-                val context = LocalContext.current
-
-                AlertDialog(
-                    onDismissRequest = { showWatchPartyInfoDialog = false },
-                    title = {
-                        Text(
-                            text = "Watch Party Info",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                val qrMembers = remember(uiState.watchPartyMembers, uiState.watchPartyHostUsername) {
+                    uiState.watchPartyMembers.map { member ->
+                        dev.roxy.kryptonplayer.core.ui.components.WatchPartyQrMember(
+                            username = member.username,
+                            isHost = member.username == uiState.watchPartyHostUsername,
                         )
-                    },
-                    text = {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(16.dp)
-                        ) {
-                            // Room Code Display
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = "Room Code",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = roomId,
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-
-                            // QR Code Image
-                            if (qrCodeBitmap != null) {
-                                Image(
-                                    bitmap = qrCodeBitmap!!.asImageBitmap(),
-                                    contentDescription = "Watch Party QR Code",
-                                    modifier = Modifier
-                                        .size(180.dp)
-                                        .background(Color.White, shape = RoundedCornerShape(8.dp))
-                                        .padding(8.dp)
-                                )
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .size(180.dp)
-                                        .background(MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    LoadingIndicator(
-                                        modifier = Modifier.size(36.dp),
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-
-                            // Invite Link Display & Copy Button
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(8.dp))
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = inviteLink,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                IconButton(
-                                    onClick = {
-                                        clipboardManager.setText(AnnotatedString(inviteLink))
-                                        Toast.makeText(context, "Invite link copied", Toast.LENGTH_SHORT).show()
-                                    },
-                                    modifier = Modifier.size(24.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = androidx.compose.material.icons.Icons.Default.ContentCopy,
-                                        contentDescription = "Copy Link",
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-
-                            // Connected Members
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                Text(
-                                    text = "Members (${uiState.watchPartyMembers.size})",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                LazyColumn(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(100.dp)
-                                ) {
-                                    items(uiState.watchPartyMembers) { member ->
-                                        val isHost = member.username == uiState.watchPartyHostUsername
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = 4.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = member.username,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            if (isHost) {
-                                                Text(
-                                                    text = "HOST",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.secondary,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    confirmButton = {
-                        TextButton(onClick = { showWatchPartyInfoDialog = false }) {
-                            Text("Close")
-                        }
                     }
+                }
+
+                dev.roxy.kryptonplayer.core.ui.components.AnimatedWatchPartyQrDialog(
+                    roomId = roomId,
+                    inviteLink = inviteLink,
+                    title = "Watch Party Info",
+                    members = qrMembers,
+                    onDismiss = { showWatchPartyInfoDialog = false },
                 )
             }
 

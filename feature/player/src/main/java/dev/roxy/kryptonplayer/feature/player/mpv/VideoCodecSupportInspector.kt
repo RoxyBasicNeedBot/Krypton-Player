@@ -13,6 +13,13 @@ object VideoCodecSupportInspector {
         "OMX.ffmpeg.",
     )
 
+    // Spreadtrum/Unisoc legacy OMX HEVC decoder crashes with ERROR(0x80001020) and
+    // "Both surface and native_window are NULL" on 10-bit HEVC and MKV/MP4 HEVC streams
+    // missing Annex-B extradata. Decode HEVC in software from frame 0 on these devices.
+    private val UNSAFE_HEVC_HWDEC_PREFIXES = listOf(
+        "OMX.sprd.",
+    )
+
     private val MIME_TO_MPV_CODEC = listOf(
         "video/avc" to "h264",
         "video/hevc" to "hevc",
@@ -39,7 +46,15 @@ object VideoCodecSupportInspector {
                 if (info.isEncoder) continue
                 if (!isHardwareDecoder(info)) continue
                 for (type in info.supportedTypes) {
-                    hardwareMimes += type.lowercase()
+                    val mime = type.lowercase()
+                    if (
+                        mime == "video/hevc" &&
+                        priority != DecoderPriority.DEVICE_ONLY &&
+                        UNSAFE_HEVC_HWDEC_PREFIXES.any { info.name.startsWith(it, ignoreCase = true) }
+                    ) {
+                        continue
+                    }
+                    hardwareMimes += mime
                 }
             }
             MIME_TO_MPV_CODEC

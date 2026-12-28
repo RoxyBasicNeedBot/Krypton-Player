@@ -63,7 +63,7 @@ fun ControlsTopView(
     showLikeButton: Boolean = true,
     isLiked: Boolean = false,
     onToggleLike: () -> Unit = {},
-    showBatteryClockOverlay: Boolean = true,
+    showBatteryClockOverlay: Boolean = false,
 ) {
     val systemBarsPadding = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
 

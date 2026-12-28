@@ -93,6 +93,10 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
     private var transitionAudioGuardPreviousMute: Boolean? = null
     private var transitionAudioGuardCanRestore = false
 
+    @Volatile
+    private var lastHwdecSoftwareFallbackGeneration: Long = -1L
+    private var runtimeFallbackOriginalHwdec: String? = null
+
     private val mpvLogObserver = object : MPVLib.LogObserver {
         override fun logMessage(prefix: String, level: Int, text: String) {
             val cleanText = text.trim()
@@ -107,6 +111,42 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
             MediaDiagnosticsTracker.recordMpvLog(levelLabel, prefix, cleanText)
             if (level <= 20 || (level <= 30 && (prefix.contains("vo", true) || prefix.contains("vd", true) || prefix.contains("mediacodec", true)))) {
                 CrashBreadcrumbs.recordError("MPV/$prefix", cleanText.take(180))
+            }
+            // Runtime safety net for hardware decoders (e.g. legacy OMX HEVC) that fail mid-stream
+            // with lost surface / dequeue buffer IllegalStateException: switch asynchronously to SW
+            // decode and nudge back to a clean keyframe so playback recovers without corrupted POC frames.
+            if (
+                level <= 20 &&
+                (cleanText.contains("Both surface and native_window are NULL", ignoreCase = true) ||
+                    cleanText.contains("Failed to dequeue output buffer (status=-542398533)", ignoreCase = true))
+            ) {
+                val targetGeneration = state.value.activeGeneration
+                if (targetGeneration > 0L && lastHwdecSoftwareFallbackGeneration != targetGeneration) {
+                    lastHwdecSoftwareFallbackGeneration = targetGeneration
+                    mainHandler.post {
+                        runCatching {
+                            nativeLock.withLock {
+                                if (!nativeCoreReady || _state.value.activeGeneration != targetGeneration) return@withLock
+                                val currentHwdec = MPVLib.getPropertyString("hwdec").orEmpty()
+                                if (currentHwdec.contains("mediacodec") && !currentHwdec.startsWith("no")) {
+                                    val posSec = MPVLib.getPropertyDouble("time-pos")?.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
+                                    if (runtimeFallbackOriginalHwdec == null) {
+                                        runtimeFallbackOriginalHwdec = currentHwdec
+                                    }
+                                    MPVLib.setPropertyString("hwdec", "no")
+                                    MPVLib.setPropertyString("vid", "no")
+                                    MPVLib.setPropertyString("vid", "auto")
+                                    if (_state.value.phase == PlaybackPhase.READY) {
+                                        beginSeekAudioGuardLocked()
+                                        MPVLib.command("seek", posSec.toString(), "absolute+keyframes")
+                                    }
+                                    MediaDiagnosticsTracker.recordEvent("HWDEC_RUNTIME_FALLBACK: Switched hwdec=$currentHwdec -> no at ${posSec}s")
+                                    CrashBreadcrumbs.recordSystem("MPV", "Runtime hwdec fallback to software decode at ${posSec}s")
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -329,6 +369,11 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
         desiredPaused = startPaused
         clearSeekAudioGuardLocked(restoreMute = true)
         beginTransitionAudioGuardLocked(canRestore = true)
+        runtimeFallbackOriginalHwdec?.let { originalHwdec ->
+            runtimeFallbackOriginalHwdec = null
+            runCatching { MPVLib.setPropertyString("hwdec", originalHwdec) }
+        }
+        lastHwdecSoftwareFallbackGeneration = -1L
 
         val generation = _state.value.generation + 1L
         val initialPos = initialPositionSeconds?.takeIf { it.isFinite() && it > 0.0 }
@@ -729,6 +774,8 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
     private fun destroyLocked() {
         desiredPaused = true
         loadedGeneration = 0L
+        runtimeFallbackOriginalHwdec = null
+        lastHwdecSoftwareFallbackGeneration = -1L
         clearSeekAudioGuardLocked(restoreMute = false)
         clearTransitionAudioGuardLocked(restoreMute = false)
         runCatching { MPVLib.setPropertyBoolean("mute", true) }
