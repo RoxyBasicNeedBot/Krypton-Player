@@ -505,7 +505,7 @@ License    : GNU Affero General Public License v3.0
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **30** | **17** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 28, 2026 • 04:45 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 28, 2026 • 05:03 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -516,11 +516,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
-| [`5b4ecd5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/5b4ecd5a9245ff5f1a5b99a26a215ca6cd0c1cef) | feat(android): harden Watch Party sync & titles, app-only tdlib share... | `@RoxyBasicNeedBot` | Dec 28, 2026 |
-| [`7ab844c`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/7ab844c64a1a4c3d825ab64c133753ec608dc551) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 28, 2026 |
-| [`7bb2d93`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/7bb2d93c5faf82573c2f21b13b862de418337925) | fix(settings): add missing Brush import in MochyHubContent | `@RoxyBasicNeedBot` | Dec 28, 2026 |
-| [`8af4a19`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8af4a1921c43e54da1732fc4f63e7aff16177599) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 28, 2026 |
-| [`dc20ea7`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/dc20ea702a82285f682d5d985583e6d9da7b3821) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 28, 2026 |
+| [`282ad02`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/282ad0236560e9db6ce635864b223b8d16826440) | fix(player): add missing kotlinx.coroutines.launch import in MediaPla... | `@RoxyBasicNeedBot` | Dec 28, 2026 |
+| [`d96d4ef`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/d96d4ef28d74391f9a21214c7a5f8eff33416799) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 28, 2026 |
+| [`5fbaa05`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/5fbaa05a44da86a603452eeff29c1948943251bd) | feat(android): harden Watch Party sync & titles, app-only tdlib share... | `@RoxyBasicNeedBot` | Dec 28, 2026 |
+| [`254b442`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/254b442e970a889399fd0e59a0226fe8d1b531cb) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 28, 2026 |
+| [`7d8a4f6`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/7d8a4f61c9df8616350e91c9f9d8a576b9dfc632) | fix(settings): add missing Brush import in MochyHubContent | `@RoxyBasicNeedBot` | Dec 28, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
