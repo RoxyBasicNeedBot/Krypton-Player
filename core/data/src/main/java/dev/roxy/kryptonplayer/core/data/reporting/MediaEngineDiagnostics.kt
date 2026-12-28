@@ -432,6 +432,20 @@ object MediaDiagnosticsTracker {
         recordEvent("STATE: $state, isPlaying=$playing, pos=${positionMs / 1000}s/${durationMs / 1000}s")
     }
 
+    private fun resolveSafeMediaExt(): String {
+        val parsed = runCatching { android.net.Uri.parse(currentUri) }.getOrNull()
+        val candidateName = sequenceOf(
+            runCatching { parsed?.getQueryParameter("fileName") }.getOrNull(),
+            runCatching { parsed?.getQueryParameter("name") }.getOrNull(),
+            runCatching { parsed?.lastPathSegment }.getOrNull(),
+            currentTitle,
+        )
+            .firstOrNull { !it.isNullOrBlank() && it.contains('.') }
+            .orEmpty()
+        val rawExt = candidateName.substringAfterLast('.', "").substringBefore('?').trim().lowercase(Locale.US)
+        return rawExt.takeIf { it.isNotEmpty() && it.length <= 8 && it.all(Char::isLetterOrDigit) } ?: "none"
+    }
+
     fun onPlaybackError(
         errorCodeName: String,
         errorCode: Int,
@@ -439,19 +453,21 @@ object MediaDiagnosticsTracker {
         cause: Throwable?,
         httpCode: Int = 0,
     ) {
+        val mediaExt = resolveSafeMediaExt()
         lastErrorCodeName = errorCodeName
         this.lastErrorCode = errorCode
         lastErrorMessage = LogSanitizer.sanitize(message ?: "Unknown playback error")
         lastErrorCause = cause?.let { "${it.javaClass.simpleName}: ${it.message}" } ?: "None"
         httpResponseCode = httpCode
-        recordEvent("ERROR: code=$errorCodeName ($errorCode), http=$httpCode, msg=$lastErrorMessage")
+        recordEvent("ERROR: code=$errorCodeName ($errorCode), scheme=$uriScheme, ext=$mediaExt, http=$httpCode, msg=$lastErrorMessage")
         CrashReporter.setKey("last_playback_error", "$errorCodeName($errorCode)")
+        CrashReporter.setKey("media_ext", mediaExt)
         CrashReporter.setKey("http_code", httpCode)
-        val key = "$errorCodeName:$errorCode:${lastErrorMessage.take(120)}"
+        val key = "$errorCodeName:$errorCode:$uriScheme:$mediaExt:${lastErrorMessage.take(120)}"
         if (key != lastReportedPlaybackErrorKey) {
             lastReportedPlaybackErrorKey = key
-            val throwable = cause ?: RuntimeException("PlaybackError[$errorCodeName/$errorCode]: $lastErrorMessage")
-            CrashReporter.recordException(throwable, "Playback error: $errorCodeName ($errorCode), http=$httpCode")
+            val throwable = cause ?: RuntimeException("PlaybackError[$errorCodeName/$errorCode] ($uriScheme/.$mediaExt): $lastErrorMessage")
+            CrashReporter.recordException(throwable, "Playback error: $errorCodeName ($errorCode), scheme=$uriScheme, ext=$mediaExt, http=$httpCode")
         }
     }
 

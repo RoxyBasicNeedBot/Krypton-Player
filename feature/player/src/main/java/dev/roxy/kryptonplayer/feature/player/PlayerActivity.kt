@@ -264,6 +264,12 @@ class PlayerActivity : ComponentActivity() {
             } else if (streamUrl != null) {
                 intent.data = Uri.parse(streamUrl)
                 intent.putExtra("watch_party_room_id", roomId)
+                if (!videoName.isNullOrBlank()) {
+                    intent.putExtra("title", videoName)
+                }
+                if (streamUrl.startsWith("tdlib://", ignoreCase = true)) {
+                    intent.putExtra("is_telegram_cloud", true)
+                }
                 isIntentNew = true
                 startPlayback()
             }
@@ -314,13 +320,19 @@ class PlayerActivity : ComponentActivity() {
             val items = playlist.mapIndexed { index, itemUriStr ->
                 val parsedUri = itemUriStr.toUri()
                 val streamTitle = if (index == indexToPlay) {
-                    apiTitle
-                        ?: parsedUri.safeQueryParameter("title")
-                        ?: parsedUri.safeQueryParameter("caption")
-                        ?: parsedUri.lastPathSegment
+                    apiTitle?.takeIf { it.isNotBlank() && !it.startsWith("tdlib://", ignoreCase = true) }
+                        ?: parsedUri.safeQueryParameter("title")?.takeIf { it.isNotBlank() }
+                        ?: parsedUri.safeQueryParameter("fileName")?.takeIf { it.isNotBlank() }
+                        ?: parsedUri.safeQueryParameter("name")?.takeIf { it.isNotBlank() }
+                        ?: parsedUri.safeQueryParameter("caption")?.takeIf { it.isNotBlank() }
+                        ?: parsedUri.lastPathSegment?.takeIf { it.isNotBlank() && !it.equals("stream", ignoreCase = true) }
                         ?: ""
                 } else {
-                    parsedUri.lastPathSegment ?: ""
+                    parsedUri.safeQueryParameter("fileName")?.takeIf { it.isNotBlank() }
+                        ?: parsedUri.safeQueryParameter("name")?.takeIf { it.isNotBlank() }
+                        ?: parsedUri.safeQueryParameter("title")?.takeIf { it.isNotBlank() }
+                        ?: parsedUri.lastPathSegment?.takeIf { it.isNotBlank() && !it.equals("stream", ignoreCase = true) }
+                        ?: ""
                 }
                 val itemSubs = if (index == indexToPlay) apiSubs else emptyList()
                 val itemHeaders = if (index == indexToPlay) apiHeaders else emptyMap()

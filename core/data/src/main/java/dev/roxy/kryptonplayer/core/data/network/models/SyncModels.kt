@@ -72,6 +72,8 @@ sealed class SyncEvent {
         val lastState: String = "pause",
         val lastStateServerTime: Long = 0L,
         val serverTime: Long = 0L,
+        val seq: Long = 0L,
+        val videoName: String = "",
     ) : SyncEvent()
 
     data class Play(
@@ -79,6 +81,7 @@ sealed class SyncEvent {
         val fromUser: String,
         val serverTime: Long = 0L,
         val clientSentAt: Long = 0L,
+        val seq: Long = 0L,
     ) : SyncEvent()
 
     data class Pause(
@@ -86,6 +89,7 @@ sealed class SyncEvent {
         val fromUser: String,
         val serverTime: Long = 0L,
         val clientSentAt: Long = 0L,
+        val seq: Long = 0L,
     ) : SyncEvent()
 
     data class Seek(
@@ -93,6 +97,7 @@ sealed class SyncEvent {
         val fromUser: String,
         val serverTime: Long = 0L,
         val clientSentAt: Long = 0L,
+        val seq: Long = 0L,
     ) : SyncEvent()
 
     data class SyncPosition(
@@ -101,6 +106,7 @@ sealed class SyncEvent {
         val fromUser: String,
         val serverTime: Long = 0L,
         val clientSentAt: Long = 0L,
+        val seq: Long = 0L,
     ) : SyncEvent()
 
     data class PongClock(

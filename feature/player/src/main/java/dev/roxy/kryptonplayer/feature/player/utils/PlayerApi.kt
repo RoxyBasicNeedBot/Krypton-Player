@@ -9,7 +9,7 @@ import dev.roxy.kryptonplayer.feature.player.extensions.getParcelableUriArray
 import org.json.JSONObject
 
 class PlayerApi(val activity: PlayerActivity) {
-    private val extras: Bundle? = activity.intent.extras
+    private val extras: Bundle? get() = activity.intent.extras
 
     val isApiAccess: Boolean get() = extras != null
     val hasPosition: Boolean get() = extras?.containsKey(API_POSITION) == true

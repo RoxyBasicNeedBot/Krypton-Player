@@ -181,6 +181,16 @@ class SmartTelegramStreamResolver(
 
         // 2. Direct TDLib MTProto check (never fall back to HTTP/Cloudflare for tdlib:// or /api/stream/)
         val isTdlibUri = isTdlibStreamUri(uriString)
+        if (isTdlibUri) {
+            val expMs = runCatching { meta.originalUri.getQueryParameter("exp")?.toLongOrNull() }.getOrNull()
+            if (expMs != null && expMs > 0L && System.currentTimeMillis() > expMs) {
+                MediaDiagnosticsTracker.recordTdlibEvent("ERROR", TAG, "Shared TDLib link expired")
+                return ProbedSource(
+                    totalSize = meta.knownContentLength,
+                    mimeType = mime,
+                )
+            }
+        }
         val prefs = preferencesRepository?.playerPreferences?.value
         val hasConfiguredBotCreds = prefs != null &&
             prefs.telegramBotToken.isNotBlank() &&
@@ -472,6 +482,23 @@ class SmartTelegramStreamResolver(
         val body = response.body ?: run {
             response.close()
             throw IOException("Empty HTTP response body for $url")
+        }
+
+        val respContentType = response.header("Content-Type")
+            ?.substringBefore(';')
+            ?.trim()
+            ?.lowercase()
+            .orEmpty()
+        if (respContentType == "text/html" ||
+            respContentType == "application/xhtml+xml" ||
+            respContentType == "application/json"
+        ) {
+            response.close()
+            throw IOException("Server returned non-media content ($respContentType) for $url")
+        }
+        if (body.contentLength() == 0L) {
+            response.close()
+            throw IOException("Empty HTTP response (0 bytes) for $url")
         }
 
         val contentRangeTotal = response.header("Content-Range")

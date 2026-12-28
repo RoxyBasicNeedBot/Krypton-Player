@@ -18,6 +18,7 @@ import dev.roxy.kryptonplayer.feature.player.state.VideoZoomEvent
 import javax.inject.Inject
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
@@ -834,11 +835,16 @@ class PlayerViewModel @Inject constructor(
     )
     val uiState = internalUiState.asStateFlow()
 
-    private val _watchPartyCommands = MutableSharedFlow<WatchPartyPlayerCommand>()
+    private val _watchPartyCommands = MutableSharedFlow<WatchPartyPlayerCommand>(
+        extraBufferCapacity = 32,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
     val watchPartyCommands = _watchPartyCommands.asSharedFlow()
 
     // Sync state tracking
     private var heartbeatJob: Job? = null
+    @Volatile
+    private var latestPlayerPositionMs: Long = -1L
 
     /**
      * Counter-based sync guard: incremented when a remote command starts,
@@ -858,7 +864,9 @@ class PlayerViewModel @Inject constructor(
     private var lastRemotePositionMs: Long = 0L
     private var lastRemoteServerTime: Long = 0L
     private var lastRemoteState: String = "pause" // "play" or "pause"
+    private var lastAppliedSeq: Long = 0L
     private var serverClockOffsetMs: Long = 0L
+    private var bestClockRttMs: Long = Long.MAX_VALUE
     private var hasReceivedInitialRoomSync: Boolean = false
     private var localIsPlaying: Boolean = false
     private var amIHost: Boolean = false
@@ -872,35 +880,55 @@ class PlayerViewModel @Inject constructor(
     private var lastAdjustedSpeed: Float = NORMAL_SPEED
 
     companion object {
-        private const val DRIFT_THRESHOLD_MS = 3500L // 3.5 seconds — hard seek
-        private const val HEARTBEAT_INTERVAL_MS = 30_000L // host-only anchor every 30s while playing (0 while paused)
-        private const val CATCH_UP_SPEED = 1.1f
-        private const val SLOW_DOWN_SPEED = 0.9f
+        private const val DRIFT_THRESHOLD_MS = 2800L // 2.8 seconds — hard seek
+        private const val HEARTBEAT_INTERVAL_MS = 20_000L // host-only anchor every 20s while playing (0 while paused)
+        private const val CATCH_UP_SPEED = 1.08f
+        private const val SLOW_DOWN_SPEED = 0.92f
         private const val NORMAL_SPEED = 1.0f
-        private const val SOFT_DRIFT_THRESHOLD_MS = 1500L // 1.5 seconds — speed adjustment
-        private const val REMOTE_EVENT_COOLDOWN_MS = 5000L // don't drift-correct within 5s of remote event
-        private const val MIN_HARD_SYNC_INTERVAL_MS = 5000L // max 1 hard sync per 5s
+        private const val SOFT_DRIFT_THRESHOLD_MS = 1000L // 1.0 second — smooth speed catch-up
+        private const val REMOTE_EVENT_COOLDOWN_MS = 3000L // don't drift-correct within 3s of remote event
+        private const val MIN_HARD_SYNC_INTERVAL_MS = 4500L // max 1 hard sync per 4.5s
+        private const val MAX_TRANSIT_COMPENSATION_MS = 4000L
+        private const val MAX_CHAT_MESSAGES = 100
     }
 
     private fun updateClockOffset(clientSentAt: Long, serverTime: Long) {
         if (clientSentAt <= 0L || serverTime <= 0L) return
         val now = System.currentTimeMillis()
-        val rtt = (now - clientSentAt).coerceIn(0L, 10_000L)
+        val rtt = now - clientSentAt
+        if (rtt < 0L || rtt > 10_000L) return
         val sampleOffset = serverTime - (clientSentAt + rtt / 2L)
-        serverClockOffsetMs = if (serverClockOffsetMs == 0L) {
-            sampleOffset
-        } else {
-            ((serverClockOffsetMs * 3L) + sampleOffset) / 4L
+        if (bestClockRttMs == Long.MAX_VALUE || rtt <= bestClockRttMs) {
+            // Lowest-RTT sample is the cleanest NTP estimate (ignores cellular lag spikes).
+            bestClockRttMs = rtt
+            serverClockOffsetMs = sampleOffset
+        } else if (rtt <= 1_500L) {
+            // Gradually track clock drift without letting spikes pull the offset off course.
+            bestClockRttMs = (bestClockRttMs * 9L + rtt) / 10L
+            serverClockOffsetMs = ((serverClockOffsetMs * 4L) + sampleOffset) / 5L
         }
     }
 
     private fun estimatedServerNowMs(): Long = System.currentTimeMillis() + serverClockOffsetMs
 
+    private fun shouldAcceptSeq(seq: Long): Boolean {
+        if (seq <= 0L) return true
+        if (seq < lastAppliedSeq) return false
+        lastAppliedSeq = seq
+        return true
+    }
+
+    private fun computeLivePositionMs(basePositionMs: Long, state: String, eventServerTime: Long): Long {
+        if (state != "play" || eventServerTime <= 0L) return basePositionMs.coerceAtLeast(0L)
+        val elapsed = (estimatedServerNowMs() - eventServerTime).coerceIn(0L, MAX_TRANSIT_COMPENSATION_MS)
+        return (basePositionMs + elapsed).coerceAtLeast(0L)
+    }
+
     private fun computeIsHost(members: List<SyncMember>, hostUsername: String): Boolean {
+        val myId = hashClientIdToPositiveInt(activeWatchPartyClientId)
         val byFlag = members.firstOrNull { it.isHost }
         if (byFlag != null) {
-            return byFlag.username == activeWatchPartyUsername &&
-                byFlag.userId == hashClientIdToPositiveInt(activeWatchPartyClientId)
+            return byFlag.userId == myId || (byFlag.userId == 0 && byFlag.username == activeWatchPartyUsername)
         }
         return hostUsername.isNotBlank() && hostUsername == activeWatchPartyUsername
     }
@@ -951,6 +979,8 @@ class PlayerViewModel @Inject constructor(
                     when (event) {
                         is dev.roxy.kryptonplayer.core.data.network.models.SyncEvent.RoomInfo -> {
                             amIHost = computeIsHost(event.members, event.hostUsername)
+                            val cleanVideoName = event.videoName.trim()
+                                .takeIf { it.isNotBlank() && !it.startsWith("tdlib://", ignoreCase = true) }
                             internalUiState.update {
                                 it.copy(
                                     isConnectedToWatchParty = true,
@@ -958,24 +988,36 @@ class PlayerViewModel @Inject constructor(
                                     watchPartyMembers = event.members,
                                     watchPartyMemberCount = event.memberCount,
                                     watchPartyHostControlOnly = event.hostControlOnly,
+                                    watchPartyVideoName = cleanVideoName ?: it.watchPartyVideoName,
                                 )
                             }
-                            if (!hasReceivedInitialRoomSync && event.lastPositionMs > 0L) {
+                            val isNewerSeq = event.seq > lastAppliedSeq
+                            if ((!hasReceivedInitialRoomSync || isNewerSeq) && event.lastPositionMs > 0L) {
                                 hasReceivedInitialRoomSync = true
-                                val targetMs = if (event.lastState == "play" && event.lastStateServerTime > 0L) {
-                                    event.lastPositionMs + (estimatedServerNowMs() - event.lastStateServerTime).coerceAtLeast(0L)
+                                if (event.seq > lastAppliedSeq) {
+                                    lastAppliedSeq = event.seq
+                                }
+                                val refTime = event.lastStateServerTime.takeIf { it > 0L } ?: event.serverTime
+                                val targetMs = if (event.lastState == "play" && refTime > 0L) {
+                                    (event.lastPositionMs + (estimatedServerNowMs() - refTime).coerceAtLeast(0L)).coerceAtLeast(0L)
                                 } else {
                                     event.lastPositionMs
                                 }
                                 lastRemotePositionMs = event.lastPositionMs
-                                lastRemoteServerTime = event.lastStateServerTime.takeIf { it > 0L } ?: event.serverTime
+                                lastRemoteServerTime = refTime
                                 lastRemoteState = event.lastState
-                                lastRemoteEventTime = System.currentTimeMillis()
                                 if (!amIHost) {
-                                    if (event.lastState == "play") {
-                                        _watchPartyCommands.emit(WatchPartyPlayerCommand.SeekAndPlay(targetMs))
-                                    } else {
-                                        _watchPartyCommands.emit(WatchPartyPlayerCommand.SeekAndPause(targetMs))
+                                    val localPos = latestPlayerPositionMs
+                                    val needsSync = localPos < 0L ||
+                                        kotlin.math.abs(localPos - targetMs) > SOFT_DRIFT_THRESHOLD_MS ||
+                                        (event.lastState == "play") != localIsPlaying
+                                    if (needsSync) {
+                                        lastRemoteEventTime = System.currentTimeMillis()
+                                        if (event.lastState == "play") {
+                                            _watchPartyCommands.tryEmit(WatchPartyPlayerCommand.SeekAndPlay(targetMs))
+                                        } else {
+                                            _watchPartyCommands.tryEmit(WatchPartyPlayerCommand.SeekAndPause(targetMs))
+                                        }
                                     }
                                 }
                             }
@@ -986,32 +1028,38 @@ class PlayerViewModel @Inject constructor(
                         }
                         is dev.roxy.kryptonplayer.core.data.network.models.SyncEvent.Play -> {
                             updateClockOffset(event.clientSentAt, event.serverTime)
+                            if (!shouldAcceptSeq(event.seq)) return@collect
                             lastRemotePositionMs = event.positionMs
                             lastRemoteServerTime = event.serverTime
                             lastRemoteState = "play"
                             lastRemoteEventTime = System.currentTimeMillis()
-                            _watchPartyCommands.emit(WatchPartyPlayerCommand.SeekAndPlay(event.positionMs))
+                            val targetMs = computeLivePositionMs(event.positionMs, "play", event.serverTime)
+                            _watchPartyCommands.tryEmit(WatchPartyPlayerCommand.SeekAndPlay(targetMs))
                             addSystemMessage("${event.fromUser} played")
                         }
                         is dev.roxy.kryptonplayer.core.data.network.models.SyncEvent.Pause -> {
                             updateClockOffset(event.clientSentAt, event.serverTime)
+                            if (!shouldAcceptSeq(event.seq)) return@collect
                             lastRemotePositionMs = event.positionMs
                             lastRemoteServerTime = event.serverTime
                             lastRemoteState = "pause"
                             lastRemoteEventTime = System.currentTimeMillis()
-                            _watchPartyCommands.emit(WatchPartyPlayerCommand.SeekAndPause(event.positionMs))
+                            _watchPartyCommands.tryEmit(WatchPartyPlayerCommand.SeekAndPause(event.positionMs))
                             addSystemMessage("${event.fromUser} paused")
                         }
                         is dev.roxy.kryptonplayer.core.data.network.models.SyncEvent.Seek -> {
                             updateClockOffset(event.clientSentAt, event.serverTime)
+                            if (!shouldAcceptSeq(event.seq)) return@collect
                             lastRemotePositionMs = event.positionMs
                             lastRemoteServerTime = event.serverTime
                             lastRemoteEventTime = System.currentTimeMillis()
-                            _watchPartyCommands.emit(WatchPartyPlayerCommand.Seek(event.positionMs))
+                            val targetMs = computeLivePositionMs(event.positionMs, lastRemoteState, event.serverTime)
+                            _watchPartyCommands.tryEmit(WatchPartyPlayerCommand.Seek(targetMs))
                             addSystemMessage("${event.fromUser} seeked to ${formatTime(event.positionMs)}")
                         }
                         is dev.roxy.kryptonplayer.core.data.network.models.SyncEvent.SyncPosition -> {
                             updateClockOffset(event.clientSentAt, event.serverTime)
+                            if (!shouldAcceptSeq(event.seq)) return@collect
                             lastRemotePositionMs = event.positionMs
                             lastRemoteServerTime = event.serverTime
                             lastRemoteState = if (event.isPlaying) "play" else "pause"
@@ -1048,16 +1096,20 @@ class PlayerViewModel @Inject constructor(
                                 timestamp = event.timestamp
                             )
                             internalUiState.update {
-                                it.copy(watchPartyMessages = it.watchPartyMessages + msg)
+                                it.copy(watchPartyMessages = (it.watchPartyMessages + msg).takeLast(MAX_CHAT_MESSAGES))
                             }
                         }
                         is dev.roxy.kryptonplayer.core.data.network.models.SyncEvent.RoomClosed -> {
                             addSystemMessage("Watch Party room was closed")
+                            hasReceivedInitialRoomSync = false
+                            lastAppliedSeq = 0L
                             internalUiState.update { it.copy(isConnectedToWatchParty = false) }
                             stopHeartbeat()
                         }
                         is dev.roxy.kryptonplayer.core.data.network.models.SyncEvent.Disconnected -> {
-                            addSystemMessage("Disconnected from Watch Party")
+                            addSystemMessage("Disconnected from Watch Party — retrying on foreground")
+                            hasReceivedInitialRoomSync = false
+                            lastAppliedSeq = 0L
                             internalUiState.update { it.copy(isConnectedToWatchParty = false) }
                             stopHeartbeat()
                         }
@@ -1075,9 +1127,9 @@ class PlayerViewModel @Inject constructor(
         heartbeatJob = viewModelScope.launch {
             while (isActive) {
                 delay(HEARTBEAT_INTERVAL_MS)
-                // Zero-cost anchor: only the host sends a 30s position anchor, and only while playing.
+                // Zero-cost anchor: only the host sends a 20s position anchor, and only while playing.
                 if (amIHost && localIsPlaying) {
-                    val pos = internalUiState.value.currentPlayerPositionMs
+                    val pos = latestPlayerPositionMs
                     if (pos >= 0L) {
                         syncWebSocketClient.sendSyncPosition(pos, isPlaying = true)
                     }
@@ -1102,22 +1154,42 @@ class PlayerViewModel @Inject constructor(
      * - Won't spam AdjustSpeed(NORMAL) if already at normal speed
      */
     fun updatePlayerPositionForSync(positionMs: Long) {
-        internalUiState.update { it.copy(currentPlayerPositionMs = positionMs) }
+        if (positionMs >= 0L) {
+            latestPlayerPositionMs = positionMs
+        }
     }
 
-    fun reportLocalPosition(localPositionMs: Long, isPlaying: Boolean) {
+    fun onWatchPartyForegroundResume() {
+        if (uiState.value.watchPartyRoomId.isNullOrBlank()) return
+        if (!dev.roxy.kryptonplayer.core.common.AppSecurityManager.watchPartyEnabled) return
+        if (!syncWebSocketClient.isConnected.value) {
+            syncWebSocketClient.reconnectIfNeeded()
+        } else if (!amIHost) {
+            syncWebSocketClient.sendRequestSync()
+        }
+    }
+
+    fun requestWatchPartySync() {
+        if (uiState.value.isConnectedToWatchParty && !amIHost) {
+            syncWebSocketClient.sendRequestSync()
+        }
+    }
+
+    fun reportLocalPosition(localPositionMs: Long, isPlaying: Boolean, isBuffering: Boolean = false) {
         localIsPlaying = isPlaying
-        internalUiState.update { it.copy(currentPlayerPositionMs = localPositionMs) }
+        if (localPositionMs >= 0L) {
+            latestPlayerPositionMs = localPositionMs
+        }
 
         if (!uiState.value.isConnectedToWatchParty) return
         if (amIHost) return // Host is the clock authority; never chase other viewers
+        if (isBuffering) return // Never hard-seek while buffering (resets TDLib stream buffer)
         if (lastRemoteServerTime == 0L) return // No remote reference yet
         if (lastRemoteState != "play" || !isPlaying) return // Only drift-correct during playback
 
         val now = System.currentTimeMillis()
 
-        // COOLDOWN: Don't drift-correct within 5s of receiving a remote event.
-        // The player is still settling (buffering/seeking) after remote commands.
+        // COOLDOWN: Don't drift-correct right after receiving a remote event.
         if (now - lastRemoteEventTime < REMOTE_EVENT_COOLDOWN_MS) return
 
         // Calculate what the expected position should be using clock-offset-compensated server time.
@@ -1128,49 +1200,39 @@ class PlayerViewModel @Inject constructor(
         val absDrift = kotlin.math.abs(drift)
 
         if (absDrift > DRIFT_THRESHOLD_MS) {
-            // RATE LIMIT: max 1 hard sync per 5s
             if (now - lastHardSyncTime < MIN_HARD_SYNC_INTERVAL_MS) return
             lastHardSyncTime = now
-            // Hard correction: seek to expected position
-            viewModelScope.launch {
-                _watchPartyCommands.emit(WatchPartyPlayerCommand.HardSync(expectedPosition))
-            }
+            _watchPartyCommands.tryEmit(WatchPartyPlayerCommand.HardSync(expectedPosition))
         } else if (absDrift > SOFT_DRIFT_THRESHOLD_MS) {
-            // Soft correction: speed up or slow down slightly
             val speed = if (drift < 0) CATCH_UP_SPEED else SLOW_DOWN_SPEED
             if (lastAdjustedSpeed != speed) {
                 lastAdjustedSpeed = speed
-                viewModelScope.launch {
-                    _watchPartyCommands.emit(WatchPartyPlayerCommand.AdjustSpeed(speed))
-                }
+                _watchPartyCommands.tryEmit(WatchPartyPlayerCommand.AdjustSpeed(speed))
             }
         } else {
-            // Within acceptable range, restore normal speed only if we were adjusting
             if (lastAdjustedSpeed != NORMAL_SPEED) {
                 lastAdjustedSpeed = NORMAL_SPEED
-                viewModelScope.launch {
-                    _watchPartyCommands.emit(WatchPartyPlayerCommand.AdjustSpeed(NORMAL_SPEED))
-                }
+                _watchPartyCommands.tryEmit(WatchPartyPlayerCommand.AdjustSpeed(NORMAL_SPEED))
             }
         }
     }
 
     fun sendPlayToWatchParty(positionMs: Long) {
-        if (uiState.value.isConnectedToWatchParty) {
-            syncWebSocketClient.sendPlay(positionMs)
-        }
+        if (!uiState.value.isConnectedToWatchParty) return
+        if (uiState.value.watchPartyHostControlOnly && !amIHost) return
+        syncWebSocketClient.sendPlay(positionMs)
     }
 
     fun sendPauseToWatchParty(positionMs: Long) {
-        if (uiState.value.isConnectedToWatchParty) {
-            syncWebSocketClient.sendPause(positionMs)
-        }
+        if (!uiState.value.isConnectedToWatchParty) return
+        if (uiState.value.watchPartyHostControlOnly && !amIHost) return
+        syncWebSocketClient.sendPause(positionMs)
     }
 
     fun sendSeekToWatchParty(positionMs: Long) {
-        if (uiState.value.isConnectedToWatchParty) {
-            syncWebSocketClient.sendSeek(positionMs)
-        }
+        if (!uiState.value.isConnectedToWatchParty) return
+        if (uiState.value.watchPartyHostControlOnly && !amIHost) return
+        syncWebSocketClient.sendSeek(positionMs)
     }
 
     fun sendChatMessage(message: String) {
@@ -1197,7 +1259,7 @@ class PlayerViewModel @Inject constructor(
             isSystem = true
         )
         internalUiState.update {
-            it.copy(watchPartyMessages = it.watchPartyMessages + msg)
+            it.copy(watchPartyMessages = (it.watchPartyMessages + msg).takeLast(MAX_CHAT_MESSAGES))
         }
     }
 
@@ -1338,6 +1400,7 @@ data class PlayerUiState(
     val watchPartyRoomId: String? = null,
     val isConnectedToWatchParty: Boolean = false,
     val watchPartyHostUsername: String? = null,
+    val watchPartyVideoName: String? = null,
     val watchPartyHostControlOnly: Boolean = false,
     val watchPartyMembers: List<SyncMember> = emptyList(),
     val watchPartyMemberCount: Int = 0,

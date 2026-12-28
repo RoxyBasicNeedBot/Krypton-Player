@@ -138,7 +138,7 @@ class MainActivity : ComponentActivity() {
 
     private fun extractUrl(text: String?): String? {
         if (text == null) return null
-        val regex = "(https?://[^\\s]+)".toRegex()
+        val regex = "((?:https?|tdlib)://[^\\s]+)".toRegex()
         val matchResult = regex.find(text)
         return matchResult?.value
     }

@@ -72,7 +72,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddAPhoto
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.OpenInBrowser
@@ -119,7 +118,6 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -1413,61 +1411,37 @@ fun MochyHubContent(
 private fun HubQrScannerBannerCard(
     onClick: () -> Unit,
 ) {
-    val shape = HubPageCardShape
-    val glassBorder = Brush.verticalGradient(
-        colors = listOf(
-            Color.White.copy(alpha = 0.26f),
-            Color.White.copy(alpha = 0.06f),
-        ),
-    )
+    val interaction = remember { MutableInteractionSource() }
+    val isPressed by interaction.collectIsPressedAsState()
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(
-                Brush.horizontalGradient(
-                    colors = listOf(
-                        Color(0xFF141B26).copy(alpha = 0.92f),
-                        Color(0xFF191522).copy(alpha = 0.92f),
-                    ),
-                ),
+            .mochyTactilePress(interaction)
+            .clip(HubPageCardShape)
+            .background(if (isPressed) MochyV10Tokens.PageCardPressed else MochyV10Tokens.PageCard)
+            .clickable(
+                interactionSource = interaction,
+                indication = remember { RoundedHighlight(cornerRadius = HubCardCornerDp) },
+                onClick = onClick,
             )
-            .border(0.9.dp, glassBorder, shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .padding(horizontal = 18.dp, vertical = 16.dp)
             .testTag("hub_quick_qr_scanner"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(42.dp)
                 .clip(CircleShape)
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xFF48CAE4).copy(alpha = 0.28f),
-                            Color.White.copy(alpha = 0.08f),
-                        ),
-                    ),
-                )
-                .border(
-                    width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.42f),
-                            Color(0xFF48CAE4).copy(alpha = 0.16f),
-                        ),
-                    ),
-                    shape = CircleShape,
-                ),
+                .background(Color(0xFF0E1015))
+                .border(0.75.dp, MochyV10Tokens.Border, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Rounded.QrCodeScanner,
                 contentDescription = "Scan QR Code",
-                tint = Color(0xFF72EFDD),
-                modifier = Modifier.size(22.dp),
+                tint = Color(0xFFD8D8D8),
+                modifier = Modifier.size(21.dp),
             )
         }
         Column(
@@ -1476,24 +1450,30 @@ private fun HubQrScannerBannerCard(
         ) {
             Text(
                 text = "Scan QR code",
-                color = Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = TextStyle(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.5.sp,
+                    letterSpacing = (-0.3).sp,
+                    color = MochyV10Tokens.TileLabelColor,
+                ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = "Join Watch Party or play shared video link",
-                color = Color.White.copy(alpha = 0.62f),
-                fontSize = 12.sp,
+                style = TextStyle(
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 11.5.sp,
+                    color = MochyV10Tokens.SubtleLabelColor,
+                ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
         Icon(
-            imageVector = Icons.Rounded.ChevronRight,
+            painter = painterResource(id = SettingsR.drawable.mochy10_navigate_next),
             contentDescription = null,
-            tint = Color.White.copy(alpha = 0.48f),
+            tint = Color.White.copy(alpha = 0.60f),
             modifier = Modifier.size(20.dp),
         )
     }

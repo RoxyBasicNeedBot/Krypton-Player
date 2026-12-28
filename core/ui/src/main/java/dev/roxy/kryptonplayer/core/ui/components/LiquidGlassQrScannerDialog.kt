@@ -278,8 +278,15 @@ fun LiquidGlassQrScannerDialog(
                     }
                 }
                 is KryptonQrPayload.VideoStream -> {
-                    Toast.makeText(context, "Opening scanned stream...", Toast.LENGTH_SHORT).show()
-                    handleKryptonQrPayload(context, payload)
+                    val expMs = runCatching {
+                        Uri.parse(payload.url).getQueryParameter("exp")?.toLongOrNull()
+                    }.getOrNull()
+                    if (expMs != null && expMs > 0L && System.currentTimeMillis() > expMs) {
+                        Toast.makeText(context, "Share link expired", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, "Opening scanned stream...", Toast.LENGTH_SHORT).show()
+                        handleKryptonQrPayload(context, payload)
+                    }
                 }
                 is KryptonQrPayload.RawText -> Unit
             }
@@ -375,7 +382,7 @@ fun LiquidGlassQrScannerDialog(
     }
 
     val isLocked = lockedPayload != null
-    val accentColor = if (isLocked) Color(0xFF34D399) else Color(0xFF48CAE4)
+    val accentColor = if (isLocked) Color(0xFF34D399) else Color.White
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -463,7 +470,7 @@ fun LiquidGlassQrScannerDialog(
                         .fillMaxSize()
                         .background(
                             Brush.radialGradient(
-                                colors = listOf(Color(0xFF1A2230), Color(0xFF07090D)),
+                                colors = listOf(Color(0xFF18181A), Color(0xFF070708)),
                             ),
                         ),
                     contentAlignment = Alignment.Center,
@@ -777,7 +784,7 @@ fun LiquidGlassQrScannerDialog(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(26.dp),
-                        color = Color(0xFF171A21),
+                        color = Color(0xFF141416),
                         modifier = Modifier
                             .widthIn(max = 330.dp)
                             .padding(horizontal = 24.dp)

@@ -315,11 +315,17 @@ fun MediaPlayerScreen(
     // Track user-initiated actions vs remote sync actions
     LaunchedEffect(player, uiState.isConnectedToWatchParty) {
         if (uiState.isConnectedToWatchParty) {
+            var wasBuffering = player.state.value.isBuffering
             player.events.collect { event ->
+                val snap = player.state.value
+                if (wasBuffering && !snap.isBuffering) {
+                    viewModel.requestWatchPartySync()
+                }
+                wasBuffering = snap.isBuffering
+
                 if (viewModel.isSyncGuardActive) return@collect
                 val timeSinceRemote = System.currentTimeMillis() - viewModel.lastRemoteEventTime
-                if (timeSinceRemote < 3000L) return@collect
-                val snap = player.state.value
+                if (timeSinceRemote < 1200L) return@collect
                 when (event) {
                     is PlaybackEvent.IsPlayingChanged -> {
                         if (event.isPlaying) {
@@ -351,49 +357,52 @@ fun MediaPlayerScreen(
         }
     }
 
-    // Handle incoming Watch Party commands
+    // Handle incoming Watch Party commands without blocking the collector
     LaunchedEffect(player, uiState.isConnectedToWatchParty) {
         if (uiState.isConnectedToWatchParty) {
+            var guardReleaseJob: kotlinx.coroutines.Job? = null
             viewModel.watchPartyCommands.collect { command ->
-                // Increment sync guard BEFORE touching the player
                 viewModel.incrementSyncGuard()
-                try {
-                    when (command) {
-                        is WatchPartyPlayerCommand.SeekAndPlay -> {
-                            player.seekTo(command.positionMs, isUserSeek = false)
-                            player.play()
-                        }
-                        is WatchPartyPlayerCommand.SeekAndPause -> {
-                            player.seekTo(command.positionMs, isUserSeek = false)
-                            player.pause()
-                        }
-                        is WatchPartyPlayerCommand.Seek -> {
-                            player.seekTo(command.positionMs, isUserSeek = false)
-                        }
-                        is WatchPartyPlayerCommand.HardSync -> {
-                            player.seekTo(command.positionMs, isUserSeek = false)
-                        }
-                        is WatchPartyPlayerCommand.AdjustSpeed -> {
-                            if (player.state.value.playbackSpeed != command.speed) {
-                                player.setPlaybackSpeed(command.speed)
-                            }
+                guardReleaseJob?.cancel()
+                when (command) {
+                    is WatchPartyPlayerCommand.SeekAndPlay -> {
+                        player.seekTo(command.positionMs, isUserSeek = false)
+                        player.play()
+                    }
+                    is WatchPartyPlayerCommand.SeekAndPause -> {
+                        player.seekTo(command.positionMs, isUserSeek = false)
+                        player.pause()
+                    }
+                    is WatchPartyPlayerCommand.Seek -> {
+                        player.seekTo(command.positionMs, isUserSeek = false)
+                    }
+                    is WatchPartyPlayerCommand.HardSync -> {
+                        player.seekTo(command.positionMs, isUserSeek = false)
+                    }
+                    is WatchPartyPlayerCommand.AdjustSpeed -> {
+                        if (player.state.value.playbackSpeed != command.speed) {
+                            player.setPlaybackSpeed(command.speed)
                         }
                     }
-                    kotlinx.coroutines.delay(1500)
-                } finally {
-                    viewModel.decrementSyncGuard()
+                }
+                guardReleaseJob = launch {
+                    try {
+                        kotlinx.coroutines.delay(850L)
+                    } finally {
+                        viewModel.decrementSyncGuard()
+                    }
                 }
             }
         }
     }
 
-    // Periodic position reporter for drift correction
+    // Periodic position reporter for drift correction (buffering-safe)
     LaunchedEffect(player, uiState.isConnectedToWatchParty) {
         if (uiState.isConnectedToWatchParty) {
             while (true) {
-                kotlinx.coroutines.delay(2000)
+                kotlinx.coroutines.delay(1500L)
                 val snap = player.state.value
-                viewModel.reportLocalPosition(snap.currentPositionMs, snap.isPlaying)
+                viewModel.reportLocalPosition(snap.currentPositionMs, snap.isPlaying, snap.isBuffering)
             }
         }
     }
@@ -415,6 +424,7 @@ fun MediaPlayerScreen(
         if (playerPreferences.rememberPlayerBrightness) {
             brightnessState.setBrightness(playerPreferences.playerBrightness)
         }
+        viewModel.onWatchPartyForegroundResume()
     }
 
     LaunchedEffect(brightnessState.currentBrightness) {
@@ -582,8 +592,16 @@ fun MediaPlayerScreen(
                                 enter = fadeIn(),
                                 exit = fadeOut(),
                             ) {
+                                val displayTitle = metadataState.title
+                                    ?.takeIf {
+                                        it.isNotBlank() &&
+                                            !it.startsWith("tdlib://", ignoreCase = true) &&
+                                            !it.equals("stream", ignoreCase = true)
+                                    }
+                                    ?: uiState.watchPartyVideoName?.takeIf { it.isNotBlank() }
+                                    ?: metadataState.title.orEmpty()
                                 ControlsTopView(
-                                    title = metadataState.title ?: "",
+                                    title = displayTitle,
                                     onAudioClick = {
                                         controlsVisibilityState.hideControls()
                                         overlayView = OverlayView.AUDIO_SELECTOR
@@ -1074,7 +1092,13 @@ fun MediaPlayerScreen(
                 dev.roxy.kryptonplayer.core.ui.components.AnimatedWatchPartyQrDialog(
                     roomId = roomId,
                     inviteLink = inviteLink,
-                    title = "Watch Party Info",
+                    title = uiState.watchPartyVideoName?.takeIf { it.isNotBlank() }
+                        ?: metadataState.title?.takeIf {
+                            it.isNotBlank() &&
+                                !it.startsWith("tdlib://", ignoreCase = true) &&
+                                !it.equals("stream", ignoreCase = true)
+                        }
+                        ?: "Watch Party Info",
                     members = qrMembers,
                     onDismiss = { showWatchPartyInfoDialog = false },
                 )

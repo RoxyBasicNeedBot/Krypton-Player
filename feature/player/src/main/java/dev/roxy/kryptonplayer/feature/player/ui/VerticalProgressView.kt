@@ -106,17 +106,25 @@ fun VerticalSlider(
     colorStart: Color = MpvrxPrimaryContainer,
     colorEnd: Color = MpvrxPrimary,
     overflowColor: Color = MpvrxBoostError,
+    glassStyle: Boolean = true,
 ) {
     val coercedValue = value.coerceIn(range)
     val gradientBrush = remember(colorStart, colorEnd) { Brush.verticalGradient(listOf(colorStart, colorEnd)) }
+    val trackShape = if (glassStyle) LiquidGlassTrackShape else RoundedCornerShape(20.dp)
     Box(
         modifier =
         modifier
             .height(130.dp)
             .width(36.dp)
-            .clip(LiquidGlassTrackShape)
-            .background(LiquidGlassTrackBg)
-            .border(0.9.dp, LiquidGlassTrackBorder, LiquidGlassTrackShape),
+            .clip(trackShape)
+            .background(if (glassStyle) LiquidGlassTrackBg else Color(0xD90A0A0D))
+            .then(
+                if (glassStyle) {
+                    Modifier.border(0.9.dp, LiquidGlassTrackBorder, trackShape)
+                } else {
+                    Modifier.border(0.9.dp, Color.White.copy(alpha = 0.14f), trackShape)
+                },
+            ),
         contentAlignment = Alignment.BottomCenter,
     ) {
         val targetHeight by animateFloatAsState(
@@ -128,9 +136,11 @@ fun VerticalSlider(
             Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(targetHeight)
-                .clip(LiquidGlassTrackShape)
+                .clip(trackShape)
                 .background(gradientBrush)
-                .border(0.75.dp, LiquidGlassFillRim, LiquidGlassTrackShape),
+                .then(
+                    if (glassStyle) Modifier.border(0.75.dp, LiquidGlassFillRim, trackShape) else Modifier,
+                ),
         )
         if (overflowRange != null && overflowValue != null) {
             val overflowHeight by animateFloatAsState(
@@ -141,9 +151,11 @@ fun VerticalSlider(
                 Modifier
                     .fillMaxWidth()
                     .fillMaxHeight(overflowHeight)
-                    .clip(LiquidGlassTrackShape)
+                    .clip(trackShape)
                     .background(overflowColor)
-                    .border(0.75.dp, LiquidGlassFillRim, LiquidGlassTrackShape),
+                    .then(
+                        if (glassStyle) Modifier.border(0.75.dp, LiquidGlassFillRim, trackShape) else Modifier,
+                    ),
             )
         }
     }
@@ -159,17 +171,25 @@ fun VerticalSlider(
     colorStart: Color = MpvrxPrimaryContainer,
     colorEnd: Color = MpvrxPrimary,
     overflowColor: Color = MpvrxBoostError,
+    glassStyle: Boolean = true,
 ) {
     val coercedValue = value.coerceIn(range)
     val gradientBrush = remember(colorStart, colorEnd) { Brush.verticalGradient(listOf(colorStart, colorEnd)) }
+    val trackShape = if (glassStyle) LiquidGlassTrackShape else RoundedCornerShape(20.dp)
     Box(
         modifier =
         modifier
             .height(130.dp)
             .width(36.dp)
-            .clip(LiquidGlassTrackShape)
-            .background(LiquidGlassTrackBg)
-            .border(0.9.dp, LiquidGlassTrackBorder, LiquidGlassTrackShape),
+            .clip(trackShape)
+            .background(if (glassStyle) LiquidGlassTrackBg else Color(0xD90A0A0D))
+            .then(
+                if (glassStyle) {
+                    Modifier.border(0.9.dp, LiquidGlassTrackBorder, trackShape)
+                } else {
+                    Modifier.border(0.9.dp, Color.White.copy(alpha = 0.14f), trackShape)
+                },
+            ),
         contentAlignment = Alignment.BottomCenter,
     ) {
         val targetHeight by animateFloatAsState(
@@ -181,9 +201,11 @@ fun VerticalSlider(
             Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(targetHeight)
-                .clip(LiquidGlassTrackShape)
+                .clip(trackShape)
                 .background(gradientBrush)
-                .border(0.75.dp, LiquidGlassFillRim, LiquidGlassTrackShape),
+                .then(
+                    if (glassStyle) Modifier.border(0.75.dp, LiquidGlassFillRim, trackShape) else Modifier,
+                ),
         )
         if (overflowRange != null && overflowValue != null) {
             val overflowHeight by animateFloatAsState(
@@ -194,9 +216,11 @@ fun VerticalSlider(
                 Modifier
                     .fillMaxWidth()
                     .fillMaxHeight(overflowHeight)
-                    .clip(LiquidGlassTrackShape)
+                    .clip(trackShape)
                     .background(overflowColor)
-                    .border(0.75.dp, LiquidGlassFillRim, LiquidGlassTrackShape),
+                    .then(
+                        if (glassStyle) Modifier.border(0.75.dp, LiquidGlassFillRim, trackShape) else Modifier,
+                    ),
             )
         }
     }
@@ -284,16 +308,13 @@ fun VolumeSlider(
 ) {
     val percentage = volumePercentage.coerceIn(0, 100)
     Surface(
-        modifier = modifier
-            .border(1.dp, LiquidGlassPillBorder, LiquidGlassPillShape),
-        shape = LiquidGlassPillShape,
-        color = Color.Transparent,
+        modifier = modifier,
+        shape = RoundedCornerShape(28.dp),
+        color = Color.Black.copy(alpha = 0.5f),
         contentColor = Color.White,
     ) {
         Column(
-            modifier = Modifier
-                .background(LiquidGlassPillFill, LiquidGlassPillShape)
-                .padding(horizontal = 14.dp, vertical = 20.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -317,6 +338,7 @@ fun VolumeSlider(
                 colorStart = colorStart,
                 colorEnd = colorEnd,
                 overflowColor = overflowColor,
+                glassStyle = false,
             )
             if (customIcon != null) {
                 Icon(

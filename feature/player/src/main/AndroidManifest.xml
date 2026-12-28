@@ -39,6 +39,16 @@
                 <data android:pathPrefix="/sync/join/" />
             </intent-filter>
 
+            <!-- Direct app-only TDLib stream link: tdlib://stream?... -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="tdlib"
+                    android:host="stream" />
+            </intent-filter>
+
             <!-- This filter captures protocols without type info -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

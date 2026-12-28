@@ -346,7 +346,7 @@ fun TelegramRoute(
 
             MochiActionSheetRow(
                 title = "Share Link",
-                subtitle = "Generate a temporary public web link",
+                subtitle = "App-only TDLib stream link & QR (no Cloudflare)",
                 icon = Icons.Rounded.Share,
                 onClick = {
                     showShareDialog = video
@@ -371,7 +371,7 @@ fun TelegramRoute(
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         var generatedShareUrl by remember(showShareDialog) { mutableStateOf<String?>(null) }
         var generatedShareExpiryLabel by remember(showShareDialog) { mutableStateOf("") }
-        var generatedShareExpiryHours by remember(showShareDialog) { mutableStateOf(24) }
+        var generatedShareExpiryHours by remember(showShareDialog) { mutableStateOf(0) }
         var showShareQr by remember(showShareDialog) { mutableStateOf(false) }
 
         val shareUrlNow = generatedShareUrl
@@ -380,8 +380,8 @@ fun TelegramRoute(
                 roomId = "SHARE",
                 inviteLink = shareUrlNow,
                 title = showShareDialog!!.nameWithExtension.ifBlank { "Shared Video" },
-                subtitle = "Scan with Krypton Player QR scanner to stream instantly.",
-                expiresInSeconds = generatedShareExpiryHours * 3600,
+                subtitle = "Scan with Krypton Player QR scanner. Plays only inside Krypton Player.",
+                expiresInSeconds = if (generatedShareExpiryHours > 0) generatedShareExpiryHours * 3600 else 24 * 3600,
                 onDismiss = {
                     showShareQr = false
                     showShareDialog = null
@@ -394,13 +394,14 @@ fun TelegramRoute(
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (shareUrlNow == null) {
-                            Text("Generate a temporary link for ${showShareDialog!!.nameWithExtension}. Friends can open it in a browser or scan its QR inside Krypton Player.")
+                            Text("Generate a direct TDLib link for ${showShareDialog!!.nameWithExtension}. Plays only inside Krypton Player (no Cloudflare server used).")
                             Text("Select Expiry:", style = MaterialTheme.typography.labelLarge)
 
                             val options = listOf(
                                 "1 Hour" to 1,
                                 "24 Hours" to 24,
                                 "7 Days" to 168,
+                                "No Expiry" to 0,
                             )
 
                             options.forEach { (label, hours) ->
@@ -422,25 +423,32 @@ fun TelegramRoute(
                                         }
                                         val chatId = parsedUri?.getQueryParameter("chatId")?.takeIf { it.isNotBlank() }
                                         val messageId = parsedUri?.getQueryParameter("messageId")?.toLongOrNull()
+                                        val username = parsedUri?.getQueryParameter("username")?.takeIf { it.isNotBlank() }
+                                        val fileName = parsedUri?.getQueryParameter("fileName")?.takeIf { it.isNotBlank() }
+                                            ?: parsedUri?.getQueryParameter("name")?.takeIf { it.isNotBlank() }
+                                            ?: video.nameWithExtension.takeIf { it.isNotBlank() }
                                         val size = parsedUri?.getQueryParameter("size")?.toLongOrNull() ?: video.size.takeIf { it > 0L }
+
+                                        // Build pure app-only tdlib:// URI (no token, no Cloudflare fallback URL)
+                                        val builder = Uri.Builder()
+                                            .scheme("tdlib")
+                                            .authority("stream")
+                                            .appendQueryParameter("fileId", resolvedFileId)
+                                        if (chatId != null) builder.appendQueryParameter("chatId", chatId)
+                                        if (messageId != null && messageId > 0L) builder.appendQueryParameter("messageId", messageId.toString())
+                                        if (username != null) builder.appendQueryParameter("username", username)
+                                        if (fileName != null) builder.appendQueryParameter("fileName", fileName)
+                                        if (size != null && size > 0L) builder.appendQueryParameter("size", size.toString())
+                                        if (hours > 0) {
+                                            val expiresAtMs = System.currentTimeMillis() + hours * 3600_000L
+                                            builder.appendQueryParameter("exp", expiresAtMs.toString())
+                                        }
+                                        val directTdlibUrl = builder.build().toString()
                                         generatedShareExpiryLabel = label
                                         generatedShareExpiryHours = hours
-                                        viewModel.createShareLink(
-                                            fileId = resolvedFileId,
-                                            durationHours = hours,
-                                            title = video.nameWithExtension,
-                                            size = size,
-                                            chatId = chatId,
-                                            messageId = messageId,
-                                        ) { url ->
-                                            if (!url.isNullOrBlank()) {
-                                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Share Link", url))
-                                                generatedShareUrl = url
-                                                Toast.makeText(context, "Link copied! Expires in $label", Toast.LENGTH_LONG).show()
-                                            } else {
-                                                Toast.makeText(context, "Failed to generate share link", Toast.LENGTH_SHORT).show()
-                                            }
-                                        }
+                                        generatedShareUrl = directTdlibUrl
+                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Share Link", directTdlibUrl))
+                                        Toast.makeText(context, "TDLib link copied ($label) — Krypton Player only", Toast.LENGTH_LONG).show()
                                     },
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
@@ -449,7 +457,11 @@ fun TelegramRoute(
                             }
                         } else {
                             Text(
-                                text = "Link copied! Expires in $generatedShareExpiryLabel.",
+                                text = if (generatedShareExpiryHours > 0) {
+                                    "Link copied! Expires in $generatedShareExpiryLabel. Plays only in Krypton Player."
+                                } else {
+                                    "Link copied! Plays only in Krypton Player."
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )

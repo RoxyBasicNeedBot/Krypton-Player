@@ -257,21 +257,16 @@ class MPVView(
             PlaybackSession.setOptionString("framedrop", "vo")
             val cpuCores = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
             PlaybackSession.setOptionString("vd-lavc-threads", cpuCores.toString())
-            PlaybackSession.setOptionString("vd-lavc-dr", "yes")
 
             val isLowEndDevice = VideoCodecSupportInspector.isLegacyUnisocDevice() || isLowMemoryDevice(context)
             if (isLowEndDevice && !anime4kEnabled && hdrMode == HdrScreenMode.OFF) {
-                // Fast software HEVC & single-pass GL path for budget GPUs (e.g. Unisoc / Mali-G52)
-                if (!gpuNextEnabled) {
-                    PlaybackSession.setOptionString("gpu-dumb-mode", "yes")
-                }
+                // Safe software HEVC & lightweight GL scaling for budget GPUs (e.g. Unisoc / Mali-G52)
+                // Avoid gpu-dumb-mode and vd-lavc-dr on Android 11 Mali/GLES because 10-bit yuv420p10 can fail to render.
                 PlaybackSession.setOptionString("scale", "bilinear")
                 PlaybackSession.setOptionString("cscale", "bilinear")
                 PlaybackSession.setOptionString("dscale", "bilinear")
                 PlaybackSession.setOptionString("deband", "no")
-                PlaybackSession.setOptionString("dither-depth", "no")
                 PlaybackSession.setOptionString("vd-lavc-skiploopfilter", "nonref")
-                PlaybackSession.setOptionString("vd-lavc-fast", "yes")
                 PlaybackSession.setOptionString("audio-channels", "stereo")
             }
 
