@@ -505,7 +505,7 @@ License    : GNU Affero General Public License v3.0
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **30** | **17** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 27, 2026 • 21:42 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 28, 2026 • 00:26 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -516,11 +516,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`33cd7f6`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/33cd7f65418df7695e5a9e7e1a99fc70b542e8a1) | feat(android,watch-party): zero-cost Cloudflare DO sync, fix Crashlyt... | `@RoxyBasicNeedBot` | Dec 28, 2026 |
+| [`d7b2e01`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/d7b2e01905195d739cd237217601a49fa75a3a72) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 27, 2026 |
 | [`a9675da`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a9675dad0d4c1f90fd2a13c428df56480ea5b385) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 27, 2026 |
 | [`80feb0d`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/80feb0d0e4648bdc4a10191c237d7b9fb51dafb6) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 27, 2026 |
 | [`949f3b7`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/949f3b733c79c763fb92515875fff95c9910bdab) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 26, 2026 |
-| [`785ae4e`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/785ae4ebf875af1728a02f6e540a5bd7aaae13f6) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 26, 2026 |
-| [`dffe685`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/dffe68589f1cac885a69e77cdfa909648910eb0d) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 26, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
@@ -534,7 +534,7 @@ License    : GNU Affero General Public License v3.0
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>171 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>172 commits</sub></td>
     <td align="center" width="120"><a href="https://github.com/Zwitter01"><img src="https://avatars.githubusercontent.com/u/190810210?v=4&s=96" width="56" height="56" alt="Zwitter01" /><br /><sub><b>@Zwitter01</b></sub></a><br /><sub>1 commits</sub></td>
   </tr>
 </table>
