@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package dev.roxy.kryptonplayer.core.ui.components
 
 import android.content.ClipData
@@ -62,8 +60,8 @@ import androidx.compose.material.icons.rounded.SentimentSatisfied
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -95,7 +93,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontFeatureSettings
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -813,9 +810,10 @@ private fun QrWhiteCenterCard(
                     }
                 }
                 if (qrMatrix == null) {
-                    LoadingIndicator(
-                        modifier = Modifier.size(44.dp),
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(38.dp),
                         color = qrStart,
+                        strokeWidth = 3.dp,
                     )
                 }
             }
