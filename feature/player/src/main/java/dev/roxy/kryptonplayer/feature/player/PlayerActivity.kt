@@ -229,6 +229,18 @@ class PlayerActivity : ComponentActivity() {
             viewModel.setQualityUrls(qualityUrls)
         }
 
+        val wpRoomId = intent.getStringExtra("watch_party_room_id")?.trim()?.uppercase()?.takeIf { it.isNotBlank() }
+        val wpToken = intent.getStringExtra("watch_party_token")?.takeIf {
+            it.startsWith("tg_") || it.startsWith("guest_")
+        }
+        if (wpRoomId != null) {
+            viewModel.activateWatchPartyRoom(roomId = wpRoomId, hostToken = wpToken)
+            if (isIntentNew && wpToken == null) {
+                // Guests stay paused until Watch Party room_info confirms the host has started playback.
+                viewModel.playWhenReady = false
+            }
+        }
+
         val snap = playbackController.state.value
         val currentItem = snap.currentItem
         val incomingHeaders = playerApi.getHeaders()
@@ -257,19 +269,23 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun joinWatchPartyFromDeepLink(roomId: String) {
-        viewModel.joinWatchPartyFromDeepLink(roomId) { streamUrl, videoName, err ->
+        val cleanRoom = roomId.trim().uppercase()
+        viewModel.joinWatchPartyFromDeepLink(cleanRoom) { streamUrl, videoName, err ->
             if (err != null) {
                 android.widget.Toast.makeText(this, err, android.widget.Toast.LENGTH_LONG).show()
                 finish()
             } else if (streamUrl != null) {
                 intent.data = Uri.parse(streamUrl)
-                intent.putExtra("watch_party_room_id", roomId)
+                intent.putExtra("watch_party_room_id", cleanRoom)
+                intent.removeExtra("watch_party_token")
                 if (!videoName.isNullOrBlank()) {
                     intent.putExtra("title", videoName)
                 }
                 if (streamUrl.startsWith("tdlib://", ignoreCase = true)) {
                     intent.putExtra("is_telegram_cloud", true)
                 }
+                viewModel.playWhenReady = false
+                viewModel.activateWatchPartyRoom(roomId = cleanRoom, hostToken = null)
                 isIntentNew = true
                 startPlayback()
             }
@@ -349,11 +365,13 @@ class PlayerActivity : ComponentActivity() {
             indexToPlay to items
         }
 
+        val isWatchPartyGuest = !currentIntent.getStringExtra("watch_party_room_id").isNullOrBlank() &&
+            currentIntent.getStringExtra("watch_party_token").isNullOrBlank()
         playbackController.setPlaylist(
             items = mediaItems,
             startIndex = mediaItemIndexToPlay,
             startPositionMs = apiPosition ?: -1L,
-            playWhenReady = viewModel.playWhenReady,
+            playWhenReady = if (isWatchPartyGuest) false else viewModel.playWhenReady,
         )
     }
 
@@ -380,6 +398,11 @@ class PlayerActivity : ComponentActivity() {
             setIntent(intent)
             playerApi = PlayerApi(this)
             isIntentNew = true
+            if (newUri.path?.contains("/sync/join/") != true && newUri.host != "sync" &&
+                intent.getStringExtra("watch_party_room_id").isNullOrBlank()
+            ) {
+                viewModel.playWhenReady = true
+            }
             handledNewIntentInBackground = !isStarted
             startPlayback()
         }

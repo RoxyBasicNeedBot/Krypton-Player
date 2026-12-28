@@ -54,6 +54,7 @@ fun ControlsTopView(
     onBackClick: () -> Unit,
     onMoreOptionsClick: () -> Unit = {},
     watchPartyRoomId: String? = null,
+    watchPartyConnected: Boolean = false,
     watchPartyMemberCount: Int = 0,
     onWatchPartyChatClick: (() -> Unit)? = null,
     onWatchPartyInfoClick: () -> Unit = {},
@@ -115,16 +116,19 @@ fun ControlsTopView(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
-                    .background(Color(0xFFE53935), shape = RoundedCornerShape(16.dp))
+                    .background(
+                        if (watchPartyConnected) Color(0xFFE53935) else Color(0xCC2B2D35),
+                        shape = RoundedCornerShape(16.dp),
+                    )
                     .clickable { onWatchPartyInfoClick() }
                     .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
                 WatchPartyPulseIndicator(
-                    color = Color(0xFF00E676),
+                    color = if (watchPartyConnected) Color(0xFF00E676) else Color(0xFFFFC107),
                     height = 12.dp,
                 )
                 Text(
-                    text = "LIVE ($watchPartyMemberCount)",
+                    text = if (watchPartyConnected) "LIVE ($watchPartyMemberCount)" else "SYNC…",
                     style = MaterialTheme.typography.labelSmall,
                     color = Color.White,
                     fontWeight = FontWeight.Bold

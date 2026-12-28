@@ -346,6 +346,8 @@ class SyncWebSocketClient @Inject constructor(
                 serverTime = serverTime,
                 seq = seq,
                 videoName = json.get("video_name")?.asString ?: "",
+                hasStarted = json.get("has_started")?.asBoolean
+                    ?: ((json.get("last_state")?.asString == "play") || ((json.get("last_position_ms")?.asLong ?: 0L) > 0L)),
             )
             "play" -> SyncEvent.Play(
                 positionMs = json.get("position_ms")?.asLong ?: 0L,

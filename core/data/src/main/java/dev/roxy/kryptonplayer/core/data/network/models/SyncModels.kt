@@ -30,6 +30,9 @@ data class SyncRoomResponse(
     @SerializedName("message_id") val messageId: Long? = null,
     @SerializedName("file_size") val fileSize: Long = 0L,
     @SerializedName("host_control_only") val hostControlOnly: Boolean = false,
+    @SerializedName("last_position_ms") val lastPositionMs: Long = 0L,
+    @SerializedName("last_state") val lastState: String = "pause",
+    @SerializedName("has_started") val hasStarted: Boolean = false,
     @SerializedName("expires_at") val expiresAt: Long = 0L,
 ) {
     /**
@@ -74,6 +77,7 @@ sealed class SyncEvent {
         val serverTime: Long = 0L,
         val seq: Long = 0L,
         val videoName: String = "",
+        val hasStarted: Boolean = false,
     ) : SyncEvent()
 
     data class Play(

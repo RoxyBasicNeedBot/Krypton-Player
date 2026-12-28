@@ -313,16 +313,26 @@ fun MediaPlayerScreen(
             )
         }
     }
-    // Track user-initiated actions vs remote sync actions
+    // Push host state as soon as the WebSocket connects so rooms never stay stuck at pause.
     LaunchedEffect(player, uiState.isConnectedToWatchParty) {
         if (uiState.isConnectedToWatchParty) {
-            var wasBuffering = player.state.value.isBuffering
+            val snap = player.state.value
+            viewModel.onWatchPartyConnected(
+                currentPositionMs = snap.currentPositionMs,
+                isPlaying = snap.isPlaying,
+                isLoading = snap.isLoading,
+            )
+            var wasBuffering = snap.isBuffering
+            var wasLoading = snap.isLoading
             player.events.collect { event ->
-                val snap = player.state.value
-                if (wasBuffering && !snap.isBuffering) {
+                val currentSnap = player.state.value
+                if (wasLoading && !currentSnap.isLoading) {
+                    viewModel.onWatchPartyMediaReady(currentSnap.currentPositionMs, currentSnap.isPlaying)
+                } else if (wasBuffering && !currentSnap.isBuffering) {
                     viewModel.requestWatchPartySync()
                 }
-                wasBuffering = snap.isBuffering
+                wasLoading = currentSnap.isLoading
+                wasBuffering = currentSnap.isBuffering
 
                 if (viewModel.isSyncGuardActive) return@collect
                 val timeSinceRemote = System.currentTimeMillis() - viewModel.lastRemoteEventTime
@@ -330,9 +340,9 @@ fun MediaPlayerScreen(
                 when (event) {
                     is PlaybackEvent.IsPlayingChanged -> {
                         if (event.isPlaying) {
-                            viewModel.sendPlayToWatchParty(snap.currentPositionMs)
-                        } else if (!snap.isBuffering) {
-                            viewModel.sendPauseToWatchParty(snap.currentPositionMs)
+                            viewModel.sendPlayToWatchParty(currentSnap.currentPositionMs)
+                        } else if (!currentSnap.isBuffering && !currentSnap.isLoading) {
+                            viewModel.sendPauseToWatchParty(currentSnap.currentPositionMs)
                         }
                     }
                     is PlaybackEvent.SeekCompleted -> {
@@ -367,12 +377,16 @@ fun MediaPlayerScreen(
                 guardReleaseJob?.cancel()
                 when (command) {
                     is WatchPartyPlayerCommand.SeekAndPlay -> {
-                        player.seekTo(command.positionMs, isUserSeek = false)
+                        if (command.positionMs > 0L || player.state.value.currentPositionMs > 500L) {
+                            player.seekTo(command.positionMs, isUserSeek = false)
+                        }
                         player.play()
                     }
                     is WatchPartyPlayerCommand.SeekAndPause -> {
-                        player.seekTo(command.positionMs, isUserSeek = false)
                         player.pause()
+                        if (kotlin.math.abs(player.state.value.currentPositionMs - command.positionMs) > 800L) {
+                            player.seekTo(command.positionMs, isUserSeek = false)
+                        }
                     }
                     is WatchPartyPlayerCommand.Seek -> {
                         player.seekTo(command.positionMs, isUserSeek = false)
@@ -542,6 +556,42 @@ fun MediaPlayerScreen(
                     )
                 }
 
+                val watchPartyBannerText = when {
+                    uiState.watchPartyRoomId.isNullOrBlank() || controlsVisibilityState.controlsLocked -> null
+                    !uiState.isConnectedToWatchParty -> "Connecting to Watch Party…"
+                    uiState.watchPartyWaitingForHost -> "Waiting for host to start…"
+                    else -> null
+                }
+                if (watchPartyBannerText != null) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color(0xD90E1015),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .safeDrawingPadding()
+                            .padding(top = 66.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            CircularProgressIndicator(
+                                color = if (uiState.isConnectedToWatchParty) Color(0xFF00E676) else Color(0xFFFFC107),
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                text = watchPartyBannerText,
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+
                 // Horizontal Swipe Seek Indicator (TopCenter with 50dp padding matching Nosved Player 1:1)
                 AnimatedVisibility(
                     visible = seekGestureState.isSeeking && seekGestureState.seekAmount != null,
@@ -621,6 +671,7 @@ fun MediaPlayerScreen(
                                         Toast.makeText(context, "Hardware Decoder (HW)", Toast.LENGTH_SHORT).show()
                                     },
                                     watchPartyRoomId = uiState.watchPartyRoomId,
+                                    watchPartyConnected = uiState.isConnectedToWatchParty,
                                     watchPartyMemberCount = uiState.watchPartyMemberCount,
                                     onWatchPartyChatClick = {
                                         showChatPanel = !showChatPanel
