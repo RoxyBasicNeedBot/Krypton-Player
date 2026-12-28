@@ -876,6 +876,7 @@ class PlayerViewModel @Inject constructor(
     private var activeWatchPartyRoomId: String? = null
     private var activeWatchPartyClientId: String = ""
     private var activeWatchPartyUsername: String = "Guest"
+    private var nextChatMessageId: Long = 1L
 
     // Cooldowns to prevent feedback loops
     @Volatile var lastRemoteEventTime: Long = 0L // System.currentTimeMillis() of last remote event
@@ -1194,11 +1195,32 @@ class PlayerViewModel @Inject constructor(
                         addSystemMessage("${event.username} left the party")
                     }
                     is dev.roxy.kryptonplayer.core.data.network.models.SyncEvent.Chat -> {
+                        val myUserId = hashClientIdToPositiveInt(activeWatchPartyClientId)
+                        val isFromMe = if (event.fromUserId != 0) {
+                            event.fromUserId == myUserId
+                        } else {
+                            event.fromUser == activeWatchPartyUsername
+                        }
+                        val formattedTime = if (event.serverTime > 0L) {
+                            runCatching {
+                                java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+                                    .format(java.util.Date(event.serverTime))
+                            }.getOrDefault(event.timestamp)
+                        } else {
+                            event.timestamp
+                        }
+                        val isSenderHost = event.isHost ||
+                            (event.fromUser.isNotBlank() && event.fromUser == internalUiState.value.watchPartyHostUsername)
                         val msg = WatchPartyMessage(
                             sender = event.fromUser,
                             message = event.message,
                             isSystem = false,
-                            timestamp = event.timestamp
+                            timestamp = formattedTime,
+                            senderUserId = event.fromUserId,
+                            isFromMe = isFromMe,
+                            isHost = isSenderHost,
+                            sentAtMs = event.serverTime,
+                            id = nextChatMessageId++,
                         )
                         internalUiState.update {
                             it.copy(watchPartyMessages = (it.watchPartyMessages + msg).takeLast(MAX_CHAT_MESSAGES))
@@ -1421,7 +1443,8 @@ class PlayerViewModel @Inject constructor(
         val msg = WatchPartyMessage(
             sender = "System",
             message = text,
-            isSystem = true
+            isSystem = true,
+            id = nextChatMessageId++,
         )
         internalUiState.update {
             it.copy(watchPartyMessages = (it.watchPartyMessages + msg).takeLast(MAX_CHAT_MESSAGES))
@@ -1582,7 +1605,12 @@ data class WatchPartyMessage(
     val sender: String,
     val message: String,
     val isSystem: Boolean = false,
-    val timestamp: String = ""
+    val timestamp: String = "",
+    val senderUserId: Int = 0,
+    val isFromMe: Boolean = false,
+    val isHost: Boolean = false,
+    val sentAtMs: Long = 0L,
+    val id: Long = 0L,
 )
 
 sealed interface WatchPartyPlayerCommand {

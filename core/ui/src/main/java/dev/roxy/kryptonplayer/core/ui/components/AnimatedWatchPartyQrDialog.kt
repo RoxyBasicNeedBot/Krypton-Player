@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.graphics.Paint
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -86,7 +85,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -183,12 +181,8 @@ private val QrCardThemes = listOf(
     ),
 )
 
-private val QrEmojiPacks = listOf(
-    listOf("🎬", "🍿", "✨", "🎧", "🎞️", "⭐"),
-    listOf("🎉", "🔥", "👏", "😂", "🥳", "💫"),
-    listOf("🌙", "🪐", "⚡", "💎", "✨", "🌟"),
-    emptyList(), // Pure golden/accent sparkles only
-)
+private val QrEmojiPacks: List<List<Int>>
+    get() = TelegramAnimatedEmojis.qrAnimatedPacks
 
 @Immutable
 private data class FloatingEmojiSeed(
@@ -231,7 +225,7 @@ fun AnimatedWatchPartyQrDialog(
     val haptic = LocalHapticFeedback.current
 
     var themeIndex by remember { mutableIntStateOf(0) }
-    var emojiPackIndex by remember { mutableIntStateOf(1) }
+    var emojiPackIndex by remember { mutableIntStateOf(0) }
     var liquidStyle by remember { mutableStateOf(true) }
     var replayTrigger by remember { mutableIntStateOf(0) }
     var copiedFeedback by remember { mutableStateOf(false) }
@@ -318,19 +312,25 @@ fun AnimatedWatchPartyQrDialog(
 
     val emojiSeeds = remember {
         val rng = Random(4217)
-        List(22) { idx ->
-            val col = idx % 5
-            val row = idx / 5
+        List(10) { idx ->
+            // Place drifting animated Lottie stickers around the card perimeter so they frame the QR cleanly.
+            val onLeft = idx % 2 == 0
+            val xBand = if (onLeft) {
+                0.03f + rng.nextFloat() * 0.14f
+            } else {
+                0.83f + rng.nextFloat() * 0.14f
+            }
+            val row = idx / 2
             FloatingEmojiSeed(
-                xFraction = ((col + 0.15f + rng.nextFloat() * 0.7f) / 5f).coerceIn(0.04f, 0.96f),
-                yFraction = ((row + rng.nextFloat() * 0.85f) / 4.4f).coerceIn(0f, 1f),
-                sizeDp = 17f + rng.nextFloat() * 11f,
-                driftSpeed = if (idx % 2 == 0) 1f else 2f,
-                swayAmplitude = 0.015f + rng.nextFloat() * 0.025f,
+                xFraction = xBand.coerceIn(0.03f, 0.97f),
+                yFraction = ((row + rng.nextFloat() * 0.72f) / 5.0f).coerceIn(0.04f, 0.96f),
+                sizeDp = 26f + rng.nextFloat() * 12f,
+                driftSpeed = if (idx % 3 == 0) 2f else 1f,
+                swayAmplitude = 0.015f + rng.nextFloat() * 0.020f,
                 swayPhase = rng.nextFloat() * (2f * PI.toFloat()),
-                baseRotationDeg = -22f + rng.nextFloat() * 44f,
-                wobbleDeg = 6f + rng.nextFloat() * 8f,
-                alpha = 0.78f + rng.nextFloat() * 0.22f,
+                baseRotationDeg = -18f + rng.nextFloat() * 36f,
+                wobbleDeg = 5f + rng.nextFloat() * 7f,
+                alpha = 0.85f + rng.nextFloat() * 0.15f,
                 emojiIndex = idx,
             )
         }
@@ -421,16 +421,22 @@ fun AnimatedWatchPartyQrDialog(
                         onClick = {},
                     ),
             ) {
-                // Animated floating emojis + golden/accent sparkles behind the white QR card
+                // Animated sparkles + glowing radial aura + drifting Telegram animated Lottie emojis
                 FloatingQrBackdropCanvas(
                     modifier = Modifier.matchParentSize(),
                     motionPhase = motionPhase,
-                    emojis = emojis,
-                    emojiSeeds = emojiSeeds,
                     sparkleSeeds = sparkleSeeds,
                     sparkleColor = animatedSparkle,
                     accentColor = animatedAccent,
                 )
+                if (emojis.isNotEmpty()) {
+                    FloatingTelegramEmojiLayer(
+                        modifier = Modifier.matchParentSize(),
+                        motionPhase = motionPhase,
+                        emojiRawResList = emojis,
+                        emojiSeeds = emojiSeeds,
+                    )
+                }
 
                 // Top-right close button (matching Telegram's translucent circle X)
                 QrGlassCircleButton(
@@ -968,17 +974,10 @@ private fun isInFinderPattern(x: Int, y: Int, count: Int): Boolean {
 private fun FloatingQrBackdropCanvas(
     modifier: Modifier,
     motionPhase: Float,
-    emojis: List<String>,
-    emojiSeeds: List<FloatingEmojiSeed>,
     sparkleSeeds: List<SparkleSeed>,
     sparkleColor: Color,
     accentColor: Color,
 ) {
-    val emojiPaint = remember {
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textAlign = Paint.Align.CENTER
-        }
-    }
     val diamondPath = remember { Path() }
 
     Canvas(modifier = modifier) {
@@ -1021,33 +1020,46 @@ private fun FloatingQrBackdropCanvas(
                 drawCircle(color = color, radius = r, center = Offset(x, y))
             }
         }
+    }
+}
 
-        // Floating drifting emoji particles around the QR card
-        if (emojis.isNotEmpty()) {
-            val nativeCanvas = drawContext.canvas.nativeCanvas
-            for (seed in emojiSeeds) {
-                val emoji = emojis[seed.emojiIndex % emojis.size]
-                val yWrapped = ((seed.yFraction - motionPhase * seed.driftSpeed) % 1f + 1f) % 1f
-                // Keep bottom/top edge fades silky smooth during wrap-around
-                val edgeFade = when {
-                    yWrapped < 0.08f -> yWrapped / 0.08f
-                    yWrapped > 0.92f -> (1f - yWrapped) / 0.08f
-                    else -> 1f
-                }
-                val swayX = sin(motionPhase * twoPi * 2f + seed.swayPhase) * seed.swayAmplitude * w
-                val x = seed.xFraction * w + swayX
-                val y = yWrapped * h
-                val rot = seed.baseRotationDeg + sin(motionPhase * twoPi + seed.swayPhase) * seed.wobbleDeg
+@Composable
+private fun FloatingTelegramEmojiLayer(
+    modifier: Modifier,
+    motionPhase: Float,
+    emojiRawResList: List<Int>,
+    emojiSeeds: List<FloatingEmojiSeed>,
+) {
+    val twoPi = (2.0 * PI).toFloat()
+    BoxWithConstraints(modifier = modifier) {
+        val widthPx = constraints.maxWidth.toFloat()
+        val heightPx = constraints.maxHeight.toFloat()
+        if (widthPx <= 0f || heightPx <= 0f) return@BoxWithConstraints
 
-                emojiPaint.textSize = seed.sizeDp.dp.toPx()
-                emojiPaint.alpha = (seed.alpha * edgeFade * 255f).toInt().coerceIn(0, 255)
-                val baselineOffset = -(emojiPaint.ascent() + emojiPaint.descent()) / 2f
-
-                nativeCanvas.save()
-                nativeCanvas.rotate(rot, x, y)
-                nativeCanvas.drawText(emoji, x, y + baselineOffset, emojiPaint)
-                nativeCanvas.restore()
+        for (seed in emojiSeeds) {
+            val rawRes = emojiRawResList[seed.emojiIndex % emojiRawResList.size]
+            val yWrapped = ((seed.yFraction - motionPhase * seed.driftSpeed) % 1f + 1f) % 1f
+            val edgeFade = when {
+                yWrapped < 0.08f -> yWrapped / 0.08f
+                yWrapped > 0.92f -> (1f - yWrapped) / 0.08f
+                else -> 1f
             }
+            val swayX = sin(motionPhase * twoPi * 2f + seed.swayPhase) * seed.swayAmplitude * widthPx
+            val centerX = seed.xFraction * widthPx + swayX
+            val centerY = yWrapped * heightPx
+            val rot = seed.baseRotationDeg + sin(motionPhase * twoPi + seed.swayPhase) * seed.wobbleDeg
+            val sizeDp = seed.sizeDp.dp
+
+            TelegramAnimatedEmoji(
+                rawRes = rawRes,
+                size = sizeDp,
+                modifier = Modifier.graphicsLayer {
+                    translationX = centerX - size.width / 2f
+                    translationY = centerY - size.height / 2f
+                    rotationZ = rot
+                    alpha = (seed.alpha * edgeFade).coerceIn(0f, 1f)
+                },
+            )
         }
     }
 }

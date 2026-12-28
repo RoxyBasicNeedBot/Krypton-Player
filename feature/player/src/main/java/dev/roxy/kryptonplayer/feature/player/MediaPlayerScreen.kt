@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -27,14 +28,20 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +65,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -65,7 +73,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -77,6 +88,8 @@ import dev.roxy.kryptonplayer.core.model.ApplicationPreferences
 import dev.roxy.kryptonplayer.core.model.ControlButtonsPosition
 import dev.roxy.kryptonplayer.core.model.PlayerPreferences
 import dev.roxy.kryptonplayer.core.ui.R as coreUiR
+import dev.roxy.kryptonplayer.core.ui.components.TelegramAnimatedEmoji
+import dev.roxy.kryptonplayer.core.ui.components.TelegramAnimatedEmojis
 import dev.roxy.kryptonplayer.core.ui.extensions.copy
 import dev.roxy.kryptonplayer.feature.player.buttons.NextButton
 import dev.roxy.kryptonplayer.feature.player.buttons.PlayPauseButton
@@ -127,7 +140,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.graphics.asImageBitmap
@@ -215,6 +228,19 @@ fun MediaPlayerScreen(
 
 
     var showChatPanel by remember { mutableStateOf(false) }
+    var lastSeenChatMsgId by remember { mutableStateOf(0L) }
+    val unreadChatCount by remember(uiState.watchPartyMessages, showChatPanel, lastSeenChatMsgId) {
+        derivedStateOf {
+            if (showChatPanel) 0
+            else uiState.watchPartyMessages.count { !it.isSystem && !it.isFromMe && it.id > lastSeenChatMsgId }
+        }
+    }
+    LaunchedEffect(showChatPanel, uiState.watchPartyMessages.size) {
+        if (showChatPanel) {
+            val maxId = uiState.watchPartyMessages.maxOfOrNull { it.id } ?: 0L
+            if (maxId > lastSeenChatMsgId) lastSeenChatMsgId = maxId
+        }
+    }
     var showWatchPartyInfoDialog by remember { mutableStateOf(false) }
     var showUsbCastSheet by remember { mutableStateOf(false) }
     var showBookmarkSheet by remember { mutableStateOf(false) }
@@ -673,7 +699,9 @@ fun MediaPlayerScreen(
                                     watchPartyRoomId = uiState.watchPartyRoomId,
                                     watchPartyConnected = uiState.isConnectedToWatchParty,
                                     watchPartyMemberCount = uiState.watchPartyMemberCount,
+                                    watchPartyUnreadCount = unreadChatCount,
                                     onWatchPartyChatClick = {
+                                        controlsVisibilityState.hideControls()
                                         showChatPanel = !showChatPanel
                                     },
                                     onWatchPartyInfoClick = {
@@ -1120,12 +1148,25 @@ fun MediaPlayerScreen(
                 )
             }
             
-            if (showChatPanel && uiState.isConnectedToWatchParty) {
+            AnimatedVisibility(
+                visible = showChatPanel && !uiState.watchPartyRoomId.isNullOrBlank(),
+                enter = slideInHorizontally(
+                    initialOffsetX = { it },
+                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                ) + fadeIn(tween(180)),
+                exit = slideOutHorizontally(
+                    targetOffsetX = { it },
+                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                ) + fadeOut(tween(150)),
+                modifier = Modifier.align(Alignment.CenterEnd),
+            ) {
                 WatchPartyChatOverlay(
                     messages = uiState.watchPartyMessages,
+                    roomId = uiState.watchPartyRoomId.orEmpty(),
+                    memberCount = uiState.watchPartyMemberCount,
+                    isConnected = uiState.isConnectedToWatchParty,
                     onSendMessage = { viewModel.sendChatMessage(it) },
                     onClose = { showChatPanel = false },
-                    modifier = Modifier.align(Alignment.CenterEnd)
                 )
             }
 
@@ -1210,17 +1251,51 @@ fun MediaPlayerScreen(
     }
 }
 
+private val ChatSenderColors = listOf(
+    Color(0xFF4FC3F7),
+    Color(0xFFFFB74D),
+    Color(0xFFBA68C8),
+    Color(0xFF81C784),
+    Color(0xFFFF8A80),
+    Color(0xFFFFD54F),
+    Color(0xFF4DD0E1),
+    Color(0xFFF06292),
+)
+
+private val QuickChatEmojis = TelegramAnimatedEmojis.quickChatReactions
+
+private fun colorForSender(senderUserId: Int, senderName: String): Color {
+    val seed = if (senderUserId != 0) senderUserId else senderName.hashCode()
+    val index = ((seed % ChatSenderColors.size) + ChatSenderColors.size) % ChatSenderColors.size
+    return ChatSenderColors[index]
+}
+
+private fun isEmojiOnlyMessage(raw: String): Boolean {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty() || trimmed.length > 10) return false
+    return trimmed.none { it.isLetterOrDigit() || it in ".,!?;:'\"()[]{}-_+=/\\@#\$%^&*~`<>" }
+}
+
 @Composable
 fun WatchPartyChatOverlay(
     messages: List<WatchPartyMessage>,
+    roomId: String = "",
+    memberCount: Int = 0,
+    isConnected: Boolean = true,
     onSendMessage: (String) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-
-
     var text by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
+
+    val sendCurrent: () -> Unit = {
+        val cleaned = text.replace("\r", " ").replace("\n", " ").trim().take(240)
+        if (cleaned.isNotEmpty() && isConnected) {
+            onSendMessage(cleaned)
+            text = ""
+        }
+    }
 
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
@@ -1228,118 +1303,393 @@ fun WatchPartyChatOverlay(
         }
     }
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxHeight()
-            .widthIn(max = 320.dp)
-            .background(Color.Black.copy(alpha = 0.85f))
-            .padding(16.dp)
+            .widthIn(min = 288.dp, max = 352.dp)
+            .fillMaxWidth(0.86f)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xF2111318),
+                        Color(0xF00B0C10),
+                    ),
+                ),
+            )
+            .border(
+                width = 0.75.dp,
+                color = Color.White.copy(alpha = 0.12f),
+            )
+            .clickable(enabled = false) {}
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding(),
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize()
+        // Header
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = "Watch Party Chat",
                     style = MaterialTheme.typography.titleMedium,
                     color = Color.White,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                IconButton(onClick = onClose) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Close chat",
-                        tint = Color.White
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(if (isConnected) Color(0xFF00E676) else Color(0xFFFFC107)),
+                    )
+                    Text(
+                        text = buildString {
+                            if (isConnected) {
+                                append("$memberCount online")
+                            } else {
+                                append("Reconnecting…")
+                            }
+                            if (roomId.isNotBlank()) {
+                                append(" · $roomId")
+                            }
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.65f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
+            IconButton(
+                onClick = onClose,
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.08f)),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Close chat",
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
 
-            Spacer(modifier = Modifier.height(8.dp))
+        HorizontalDivider(color = Color.White.copy(alpha = 0.09f), thickness = 0.6.dp)
 
+        // Messages List
+        if (messages.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "No messages yet.\nSay hi to start chatting.",
+                    color = Color.White.copy(alpha = 0.45f),
+                    style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        } else {
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                items(messages) { msg ->
+                itemsIndexed(
+                    items = messages,
+                    key = { index, msg -> if (msg.id != 0L) msg.id else index.toLong() * -1L - 1L },
+                ) { index, msg ->
+                    val prev = messages.getOrNull(index - 1)
+                    val next = messages.getOrNull(index + 1)
+
                     if (msg.isSystem) {
-                        Text(
-                            text = msg.message,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontStyle = FontStyle.Italic
-                            ),
-                            color = Color.Gray,
-                            textAlign = TextAlign.Center,
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 4.dp)
-                        )
-                    } else {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp)
+                                .padding(vertical = 6.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = msg.sender,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
                                 text = msg.message,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                color = Color.White.copy(alpha = 0.62f),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .padding(horizontal = 10.dp, vertical = 3.dp),
                             )
+                        }
+                    } else {
+                        val sameAsPrev = prev != null &&
+                            !prev.isSystem &&
+                            prev.isFromMe == msg.isFromMe &&
+                            (if (msg.senderUserId != 0 && prev.senderUserId != 0) prev.senderUserId == msg.senderUserId else prev.sender == msg.sender)
+                        val sameAsNext = next != null &&
+                            !next.isSystem &&
+                            next.isFromMe == msg.isFromMe &&
+                            (if (msg.senderUserId != 0 && next.senderUserId != 0) next.senderUserId == msg.senderUserId else next.sender == msg.sender)
+
+                        val topGap = if (sameAsPrev) 1.dp else 7.dp
+                        val animatedEmojiRes = TelegramAnimatedEmojis.resolveRawRes(msg.message)
+                        val emojiOnly = animatedEmojiRes != null || isEmojiOnlyMessage(msg.message)
+                        val senderColor = colorForSender(msg.senderUserId, msg.sender)
+
+                        val bubbleShape = if (msg.isFromMe) {
+                            RoundedCornerShape(
+                                topStart = 16.dp,
+                                topEnd = if (sameAsPrev) 6.dp else 16.dp,
+                                bottomStart = 16.dp,
+                                bottomEnd = if (sameAsNext) 6.dp else 4.dp,
+                            )
+                        } else {
+                            RoundedCornerShape(
+                                topStart = if (sameAsPrev) 6.dp else 16.dp,
+                                topEnd = 16.dp,
+                                bottomStart = if (sameAsNext) 6.dp else 4.dp,
+                                bottomEnd = 16.dp,
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = topGap),
+                            horizontalArrangement = if (msg.isFromMe) Arrangement.End else Arrangement.Start,
+                            verticalAlignment = Alignment.Bottom,
+                        ) {
+                            if (!msg.isFromMe) {
+                                if (!sameAsNext) {
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(end = 6.dp)
+                                            .size(26.dp)
+                                            .clip(CircleShape)
+                                            .background(senderColor.copy(alpha = 0.22f))
+                                            .border(0.75.dp, senderColor.copy(alpha = 0.55f), CircleShape),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = msg.sender.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?",
+                                            color = senderColor,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                } else {
+                                    Spacer(modifier = Modifier.width(32.dp))
+                                }
+                            }
+
+                            Column(
+                                modifier = Modifier
+                                    .widthIn(max = 248.dp)
+                                    .clip(bubbleShape)
+                                    .background(
+                                        when {
+                                            emojiOnly -> Color.Transparent
+                                            msg.isFromMe -> Color(0xFF1F473A)
+                                            else -> Color(0xFF1B1E26)
+                                        },
+                                    )
+                                    .then(
+                                        if (!emojiOnly && !msg.isFromMe) {
+                                            Modifier.border(0.6.dp, Color.White.copy(alpha = 0.08f), bubbleShape)
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .padding(
+                                        horizontal = if (emojiOnly) 4.dp else 11.dp,
+                                        vertical = if (emojiOnly) 2.dp else 7.dp,
+                                    ),
+                                horizontalAlignment = if (msg.isFromMe && emojiOnly) Alignment.End else Alignment.Start,
+                            ) {
+                                if (!msg.isFromMe && !sameAsPrev) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        modifier = Modifier.padding(bottom = 2.dp),
+                                    ) {
+                                        Text(
+                                            text = msg.sender.ifBlank { "Guest" },
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
+                                            color = senderColor,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        if (msg.isHost) {
+                                            Text(
+                                                text = "HOST",
+                                                color = Color(0xFF0B0C10),
+                                                fontSize = 8.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                lineHeight = 9.sp,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(4.dp))
+                                                    .background(Color(0xFFFFD166))
+                                                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (animatedEmojiRes != null) {
+                                    TelegramAnimatedEmoji(
+                                        rawRes = animatedEmojiRes,
+                                        size = 54.dp,
+                                        fallbackText = msg.message,
+                                    )
+                                } else {
+                                    Text(
+                                        text = msg.message,
+                                        style = if (emojiOnly) {
+                                            MaterialTheme.typography.headlineSmall.copy(fontSize = 26.sp, lineHeight = 30.sp)
+                                        } else {
+                                            MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, lineHeight = 18.sp)
+                                        },
+                                        color = Color.White,
+                                    )
+                                }
+
+                                if (msg.timestamp.isNotBlank()) {
+                                    Text(
+                                        text = msg.timestamp,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                        color = if (msg.isFromMe) {
+                                            Color.White.copy(alpha = 0.62f)
+                                        } else {
+                                            Color.White.copy(alpha = 0.45f)
+                                        },
+                                        modifier = Modifier
+                                            .align(Alignment.End)
+                                            .padding(top = 2.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
+        }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    placeholder = { Text("Type a message...", color = Color.Gray) },
-                    modifier = Modifier.weight(1f),
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.White.copy(alpha = 0.1f),
-                        unfocusedContainerColor = Color.White.copy(alpha = 0.1f),
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent
-                    ),
-                    shape = RoundedCornerShape(24.dp),
-                    maxLines = 3
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                IconButton(
-                    onClick = {
-                        if (text.isNotBlank()) {
-                            onSendMessage(text)
-                            text = ""
-                        }
-                    },
-                    enabled = text.isNotBlank()
+        HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.6.dp)
+
+        // Quick Reaction Row
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            QuickChatEmojis.forEach { emoji ->
+                val emojiRaw = TelegramAnimatedEmojis.resolveRawRes(emoji)
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .clickable(enabled = isConnected) { onSendMessage(emoji) },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Send,
-                        contentDescription = "Send",
-                        tint = if (text.isNotBlank()) MaterialTheme.colorScheme.primary else Color.Gray
-                    )
+                    if (emojiRaw != null) {
+                        TelegramAnimatedEmoji(
+                            rawRes = emojiRaw,
+                            size = 24.dp,
+                            fallbackText = emoji,
+                        )
+                    } else {
+                        Text(text = emoji, fontSize = 16.sp)
+                    }
                 }
+            }
+        }
+
+        // Message Composer (IME Action = Send)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 10.dp, end = 10.dp, bottom = 10.dp, top = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TextField(
+                value = text,
+                onValueChange = { incoming ->
+                    text = incoming.replace("\r", "").replace("\n", " ").take(240)
+                },
+                placeholder = {
+                    Text(
+                        text = if (isConnected) "Message…" else "Connecting…",
+                        color = Color.White.copy(alpha = 0.45f),
+                        fontSize = 13.5.sp,
+                    )
+                },
+                enabled = isConnected,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                    imeAction = ImeAction.Send,
+                ),
+                keyboardActions = KeyboardActions(
+                    onSend = { sendCurrent() },
+                ),
+                modifier = Modifier.weight(1f),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                    color = Color.White,
+                    fontSize = 13.5.sp,
+                ),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color(0xFF1E2129),
+                    unfocusedContainerColor = Color(0xFF191C23),
+                    disabledContainerColor = Color(0xFF14171D),
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    cursorColor = Color(0xFF00E676),
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent,
+                ),
+                shape = RoundedCornerShape(24.dp),
+            )
+
+            val canSend = isConnected && text.isNotBlank()
+            IconButton(
+                onClick = sendCurrent,
+                enabled = canSend,
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(if (canSend) Color(0xFF1F7A5E) else Color(0xFF232730)),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Send,
+                    contentDescription = "Send",
+                    tint = if (canSend) Color.White else Color.White.copy(alpha = 0.35f),
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
     }

@@ -56,6 +56,7 @@ fun ControlsTopView(
     watchPartyRoomId: String? = null,
     watchPartyConnected: Boolean = false,
     watchPartyMemberCount: Int = 0,
+    watchPartyUnreadCount: Int = 0,
     onWatchPartyChatClick: (() -> Unit)? = null,
     onWatchPartyInfoClick: () -> Unit = {},
     hasLyrics: Boolean = false,
@@ -136,13 +137,33 @@ fun ControlsTopView(
             }
 
             if (onWatchPartyChatClick != null) {
-                PlayerButton(onClick = onWatchPartyChatClick) {
-                    Icon(
-                        imageVector = Icons.Filled.Chat,
-                        contentDescription = "Chat",
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
+                Box {
+                    PlayerButton(onClick = onWatchPartyChatClick) {
+                        Icon(
+                            imageVector = Icons.Filled.Chat,
+                            contentDescription = "Chat",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    if (watchPartyUnreadCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .offset(x = 2.dp, y = (-2).dp)
+                                .background(Color(0xFFE53935), RoundedCornerShape(50))
+                                .padding(horizontal = 4.dp, vertical = 1.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = if (watchPartyUnreadCount > 9) "9+" else watchPartyUnreadCount.toString(),
+                                color = Color.White,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                lineHeight = 10.sp,
+                            )
+                        }
+                    }
                 }
             }
         }

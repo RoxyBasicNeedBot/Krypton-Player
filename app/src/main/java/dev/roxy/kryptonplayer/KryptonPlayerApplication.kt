@@ -24,6 +24,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -160,16 +161,20 @@ class KryptonPlayerApplication : Application(), SingletonImageLoader.Factory {
         applicationScope.launch(Dispatchers.IO) {
             runCatching { tdlibManager.initializeFromCachedSession() }
             try {
-                val prefs = preferencesRepository.playerPreferences.first()
-                val botToken = prefs.telegramBotToken.ifBlank { "" }
-                val apiId = if (prefs.telegramApiId != 0) prefs.telegramApiId else 0
-                val apiHash = prefs.telegramApiHash.ifBlank { "" }
-
-                if (botToken.isNotBlank() && apiId != 0 && apiHash.isNotBlank()) {
+                // playerPreferences is a StateFlow seeded with an empty default until DataStore loads;
+                // wait briefly for persisted bot credentials instead of taking initialValue.
+                val prefs = withTimeoutOrNull(10_000L) {
+                    preferencesRepository.playerPreferences.first {
+                        it.telegramBotToken.isNotBlank() &&
+                            it.telegramApiId != 0 &&
+                            it.telegramApiHash.isNotBlank()
+                    }
+                }
+                if (prefs != null && !tdlibManager.isInitializedFor(prefs.telegramBotToken, prefs.telegramApiId, prefs.telegramApiHash)) {
                     tdlibManager.initialize(
-                        botToken = botToken,
-                        apiId = apiId,
-                        apiHash = apiHash
+                        botToken = prefs.telegramBotToken,
+                        apiId = prefs.telegramApiId,
+                        apiHash = prefs.telegramApiHash,
                     )
                 }
             } catch (e: Exception) {

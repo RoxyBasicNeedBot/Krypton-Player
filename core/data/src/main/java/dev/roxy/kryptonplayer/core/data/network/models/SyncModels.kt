@@ -134,6 +134,9 @@ sealed class SyncEvent {
         val message: String,
         val fromUser: String,
         val timestamp: String,
+        val fromUserId: Int = 0,
+        val isHost: Boolean = false,
+        val serverTime: Long = 0L,
     ) : SyncEvent()
 
     data class Error(val message: String) : SyncEvent()

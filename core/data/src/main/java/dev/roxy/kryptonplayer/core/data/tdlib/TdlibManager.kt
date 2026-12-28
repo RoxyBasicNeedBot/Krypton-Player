@@ -226,6 +226,13 @@ class TdlibManager @Inject constructor(
         }
     }
 
+    fun hasCachedSession(): Boolean {
+        val cachedToken = sessionPrefs.getString(KEY_BOT_TOKEN, "").orEmpty()
+        val cachedApiId = sessionPrefs.getInt(KEY_API_ID, 0)
+        val cachedApiHash = sessionPrefs.getString(KEY_API_HASH, "").orEmpty()
+        return cachedToken.isNotBlank() && cachedApiId != 0 && cachedApiHash.isNotBlank()
+    }
+
     fun initializeFromCachedSession(): Boolean {
         val cachedToken = sessionPrefs.getString(KEY_BOT_TOKEN, "").orEmpty()
         val cachedApiId = sessionPrefs.getInt(KEY_API_ID, 0)
@@ -316,6 +323,8 @@ class TdlibManager @Inject constructor(
         } else if (state is AuthState.Idle) {
             initializeFromCachedSession()
         }
+        // Fail fast if no credentials or cached session kicked off initialization.
+        if (_authState.value is AuthState.Idle) return false
         withTimeoutOrNull(timeoutMs) {
             authState.filter { it is AuthState.Ready || hasPermanentAuthFailure() }.first()
         }

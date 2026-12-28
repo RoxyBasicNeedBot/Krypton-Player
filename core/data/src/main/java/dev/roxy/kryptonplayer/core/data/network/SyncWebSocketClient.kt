@@ -396,6 +396,9 @@ class SyncWebSocketClient @Inject constructor(
                 message = json.get("message")?.asString ?: "",
                 fromUser = json.get("from_user")?.asString ?: "",
                 timestamp = json.get("timestamp")?.asString ?: "",
+                fromUserId = json.get("user_id")?.asInt ?: 0,
+                isHost = json.get("is_host")?.asBoolean ?: false,
+                serverTime = serverTime,
             )
             "error" -> SyncEvent.Error(
                 message = json.get("message")?.asString ?: "Unknown error",

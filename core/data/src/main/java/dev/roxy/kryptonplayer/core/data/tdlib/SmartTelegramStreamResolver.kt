@@ -12,7 +12,9 @@ import dev.roxy.kryptonplayer.core.data.network.models.ChannelPostDto
 import dev.roxy.kryptonplayer.core.data.reporting.MediaDiagnosticsTracker
 import dev.roxy.kryptonplayer.core.data.repository.PreferencesRepository
 import dev.roxy.kryptonplayer.core.model.Video
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -41,6 +43,8 @@ class SmartTelegramStreamResolver(
     private val preferencesRepository: PreferencesRepository? = null,
     private val okHttpClient: OkHttpClient = defaultHttpClient,
 ) {
+    @Volatile
+    private var coldStartPrefsAwaitDone = false
 
     companion object {
         private const val TAG = "SmartTelegramResolver"
@@ -99,6 +103,8 @@ class SmartTelegramStreamResolver(
         val tdlibFileId: Int? = null,
         val tdlibLocalPath: String? = null,
         val httpFallbackUrl: String? = null,
+        val failureReason: String? = null,
+        val isExpectedAuthFailure: Boolean = false,
     )
 
     data class OpenStreamResult(
@@ -184,26 +190,64 @@ class SmartTelegramStreamResolver(
         if (isTdlibUri) {
             val expMs = runCatching { meta.originalUri.getQueryParameter("exp")?.toLongOrNull() }.getOrNull()
             if (expMs != null && expMs > 0L && System.currentTimeMillis() > expMs) {
-                MediaDiagnosticsTracker.recordTdlibEvent("ERROR", TAG, "Shared TDLib link expired")
+                MediaDiagnosticsTracker.recordTdlibEvent("WARN", TAG, "Shared TDLib link expired")
                 return ProbedSource(
                     totalSize = meta.knownContentLength,
                     mimeType = mime,
+                    failureReason = "Shared TDLib link expired",
+                    isExpectedAuthFailure = true,
                 )
             }
         }
-        val prefs = preferencesRepository?.playerPreferences?.value
-        val hasConfiguredBotCreds = prefs != null &&
+        var prefs = preferencesRepository?.playerPreferences?.value
+        var hasConfiguredBotCreds = prefs != null &&
             prefs.telegramBotToken.isNotBlank() &&
             prefs.telegramApiId != 0 &&
             prefs.telegramApiHash.isNotBlank()
-        val hasUserSessionWithoutBot = prefs != null &&
+        var hasUserSessionWithoutBot = prefs != null &&
             prefs.telegramToken.isNotBlank() &&
             !hasConfiguredBotCreds
+
+        // Guard once against cold-start race where DataStore hasn't emitted persisted prefs into StateFlow yet.
+        if (isTdlibUri &&
+            !coldStartPrefsAwaitDone &&
+            !hasConfiguredBotCreds &&
+            !hasUserSessionWithoutBot &&
+            !tdlibManager.isReady() &&
+            tdlibManager.authState.value is TdlibManager.AuthState.Idle &&
+            !tdlibManager.hasCachedSession() &&
+            preferencesRepository != null
+        ) {
+            coldStartPrefsAwaitDone = true
+            val loadedPrefs = runCatching {
+                runBlocking {
+                    withTimeoutOrNull(1500L) {
+                        preferencesRepository.playerPreferences.first {
+                            (it.telegramBotToken.isNotBlank() && it.telegramApiId != 0 && it.telegramApiHash.isNotBlank()) ||
+                                it.telegramToken.isNotBlank()
+                        }
+                    }
+                }
+            }.getOrNull()
+            if (loadedPrefs != null) {
+                prefs = loadedPrefs
+                hasConfiguredBotCreds = loadedPrefs.telegramBotToken.isNotBlank() &&
+                    loadedPrefs.telegramApiId != 0 &&
+                    loadedPrefs.telegramApiHash.isNotBlank()
+                hasUserSessionWithoutBot = loadedPrefs.telegramToken.isNotBlank() && !hasConfiguredBotCreds
+            }
+        }
+
+        val hasAnyTdlibCreds = hasConfiguredBotCreds ||
+            tdlibManager.hasCachedSession() ||
+            tdlibManager.isReady() ||
+            tdlibManager.authState.value is TdlibManager.AuthState.Initializing
 
         val canUseTdlib = isTdlibUri &&
             ((meta.chatId != null && meta.messageId != null) || meta.fileId.isNotEmpty()) &&
             !tdlibManager.hasPermanentAuthFailure() &&
-            !hasUserSessionWithoutBot
+            !hasUserSessionWithoutBot &&
+            hasAnyTdlibCreds
 
         if (canUseTdlib) {
             if (hasConfiguredBotCreds && prefs != null) {
@@ -258,16 +302,28 @@ class SmartTelegramStreamResolver(
         }
 
         if (isTdlibUri) {
+            val isMissingCreds = !hasConfiguredBotCreds &&
+                !tdlibManager.hasCachedSession() &&
+                !tdlibManager.isReady() &&
+                tdlibManager.authState.value is TdlibManager.AuthState.Idle
+            val isExpectedAuthFailure = hasUserSessionWithoutBot ||
+                tdlibManager.hasPermanentAuthFailure() ||
+                isMissingCreds
             val reason = when {
                 hasUserSessionWithoutBot -> "Active account is missing TDLib bot stream_config credentials"
                 tdlibManager.hasPermanentAuthFailure() -> "TDLib authentication failure"
+                isMissingCreds -> "Telegram is not signed in or missing TDLib credentials"
                 else -> "TDLib could not resolve media via MTProto (fileId=${meta.fileId}, chatId=${meta.chatId}, msgId=${meta.messageId})"
             }
-            MediaDiagnosticsTracker.recordTdlibEvent("ERROR", TAG, reason)
-            MediaDiagnosticsTracker.recordTdlibFailure("TDLib Probe Failed", reason)
+            MediaDiagnosticsTracker.recordTdlibEvent(if (isExpectedAuthFailure) "WARN" else "ERROR", TAG, reason)
+            if (!isExpectedAuthFailure) {
+                MediaDiagnosticsTracker.recordTdlibFailure("TDLib Probe Failed", reason)
+            }
             return ProbedSource(
                 totalSize = meta.knownContentLength,
                 mimeType = mime,
+                failureReason = reason,
+                isExpectedAuthFailure = isExpectedAuthFailure,
             )
         }
 
@@ -389,7 +445,9 @@ class SmartTelegramStreamResolver(
         }
 
         if (isTdlibStreamUri(meta.originalUri.toString())) {
-            throw IOException("TDLib MTProto stream unavailable for ${meta.fileName.ifBlank { meta.originalUri.toString() }} (HTTP/Cloudflare fallback disabled)")
+            val reason = resolvedProbe.failureReason
+                ?: "TDLib MTProto stream unavailable for ${meta.fileName.ifBlank { meta.originalUri.toString() }} (HTTP/Cloudflare fallback disabled)"
+            throw IOException(reason)
         }
 
         // 3. Direct HTTP stream (explicit http/https URLs only)

@@ -245,11 +245,32 @@ class TelegramStreamingProxy @Inject constructor(
             val probed = getOrProbe(entry, meta)
             if (probed.offlineFile == null && probed.tdlibFileId == null && probed.httpFallbackUrl.isNullOrBlank()) {
                 val authStateName = tdlibManager.authState.value::class.java.simpleName
-                val errDetail = "No playable source for ${meta.fileName.ifBlank { entry.originalUri.toString() }} (tdlibAuth=$authStateName, size=${probed.totalSize})"
-                MediaDiagnosticsTracker.recordTdlibEvent("ERROR", TAG, errDetail)
-                MediaDiagnosticsTracker.recordTdlibFailure("Proxy Probe Empty ($authStateName)", errDetail)
+                val errDetail = probed.failureReason
+                    ?: "No playable source for ${meta.fileName.ifBlank { entry.originalUri.toString() }} (tdlibAuth=$authStateName, size=${probed.totalSize})"
+                MediaDiagnosticsTracker.recordTdlibEvent(
+                    if (probed.isExpectedAuthFailure) "WARN" else "ERROR",
+                    TAG,
+                    errDetail,
+                )
+                // Avoid duplicate Crashlytics reports when SmartTelegramStreamResolver already reported
+                // the failure or when TDLib is simply unauthenticated/Idle/expired.
+                if (probed.failureReason == null && !probed.isExpectedAuthFailure) {
+                    MediaDiagnosticsTracker.recordTdlibFailure("Proxy Probe Empty ($authStateName)", errDetail)
+                }
                 Log.w(TAG, errDetail)
-                return emptyResponse(Response.Status.INTERNAL_ERROR, "text/plain", 0L)
+                val status = when {
+                    probed.isExpectedAuthFailure -> Response.Status.UNAUTHORIZED
+                    authStateName == "Initializing" -> Response.Status.SERVICE_UNAVAILABLE
+                    else -> Response.Status.INTERNAL_ERROR
+                }
+                return if (method == Method.HEAD) {
+                    emptyResponse(status, "text/plain", 0L)
+                } else {
+                    val bodyBytes = errDetail.toByteArray(Charsets.UTF_8)
+                    newFixedLengthResponse(status, "text/plain; charset=utf-8", ByteArrayInputStream(bodyBytes), bodyBytes.size.toLong()).apply {
+                        addHeader("Connection", "close")
+                    }
+                }
             }
             val totalSize = probed.totalSize
             val rangeHeader = session.headers["range"] ?: session.headers["Range"]
