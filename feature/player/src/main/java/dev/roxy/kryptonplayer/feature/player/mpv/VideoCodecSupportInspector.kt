@@ -1,5 +1,7 @@
 package dev.roxy.kryptonplayer.feature.player.mpv
 
+import android.app.ActivityManager
+import android.content.Context
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.os.Build
@@ -66,6 +68,9 @@ object VideoCodecSupportInspector {
     @Volatile
     private var cachedLegacyUnisoc: Boolean? = null
 
+    @Volatile
+    private var cachedLowEndDevice: Boolean? = null
+
     fun isLegacyUnisocDevice(): Boolean {
         cachedLegacyUnisoc?.let { return it }
         val detected = runCatching {
@@ -76,6 +81,20 @@ object VideoCodecSupportInspector {
             }
         }.getOrDefault(false)
         cachedLegacyUnisoc = detected
+        return detected
+    }
+
+    fun isLowEndDevice(context: Context): Boolean {
+        cachedLowEndDevice?.let { return it }
+        val detected = isLegacyUnisocDevice() || runCatching {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                ?: return@runCatching false
+            if (am.isLowRamDevice) return@runCatching true
+            val memInfo = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(memInfo)
+            memInfo.totalMem in 1L..4_500_000_000L
+        }.getOrDefault(false)
+        cachedLowEndDevice = detected
         return detected
     }
 

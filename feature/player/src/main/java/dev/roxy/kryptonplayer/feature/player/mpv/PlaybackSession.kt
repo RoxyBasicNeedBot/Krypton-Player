@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -96,6 +97,11 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
     @Volatile
     private var lastHwdecSoftwareFallbackGeneration: Long = -1L
     private var runtimeFallbackOriginalHwdec: String? = null
+    @Volatile
+    private var legacyEightBitFilterActive: Boolean = false
+    private val legacyEightBitSyncRunnable = Runnable {
+        syncLegacyEightBitVideoFilter()
+    }
 
     private val mpvLogObserver = object : MPVLib.LogObserver {
         override fun logMessage(prefix: String, level: Int, text: String) {
@@ -202,6 +208,7 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
             nativeCoreReady = false
             desiredPaused = true
             loadedGeneration = 0L
+            legacyEightBitFilterActive = false
             streamingOptionsApplied = false
             appliedLoopbackStreamMode = null
             defaultUserAgent = null
@@ -605,6 +612,9 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
         property: String,
         value: String,
     ) {
+        if (property == "video-params/pixelformat" || property == "hwdec-current") {
+            scheduleLegacyEightBitFilterSync()
+        }
         observers.forEach { observer -> runCatching { observer.eventProperty(property, value) } }
     }
 
@@ -776,6 +786,8 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
         loadedGeneration = 0L
         runtimeFallbackOriginalHwdec = null
         lastHwdecSoftwareFallbackGeneration = -1L
+        legacyEightBitFilterActive = false
+        mainHandler.removeCallbacks(legacyEightBitSyncRunnable)
         clearSeekAudioGuardLocked(restoreMute = false)
         clearTransitionAudioGuardLocked(restoreMute = false)
         runCatching { MPVLib.setPropertyBoolean("mute", true) }
@@ -797,6 +809,43 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
                 paused = true,
                 currentUri = null,
             )
+        }
+    }
+
+    private fun scheduleLegacyEightBitFilterSync() {
+        val ctx = applicationContext ?: return
+        if (!VideoCodecSupportInspector.isLowEndDevice(ctx) && Build.VERSION.SDK_INT > Build.VERSION_CODES.R) {
+            return
+        }
+        mainHandler.removeCallbacks(legacyEightBitSyncRunnable)
+        mainHandler.post(legacyEightBitSyncRunnable)
+    }
+
+    private fun syncLegacyEightBitVideoFilter() {
+        val ctx = applicationContext ?: return
+        if (!VideoCodecSupportInspector.isLowEndDevice(ctx) && Build.VERSION.SDK_INT > Build.VERSION_CODES.R) {
+            return
+        }
+        nativeLock.withLock {
+            if (!nativeCoreReady || _state.value.phase !in setOf(PlaybackPhase.LOADING, PlaybackPhase.READY)) {
+                return
+            }
+            val pixFmt = runCatching { MPVLib.getPropertyString("video-params/pixelformat") }.getOrNull().orEmpty().lowercase()
+            val hwdecCurrent = runCatching { MPVLib.getPropertyString("hwdec-current") }.getOrNull().orEmpty().lowercase()
+            val isHighBitDepth = pixFmt.contains("10") || pixFmt.contains("12") || pixFmt == "p010"
+            val needsEightBit = isHighBitDepth && hwdecCurrent != "mediacodec"
+            if (needsEightBit && !legacyEightBitFilterActive) {
+                legacyEightBitFilterActive = true
+                val result = runCatching { MPVLib.command("vf", "add", "@legacy8bit:format=yuv420p") }
+                if (result.isFailure) {
+                    legacyEightBitFilterActive = false
+                } else {
+                    MediaDiagnosticsTracker.recordEvent("LEGACY_8BIT_VF: enabled for pixFmt=$pixFmt hwdec=$hwdecCurrent")
+                }
+            } else if (!needsEightBit && legacyEightBitFilterActive) {
+                legacyEightBitFilterActive = false
+                runCatching { MPVLib.command("vf", "remove", "@legacy8bit") }
+            }
         }
     }
 
@@ -870,16 +919,17 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
 
         if (!streamingOptionsApplied) {
             streamingOptionsApplied = true
+            val isLowEndDevice = VideoCodecSupportInspector.isLowEndDevice(context)
             setPropertyString("hls-bitrate", "no")
             setPropertyString("network-timeout", "120")
             setPropertyString("cache", "yes")
             setPropertyString("cache-on-disk", "no")
             setPropertyString("cache-pause", "yes")
-            setPropertyString("cache-pause-wait", "2.0")
-            setPropertyString("cache-secs", "120")
-            setPropertyString("demuxer-readahead-secs", "45")
-            setPropertyString("demuxer-max-bytes", "128MiB")
-            setPropertyString("demuxer-max-back-bytes", "48MiB")
+            setPropertyString("cache-pause-wait", if (isLowEndDevice) "1.5" else "2.0")
+            setPropertyString("cache-secs", if (isLowEndDevice) "45" else "120")
+            setPropertyString("demuxer-readahead-secs", if (isLowEndDevice) "20" else "45")
+            setPropertyString("demuxer-max-bytes", if (isLowEndDevice) "48MiB" else "128MiB")
+            setPropertyString("demuxer-max-back-bytes", if (isLowEndDevice) "16MiB" else "48MiB")
         }
 
         if (appliedLoopbackStreamMode == isLoopback) return

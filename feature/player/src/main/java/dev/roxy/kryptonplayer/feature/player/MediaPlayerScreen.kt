@@ -485,7 +485,7 @@ fun MediaPlayerScreen(
                     exit = fadeOut(),
                 ) {
                     Box(
-                        modifier = modifier
+                        modifier = Modifier
                             .fillMaxSize()
                             .background(Color.Black.copy(alpha = 0.3f)),
                     )

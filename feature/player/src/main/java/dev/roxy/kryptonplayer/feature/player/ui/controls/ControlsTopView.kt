@@ -13,6 +13,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.rounded.BatteryChargingFull
@@ -78,8 +79,9 @@ fun ControlsTopView(
         // Back Button
         PlayerButton(onClick = onBackClick) {
             Icon(
-                painter = painterResource(R.drawable.ic_arrow_left),
+                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                 contentDescription = "Back",
+                tint = Color.White,
                 modifier = Modifier.size(20.dp)
             )
         }

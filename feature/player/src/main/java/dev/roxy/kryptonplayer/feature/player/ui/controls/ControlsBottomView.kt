@@ -1140,7 +1140,7 @@ fun AudioDeviceOutputButton(
             AnimatedVisibility(
                 visible = isExpanded,
                 enter = fadeIn(tween(250)) + expandHorizontally(tween(350)),
-                exit = fadeOut(tween(200)) + shrinkHorizontally(tween(350))
+                exit = fadeOut(tween(150)) + shrinkHorizontally(tween(180))
             ) {
                 Text(
                     text = device.name,

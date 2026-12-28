@@ -1,6 +1,8 @@
 package dev.roxy.kryptonplayer.feature.player.mpv
 
 import android.content.Context
+import android.graphics.PixelFormat
+import android.os.Build
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.SurfaceHolder
@@ -62,6 +64,7 @@ class MPVView(
             if (result.getOrNull() == true) {
                 isSurfaceReady = false
             }
+            holder.setFormat(PixelFormat.OPAQUE)
             holder.removeCallback(this)
             holder.addCallback(this)
             if (surfaceBindingEnabled && holder.surface?.isValid == true) {
@@ -258,16 +261,31 @@ class MPVView(
             val cpuCores = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
             PlaybackSession.setOptionString("vd-lavc-threads", cpuCores.toString())
 
-            val isLowEndDevice = VideoCodecSupportInspector.isLegacyUnisocDevice() || isLowMemoryDevice(context)
+            val isLowEndDevice = VideoCodecSupportInspector.isLowEndDevice(context)
+            val useSafeLegacyGles = (isLowEndDevice || Build.VERSION.SDK_INT <= Build.VERSION_CODES.R) &&
+                !anime4kEnabled &&
+                hdrMode == HdrScreenMode.OFF
+            if (useSafeLegacyGles) {
+                // Force mandatory 8-bit RGBA8 FBO & disable ordered dithering/PBO to avoid
+                // black or 16x16 tiled/stippled output on legacy Android 11 Mali/GLES drivers
+                // when rendering 10-bit yuv420p10 HEVC frames.
+                PlaybackSession.setOptionString("fbo-format", "rgba8")
+                PlaybackSession.setOptionString("dither", "no")
+                PlaybackSession.setOptionString("opengl-pbo", "no")
+            }
             if (isLowEndDevice && !anime4kEnabled && hdrMode == HdrScreenMode.OFF) {
-                // Safe software HEVC & lightweight GL scaling for budget GPUs (e.g. Unisoc / Mali-G52)
+                // Safe software HEVC & lightweight single-pass GL scaling for budget GPUs (e.g. Unisoc / Mali-G52)
                 // Avoid gpu-dumb-mode and vd-lavc-dr on Android 11 Mali/GLES because 10-bit yuv420p10 can fail to render.
                 PlaybackSession.setOptionString("scale", "bilinear")
                 PlaybackSession.setOptionString("cscale", "bilinear")
                 PlaybackSession.setOptionString("dscale", "bilinear")
+                PlaybackSession.setOptionString("correct-downscaling", "no")
+                PlaybackSession.setOptionString("linear-downscaling", "no")
+                PlaybackSession.setOptionString("sigmoid-upscaling", "no")
                 PlaybackSession.setOptionString("deband", "no")
                 PlaybackSession.setOptionString("vd-lavc-skiploopfilter", "nonref")
                 PlaybackSession.setOptionString("audio-channels", "stereo")
+                PlaybackSession.setOptionString("audio-buffer", "0.25")
             }
 
             if (preferences.preferredAudioLanguage.isNotBlank()) {
@@ -346,6 +364,7 @@ class MPVView(
                 observeProperty("video-params/h", MPVLib.MpvFormat.MPV_FORMAT_INT64)
                 observeProperty("video-params/aspect", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
                 observeProperty("video-params/gamma", MPVLib.MpvFormat.MPV_FORMAT_STRING)
+                observeProperty("video-params/pixelformat", MPVLib.MpvFormat.MPV_FORMAT_STRING)
                 observeProperty("container-fps", MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)
                 observeProperty("video-codec", MPVLib.MpvFormat.MPV_FORMAT_STRING)
                 observeProperty("audio-codec", MPVLib.MpvFormat.MPV_FORMAT_STRING)
@@ -368,12 +387,3 @@ private fun Font.toMpvFontName(): String = when (this) {
     Font.SANS_SERIF -> "sans-serif"
     Font.SERIF -> "serif"
 }
-
-private fun isLowMemoryDevice(context: Context): Boolean = runCatching {
-    val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
-        ?: return@runCatching false
-    if (am.isLowRamDevice) return@runCatching true
-    val memInfo = android.app.ActivityManager.MemoryInfo()
-    am.getMemoryInfo(memInfo)
-    memInfo.totalMem in 1L..4_500_000_000L
-}.getOrDefault(false)
