@@ -505,7 +505,7 @@ License    : GNU Affero General Public License v3.0
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **30** | **17** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 28, 2026 • 05:03 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 28, 2026 • 05:15 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -516,11 +516,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`6b01899`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/6b01899f7e7ca8ba25ecfb68c2d038832c71c58c) | fix(player): snapshot intent extras locally in PlayerApi to avoid sma... | `@RoxyBasicNeedBot` | Dec 28, 2026 |
+| [`ea2c5a9`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/ea2c5a9e4ef3961c96c4becbd7cd4002cf8f9b78) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 28, 2026 |
 | [`282ad02`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/282ad0236560e9db6ce635864b223b8d16826440) | fix(player): add missing kotlinx.coroutines.launch import in MediaPla... | `@RoxyBasicNeedBot` | Dec 28, 2026 |
 | [`d96d4ef`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/d96d4ef28d74391f9a21214c7a5f8eff33416799) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 28, 2026 |
 | [`5fbaa05`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/5fbaa05a44da86a603452eeff29c1948943251bd) | feat(android): harden Watch Party sync & titles, app-only tdlib share... | `@RoxyBasicNeedBot` | Dec 28, 2026 |
-| [`254b442`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/254b442e970a889399fd0e59a0226fe8d1b531cb) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 28, 2026 |
-| [`7d8a4f6`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/7d8a4f61c9df8616350e91c9f9d8a576b9dfc632) | fix(settings): add missing Brush import in MochyHubContent | `@RoxyBasicNeedBot` | Dec 28, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
