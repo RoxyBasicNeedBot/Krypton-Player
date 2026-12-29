@@ -567,6 +567,7 @@ private fun Context.appVersion(): String {
 
 enum class Setting {
     APPEARANCE,
+    MODULES,
     MEDIA_LIBRARY,
     PLAYER,
     GESTURES,

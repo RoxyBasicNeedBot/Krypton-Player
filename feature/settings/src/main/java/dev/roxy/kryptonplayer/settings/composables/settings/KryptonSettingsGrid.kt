@@ -82,6 +82,7 @@ import dev.roxy.kryptonplayer.settings.navigation.generalPreferencesNavigationRo
 import dev.roxy.kryptonplayer.settings.navigation.gesturePreferencesNavigationRoute
 import dev.roxy.kryptonplayer.settings.navigation.lyricsPreferencesNavigationRoute
 import dev.roxy.kryptonplayer.settings.navigation.mediaLibraryPreferencesNavigationRoute
+import dev.roxy.kryptonplayer.settings.navigation.modulesPreferencesNavigationRoute
 import dev.roxy.kryptonplayer.settings.navigation.playerPreferencesNavigationRoute
 import dev.roxy.kryptonplayer.settings.navigation.statsPreferencesNavigationRoute
 import dev.roxy.kryptonplayer.settings.navigation.storagePreferencesNavigationRoute
@@ -118,6 +119,7 @@ internal fun KryptonSettingsGridContent(
     val lyrics = lookup["lyrics"]
     val gestures = lookup["gestures"]
     val appearance = lookup["appearance"]
+    val modules = lookup["modules"]
     val mediaLibrary = lookup["media_library"]
     val general = lookup["general"]
     val discord = lookup["discord"]
@@ -232,6 +234,12 @@ internal fun KryptonSettingsGridContent(
                 if (appearance != null) {
                     KryptonSettingsGridCard(
                         item = appearance,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (modules != null) {
+                    KryptonSettingsGridCard(
+                        item = modules,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -463,6 +471,7 @@ private fun GridRecommendationsCard(
 
 private fun settingsRouteForItemId(id: String): String? = when (id) {
     "appearance" -> appearancePreferencesNavigationRoute
+    "modules" -> modulesPreferencesNavigationRoute
     "media_library" -> mediaLibraryPreferencesNavigationRoute
     "player" -> playerPreferencesNavigationRoute
     "gestures" -> gesturePreferencesNavigationRoute
@@ -762,6 +771,7 @@ private fun BoxScope.GridCardArtworkLayer(artwork: KryptonGridArtwork) {
         KryptonGridArtwork.LYRICS_CARD -> LyricsTiltedCardArtwork()
         KryptonGridArtwork.GESTURES_FRAMES -> GesturesFramesCardArtwork()
         KryptonGridArtwork.APPEARANCE_PALETTE -> AppearancePaletteCardArtwork()
+        KryptonGridArtwork.MODULES_PUZZLE -> ModulesPuzzleCardArtwork()
         KryptonGridArtwork.MEDIA_LIBRARY_CHEVRON -> MediaLibraryChevronCardArtwork()
         KryptonGridArtwork.GENERAL_GEAR -> GeneralGearCardArtwork()
         KryptonGridArtwork.DISCORD_NODES -> DiscordNodesCardArtwork()
@@ -1310,6 +1320,50 @@ private fun BoxScope.UpdatesArrowCardArtwork() {
                         style = Stroke(width = 4.dp.toPx()),
                     )
                     drawPath(chevron, color = ring, style = stroke)
+                }
+            },
+    )
+}
+
+@Composable
+private fun BoxScope.ModulesPuzzleCardArtwork() {
+    Box(
+        modifier = Modifier
+            .matchParentSize()
+            .drawWithCache {
+                val mainFill = Color(0xFF3E3820)
+                val accentFill = Color(0xFF282D38)
+                val tile = 26.dp.toPx()
+                val gap = 6.dp.toPx()
+                val baseX = size.width * 0.78f
+                val baseY = size.height * 0.14f
+                val corner = CornerRadius(8.dp.toPx(), 8.dp.toPx())
+                onDrawBehind {
+                    rotate(degrees = 14f, pivot = Offset(baseX + tile * 0.5f, baseY + tile * 0.6f)) {
+                        drawRoundRect(
+                            color = accentFill,
+                            topLeft = Offset(baseX - tile - gap, baseY + gap),
+                            size = Size(tile, tile),
+                            cornerRadius = corner,
+                        )
+                        drawRoundRect(
+                            color = mainFill,
+                            topLeft = Offset(baseX, baseY - gap * 0.5f),
+                            size = Size(tile, tile),
+                            cornerRadius = corner,
+                        )
+                        drawRoundRect(
+                            color = accentFill.copy(alpha = 0.9f),
+                            topLeft = Offset(baseX - gap * 0.5f, baseY + tile + gap * 0.5f),
+                            size = Size(tile * 0.85f, tile * 0.85f),
+                            cornerRadius = corner,
+                        )
+                        drawCircle(
+                            color = Color(0xFFF2D14B).copy(alpha = 0.25f),
+                            radius = 5.dp.toPx(),
+                            center = Offset(baseX + tile * 0.5f, baseY + tile * 0.5f - gap * 0.5f),
+                        )
+                    }
                 }
             },
     )

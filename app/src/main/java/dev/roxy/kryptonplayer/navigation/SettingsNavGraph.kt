@@ -25,8 +25,10 @@ import dev.roxy.kryptonplayer.settings.navigation.folderPreferencesScreen
 import dev.roxy.kryptonplayer.settings.navigation.generalPreferencesScreen
 import dev.roxy.kryptonplayer.settings.navigation.librariesScreen
 import dev.roxy.kryptonplayer.settings.navigation.mediaLibraryPreferencesScreen
+import dev.roxy.kryptonplayer.settings.navigation.modulesScreen
 import dev.roxy.kryptonplayer.settings.navigation.navigateToAboutPreferences
 import dev.roxy.kryptonplayer.settings.navigation.navigateToAppearancePreferences
+import dev.roxy.kryptonplayer.settings.navigation.navigateToModules
 import dev.roxy.kryptonplayer.settings.navigation.gesturePreferencesScreen
 import dev.roxy.kryptonplayer.settings.navigation.navigateToAudioPreferences
 import dev.roxy.kryptonplayer.settings.navigation.navigateToDecoderPreferences
@@ -119,6 +121,7 @@ fun NavGraphBuilder.settingsNavGraph(
             onItemClick = { setting ->
                 when (setting) {
                     Setting.APPEARANCE -> navController.navigateToAppearancePreferences()
+                    Setting.MODULES -> navController.navigateToModules()
                     Setting.MEDIA_LIBRARY -> navController.navigateToMediaLibraryPreferencesScreen()
                     Setting.PLAYER -> navController.navigateToPlayerPreferences()
                     Setting.GESTURES -> navController.navigateToGesturePreferences()
@@ -145,6 +148,9 @@ fun NavGraphBuilder.settingsNavGraph(
             onNavigateUp = navController::navigateUp,
         )
         palettePickerScreen(
+            onNavigateUp = navController::navigateUp,
+        )
+        modulesScreen(
             onNavigateUp = navController::navigateUp,
         )
         statsScreen(

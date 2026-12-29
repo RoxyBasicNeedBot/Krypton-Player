@@ -86,6 +86,7 @@ internal enum class KryptonGridArtwork {
     LYRICS_CARD,
     GESTURES_FRAMES,
     APPEARANCE_PALETTE,
+    MODULES_PUZZLE,
     MEDIA_LIBRARY_CHEVRON,
     GENERAL_GEAR,
     DISCORD_NODES,
@@ -201,6 +202,20 @@ internal fun buildKryptonSettingsLookup(
             artwork = KryptonGridArtwork.APPEARANCE_PALETTE,
             testTag = "setting_appearance",
             onClick = { onItemClick(Setting.APPEARANCE) },
+        ),
+        KryptonSettingsItem(
+            id = "modules",
+            title = "Modules",
+            shortTitle = "Modules",
+            subtitle = "Look packs, AGSL glass shaders & providers",
+            shortSubtitle = "Themes & shader packs",
+            keywords = "modules module pack zip pearmochy mochy look theme agsl shader liquid glass import github",
+            iconRes = SettingsR.drawable.mochy10_puzzle,
+            iconBadgeColor = Color(0xFF2E2A19),
+            animation = SettingsIconAnimation.BOUNCE,
+            artwork = KryptonGridArtwork.MODULES_PUZZLE,
+            testTag = "setting_modules",
+            onClick = { onItemClick(Setting.MODULES) },
         ),
         KryptonSettingsItem(
             id = "media_library",
@@ -427,7 +442,7 @@ internal fun buildListSettingsGroups(
         KryptonSettingsGroup(
             id = "group_customisation",
             title = "Customisation & Library",
-            items = pick("appearance", "media_library", "storage"),
+            items = pick("appearance", "modules", "media_library", "storage"),
         ),
         KryptonSettingsGroup(
             id = "group_playback",
@@ -480,6 +495,15 @@ internal fun buildKryptonRecommendations(
     )
 
     return listOf(
+        tip(
+            id = "rec_modules_hub",
+            title = "Explore Look & Shader Modules",
+            pageLabel = "modules",
+            detail = "Import .kryptonmodule.zip or .mochyymodule.zip packs safely",
+            iconRes = SettingsR.drawable.mochy10_puzzle,
+            accentTint = Color(0xFFF2D14B),
+            setting = Setting.MODULES,
+        ),
         tip(
             id = "rec_discord_rpc",
             title = "Connect Discord Rich Presence",

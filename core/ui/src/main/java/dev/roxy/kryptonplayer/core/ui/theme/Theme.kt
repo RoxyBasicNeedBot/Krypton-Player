@@ -38,6 +38,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackController
+import dev.roxy.kryptonplayer.core.data.modules.KryptonActiveLook
+import dev.roxy.kryptonplayer.core.ui.modules.LocalKryptonActiveLook
 
 val LocalPlaybackController = staticCompositionLocalOf<PlaybackController?> { null }
 
@@ -305,25 +307,28 @@ fun KryptonPlayerTheme(
     useSystemFont: Boolean = false,
     dynamicThemeColor: Color? = null,
     enableMeshBackground: Boolean = false,
+    activeLook: KryptonActiveLook? = null,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
+    val effectivePureBlack = activeLook?.pureBlack ?: pureBlack
+    val effectiveAccentColor = activeLook?.accentColorArgb?.let { Color(it) } ?: dynamicThemeColor
 
     val baseColorScheme = remember(
         dynamicColor,
         customThemeValue,
-        dynamicThemeColor,
-        pureBlack,
+        effectiveAccentColor,
+        effectivePureBlack,
         highContrastDarkTheme,
         context,
     ) {
         when {
-            dynamicThemeColor != null -> {
+            effectiveAccentColor != null -> {
                 dynamicColorScheme(
-                    seedColor = dynamicThemeColor,
+                    seedColor = effectiveAccentColor,
                     isDark = true,
                     isAmoled = true,
-                    style = paletteStyleFor(dynamicThemeColor),
+                    style = paletteStyleFor(effectiveAccentColor),
                 )
             }
             customThemeValue.isNotBlank() && customThemeValue != ThemePalettes.Default.id -> {
@@ -353,16 +358,24 @@ fun KryptonPlayerTheme(
     }
 
     // Apply OLED pitch-black (#000000) when pureBlack is enabled, or softer obsidian charcoal when off
-    val appliedColorScheme = remember(baseColorScheme, highContrastDarkTheme, pureBlack) {
-        if (pureBlack) {
+    val moduleBgOverride = activeLook?.backgroundColorArgb?.let { Color(it) }
+    val moduleSurfaceOverride = activeLook?.surfaceColorArgb?.let { Color(it) }
+    val appliedColorScheme = remember(
+        baseColorScheme,
+        highContrastDarkTheme,
+        effectivePureBlack,
+        moduleBgOverride,
+        moduleSurfaceOverride,
+    ) {
+        if (effectivePureBlack) {
             baseColorScheme.copy(
-                background = Color(0xFF000000),
-                surface = Color(0xFF000000),
+                background = moduleBgOverride ?: Color(0xFF000000),
+                surface = moduleSurfaceOverride ?: moduleBgOverride ?: Color(0xFF000000),
                 surfaceDim = Color(0xFF000000),
                 surfaceBright = Color(0xFF1A1B20),
                 surfaceContainerLowest = Color(0xFF000000),
                 surfaceContainerLow = Color(0xFF0B0B0D),
-                surfaceContainer = Color(0xFF121215),
+                surfaceContainer = moduleSurfaceOverride ?: Color(0xFF121215),
                 surfaceContainerHigh = Color(0xFF191A1F),
                 surfaceContainerHighest = Color(0xFF23242B),
                 surfaceVariant = Color(0xFF141519),
@@ -374,13 +387,13 @@ fun KryptonPlayerTheme(
             )
         } else {
             baseColorScheme.copy(
-                background = Color(0xFF0F1014),
-                surface = Color(0xFF0F1014),
+                background = moduleBgOverride ?: Color(0xFF0F1014),
+                surface = moduleSurfaceOverride ?: moduleBgOverride ?: Color(0xFF0F1014),
                 surfaceDim = Color(0xFF0B0C10),
                 surfaceBright = Color(0xFF2A2C36),
                 surfaceContainerLowest = Color(0xFF0A0B0F),
                 surfaceContainerLow = Color(0xFF15161B),
-                surfaceContainer = Color(0xFF1A1B22),
+                surfaceContainer = moduleSurfaceOverride ?: Color(0xFF1A1B22),
                 surfaceContainerHigh = Color(0xFF22232B),
                 surfaceContainerHighest = Color(0xFF2B2D37),
                 surfaceVariant = Color(0xFF1D1F27),
@@ -414,6 +427,7 @@ fun KryptonPlayerTheme(
                 ),
                 LocalIsDarkTheme provides true,
                 LocalMeshBackgroundEnabled provides false,
+                LocalKryptonActiveLook provides (activeLook ?: KryptonActiveLook()),
                 content = content,
             )
         },

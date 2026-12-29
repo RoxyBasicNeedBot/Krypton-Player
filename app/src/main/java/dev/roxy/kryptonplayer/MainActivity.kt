@@ -72,6 +72,7 @@ import dev.roxy.kryptonplayer.core.common.playback.PlaybackController
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackIntentExtras
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackStateSnapshot
 import dev.roxy.kryptonplayer.core.common.storagePermissions
+import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleRegistry
 import dev.roxy.kryptonplayer.core.data.repository.MediaRepository
 import dev.roxy.kryptonplayer.core.data.update.AppUpdateInfo
 import dev.roxy.kryptonplayer.core.data.update.AppUpdateManager
@@ -131,6 +132,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var mediaRepository: MediaRepository
 
+    @Inject
+    lateinit var kryptonModuleRegistry: KryptonModuleRegistry
+
     private val viewModel: MainViewModel by viewModels()
 
     private val sharedUrlFlow = MutableStateFlow<String?>(null)
@@ -182,6 +186,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val appUiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val activeLook by kryptonModuleRegistry.activeLook.collectAsStateWithLifecycle()
             val isOnboardingCompleted by viewModel.isOnboardingCompleted.collectAsStateWithLifecycle()
             val whatsNewState by viewModel.whatsNewState.collectAsStateWithLifecycle()
             val shouldUseDarkTheme = shouldUseDarkTheme(uiState = appUiState)
@@ -264,6 +269,7 @@ class MainActivity : ComponentActivity() {
                 pureBlack = shouldUsePureBlack(uiState = appUiState),
                 useSystemFont = shouldUseSystemFont(uiState = appUiState),
                 enableMeshBackground = shouldEnableMeshBackground(uiState = appUiState),
+                activeLook = activeLook,
             ) {
                 // Expressive Material 3 update bottom sheet
                 if (showStartupUpdateDialog && pendingStartupUpdateInfo != null && whatsNewState == null) {
