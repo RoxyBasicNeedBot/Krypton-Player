@@ -6,6 +6,7 @@
 GitHub     : https://github.com/RoxyBasicNeedBot/Krypton-Player
 Website    : https://roxybasicneedbot.github.io/Krypton-Player/
 Telegram   : https://t.me/KryptonPlayer
+Discord    : https://discord.gg/5ARtQnXVbb
 License    : GNU Affero General Public License v3.0
 =================================================================
 -->
@@ -21,10 +22,10 @@ License    : GNU Affero General Public License v3.0
   <p align="center"><a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest"><img src="https://readme-typing-svg.demolab.com?font=Space+Grotesk&weight=600&size=16&duration=2800&pause=1000&color=E4E4E7&center=true&vCenter=true&width=680&height=28&lines=Pure+black+AMOLED+4K+HDR+cinema+player;Android+%E2%80%A2+Windows+%E2%80%A2+Linux+%E2%80%A2+Zero+ads;Telegram+Cloud+MTProto+%E2%80%A2+40+Stream+Hosts;X-Ray+%E2%80%A2+Shazam+%E2%80%A2+Live+Lyrics+%E2%80%A2+Discord+RPC" alt="" /></a></p>
 
   <!-- Animated Dark Theme App Icons Row (OrderEmoji Dark Theme Icons + IT Pack + Telegram Stickers) -->
-  <p align="center"><img src="assets/stickers/duck_cool.gif" width="38" height="38" align="center" alt="" />&nbsp;&nbsp;<img src="assets/icons/android.svg" width="42" align="center" alt="Android" title="Android" />&nbsp;&nbsp;<img src="assets/icons/dark/windows.gif" width="34" height="34" align="center" alt="Windows" title="Windows" />&nbsp;&nbsp;<img src="assets/icons/dark/linux_tux.webp" width="34" height="34" align="center" alt="Linux" title="Linux" />&nbsp;&nbsp;<img src="assets/icons/dark/telegram.gif" width="34" height="34" align="center" alt="Telegram" title="Telegram" />&nbsp;&nbsp;<img src="assets/icons/dark/discord.gif" width="34" height="34" align="center" alt="Discord" title="Discord" />&nbsp;&nbsp;<img src="assets/icons/dark/github.gif" width="34" height="34" align="center" alt="GitHub" title="GitHub" />&nbsp;&nbsp;<img src="assets/stickers/znv_crystal.gif" width="34" height="34" align="center" alt="" title="Krypton" /></p>
+  <p align="center"><img src="assets/stickers/duck_cool.gif" width="38" height="38" align="center" alt="" />&nbsp;&nbsp;<img src="assets/icons/android.svg" width="42" align="center" alt="Android" title="Android" />&nbsp;&nbsp;<img src="assets/icons/dark/windows.gif" width="34" height="34" align="center" alt="Windows" title="Windows" />&nbsp;&nbsp;<img src="assets/icons/dark/linux_tux.webp" width="34" height="34" align="center" alt="Linux" title="Linux" />&nbsp;&nbsp;<img src="assets/icons/dark/telegram.gif" width="34" height="34" align="center" alt="Telegram" title="Telegram" />&nbsp;&nbsp;<a href="https://discord.gg/5ARtQnXVbb"><img src="assets/icons/dark/discord.gif" width="34" height="34" align="center" alt="Discord" title="Join Krypton Player Discord" /></a>&nbsp;&nbsp;<img src="assets/icons/dark/github.gif" width="34" height="34" align="center" alt="GitHub" title="GitHub" />&nbsp;&nbsp;<img src="assets/stickers/znv_crystal.gif" width="34" height="34" align="center" alt="" title="Krypton" /></p>
 
   <!-- Live Repository Badges (Pure Monochrome Obsidian + White, Single-Line Inline) -->
-  <p align="center"><a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest"><img src="https://img.shields.io/github/v/release/RoxyBasicNeedBot/Krypton-Player?include_prereleases&style=for-the-badge&logo=github&label=Release&color=27272A&labelColor=09090B&logoColor=FFFFFF" height="26" alt="" /></a>&nbsp;<a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases"><img src="https://img.shields.io/github/downloads/RoxyBasicNeedBot/Krypton-Player/total?style=for-the-badge&logo=android&label=Downloads&color=18181B&labelColor=09090B&logoColor=FFFFFF" height="26" alt="" /></a>&nbsp;<a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/stargazers"><img src="https://img.shields.io/github/stars/RoxyBasicNeedBot/Krypton-Player?style=for-the-badge&logo=github&label=Stars&color=18181B&labelColor=09090B&logoColor=FFFFFF" height="26" alt="" /></a>&nbsp;<a href="https://t.me/KryptonPlayer"><img src="https://img.shields.io/badge/Telegram-@KryptonPlayer-18181B?style=for-the-badge&logo=telegram&logoColor=FFFFFF&labelColor=09090B" height="26" alt="" /></a>&nbsp;<a href="#discord-rpc"><img src="https://img.shields.io/badge/Discord-Rich%20Presence-18181B?style=for-the-badge&logo=discord&logoColor=FFFFFF&labelColor=09090B" height="26" alt="" /></a></p>
+  <p align="center"><a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest"><img src="https://img.shields.io/github/v/release/RoxyBasicNeedBot/Krypton-Player?include_prereleases&style=for-the-badge&logo=github&label=Release&color=27272A&labelColor=09090B&logoColor=FFFFFF" height="26" alt="" /></a>&nbsp;<a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/releases"><img src="https://img.shields.io/github/downloads/RoxyBasicNeedBot/Krypton-Player/total?style=for-the-badge&logo=android&label=Downloads&color=18181B&labelColor=09090B&logoColor=FFFFFF" height="26" alt="" /></a>&nbsp;<a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/stargazers"><img src="https://img.shields.io/github/stars/RoxyBasicNeedBot/Krypton-Player?style=for-the-badge&logo=github&label=Stars&color=18181B&labelColor=09090B&logoColor=FFFFFF" height="26" alt="" /></a>&nbsp;<a href="https://t.me/KryptonPlayer"><img src="https://img.shields.io/badge/Telegram-@KryptonPlayer-18181B?style=for-the-badge&logo=telegram&logoColor=FFFFFF&labelColor=09090B" height="26" alt="" /></a>&nbsp;<a href="https://discord.gg/5ARtQnXVbb"><img src="https://img.shields.io/badge/Discord-Join%20Server-18181B?style=for-the-badge&logo=discord&logoColor=FFFFFF&labelColor=09090B" height="26" alt="Join Krypton Player Discord" /></a></p>
 
   <p align="center"><a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/actions/workflows/android_build.yaml"><img src="https://img.shields.io/github/actions/workflow/status/RoxyBasicNeedBot/Krypton-Player/android_build.yaml?style=flat-square&logo=githubactions&logoColor=D4D4D8&label=Build&color=18181B&labelColor=09090B" height="20" alt="" /></a>&nbsp;<a href="#download"><img src="https://img.shields.io/badge/Android-Stable%20(8.0%2B)-16A34A?style=flat-square&logo=android&logoColor=FFFFFF&labelColor=09090B" height="20" alt="" /></a>&nbsp;<a href="#download"><img src="https://img.shields.io/badge/Windows-Beta%20(x64%20%7C%20MSIX)-18181B?style=flat-square&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI0Q0RDRENCI%2BPHJlY3QgeD0iMSIgeT0iMSIgd2lkdGg9IjEwIiBoZWlnaHQ9IjEwIi8%2BPHJlY3QgeD0iMTMiIHk9IjEiIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCIvPjxyZWN0IHg9IjEiIHk9IjEzIiB3aWR0aD0iMTAiIGhlaWdodD0iMTAiLz48cmVjdCB4PSIxMyIgeT0iMTMiIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCIvPjwvc3ZnPg%3D%3D&labelColor=09090B" height="20" alt="" /></a>&nbsp;<a href="#download"><img src="https://img.shields.io/badge/Linux-Beta%20(Flatpak%20%7C%20Snap)-18181B?style=flat-square&logo=linux&logoColor=D4D4D8&labelColor=09090B" height="20" alt="" /></a>&nbsp;<a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/blob/main/LICENSE"><img src="https://img.shields.io/github/license/RoxyBasicNeedBot/Krypton-Player?style=flat-square&label=License&color=18181B&labelColor=09090B" height="20" alt="" /></a></p>
 
@@ -36,7 +37,8 @@ License    : GNU Affero General Public License v3.0
     <a href="#discord-rpc"><b>Discord RPC</b></a> &bull;
     <a href="#features"><b>Features</b></a> &bull;
     <a href="#platforms"><b>Stack &amp; Specs</b></a> &bull;
-    <a href="#stats"><b>Live Stats</b></a>
+    <a href="#stats"><b>Live Stats</b></a> &bull;
+    <a href="#community"><b>Discord</b></a>
   </p>
 
 </div>
@@ -44,7 +46,7 @@ License    : GNU Affero General Public License v3.0
 > [!IMPORTANT]
 > ## Currently, the Android version is Stable &amp; recommended!
 > **Android (`arm64-v8a` APK)** is stable and ready for daily use. **Windows x64 &amp; Linux** desktop builds are still in active **Beta** development.
-> Report bugs via in-app **Dump Log &amp; Create Issue**, [GitHub Issues](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues), or [@KryptonPlayer](https://t.me/KryptonPlayer).
+> Report bugs via in-app **Dump Log &amp; Create Issue**, [GitHub Issues](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues), [Discord](https://discord.gg/5ARtQnXVbb), or [@KryptonPlayer](https://t.me/KryptonPlayer).
 
 ---
 
@@ -564,11 +566,36 @@ License    : GNU Affero General Public License v3.0
 
 <a id="community"></a>
 
-## <img src="assets/stickers/znv_fire.gif" width="32" align="center" alt="" /> Community &amp; License
+## <img src="assets/stickers/znv_fire.gif" width="32" align="center" alt="" /> Community, Discord &amp; License
+
+<table width="100%">
+  <tr>
+    <td width="64%" valign="top">
+      <h3><img src="assets/icons/dark/discord.gif" width="24" height="24" align="center" alt="Discord" /> Join the Official Krypton Player Discord</h3>
+      <p>Get help, share feedback, download releases, grab beta builds, and hang out with other Krypton Player users.</p>
+      <ul>
+        <li><b>Start Here</b> &mdash; <code>#rules</code>, <code>#announcements</code>, <code>#updates</code> &amp; <code>#downloads</code></li>
+        <li><b>Help &amp; Support</b> &mdash; <code>#guides</code> &amp; <code>#support</code></li>
+        <li><b>Feedback &amp; Bugs</b> &mdash; <code>#feedback</code>, <code>#suggestions</code> &amp; <code>#bug-reports</code></li>
+        <li><b>Community &amp; Beta</b> &mdash; <code>#general</code>, <code>#showcase</code>, <code>#watching</code>, <code>#beta-builds</code> &amp; <b>Watch Party</b> voice</li>
+      </ul>
+      <p>
+        <a href="https://discord.gg/5ARtQnXVbb"><img src="https://img.shields.io/badge/Join%20Discord-discord.gg%2F5ARtQnXVbb-5865F2?style=for-the-badge&logo=discord&logoColor=FFFFFF&labelColor=09090B" height="30" alt="Join Krypton Player Discord" /></a>&nbsp;
+        <a href="https://t.me/KryptonPlayer"><img src="https://img.shields.io/badge/Telegram-@KryptonPlayer-18181B?style=for-the-badge&logo=telegram&logoColor=FFFFFF&labelColor=09090B" height="30" alt="Join Krypton Player Telegram" /></a>
+      </p>
+    </td>
+    <td width="36%" align="center" valign="middle">
+      <a href="https://discord.gg/5ARtQnXVbb"><img src="assets/icons/dark/discord.gif" width="76" height="76" alt="Krypton Player Discord" /></a><br /><br />
+      <a href="https://discord.gg/5ARtQnXVbb"><b>discord.gg/5ARtQnXVbb</b></a><br />
+      <sub>Permanent Invite &bull; Never Expires</sub>
+    </td>
+  </tr>
+</table>
 
 <div align="center">
   <p align="center"><img src="assets/stickers/duck_heart.gif" width="42" align="center" alt="" />&nbsp;&nbsp;<img src="assets/stickers/duck_wink.gif" width="42" align="center" alt="" />&nbsp;&nbsp;<img src="assets/stickers/znv_window.gif" width="36" align="center" alt="" />&nbsp;&nbsp;<img src="assets/stickers/znv_telegram.gif" width="36" align="center" alt="" />&nbsp;&nbsp;<img src="assets/stickers/girl_bw.gif" width="42" align="center" alt="" />&nbsp;&nbsp;<img src="https://user-images.githubusercontent.com/74038190/216122041-518ac897-8d92-4c6b-9b3f-ca01dcaf38ee.png" width="32" align="center" alt="" />&nbsp;&nbsp;<img src="https://user-images.githubusercontent.com/74038190/216125640-2783ebd5-e63e-4ed1-b491-627a40b24850.png" width="32" align="center" alt="" /></p>
 
+  <a href="https://discord.gg/5ARtQnXVbb"><b>Discord Server</b></a> &bull;
   <a href="https://t.me/KryptonPlayer"><b>Telegram Group</b></a> &bull;
   <a href="https://t.me/boost/KryptonPlayer"><b>Boost @KryptonPlayer</b></a> &bull;
   <a href="https://github.com/RoxyBasicNeedBot/Krypton-Player/issues"><b>GitHub Issues</b></a> &bull;
