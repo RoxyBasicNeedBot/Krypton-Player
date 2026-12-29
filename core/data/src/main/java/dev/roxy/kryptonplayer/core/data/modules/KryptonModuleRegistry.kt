@@ -102,6 +102,22 @@ class KryptonModuleRegistry @Inject constructor(
         }
     }
 
+    fun updateOrder(category: KryptonModuleCategory, orderedIds: List<String>) {
+        synchronized(lock) {
+            val rankMap = orderedIds.withIndex().associate { (index, id) -> id to (orderedIds.size - index) }
+            val updated = _entries.value.map { entry ->
+                if (entry.category == category && entry.id in rankMap) {
+                    entry.copy(priority = rankMap[entry.id] ?: entry.priority)
+                } else {
+                    entry
+                }
+            }.sortedWith(compareByDescending<KryptonModuleEntry> { it.enabled }.thenByDescending { it.priority })
+            persist(updated)
+            _entries.value = updated
+            _activeLook.value = computeActiveLook(updated)
+        }
+    }
+
     fun remove(id: String): Boolean {
         synchronized(lock) {
             val target = _entries.value.firstOrNull { it.id == id } ?: return false
@@ -688,10 +704,10 @@ class KryptonModuleRegistry @Inject constructor(
             id = BUILTIN_DEFAULT_LOOK_ID,
             name = "Krypton Obsidian",
             version = "1.0.0",
-            description = "Default pure-black AMOLED surface tokens and neutral dock glass.",
+            description = "Pure black dark theme with clean monochrome surfaces.",
             author = "Krypton Player",
             category = KryptonModuleCategory.LOOKS,
-            flairs = listOf("AMOLED", "Default"),
+            flairs = listOf("Theme", "Default"),
             origin = KryptonModuleOrigin.BUILT_IN,
             enabled = true,
             priority = 1,
@@ -700,70 +716,18 @@ class KryptonModuleRegistry @Inject constructor(
         ),
         KryptonModuleEntry(
             id = "builtin_luminous_glass",
-            name = "Luminous Mesh Glass",
+            name = "Luminous Glass",
             version = "1.0.0",
-            description = "Adds a soft AGSL luminous mesh backdrop (API 33+) with smooth Compose fallback on Android 11/12.",
+            description = "Soft mint accent and ambient glow backdrop for supported devices.",
             author = "Krypton Player",
             category = KryptonModuleCategory.LOOKS,
-            flairs = listOf("Liquid Glass", "AGSL", "Safe Fallback"),
+            flairs = listOf("Look", "Backdrop"),
             origin = KryptonModuleOrigin.BUILT_IN,
             enabled = false,
             priority = 0,
             colors = KryptonModuleColors(accentHex = "#26E6A8", pureBlack = true),
             shaderFiles = listOf(BUILTIN_LIQUID_GLASS_SHADER),
             backdropShaderFile = BUILTIN_LIQUID_GLASS_SHADER,
-            isBuiltIn = true,
-        ),
-        KryptonModuleEntry(
-            id = "builtin_network_extractors",
-            name = "Network Stream Extractors",
-            version = "9.0.0",
-            description = "Dynamic host aliases, parallel mirror racing, WebView sniffer, M3U & Open-Dir parsers.",
-            author = "Krypton Player",
-            category = KryptonModuleCategory.SOURCES,
-            flairs = listOf("HTTPS", "Room v9"),
-            origin = KryptonModuleOrigin.BUILT_IN,
-            enabled = true,
-            priority = 10,
-            isBuiltIn = true,
-        ),
-        KryptonModuleEntry(
-            id = "builtin_tdlib_cloud",
-            name = "Telegram Cloud (TDLib)",
-            version = "1.0.0",
-            description = "Direct MTProto streaming proxy and Watch Party media source.",
-            author = "Krypton Player",
-            category = KryptonModuleCategory.SOURCES,
-            flairs = listOf("MTProto", "Watch Party"),
-            origin = KryptonModuleOrigin.BUILT_IN,
-            enabled = true,
-            priority = 9,
-            isBuiltIn = true,
-        ),
-        KryptonModuleEntry(
-            id = "builtin_subtitles_core",
-            name = "Embedded ASS & Online Subtitles",
-            version = "1.0.0",
-            description = "Full libass rendering plus sibling .srt/.vtt and external URL subtitle loading.",
-            author = "Krypton Player",
-            category = KryptonModuleCategory.SUBTITLES,
-            flairs = listOf("ASS/SSA", "SRT/VTT"),
-            origin = KryptonModuleOrigin.BUILT_IN,
-            enabled = true,
-            priority = 10,
-            isBuiltIn = true,
-        ),
-        KryptonModuleEntry(
-            id = "builtin_shader_sandbox",
-            name = "Shader & Pack Sandbox",
-            version = "1.0.0",
-            description = "Zero-code-execution guard for .kryptonmodule.zip & .mochyymodule.zip shader packs.",
-            author = "Krypton Player",
-            category = KryptonModuleCategory.TOOLS,
-            flairs = listOf("Security", "64 KB Cap"),
-            origin = KryptonModuleOrigin.BUILT_IN,
-            enabled = true,
-            priority = 10,
             isBuiltIn = true,
         ),
     )

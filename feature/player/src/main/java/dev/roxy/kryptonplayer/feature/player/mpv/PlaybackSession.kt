@@ -935,22 +935,16 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
         if (appliedLoopbackStreamMode == isLoopback) return
         appliedLoopbackStreamMode = isLoopback
         if (isLoopback) {
-            setPropertyString(
-                "demuxer-lavf-o",
-                "rw_timeout=120000000,reconnect=1,reconnect_on_network_error=1,reconnect_streamed=1," +
-                    "reconnect_delay_max=3,reconnect_max_retries=6,reconnect_delay_total_max=45",
-            )
+            // Keep protocol reconnect flags in stream-lavf-o only; demuxer-lavf-o is reserved for demuxer options
+            // so strict FFmpeg/HLS demuxers (e.g. .m3u8) don't reject unknown options during open.
+            setPropertyString("demuxer-lavf-o", "rw_timeout=120000000")
             setPropertyString(
                 "stream-lavf-o",
                 "http_persistent=0,rw_timeout=120000000,reconnect=1,reconnect_on_network_error=1,reconnect_streamed=1," +
                     "reconnect_delay_max=3,reconnect_max_retries=6,reconnect_delay_total_max=45",
             )
         } else {
-            setPropertyString(
-                "demuxer-lavf-o",
-                "rw_timeout=120000000,reconnect=1,reconnect_on_network_error=1,reconnect_streamed=1," +
-                    "reconnect_delay_max=5,reconnect_max_retries=8,reconnect_delay_total_max=60",
-            )
+            setPropertyString("demuxer-lavf-o", "rw_timeout=120000000")
             setPropertyString(
                 "stream-lavf-o",
                 "http_persistent=0,rw_timeout=120000000,reconnect=1,reconnect_on_network_error=1,reconnect_on_http_error=5xx,reconnect_streamed=1," +

@@ -34,6 +34,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -198,6 +199,8 @@ import dev.roxy.kryptonplayer.settings.navigation.aboutPreferencesNavigationRout
 import dev.roxy.kryptonplayer.settings.navigation.appearancePreferencesNavigationRoute
 import dev.roxy.kryptonplayer.settings.navigation.audioPreferencesNavigationRoute
 import dev.roxy.kryptonplayer.settings.navigation.discordPreferencesNavigationRoute
+import dev.roxy.kryptonplayer.settings.navigation.modulesPreferencesNavigationRoute
+import dev.roxy.kryptonplayer.settings.screens.modules.ModuleStickerVideo
 import dev.roxy.kryptonplayer.settings.navigation.statsPreferencesNavigationRoute
 import dev.roxy.kryptonplayer.settings.navigation.storagePreferencesNavigationRoute
 import kotlinx.coroutines.Dispatchers
@@ -1037,6 +1040,17 @@ fun MochyHubContent(
                                         onOpenAllSettings()
                                     },
                                     visibilityScope = hubVisibilityScope,
+                                )
+
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                // Modules Banner Card (Mochy Music ProfileScreen MascotBannerCard rhythm)
+                                HubModulesBannerCard(
+                                    transformKey = SettingsGridTransition.cardTransformKey(modulesPreferencesNavigationRoute),
+                                    onClick = {
+                                        SettingsGridTransition.arm(modulesPreferencesNavigationRoute)
+                                        onSettingClick(Setting.MODULES)
+                                    },
                                 )
 
                                 Spacer(modifier = Modifier.height(12.dp))
@@ -2671,6 +2685,95 @@ private fun HubDumpLogTriangleTile(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.align(Alignment.BottomStart),
+        )
+    }
+}
+
+/**
+ * Modules Banner Card matching Mochy Music's ProfileScreen `MascotBannerCard` geometry.
+ */
+@Composable
+private fun HubModulesBannerCard(
+    transformKey: String? = null,
+    onClick: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val mascotTransition = rememberInfiniteTransition(label = "hub_modules_mascot")
+    val mascotBobDp by mascotTransition.animateFloat(
+        initialValue = -2.5f,
+        targetValue = 2.5f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "hub_modules_mascot_bob",
+    )
+    val mascotSwayDeg by mascotTransition.animateFloat(
+        initialValue = -1.3f,
+        targetValue = 1.3f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "hub_modules_mascot_sway",
+    )
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(94.dp)
+            .then(
+                if (transformKey != null) {
+                    Modifier.containerTransformSource(
+                        key = transformKey,
+                        cornerRadius = HubCardCornerDp,
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .mochyTactilePress(interaction)
+            .clip(HubPageCardShape)
+            .background(MochyV10Tokens.PageCard)
+            .clickable(
+                interactionSource = interaction,
+                indication = remember { RoundedHighlight(cornerRadius = HubCardCornerDp) },
+                onClick = onClick,
+            )
+            .padding(start = 16.dp, end = 20.dp)
+            .testTag("hub_modules_card"),
+    ) {
+        ModuleStickerVideo(
+            rawRes = SettingsR.raw.module_mascot_sticker,
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier
+                .size(66.dp)
+                .graphicsLayer {
+                    translationY = mascotBobDp.dp.toPx()
+                    rotationZ = mascotSwayDeg
+                    transformOrigin = TransformOrigin(0.5f, 1f)
+                },
+        )
+        Spacer(modifier = Modifier.width(14.dp))
+        Text(
+            text = "Modules",
+            style = TextStyle(
+                fontWeight = FontWeight.Bold,
+                fontSize = 22.sp,
+                lineHeight = 25.sp,
+                letterSpacing = (-0.6).sp,
+                color = Color.White,
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            painter = painterResource(id = SettingsR.drawable.mochy10_chevron_right),
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.45f),
+            modifier = Modifier.size(20.dp),
         )
     }
 }

@@ -446,6 +446,13 @@ object MediaDiagnosticsTracker {
         return rawExt.takeIf { it.isNotEmpty() && it.length <= 8 && it.all(Char::isLetterOrDigit) } ?: "none"
     }
 
+    private fun resolveHttpCodeFromLogs(): Int {
+        val pattern = Regex("""\bHTTP(?:\s+error)?\s+(\d{3})\b""", RegexOption.IGNORE_CASE)
+        return mpvLogQueue.toList().asReversed().firstNotNullOfOrNull { line ->
+            pattern.find(line)?.groupValues?.getOrNull(1)?.toIntOrNull()?.takeIf { it in 400..599 }
+        } ?: 0
+    }
+
     fun onPlaybackError(
         errorCodeName: String,
         errorCode: Int,
@@ -454,20 +461,34 @@ object MediaDiagnosticsTracker {
         httpCode: Int = 0,
     ) {
         val mediaExt = resolveSafeMediaExt()
+        val effectiveHttpCode = if (httpCode > 0) httpCode else resolveHttpCodeFromLogs()
         lastErrorCodeName = errorCodeName
         this.lastErrorCode = errorCode
         lastErrorMessage = LogSanitizer.sanitize(message ?: "Unknown playback error")
         lastErrorCause = cause?.let { "${it.javaClass.simpleName}: ${it.message}" } ?: "None"
-        httpResponseCode = httpCode
-        recordEvent("ERROR: code=$errorCodeName ($errorCode), scheme=$uriScheme, ext=$mediaExt, http=$httpCode, msg=$lastErrorMessage")
+        httpResponseCode = effectiveHttpCode
+        recordEvent("ERROR: code=$errorCodeName ($errorCode), scheme=$uriScheme, ext=$mediaExt, http=$effectiveHttpCode, msg=$lastErrorMessage")
         CrashReporter.setKey("last_playback_error", "$errorCodeName($errorCode)")
         CrashReporter.setKey("media_ext", mediaExt)
-        CrashReporter.setKey("http_code", httpCode)
-        val key = "$errorCodeName:$errorCode:$uriScheme:$mediaExt:${lastErrorMessage.take(120)}"
+        CrashReporter.setKey("http_code", effectiveHttpCode)
+        val isExternalStreamLoadFailure =
+            errorCodeName == "MPV_END_FILE_ERROR" &&
+                (uriScheme == "http" || uriScheme == "https") &&
+                !isLocal &&
+                !currentUri.startsWith("http://127.0.0.1") &&
+                !currentUri.startsWith("http://localhost") &&
+                lastErrorMessage.equals("loading failed", ignoreCase = true)
+        if (isExternalStreamLoadFailure) {
+            CrashReporter.log(
+                "External stream load failure: scheme=$uriScheme, ext=$mediaExt, http=$effectiveHttpCode, msg=$lastErrorMessage",
+            )
+            return
+        }
+        val key = "$errorCodeName:$errorCode:$uriScheme:$mediaExt:$effectiveHttpCode:${lastErrorMessage.take(120)}"
         if (key != lastReportedPlaybackErrorKey) {
             lastReportedPlaybackErrorKey = key
             val throwable = cause ?: RuntimeException("PlaybackError[$errorCodeName/$errorCode] ($uriScheme/.$mediaExt): $lastErrorMessage")
-            CrashReporter.recordException(throwable, "Playback error: $errorCodeName ($errorCode), scheme=$uriScheme, ext=$mediaExt, http=$httpCode")
+            CrashReporter.recordException(throwable, "Playback error: $errorCodeName ($errorCode), scheme=$uriScheme, ext=$mediaExt, http=$effectiveHttpCode")
         }
     }
 
