@@ -1,5 +1,7 @@
 package dev.roxy.kryptonplayer.feature.videopicker.composables
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -12,6 +14,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -19,16 +22,24 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAddCheck
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.rounded.*
@@ -40,16 +51,28 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.roxy.kryptonplayer.core.data.network.NetworkConfig
 import dev.roxy.kryptonplayer.core.data.network.models.TmdbCompany
@@ -57,6 +80,8 @@ import dev.roxy.kryptonplayer.core.data.network.models.TmdbCountry
 import dev.roxy.kryptonplayer.core.data.network.models.TmdbCrewMember
 import dev.roxy.kryptonplayer.core.data.network.models.TmdbReview
 import dev.roxy.kryptonplayer.core.data.network.models.TmdbWatchProviderCountry
+import dev.roxy.kryptonplayer.core.ui.components.HapticCue
+import dev.roxy.kryptonplayer.core.ui.components.LocalMochyHaptics
 import dev.roxy.kryptonplayer.core.ui.theme.NextColors
 import dev.roxy.kryptonplayer.feature.videopicker.screens.mediapicker.ExploreItem
 import java.text.NumberFormat
@@ -262,120 +287,816 @@ fun TmdbMultiRatingsRow(
     }
 }
 
-// Action pill capsule (+, Bookmark, Heart, Star, ...)
+// Redesigned Explore Mini Nav Bar (List, Save, Like, Rate, More) with real persisted state
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TmdbActionCapsule(
+    mediaId: Int,
+    isTvShow: Boolean,
     movieTitle: String,
-    onMoreClick: () -> Unit,
-    modifier: Modifier = Modifier
+    posterPath: String? = null,
+    backdropPath: String? = null,
+    rating: Double = 0.0,
+    year: String? = null,
+    imdbId: String? = null,
+    trailerKey: String? = null,
+    onWatchTrailer: (() -> Unit)? = null,
+    onMoreClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    var isWatchlist by remember { mutableStateOf(false) }
-    var isFavorite by remember { mutableStateOf(false) }
-    var isRated by remember { mutableStateOf(false) }
+    val haptics = LocalMochyHaptics.current
 
-    Surface(
-        shape = RoundedCornerShape(32.dp),
-        color = Color(0xFF1E2028),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-        shadowElevation = 8.dp,
+    // Initialize synchronously before collecting so frame 1 already reflects persisted state.
+    remember(context.applicationContext) {
+        ExploreCollectionsStore.init(context)
+    }
+
+    val snapshot by ExploreCollectionsStore.state.collectAsStateWithLifecycle()
+    val savedItem = remember(mediaId, isTvShow, movieTitle, posterPath, backdropPath, rating, year) {
+        SavedExploreItem(
+            id = mediaId,
+            isTv = isTvShow,
+            title = movieTitle,
+            posterPath = posterPath,
+            backdropPath = backdropPath,
+            rating = rating,
+            year = year,
+        )
+    }
+    val itemKey = savedItem.key
+    val isWatchlist = snapshot.isInWatchlist(itemKey)
+    val isFavorite = snapshot.isFavorite(itemKey)
+    val isWatched = snapshot.isWatched(itemKey)
+    val userRating = snapshot.ratingFor(itemKey)
+    val listCount = snapshot.listsContaining(itemKey).size
+
+    var showListSheet by remember(mediaId, isTvShow) { mutableStateOf(false) }
+    var showRateSheet by remember(mediaId, isTvShow) { mutableStateOf(false) }
+    var showMoreSheet by remember(mediaId, isTvShow) { mutableStateOf(false) }
+
+    val capsuleShape = RoundedCornerShape(24.dp)
+    val topSheen = remember {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.09f),
+                Color.Transparent,
+            ),
+        )
+    }
+
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .height(68.dp)
+            .shadow(12.dp, capsuleShape, clip = false)
+            .clip(capsuleShape)
+            .background(Color(0xFF14161E).copy(alpha = 0.96f))
+            .background(topSheen)
+            .border(1.dp, Color.White.copy(alpha = 0.13f), capsuleShape),
     ) {
         Row(
-            modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // 1. Plus (Add to List / Playlist)
-            IconButton(
+            // 1. Custom Lists (+)
+            ExploreMiniNavItem(
+                icon = if (listCount > 0) Icons.AutoMirrored.Rounded.PlaylistAddCheck else Icons.Rounded.Add,
+                label = if (listCount > 0) "$listCount List${if (listCount == 1) "" else "s"}" else "List",
+                active = listCount > 0,
+                activeColor = Color(0xFF30D158),
+                contentDesc = "Add to List",
                 onClick = {
-                    Toast.makeText(context, "Added \"$movieTitle\" to your List", Toast.LENGTH_SHORT).show()
-                }
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = "Add to List",
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-
-            // 2. Bookmark (Watchlist Toggle)
-            val bookmarkTint by animateColorAsState(
-                targetValue = if (isWatchlist) Color(0xFFE58B24) else Color.White,
-                animationSpec = spring(stiffness = Spring.StiffnessLow),
-                label = "bookmarkTint"
+                    haptics.play(HapticCue.TAP)
+                    showListSheet = true
+                },
+                modifier = Modifier.weight(1f),
             )
-            IconButton(
-                onClick = {
-                    isWatchlist = !isWatchlist
-                    val msg = if (isWatchlist) "Added to Watchlist" else "Removed from Watchlist"
-                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                }
-            ) {
-                Icon(
-                    imageVector = if (isWatchlist) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                    contentDescription = "Watchlist",
-                    tint = bookmarkTint,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
 
-            // 3. Heart (Favorite Toggle)
-            val heartTint by animateColorAsState(
-                targetValue = if (isFavorite) Color(0xFFEF5350) else Color.White,
-                animationSpec = spring(stiffness = Spring.StiffnessLow),
-                label = "heartTint"
+            // 2. Watchlist / Save (Bookmark)
+            ExploreMiniNavItem(
+                icon = if (isWatchlist) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                label = if (isWatchlist) "Saved" else "Save",
+                active = isWatchlist,
+                activeColor = Color(0xFFF59E0B),
+                contentDesc = "Watchlist",
+                onClick = {
+                    val added = ExploreCollectionsStore.toggleWatchlist(context, savedItem)
+                    haptics.play(if (added) HapticCue.TOGGLE_ON else HapticCue.TOGGLE_OFF)
+                    Toast.makeText(
+                        context,
+                        if (added) "Saved to Watchlist" else "Removed from Watchlist",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                },
+                modifier = Modifier.weight(1f),
             )
-            IconButton(
-                onClick = {
-                    isFavorite = !isFavorite
-                    val msg = if (isFavorite) "Added to Favorites ❤️" else "Removed from Favorites"
-                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                }
-            ) {
-                Icon(
-                    imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    contentDescription = "Favorite",
-                    tint = heartTint,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
 
-            // 4. Star (Rating Toggle)
-            val starTint by animateColorAsState(
-                targetValue = if (isRated) Color(0xFFFFD700) else Color.White,
-                animationSpec = spring(stiffness = Spring.StiffnessLow),
-                label = "starTint"
+            // 3. Favorite / Like (Heart)
+            ExploreMiniNavItem(
+                icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                label = if (isFavorite) "Liked" else "Like",
+                active = isFavorite,
+                activeColor = Color(0xFFFF4D6D),
+                contentDesc = "Favorite",
+                onClick = {
+                    val added = ExploreCollectionsStore.toggleFavorite(context, savedItem)
+                    haptics.play(if (added) HapticCue.CONFIRM else HapticCue.TOGGLE_OFF)
+                    Toast.makeText(
+                        context,
+                        if (added) "Added to Favorites" else "Removed from Favorites",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                },
+                modifier = Modifier.weight(1f),
             )
-            IconButton(
-                onClick = {
-                    isRated = !isRated
-                    val msg = if (isRated) "Rated 10/10 ⭐" else "Rating cleared"
-                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                }
-            ) {
-                Icon(
-                    imageVector = if (isRated) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                    contentDescription = "Rate",
-                    tint = starTint,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
 
-            // 5. More Options (...)
-            IconButton(onClick = onMoreClick) {
-                Icon(
-                    imageVector = Icons.Rounded.MoreHoriz,
-                    contentDescription = "More Options",
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp)
+            // 4. Rate 1–10 (Star)
+            ExploreMiniNavItem(
+                icon = if (userRating != null) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                label = if (userRating != null) "$userRating/10" else "Rate",
+                active = userRating != null,
+                activeColor = Color(0xFFFFD60A),
+                contentDesc = "Rate",
+                onClick = {
+                    haptics.play(HapticCue.TAP)
+                    showRateSheet = true
+                },
+                modifier = Modifier.weight(1f),
+            )
+
+            // 5. More Actions (...) — opens right in place as a clean bottom sheet
+            ExploreMiniNavItem(
+                icon = Icons.Rounded.MoreHoriz,
+                label = if (isWatched) "Watched" else "More",
+                active = isWatched,
+                activeColor = Color(0xFF60A5FA),
+                showBadgeDot = isWatched,
+                contentDesc = "More Options",
+                onClick = {
+                    haptics.play(HapticCue.TAP)
+                    if (mediaId <= 0 && onMoreClick != null) {
+                        onMoreClick()
+                    } else {
+                        showMoreSheet = true
+                    }
+                },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+
+    if (showListSheet) {
+        ExploreAddToListSheet(
+            item = savedItem,
+            snapshot = snapshot,
+            onDismiss = { showListSheet = false },
+            onToggleList = { list ->
+                val added = ExploreCollectionsStore.toggleItemInList(context, list.id, savedItem)
+                if (added != null) {
+                    haptics.play(if (added) HapticCue.TOGGLE_ON else HapticCue.TOGGLE_OFF)
+                    Toast.makeText(
+                        context,
+                        if (added) "Added to \"${list.name}\"" else "Removed from \"${list.name}\"",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            },
+            onCreateList = { rawName ->
+                val result = ExploreCollectionsStore.createList(context, rawName, savedItem)
+                if (result != null) {
+                    val (created, added) = result
+                    haptics.play(HapticCue.CONFIRM)
+                    Toast.makeText(
+                        context,
+                        if (added) "Added to \"${created.name}\"" else "Already in \"${created.name}\"",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            },
+        )
+    }
+
+    if (showRateSheet) {
+        ExploreRateTitleSheet(
+            movieTitle = movieTitle,
+            currentRating = userRating,
+            onDismiss = { showRateSheet = false },
+            onSelectRating = { score ->
+                ExploreCollectionsStore.setRating(context, savedItem, score)
+                haptics.play(if (score != null) HapticCue.CONFIRM else HapticCue.TOGGLE_OFF)
+                Toast.makeText(
+                    context,
+                    if (score != null) "Rated $score/10" else "Rating cleared",
+                    Toast.LENGTH_SHORT,
+                ).show()
+                showRateSheet = false
+            },
+        )
+    }
+
+    if (showMoreSheet) {
+        ExploreMoreActionsSheet(
+            item = savedItem,
+            imdbId = imdbId,
+            trailerKey = trailerKey,
+            isWatched = isWatched,
+            onDismiss = { showMoreSheet = false },
+            onToggleWatched = {
+                val marked = ExploreCollectionsStore.toggleWatched(context, savedItem)
+                haptics.play(if (marked) HapticCue.CONFIRM else HapticCue.TOGGLE_OFF)
+                Toast.makeText(
+                    context,
+                    if (marked) "Marked as Watched" else "Marked as Unwatched",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            },
+            onWatchTrailer = onWatchTrailer,
+        )
+    }
+}
+
+@Composable
+private fun ExploreMiniNavItem(
+    icon: ImageVector,
+    label: String,
+    active: Boolean,
+    activeColor: Color,
+    contentDesc: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    showBadgeDot: Boolean = false,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.90f else if (active) 1.02f else 1f,
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = 700f),
+        label = "mini_nav_scale",
+    )
+    val pillBg by animateColorAsState(
+        targetValue = if (active) activeColor.copy(alpha = 0.16f) else Color.Transparent,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "mini_nav_bg",
+    )
+    val pillBorder by animateColorAsState(
+        targetValue = if (active) activeColor.copy(alpha = 0.34f) else Color.Transparent,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "mini_nav_border",
+    )
+    val tint by animateColorAsState(
+        targetValue = if (active) activeColor else Color.White.copy(alpha = 0.86f),
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "mini_nav_tint",
+    )
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = modifier
+            .fillMaxHeight()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(18.dp))
+            .background(pillBg)
+            .then(
+                if (pillBorder.alpha > 0.01f) {
+                    Modifier.border(0.75.dp, pillBorder, RoundedCornerShape(18.dp))
+                } else {
+                    Modifier
+                },
+            )
+            .semantics {
+                role = Role.Button
+                selected = active
+            }
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = contentDesc,
+                onClick = onClick,
+            )
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+    ) {
+        Box(contentAlignment = Alignment.TopEnd) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(21.dp),
+            )
+            if (showBadgeDot) {
+                Box(
+                    modifier = Modifier
+                        .offset(x = 3.dp, y = (-1).dp)
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(activeColor),
                 )
             }
         }
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            text = label,
+            fontSize = 10.5.sp,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (active) activeColor else Color.White.copy(alpha = 0.72f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ExploreAddToListSheet(
+    item: SavedExploreItem,
+    snapshot: ExploreCollectionsSnapshot,
+    onDismiss: () -> Unit,
+    onToggleList: (ExploreCustomList) -> Unit,
+    onCreateList: (String) -> Unit,
+) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var newListName by remember { mutableStateOf("") }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color(0xFF14161E),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = "Save to list",
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+            )
+            Text(
+                text = item.title,
+                fontSize = 13.sp,
+                color = Color(0xFF9EA2B0),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+
+            // Create new list inline
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Box(
+                    contentAlignment = Alignment.CenterStart,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp),
+                ) {
+                    if (newListName.isEmpty()) {
+                        Text(
+                            text = "New list name (e.g. Weekend)",
+                            color = Color.White.copy(alpha = 0.42f),
+                            fontSize = 13.5.sp,
+                            maxLines = 1,
+                        )
+                    }
+                    BasicTextField(
+                        value = newListName,
+                        onValueChange = { newListName = it.replace('\n', ' ').take(48) },
+                        singleLine = true,
+                        textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
+                        cursorBrush = SolidColor(Color(0xFF30D158)),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                if (newListName.isNotBlank()) {
+                                    keyboard?.hide()
+                                    onCreateList(newListName)
+                                    newListName = ""
+                                }
+                            },
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics { contentDescription = "New list name" },
+                    )
+                }
+                val canCreate = newListName.isNotBlank()
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (canCreate) Color(0xFF30D158) else Color.White.copy(alpha = 0.12f))
+                        .clickable(enabled = canCreate) {
+                            keyboard?.hide()
+                            onCreateList(newListName)
+                            newListName = ""
+                        }
+                        .padding(horizontal = 16.dp),
+                ) {
+                    Text(
+                        text = "Create",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (canCreate) Color.Black else Color.White.copy(alpha = 0.45f),
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                snapshot.lists.forEach { list ->
+                    val included = item.key in list.itemKeys
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (included) Color(0xFF1A2A22) else Color.White.copy(alpha = 0.06f))
+                            .border(
+                                0.75.dp,
+                                if (included) Color(0xFF30D158).copy(alpha = 0.45f) else Color.White.copy(alpha = 0.08f),
+                                RoundedCornerShape(16.dp),
+                            )
+                            .clickable { onToggleList(list) }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(if (included) Color(0xFF30D158) else Color.White.copy(alpha = 0.14f)),
+                        ) {
+                            Icon(
+                                imageVector = if (included) Icons.Rounded.Check else Icons.Rounded.Add,
+                                contentDescription = null,
+                                tint = if (included) Color.Black else Color.White,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = list.name,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "${list.itemKeys.size} title${if (list.itemKeys.size == 1) "" else "s"}",
+                                fontSize = 11.5.sp,
+                                color = Color(0xFF9EA2B0),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ExploreRateTitleSheet(
+    movieTitle: String,
+    currentRating: Int?,
+    onDismiss: () -> Unit,
+    onSelectRating: (Int?) -> Unit,
+) {
+    var selectedScore by remember(currentRating) { mutableIntStateOf(currentRating ?: 8) }
+    val moodLabel = when (selectedScore) {
+        1, 2 -> "Skip it"
+        3, 4 -> "Meh"
+        5, 6 -> "Watchable"
+        7 -> "Good"
+        8 -> "Great"
+        9 -> "Amazing"
+        else -> "Masterpiece"
+    }
+    val scoreColor = when {
+        selectedScore >= 8 -> Color(0xFF30D158)
+        selectedScore >= 5 -> Color(0xFFFFD60A)
+        else -> Color(0xFFFF6961)
+    }
+
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color(0xFF14161E),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = "Rate this title",
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = movieTitle,
+                fontSize = 13.sp,
+                color = Color(0xFF9EA2B0),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Star,
+                    contentDescription = null,
+                    tint = scoreColor,
+                    modifier = Modifier.size(28.dp),
+                )
+                Text(
+                    text = "$selectedScore / 10",
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White,
+                )
+                Text(
+                    text = "· $moodLabel",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = scoreColor,
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            // Two rows of 5 pills (1..5 and 6..10) for effortless thumb tapping
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(1..5, 6..10).forEach { range ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        range.forEach { score ->
+                            val isSelected = selectedScore == score
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(46.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (isSelected) scoreColor else Color.White.copy(alpha = 0.08f))
+                                    .clickable { selectedScore = score },
+                            ) {
+                                Text(
+                                    text = score.toString(),
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSelected) Color.Black else Color.White,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(18.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (currentRating != null) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.12f))
+                            .clickable { onSelectRating(null) },
+                    ) {
+                        Text(
+                            text = "Clear",
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFFFF8A80),
+                        )
+                    }
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(if (currentRating != null) 2f else 1f)
+                        .height(48.dp)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .clickable { onSelectRating(selectedScore) },
+                ) {
+                    Text(
+                        text = "Save rating",
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ExploreMoreActionsSheet(
+    item: SavedExploreItem,
+    imdbId: String?,
+    trailerKey: String?,
+    isWatched: Boolean,
+    onDismiss: () -> Unit,
+    onToggleWatched: () -> Unit,
+    onWatchTrailer: (() -> Unit)?,
+) {
+    val context = LocalContext.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val tmdbUrl = if (item.id > 0) {
+        if (item.isTv) "https://www.themoviedb.org/tv/${item.id}" else "https://www.themoviedb.org/movie/${item.id}"
+    } else {
+        null
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color(0xFF14161E),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = item.title,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
+
+            ExploreSheetRow(
+                icon = if (isWatched) Icons.Rounded.CheckCircle else Icons.Rounded.Visibility,
+                label = if (isWatched) "Watched — tap to unmark" else "Mark as Watched",
+                tint = if (isWatched) Color(0xFF60A5FA) else Color.White,
+                onClick = {
+                    onToggleWatched()
+                    onDismiss()
+                },
+            )
+
+            if (!trailerKey.isNullOrBlank() && onWatchTrailer != null) {
+                ExploreSheetRow(
+                    icon = Icons.Filled.PlayArrow,
+                    label = "Watch Trailer",
+                    tint = Color.White,
+                    onClick = {
+                        onDismiss()
+                        onWatchTrailer()
+                    },
+                )
+            }
+
+            if (tmdbUrl != null) {
+                ExploreSheetRow(
+                    icon = Icons.Rounded.Share,
+                    label = "Share",
+                    tint = Color.White,
+                    onClick = {
+                        onDismiss()
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, "${item.title}: $tmdbUrl")
+                        }
+                        runCatching { context.startActivity(Intent.createChooser(shareIntent, "Share")) }
+                    },
+                )
+            }
+
+            ExploreSheetRow(
+                icon = Icons.Rounded.ContentCopy,
+                label = "Copy title",
+                tint = Color.White,
+                onClick = {
+                    onDismiss()
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    cm?.setPrimaryClip(ClipData.newPlainText("title", item.title))
+                    Toast.makeText(context, "Copied \"${item.title}\"", Toast.LENGTH_SHORT).show()
+                },
+            )
+
+            if (!imdbId.isNullOrBlank()) {
+                ExploreSheetRow(
+                    icon = Icons.Rounded.ContentCopy,
+                    label = "Copy IMDb ID ($imdbId)",
+                    tint = Color(0xFFF5C518),
+                    onClick = {
+                        onDismiss()
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cm?.setPrimaryClip(ClipData.newPlainText("imdb_id", imdbId))
+                        Toast.makeText(context, "Copied $imdbId", Toast.LENGTH_SHORT).show()
+                    },
+                )
+            }
+
+            if (tmdbUrl != null) {
+                ExploreSheetRow(
+                    icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                    label = "Open in TMDB",
+                    tint = Color.White,
+                    onClick = {
+                        onDismiss()
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(tmdbUrl))) }
+                    },
+                )
+            }
+
+            if (!imdbId.isNullOrBlank()) {
+                ExploreSheetRow(
+                    icon = Icons.Rounded.Star,
+                    label = "Open on IMDb",
+                    tint = Color(0xFFF5C518),
+                    onClick = {
+                        onDismiss()
+                        val url = "https://www.imdb.com/title/$imdbId/"
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExploreSheetRow(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.06f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(modifier = Modifier.width(14.dp))
+        Text(
+            text = label,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

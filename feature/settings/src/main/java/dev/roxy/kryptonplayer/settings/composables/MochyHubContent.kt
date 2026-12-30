@@ -1157,7 +1157,7 @@ fun MochyHubContent(
 
                                 Spacer(modifier = Modifier.height(12.dp))
 
-                                // Official Krypton Discord Community Card (fresh blurple-glass Krypton style)
+                                // Official Krypton Discord Community Card (normal Mochi Music PageCard style)
                                 HubJoinDiscordCard(
                                     onClick = {
                                         openHubUrlSafely(uriHandler, KRYPTON_DISCORD_INVITE_URL, context)
@@ -2796,125 +2796,82 @@ private fun HubModulesBannerCard(
 }
 
 /**
- * Official Krypton Player Discord Community Invite Card — inspired by Mochy Music's
- * "Let's have a fun! / Join mochy bar!" card, restyled with a dark blurple-glass ambient rim.
+ * Official Krypton Player Discord Community Invite Card — styled cleanly like Mochi Music's
+ * normal "Let's have a fun! / Join mochy bar!" MascotBannerCard (`PageCard` surface, neutral greys).
  */
 @Composable
 private fun HubJoinDiscordCard(
     onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val blurple = Color(0xFF5865F2)
-    Box(
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 104.dp)
+            .heightIn(min = 94.dp)
             .mochyTactilePress(interaction)
             .clip(HubPageCardShape)
-            .background(Color(0xFF11121A))
-            .drawWithCache {
-                val glowLeft = androidx.compose.ui.graphics.Brush.radialGradient(
-                    colors = listOf(
-                        blurple.copy(alpha = 0.28f),
-                        blurple.copy(alpha = 0.08f),
-                        Color.Transparent,
-                    ),
-                    center = Offset(size.width * 0.14f, size.height * 0.52f),
-                    radius = size.width * 0.56f,
-                )
-                val glowRight = androidx.compose.ui.graphics.Brush.radialGradient(
-                    colors = listOf(
-                        Color(0xFF8B5CF6).copy(alpha = 0.16f),
-                        Color.Transparent,
-                    ),
-                    center = Offset(size.width * 0.92f, size.height * 0.12f),
-                    radius = size.width * 0.48f,
-                )
-                onDrawBehind {
-                    drawRect(glowLeft)
-                    drawRect(glowRight)
-                }
-            }
-            .border(1.dp, blurple.copy(alpha = 0.34f), HubPageCardShape)
+            .background(MochyV10Tokens.PageCard)
             .clickable(
                 interactionSource = interaction,
                 indication = remember { RoundedHighlight(cornerRadius = HubCardCornerDp) },
                 onClick = onClick,
             )
-            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .padding(start = 16.dp, end = 20.dp, top = 14.dp, bottom = 14.dp)
             .testTag("hub_join_discord_card"),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            ModuleStickerVideo(
-                rawRes = SettingsR.raw.discord_mascot_sticker,
-                shape = RoundedCornerShape(18.dp),
-                borderWidth = 1.dp,
-                borderColor = blurple.copy(alpha = 0.45f),
-                backgroundColor = blurple.copy(alpha = 0.20f),
-                fallbackIconRes = SettingsR.drawable.mochy10_discord,
-                fallbackIconTint = Color.White,
-                modifier = Modifier.size(62.dp),
+        ModuleStickerVideo(
+            rawRes = SettingsR.raw.discord_mascot_sticker,
+            shape = RoundedCornerShape(18.dp),
+            fallbackIconRes = SettingsR.drawable.mochy10_discord,
+            fallbackIconTint = Color.White,
+            modifier = Modifier.size(66.dp),
+        )
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Let's have some fun!",
+                style = TextStyle(
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 12.sp,
+                    letterSpacing = (-0.2).sp,
+                    color = MochyV10Tokens.SubtleLabelColor,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            Spacer(modifier = Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Let's have some fun!",
-                    style = TextStyle(
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 12.sp,
-                        letterSpacing = (-0.1).sp,
-                        color = Color(0xFFB5BCFF),
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "Join Krypton Discord",
-                    style = TextStyle(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 19.sp,
-                        lineHeight = 22.sp,
-                        letterSpacing = (-0.5).sp,
-                        color = Color.White,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = "Watch parties · betas · discord.gg/5ARtQnXVbb",
-                    style = TextStyle(
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
-                        color = Color.White.copy(alpha = 0.62f),
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(modifier = Modifier.width(10.dp))
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Color.White)
-                    .padding(horizontal = 16.dp, vertical = 9.dp),
-            ) {
-                Text(
-                    text = "Join",
-                    style = TextStyle(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        color = Color(0xFF0C0D12),
-                    ),
-                    maxLines = 1,
-                )
-            }
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "Join Krypton Discord",
+                style = TextStyle(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 20.sp,
+                    lineHeight = 23.sp,
+                    letterSpacing = (-0.6).sp,
+                    color = Color.White,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "Watch parties · betas · discord.gg/5ARtQnXVbb",
+                style = TextStyle(
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    color = MochyV10Tokens.SubtleLabelColor,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
+        Spacer(modifier = Modifier.width(10.dp))
+        Icon(
+            painter = painterResource(id = SettingsR.drawable.mochy10_chevron_right),
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.45f),
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 

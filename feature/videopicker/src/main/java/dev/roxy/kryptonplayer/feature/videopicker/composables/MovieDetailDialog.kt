@@ -1371,11 +1371,24 @@ fun MovieDetailDialog(
 
                                 Spacer(modifier = Modifier.height(14.dp))
 
-                                // Action pill capsule
+                                // Redesigned Explore Mini Nav Bar (persisted List / Save / Like / Rate / More)
                                 TmdbActionCapsule(
+                                    mediaId = data.id,
+                                    isTvShow = isTvShow,
                                     movieTitle = data.title,
+                                    posterPath = data.posterPath,
+                                    backdropPath = data.backdropPath,
+                                    rating = data.rating,
+                                    year = data.releaseDate?.take(4),
+                                    imdbId = data.imdbId,
+                                    trailerKey = data.trailerKey,
+                                    onWatchTrailer = if (data.trailerKey != null) {
+                                        { showInAppTrailer = true }
+                                    } else {
+                                        null
+                                    },
                                     onMoreClick = { showMoreOptionsSheet = true },
-                                    modifier = Modifier.padding(horizontal = 20.dp)
+                                    modifier = Modifier.padding(horizontal = 20.dp),
                                 )
                             }
 
