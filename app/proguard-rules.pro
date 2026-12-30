@@ -91,6 +91,10 @@
 -keepclassmembers class dev.roxy.kryptonplayer.feature.videopicker.** { *; }
 
 ## Gson Official Reflection Rules (Strictly Preserve field names for JSON mapping)
+# Keep Gson-serialized module registry models & enums intact across R8 optimizations
+-keep class dev.roxy.kryptonplayer.core.data.modules.** { *; }
+-keepclassmembers class dev.roxy.kryptonplayer.core.data.modules.** { *; }
+
 -keep class com.google.gson.** { *; }
 -dontwarn sun.misc.**
 -keep class * implements com.google.gson.TypeAdapterFactory

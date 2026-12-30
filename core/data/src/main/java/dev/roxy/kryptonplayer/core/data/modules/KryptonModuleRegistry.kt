@@ -5,27 +5,40 @@ package dev.roxy.kryptonplayer.core.data.modules
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.google.gson.Gson
+import com.google.gson.GsonBuilder
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleManifestParser.arrayOrNull
+import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleManifestParser.boolOrFalse
+import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleManifestParser.floatOrNull
+import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleManifestParser.objOrNull
+import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleManifestParser.stringOrNull
+import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleManifestParser.toStringMap
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.json.JSONArray
-import org.json.JSONObject
 
 /**
- * Manages Krypton Player's modular Look packs (`.kryptonmodule.zip` & `.mochyymodule.zip`)
- * and built-in capability modules with strict zero-code-execution sandboxing.
+ * Manages Krypton Player's modular Look packs (`.kryptonmodule.zip`, `.mochyymodule.zip`,
+ * GitHub repos / releases, and direct HTTPS `manifest.json` links) with strict zero-code-execution sandboxing.
+ * No fake predefined modules are bundled — only real modules imported by the user appear here.
  */
 @Singleton
 class KryptonModuleRegistry @Inject constructor(
@@ -33,14 +46,38 @@ class KryptonModuleRegistry @Inject constructor(
 ) {
     private val rootDir: File by lazy { File(context.filesDir, "krypton_modules").apply { mkdirs() } }
     private val registryFile: File by lazy { File(rootDir, "registry.json") }
+    private val stagingRootDir: File by lazy { File(context.cacheDir, "krypton_module_staging").apply { mkdirs() } }
     private val lock = Any()
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val gson: Gson by lazy { GsonBuilder().setPrettyPrinting().create() }
+
+    private data class StagedImport(
+        val id: String,
+        val stageWrapper: File,
+        val contentRoot: File,
+        val manifestJson: JsonObject,
+        val origin: KryptonModuleOrigin,
+        val sourceUrl: String?,
+        val manifestSourceKind: String,
+        val preview: KryptonModulePreview,
+        val warnings: List<String>,
+    )
+
+    private val stagedImports = LinkedHashMap<String, StagedImport>()
 
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(12, TimeUnit.SECONDS)
-            .readTimeout(25, TimeUnit.SECONDS)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
             .followRedirects(true)
-            .followSslRedirects(true)
+            .followSslRedirects(false)
+            .addNetworkInterceptor { chain ->
+                val reqUrl = chain.request().url.toString()
+                if (!ModuleUrlGuard.isSafeHttpsUrl(reqUrl, resolveDns = true)) {
+                    throw java.io.IOException("Blocked unsafe redirect target")
+                }
+                chain.proceed(chain.request())
+            }
             .build()
     }
 
@@ -51,96 +88,156 @@ class KryptonModuleRegistry @Inject constructor(
     val activeLook: StateFlow<KryptonActiveLook> = _activeLook.asStateFlow()
 
     init {
-        reloadFromDisk()
+        ioScope.launch {
+            runCatching { stagingRootDir.listFiles()?.forEach { it.deleteRecursively() } }
+            reloadFromDisk()
+        }
     }
 
     fun reloadFromDisk() {
         synchronized(lock) {
             val installed = readInstalledEntries()
-            val builtInOverrides = readBuiltInOverrides()
-            val merged = mergeWithBuiltIns(installed, builtInOverrides)
-            _entries.value = merged
-            _activeLook.value = computeActiveLook(merged)
+                .sortedWith(compareByDescending<KryptonModuleEntry> { it.enabled }.thenByDescending { it.priority })
+            _entries.value = installed
+            _activeLook.value = computeActiveLook(installed)
         }
     }
 
     fun setEnabled(id: String, enabled: Boolean) {
-        synchronized(lock) {
+        val snapshot = synchronized(lock) {
             val current = _entries.value
             val target = current.firstOrNull { it.id == id } ?: return
+            if (target.enabled == enabled) return
             val nextPriority = if (enabled && target.isLookModule) {
                 (current.maxOfOrNull { it.priority } ?: 0) + 1
             } else {
                 target.priority
             }
             val updated = current.map { entry ->
-                when {
-                    entry.id == id -> entry.copy(enabled = enabled, priority = nextPriority)
-                    // Keeping built-in look presets mutually exclusive avoids surprising color stacking.
-                    enabled && target.isBuiltIn && target.isLookModule && entry.isBuiltIn && entry.isLookModule -> {
-                        entry.copy(enabled = false)
-                    }
-                    else -> entry
-                }
-            }
-            persist(updated)
+                if (entry.id == id) entry.copy(enabled = enabled, priority = nextPriority) else entry
+            }.sortedWith(compareByDescending<KryptonModuleEntry> { it.enabled }.thenByDescending { it.priority })
             _entries.value = updated
-            _activeLook.value = computeActiveLook(updated)
+            updated
+        }
+        ioScope.launch {
+            persist(snapshot)
+            _activeLook.value = computeActiveLook(snapshot)
         }
     }
 
     fun raisePriority(id: String) {
-        synchronized(lock) {
+        val snapshot = synchronized(lock) {
             val current = _entries.value
+            if (current.none { it.id == id }) return
             val top = (current.maxOfOrNull { it.priority } ?: 0) + 1
             val updated = current.map { entry ->
                 if (entry.id == id) entry.copy(priority = top, enabled = true) else entry
-            }
-            persist(updated)
+            }.sortedWith(compareByDescending<KryptonModuleEntry> { it.enabled }.thenByDescending { it.priority })
             _entries.value = updated
-            _activeLook.value = computeActiveLook(updated)
+            updated
+        }
+        ioScope.launch {
+            persist(snapshot)
+            _activeLook.value = computeActiveLook(snapshot)
+        }
+    }
+
+    fun setSettingValue(moduleId: String, key: String, value: String) {
+        val snapshot = synchronized(lock) {
+            val current = _entries.value
+            val target = current.firstOrNull { it.id == moduleId } ?: return
+            if (target.settingValues[key] == value) return
+            val updated = current.map { entry ->
+                if (entry.id == moduleId) {
+                    entry.copy(settingValues = entry.settingValues + (key to value))
+                } else {
+                    entry
+                }
+            }
+            _entries.value = updated
+            updated
+        }
+        ioScope.launch {
+            persist(snapshot)
+            _activeLook.value = computeActiveLook(snapshot)
+        }
+    }
+
+    fun resetSettings(moduleId: String) {
+        val snapshot = synchronized(lock) {
+            val current = _entries.value
+            val target = current.firstOrNull { it.id == moduleId } ?: return
+            if (target.settingValues.isEmpty()) return
+            val updated = current.map { entry ->
+                if (entry.id == moduleId) entry.copy(settingValues = emptyMap()) else entry
+            }
+            _entries.value = updated
+            updated
+        }
+        ioScope.launch {
+            persist(snapshot)
+            _activeLook.value = computeActiveLook(snapshot)
+        }
+    }
+
+    fun selectBackdropShader(moduleId: String, shaderPath: String) {
+        val snapshot = synchronized(lock) {
+            val current = _entries.value
+            val target = current.firstOrNull { it.id == moduleId } ?: return
+            if (shaderPath !in target.backdropShaderFiles || target.backdropShaderFile == shaderPath) return
+            val updated = current.map { entry ->
+                if (entry.id == moduleId) entry.copy(backdropShaderFile = shaderPath) else entry
+            }
+            _entries.value = updated
+            updated
+        }
+        ioScope.launch {
+            persist(snapshot)
+            _activeLook.value = computeActiveLook(snapshot)
         }
     }
 
     fun updateOrder(category: KryptonModuleCategory, orderedIds: List<String>) {
-        synchronized(lock) {
+        val snapshot = synchronized(lock) {
+            val current = _entries.value
             val rankMap = orderedIds.withIndex().associate { (index, id) -> id to (orderedIds.size - index) }
-            val updated = _entries.value.map { entry ->
+            if (current.none { it.category == category && it.id in rankMap }) return
+            val updated = current.map { entry ->
                 if (entry.category == category && entry.id in rankMap) {
                     entry.copy(priority = rankMap[entry.id] ?: entry.priority)
                 } else {
                     entry
                 }
             }.sortedWith(compareByDescending<KryptonModuleEntry> { it.enabled }.thenByDescending { it.priority })
-            persist(updated)
             _entries.value = updated
-            _activeLook.value = computeActiveLook(updated)
+            updated
+        }
+        ioScope.launch {
+            persist(snapshot)
+            _activeLook.value = computeActiveLook(snapshot)
         }
     }
 
     fun remove(id: String): Boolean {
-        synchronized(lock) {
-            val target = _entries.value.firstOrNull { it.id == id } ?: return false
-            if (target.isBuiltIn) return false
+        val snapshot = synchronized(lock) {
+            val current = _entries.value
+            if (current.none { it.id == id }) return false
+            val updated = current.filterNot { it.id == id }
+            _entries.value = updated
+            updated
+        }
+        ioScope.launch {
             val dir = ModuleZipGuard.resolveSafeChild(rootDir, ModuleZipGuard.sanitizeId(id))
             if (dir != null && dir.exists()) {
-                dir.deleteRecursively()
+                runCatching { dir.deleteRecursively() }
             }
-            val updated = _entries.value.filterNot { it.id == id }
-            persist(updated)
-            _entries.value = updated
-            _activeLook.value = computeActiveLook(updated)
-            return true
+            persist(snapshot)
+            _activeLook.value = computeActiveLook(snapshot)
         }
+        return true
     }
 
     fun readShaderSource(entry: KryptonModuleEntry, filePath: String): String? {
-        if (entry.isBuiltIn) {
-            return when (filePath) {
-                BUILTIN_LIQUID_GLASS_SHADER -> BUILTIN_LUMINOUS_MESH_AGSL
-                else -> null
-            }
-        }
         val file = File(filePath)
         val rootCanonical = runCatching { rootDir.canonicalPath }.getOrNull() ?: return null
         val fileCanonical = runCatching { file.canonicalPath }.getOrNull() ?: return null
@@ -149,146 +246,494 @@ class KryptonModuleRegistry @Inject constructor(
         return if (ShaderSecurityGuard.validate(text) == null) text else null
     }
 
-    suspend fun importFromUri(uri: Uri): KryptonModuleImportResult = withContext(Dispatchers.IO) {
+    /** Stage and inspect a selected local `.zip` pack without installing yet. */
+    suspend fun checkFromUri(uri: Uri): KryptonModuleCheckResult = withContext(Dispatchers.IO) {
         val displayName = resolveDisplayName(uri) ?: "module.zip"
-        runCatching {
-            context.contentResolver.openInputStream(uri)?.use { stream ->
-                importFromZipStream(
-                    input = stream,
-                    origin = KryptonModuleOrigin.FILE,
-                    sourceUrl = null,
-                    fallbackName = displayName,
-                )
-            } ?: KryptonModuleImportResult.Failure("Unable to open selected file")
-        }.getOrElse { err ->
-            KryptonModuleImportResult.Failure(err.message ?: "Failed to read module pack")
+        val tempZip = File.createTempFile("krypton_pick_", ".zip", stagingRootDir)
+        try {
+            val stream = context.contentResolver.openInputStream(uri)
+                ?: return@withContext KryptonModuleCheckResult.Failure("Unable to open selected file")
+            stream.use { input -> copyLimited(input, tempZip, ModuleZipGuard.MAX_TOTAL_BYTES) }
+                ?: return@withContext KryptonModuleCheckResult.Failure("Module pack exceeds 24 MB limit")
+            stageZipFile(
+                zipFile = tempZip,
+                origin = KryptonModuleOrigin.FILE,
+                sourceUrl = null,
+                sourceLabel = displayName,
+                fallbackName = displayName,
+            )
+        } catch (e: Exception) {
+            KryptonModuleCheckResult.Failure(e.message ?: "Failed to read module pack")
+        } finally {
+            runCatching { tempZip.delete() }
         }
     }
 
+    /** Direct import helper kept for callers that don't use the preview step. */
+    suspend fun importFromUri(uri: Uri): KryptonModuleImportResult = when (val check = checkFromUri(uri)) {
+        is KryptonModuleCheckResult.Ready -> commitPendingImport(check.preview.stagingId, enableAfterAdd = true)
+        is KryptonModuleCheckResult.Failure -> KryptonModuleImportResult.Failure(check.reason)
+    }
+
     /**
-     * Supports direct HTTPS `.zip`/`.mochyymodule.zip`/`.kryptonmodule.zip` links
-     * as well as GitHub repository URLs (`https://github.com/owner/repo`).
+     * Stage and inspect a remote module from ANY supported HTTPS link:
+     * - GitHub repo (`https://github.com/owner/repo`, with or without `.git` or `https://`)
+     * - GitHub release page (`/releases/latest`, `/releases/tag/vX.Y.Z`) or release zip asset
+     * - GitHub source archive fallback (`/tree/<branch>` or repo default branch) when no release asset exists
+     * - GitHub blob URL to `manifest.json` (`raw.githubusercontent.com`)
+     * - Direct HTTPS `.zip` / `.kryptonmodule.zip` / `.mochyymodule.zip` / `manifest.json` URL
      */
-    suspend fun importFromUrl(rawUrl: String): KryptonModuleImportResult = withContext(Dispatchers.IO) {
-        val trimmed = rawUrl.trim()
-        if (!ModuleUrlGuard.isSafeHttpsUrl(trimmed)) {
-            return@withContext KryptonModuleImportResult.Failure("Only public HTTPS URLs are allowed")
-        }
-        val resolvedZipUrl = resolveGitHubReleaseZipUrl(trimmed)
-            ?: return@withContext KryptonModuleImportResult.Failure(
-                "No .kryptonmodule.zip or .mochyymodule.zip asset found at that link",
+    suspend fun checkFromUrl(rawUrl: String): KryptonModuleCheckResult = withContext(Dispatchers.IO) {
+        val normalized = KryptonModuleManifestParser.normalizeModuleUrl(rawUrl)
+            ?: return@withContext KryptonModuleCheckResult.Failure(
+                "Enter a valid HTTPS link (e.g. https://github.com/owner/repo)",
             )
-        if (!ModuleUrlGuard.isSafeHttpsUrl(resolvedZipUrl)) {
-            return@withContext KryptonModuleImportResult.Failure("Resolved download link failed security check")
+        if (!ModuleUrlGuard.isSafeHttpsUrl(normalized, resolveDns = true)) {
+            return@withContext KryptonModuleCheckResult.Failure("Only public HTTPS URLs are allowed")
         }
-        val tempFile = File.createTempFile("krypton_mod_", ".zip", context.cacheDir)
+        val parsed = KryptonModuleManifestParser.parseModuleUrl(normalized)
+            ?: return@withContext KryptonModuleCheckResult.Failure(
+                "That GitHub link isn't a repository, release, or manifest.json file",
+            )
+
+        when (parsed) {
+            is ParsedModuleUrl.GitHubBlobManifest -> checkRemoteManifest(parsed.rawUrl, normalized, "github.com/${parsed.owner}/${parsed.repo}")
+            is ParsedModuleUrl.DirectManifest -> checkRemoteManifest(parsed.url, normalized, hostOf(parsed.url))
+            is ParsedModuleUrl.GitHubDirectAsset -> downloadAndStageZip(parsed.url, normalized, hostOf(parsed.url), subPath = null)
+            is ParsedModuleUrl.DirectZip -> downloadAndStageZipOrManifest(parsed.url, normalized)
+            is ParsedModuleUrl.GitHubReleaseTag -> resolveAndDownloadGitHub(
+                owner = parsed.owner,
+                repo = parsed.repo,
+                tag = parsed.tag,
+                branch = null,
+                subPath = null,
+                sourceUrl = normalized,
+            )
+            is ParsedModuleUrl.GitHubTree -> resolveAndDownloadGitHub(
+                owner = parsed.owner,
+                repo = parsed.repo,
+                tag = null,
+                branch = parsed.branch,
+                subPath = parsed.subPath,
+                sourceUrl = normalized,
+            )
+            is ParsedModuleUrl.GitHubRepo -> resolveAndDownloadGitHub(
+                owner = parsed.owner,
+                repo = parsed.repo,
+                tag = null,
+                branch = null,
+                subPath = null,
+                sourceUrl = normalized,
+            )
+        }
+    }
+
+    suspend fun importFromUrl(rawUrl: String): KryptonModuleImportResult = when (val check = checkFromUrl(rawUrl)) {
+        is KryptonModuleCheckResult.Ready -> commitPendingImport(check.preview.stagingId, enableAfterAdd = true)
+        is KryptonModuleCheckResult.Failure -> KryptonModuleImportResult.Failure(check.reason)
+    }
+
+    suspend fun commitPendingImport(
+        stagingId: String,
+        enableAfterAdd: Boolean = true,
+    ): KryptonModuleImportResult = withContext(Dispatchers.IO) {
+        val staged = synchronized(lock) { stagedImports.remove(stagingId) }
+            ?: return@withContext KryptonModuleImportResult.Failure("Staged module expired — please check the link again")
+        try {
+            val safeId = staged.preview.id
+            val destDir = ModuleZipGuard.resolveSafeChild(rootDir, safeId)
+                ?: return@withContext KryptonModuleImportResult.Failure("Invalid module ID")
+            synchronized(lock) {
+                val previous = _entries.value.firstOrNull { it.id == safeId }
+                // Atomic swap via sibling temp & backup directories so a failed copy never wipes an existing module.
+                val tmpDir = File(rootDir, ".tmp_${safeId}_${System.nanoTime()}")
+                val bakDir = File(rootDir, ".bak_${safeId}_${System.nanoTime()}")
+                try {
+                    tmpDir.mkdirs()
+                    staged.contentRoot.copyRecursively(tmpDir, overwrite = true)
+                    val hadOld = destDir.exists()
+                    if (hadOld && !destDir.renameTo(bakDir)) {
+                        tmpDir.deleteRecursively()
+                        return@withContext KryptonModuleImportResult.Failure("Couldn't replace existing module files")
+                    }
+                    if (!tmpDir.renameTo(destDir)) {
+                        if (hadOld) bakDir.renameTo(destDir)
+                        tmpDir.deleteRecursively()
+                        return@withContext KryptonModuleImportResult.Failure("Couldn't finalize module installation")
+                    }
+                    if (bakDir.exists()) runCatching { bakDir.deleteRecursively() }
+                } catch (e: Exception) {
+                    runCatching { tmpDir.deleteRecursively() }
+                    if (bakDir.exists() && !destDir.exists()) {
+                        runCatching { bakDir.renameTo(destDir) }
+                    }
+                    return@withContext KryptonModuleImportResult.Failure(e.message ?: "Failed to copy module files")
+                }
+
+                val parsed = buildEntryFromManifest(
+                    safeId = safeId,
+                    manifest = staged.manifestJson,
+                    moduleDir = destDir,
+                    origin = staged.origin,
+                    sourceUrl = staged.sourceUrl ?: previous?.sourceUrl,
+                    priority = if (enableAfterAdd) {
+                        (_entries.value.maxOfOrNull { it.priority } ?: 0) + 1
+                    } else {
+                        previous?.priority ?: 0
+                    },
+                    enabled = enableAfterAdd,
+                    previousSettingValues = previous?.settingValues.orEmpty(),
+                    manifestSourceKind = staged.manifestSourceKind,
+                )
+                val existing = _entries.value.filterNot { it.id == parsed.entry.id }
+                val updated = (existing + parsed.entry)
+                    .sortedWith(compareByDescending<KryptonModuleEntry> { it.enabled }.thenByDescending { it.priority })
+                persist(updated)
+                _entries.value = updated
+                _activeLook.value = computeActiveLook(updated)
+                KryptonModuleImportResult.Success(parsed.entry, parsed.warnings)
+            }
+        } catch (e: Exception) {
+            KryptonModuleImportResult.Failure(e.message ?: "Failed to install module")
+        } finally {
+            runCatching { staged.stageWrapper.deleteRecursively() }
+        }
+    }
+
+    fun cancelPendingImport(stagingId: String) {
+        val staged = synchronized(lock) { stagedImports.remove(stagingId) } ?: return
+        runCatching { staged.stageWrapper.deleteRecursively() }
+    }
+
+    private fun resolveAndDownloadGitHub(
+        owner: String,
+        repo: String,
+        tag: String?,
+        branch: String?,
+        subPath: String?,
+        sourceUrl: String,
+    ): KryptonModuleCheckResult {
+        // 1. Prefer an attached release zip asset (matching Mochi Music's GitHubReleases.kt flow).
+        if (branch == null) {
+            val releaseCandidate = findGitHubReleaseAsset(owner, repo, tag)
+            if (releaseCandidate != null) {
+                val label = "github.com/$owner/$repo · ${releaseCandidate.second}"
+                return downloadAndStageZip(releaseCandidate.first, sourceUrl, label, subPath = null)
+            }
+        }
+
+        // 2. Fallback to GitHub repository source archive (handles repos without releases or /tree/<branch> links).
+        val resolvedBranch = branch ?: fetchGitHubDefaultBranch(owner, repo)
+            ?: return KryptonModuleCheckResult.Failure(
+                "Couldn't find a release or branch for github.com/$owner/$repo. Check the URL and your connection.",
+            )
+        val archiveUrl = "https://codeload.github.com/$owner/$repo/zip/refs/heads/$resolvedBranch"
+        val label = if (!subPath.isNullOrBlank()) {
+            "github.com/$owner/$repo ($resolvedBranch/$subPath)"
+        } else {
+            "github.com/$owner/$repo ($resolvedBranch)"
+        }
+        return downloadAndStageZip(archiveUrl, sourceUrl, label, subPath = subPath)
+    }
+
+    private fun findGitHubReleaseAsset(owner: String, repo: String, tag: String?): Pair<String, String>? {
+        val endpoints = if (!tag.isNullOrBlank()) {
+            listOf("https://api.github.com/repos/$owner/$repo/releases/tags/$tag")
+        } else {
+            listOf(
+                "https://api.github.com/repos/$owner/$repo/releases/latest",
+                "https://api.github.com/repos/$owner/$repo/releases",
+            )
+        }
+        for (apiUrl in endpoints) {
+            val body = fetchTextIfOk(apiUrl, accept = "application/vnd.github+json") ?: continue
+            val candidate = if (body.trimStart().startsWith("[")) {
+                val arr = runCatching { com.google.gson.JsonParser.parseString(body).takeIf { it.isJsonArray }?.asJsonArray }.getOrNull() ?: continue
+                arr.mapNotNull { it.takeIf { el -> el.isJsonObject }?.asJsonObject }
+                    .firstOrNull { !it.boolOrFalse("draft") && pickBestZipAsset(it) != null }
+            } else {
+                KryptonModuleManifestParser.parseJsonObject(body)
+            } ?: continue
+            val assetUrl = pickBestZipAsset(candidate) ?: continue
+            val tagName = candidate.stringOrNull("tag_name") ?: tag ?: "latest"
+            return assetUrl to tagName
+        }
+        return null
+    }
+
+    private fun pickBestZipAsset(release: JsonObject): String? {
+        val assets = release.arrayOrNull("assets") ?: return null
+        var fallbackZip: String? = null
+        for (el in assets) {
+            val asset = el.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+            val name = asset.stringOrNull("name")?.lowercase() ?: continue
+            val dlUrl = asset.stringOrNull("browser_download_url") ?: continue
+            if (!ModuleUrlGuard.isSafeHttpsUrl(dlUrl, resolveDns = true)) continue
+            if (name.endsWith(".zip") && (name.contains("kryptonmodule") || name.contains("mochyymodule"))) {
+                return dlUrl
+            }
+            if (fallbackZip == null && name.endsWith(".zip")) {
+                fallbackZip = dlUrl
+            }
+        }
+        return fallbackZip
+    }
+
+    private fun fetchGitHubDefaultBranch(owner: String, repo: String): String? {
+        val body = fetchTextIfOk("https://api.github.com/repos/$owner/$repo", accept = "application/vnd.github+json")
+            ?: return null
+        return KryptonModuleManifestParser.parseJsonObject(body)?.stringOrNull("default_branch")
+    }
+
+    private fun checkRemoteManifest(
+        manifestUrl: String,
+        sourceUrl: String,
+        sourceLabel: String,
+    ): KryptonModuleCheckResult {
+        if (!ModuleUrlGuard.isSafeHttpsUrl(manifestUrl, resolveDns = true)) {
+            return KryptonModuleCheckResult.Failure("Resolved manifest link failed security check")
+        }
+        var stageWrapper: File? = null
+        return try {
+            val text = fetchTextLimited(manifestUrl, ModuleUrlGuard.MAX_MANIFEST_BYTES)
+                ?: return KryptonModuleCheckResult.Failure("Couldn't download manifest.json from that link")
+            val json = KryptonModuleManifestParser.parseJsonObject(text)
+                ?: return KryptonModuleCheckResult.Failure("manifest.json at that link isn't valid JSON")
+            if (KryptonModuleManifestParser.isLikelyPwaManifest(json)) {
+                return KryptonModuleCheckResult.Failure("That link points to a website manifest, not a Krypton/Mochy module")
+            }
+            if (json.stringOrNull("name").isNullOrBlank() && json.stringOrNull("id").isNullOrBlank()) {
+                return KryptonModuleCheckResult.Failure("manifest.json is missing both \"id\" and \"name\"")
+            }
+
+            val stageId = UUID.randomUUID().toString()
+            stageWrapper = File(stagingRootDir, stageId).apply { mkdirs() }
+            val contentRoot = File(stageWrapper, "content").apply { mkdirs() }
+            File(contentRoot, "manifest.json").writeText(text, Charsets.UTF_8)
+
+            registerStaged(
+                stageId = stageId,
+                stageWrapper = stageWrapper,
+                contentRoot = contentRoot,
+                manifestJson = json,
+                origin = KryptonModuleOrigin.WEB,
+                sourceUrl = sourceUrl,
+                sourceLabel = sourceLabel,
+                fallbackName = manifestUrl.substringBeforeLast('/').substringAfterLast('/'),
+                manifestSourceKind = "manifest_json",
+            )
+        } catch (e: Exception) {
+            runCatching { stageWrapper?.deleteRecursively() }
+            KryptonModuleCheckResult.Failure(e.message ?: "Failed to read manifest.json")
+        }
+    }
+
+    private fun downloadAndStageZipOrManifest(url: String, sourceUrl: String): KryptonModuleCheckResult {
+        val tempFile = File.createTempFile("krypton_dl_", ".bin", stagingRootDir)
+        var stageWrapper: File? = null
         try {
             val req = Request.Builder()
-                .url(resolvedZipUrl)
+                .url(url)
                 .header("User-Agent", "KryptonPlayer-Modules/1.0")
                 .build()
+            val contentType: String
             httpClient.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) {
-                    return@withContext KryptonModuleImportResult.Failure("Download failed (HTTP ${resp.code})")
+                    return KryptonModuleCheckResult.Failure("Download failed (HTTP ${resp.code})")
                 }
-                val body = resp.body ?: return@withContext KryptonModuleImportResult.Failure("Empty download response")
-                var total = 0L
-                body.byteStream().use { input ->
-                    FileOutputStream(tempFile).use { out ->
-                        val buf = ByteArray(16 * 1024)
-                        while (true) {
-                            val read = input.read(buf)
-                            if (read < 0) break
-                            total += read
-                            if (total > ModuleZipGuard.MAX_TOTAL_BYTES) {
-                                return@withContext KryptonModuleImportResult.Failure("Module pack exceeds 24 MB limit")
-                            }
-                            out.write(buf, 0, read)
+                contentType = resp.header("Content-Type")?.lowercase().orEmpty()
+                val body = resp.body ?: return KryptonModuleCheckResult.Failure("Empty download response")
+                val ok = body.byteStream().use { input ->
+                    copyLimited(input, tempFile, ModuleZipGuard.MAX_TOTAL_BYTES) != null
+                }
+                if (!ok) return KryptonModuleCheckResult.Failure("Module pack exceeds 24 MB limit")
+            }
+            if (isZipFile(tempFile)) {
+                return stageZipFile(
+                    zipFile = tempFile,
+                    origin = KryptonModuleOrigin.WEB,
+                    sourceUrl = sourceUrl,
+                    sourceLabel = hostOf(url),
+                    fallbackName = url.substringAfterLast('/').substringBefore('?'),
+                )
+            }
+            if (contentType.contains("json") || tempFile.length() <= ModuleUrlGuard.MAX_MANIFEST_BYTES) {
+                val maybeJson = runCatching { tempFile.readText(Charsets.UTF_8) }.getOrNull()
+                if (maybeJson != null && maybeJson.trimStart().startsWith("{")) {
+                    val json = KryptonModuleManifestParser.parseJsonObject(maybeJson)
+                    if (json != null) {
+                        if (KryptonModuleManifestParser.isLikelyPwaManifest(json)) {
+                            return KryptonModuleCheckResult.Failure("That link points to a website manifest, not a module")
                         }
+                        if (json.stringOrNull("name").isNullOrBlank() && json.stringOrNull("id").isNullOrBlank()) {
+                            return KryptonModuleCheckResult.Failure("JSON response is missing both \"id\" and \"name\"")
+                        }
+                        val stageId = UUID.randomUUID().toString()
+                        stageWrapper = File(stagingRootDir, stageId).apply { mkdirs() }
+                        val contentRoot = File(stageWrapper, "content").apply { mkdirs() }
+                        File(contentRoot, "manifest.json").writeText(maybeJson, Charsets.UTF_8)
+                        return registerStaged(
+                            stageId = stageId,
+                            stageWrapper = stageWrapper,
+                            contentRoot = contentRoot,
+                            manifestJson = json,
+                            origin = KryptonModuleOrigin.WEB,
+                            sourceUrl = sourceUrl,
+                            sourceLabel = hostOf(url),
+                            fallbackName = hostOf(url),
+                            manifestSourceKind = "manifest_json",
+                        )
                     }
                 }
             }
-            tempFile.inputStream().use { stream ->
-                importFromZipStream(
-                    input = stream,
-                    origin = KryptonModuleOrigin.WEB,
-                    sourceUrl = trimmed,
-                    fallbackName = resolvedZipUrl.substringAfterLast('/').substringBefore('?'),
-                )
-            }
+            return KryptonModuleCheckResult.Failure(
+                "That link isn't a valid module .zip or manifest.json (got ${contentType.ifBlank { "unknown file" }})",
+            )
         } catch (e: Exception) {
-            KryptonModuleImportResult.Failure(e.message ?: "Failed to download module pack")
+            runCatching { stageWrapper?.deleteRecursively() }
+            return KryptonModuleCheckResult.Failure(e.message ?: "Failed to download module")
         } finally {
             runCatching { tempFile.delete() }
         }
     }
 
-    private fun resolveGitHubReleaseZipUrl(url: String): String? {
-        val ghMatch = Regex("""^https://github\.com/([^/]+)/([^/#?]+)(?:/.*)?$""").find(url)
-            ?: return url
-        val owner = ghMatch.groupValues[1]
-        val repo = ghMatch.groupValues[2].removeSuffix(".git")
-        if (url.contains("/releases/download/") && url.substringBefore('?').endsWith(".zip", ignoreCase = true)) {
-            return url
+    private fun downloadAndStageZip(
+        zipUrl: String,
+        sourceUrl: String,
+        sourceLabel: String,
+        subPath: String?,
+    ): KryptonModuleCheckResult {
+        if (!ModuleUrlGuard.isSafeHttpsUrl(zipUrl, resolveDns = true)) {
+            return KryptonModuleCheckResult.Failure("Resolved download link failed security check")
         }
-        val apiUrl = "https://api.github.com/repos/$owner/$repo/releases/latest"
-        val req = Request.Builder()
-            .url(apiUrl)
-            .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "KryptonPlayer-Modules/1.0")
-            .build()
-        return runCatching {
+        val tempFile = File.createTempFile("krypton_mod_", ".zip", stagingRootDir)
+        try {
+            val req = Request.Builder()
+                .url(zipUrl)
+                .header("User-Agent", "KryptonPlayer-Modules/1.0")
+                .build()
             httpClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return null
-                val json = JSONObject(resp.body?.string().orEmpty())
-                val assets = json.optJSONArray("assets") ?: return null
-                var fallbackZip: String? = null
-                for (i in 0 until assets.length()) {
-                    val asset = assets.optJSONObject(i) ?: continue
-                    val name = asset.optString("name").lowercase()
-                    val dlUrl = asset.optString("browser_download_url")
-                    if (dlUrl.isBlank()) continue
-                    if (name.contains("kryptonmodule") || name.contains("mochyymodule")) {
-                        return dlUrl
-                    }
-                    if (fallbackZip == null && name.endsWith(".zip")) {
-                        fallbackZip = dlUrl
-                    }
+                if (!resp.isSuccessful) {
+                    return KryptonModuleCheckResult.Failure("Download failed (HTTP ${resp.code})")
                 }
-                fallbackZip
+                val body = resp.body ?: return KryptonModuleCheckResult.Failure("Empty download response")
+                val ok = body.byteStream().use { input ->
+                    copyLimited(input, tempFile, ModuleZipGuard.MAX_TOTAL_BYTES) != null
+                }
+                if (!ok) return KryptonModuleCheckResult.Failure("Module pack exceeds 24 MB limit")
             }
-        }.getOrNull()
+            return stageZipFile(
+                zipFile = tempFile,
+                origin = KryptonModuleOrigin.WEB,
+                sourceUrl = sourceUrl,
+                sourceLabel = sourceLabel,
+                fallbackName = zipUrl.substringAfterLast('/').substringBefore('?'),
+                subPathFilter = subPath,
+            )
+        } catch (e: Exception) {
+            return KryptonModuleCheckResult.Failure(e.message ?: "Failed to download module pack")
+        } finally {
+            runCatching { tempFile.delete() }
+        }
     }
 
-    private fun importFromZipStream(
-        input: InputStream,
+    /**
+     * Two-pass ZIP extraction:
+     * 1. Scan archive safely (skipping `__MACOSX`/`.DS_Store`) to find the shallowest `manifest.json`.
+     * 2. Extract ONLY files inside `manifest.json`'s parent directory, enforcing strict zero-code-execution
+     *    checks on module content so repo-root helper scripts like `build.sh` outside `module/` never break imports.
+     */
+    private fun stageZipFile(
+        zipFile: File,
         origin: KryptonModuleOrigin,
         sourceUrl: String?,
+        sourceLabel: String,
         fallbackName: String,
-    ): KryptonModuleImportResult {
-        val stagingDir = File.createTempFile("krypton_stage_", "", context.cacheDir).apply {
-            delete()
-            mkdirs()
+        subPathFilter: String? = null,
+    ): KryptonModuleCheckResult {
+        if (!isZipFile(zipFile)) {
+            return KryptonModuleCheckResult.Failure("That file isn't a valid .zip module pack")
         }
-        return try {
-            var entryCount = 0
+        val normalizedSubPath = subPathFilter?.trim('/')?.takeIf { it.isNotEmpty() }
+        // Pass 1: Locate shallowest manifest.json (scoped to subPathFilter when importing a /tree/<branch>/<subPath> link).
+        val manifestCandidates = mutableListOf<String>()
+        var scanCount = 0
+        runCatching {
+            ZipInputStream(zipFile.inputStream().buffered()).use { zip ->
+                while (true) {
+                    val ze = zip.nextEntry ?: break
+                    if (ze.isDirectory) continue
+                    val clean = ze.name.replace('\\', '/').trimStart('/')
+                    if (ModuleZipGuard.shouldSkipEntryName(clean)) continue
+                    scanCount++
+                    if (scanCount > ModuleZipGuard.MAX_ZIP_ENTRIES) {
+                        return KryptonModuleCheckResult.Failure("Pack has too many files (max ${ModuleZipGuard.MAX_ZIP_ENTRIES})")
+                    }
+                    if (!ModuleZipGuard.isSafePath(clean)) {
+                        return KryptonModuleCheckResult.Failure("Refused unsafe path in archive: $clean")
+                    }
+                    val isManifest = clean.equals("manifest.json", ignoreCase = true) ||
+                        clean.endsWith("/manifest.json", ignoreCase = true)
+                    if (isManifest) {
+                        if (normalizedSubPath == null) {
+                            manifestCandidates += clean
+                        } else {
+                            // GitHub codeload archives wrap files under `<repo>-<branch>/`.
+                            val withoutRoot = if (clean.contains('/')) clean.substringAfter('/') else clean
+                            if (withoutRoot.equals("$normalizedSubPath/manifest.json", ignoreCase = true) ||
+                                withoutRoot.startsWith("$normalizedSubPath/", ignoreCase = true)
+                            ) {
+                                manifestCandidates += clean
+                            }
+                        }
+                    }
+                }
+            }
+        }.onFailure { err ->
+            return KryptonModuleCheckResult.Failure(err.message ?: "Couldn't read module archive")
+        }
+
+        val manifestPath = manifestCandidates.minByOrNull { path -> path.count { it == '/' } }
+            ?: return KryptonModuleCheckResult.Failure(
+                if (normalizedSubPath != null) {
+                    "No manifest.json found inside $normalizedSubPath"
+                } else {
+                    "Module pack is missing manifest.json"
+                },
+            )
+        val contentPrefix = if (manifestPath.contains('/')) manifestPath.substringBeforeLast('/') + "/" else ""
+
+        // Pass 2: Extract strictly entries under contentPrefix.
+        val stageId = UUID.randomUUID().toString()
+        val stageWrapper = File(stagingRootDir, stageId).apply { mkdirs() }
+        val contentRoot = File(stageWrapper, "content").apply { mkdirs() }
+        try {
+            var extractedCount = 0
             var totalBytes = 0L
-            val extractedFiles = mutableListOf<String>()
-            ZipInputStream(input.buffered()).use { zip ->
+            ZipInputStream(zipFile.inputStream().buffered()).use { zip ->
                 val buf = ByteArray(16 * 1024)
                 while (true) {
                     val ze = zip.nextEntry ?: break
                     if (ze.isDirectory) continue
-                    entryCount++
-                    if (entryCount > ModuleZipGuard.MAX_ZIP_ENTRIES) {
-                        return KryptonModuleImportResult.Failure("Pack has too many files (max ${ModuleZipGuard.MAX_ZIP_ENTRIES})")
+                    val clean = ze.name.replace('\\', '/').trimStart('/')
+                    if (ModuleZipGuard.shouldSkipEntryName(clean)) continue
+                    if (contentPrefix.isNotEmpty() && !clean.startsWith(contentPrefix)) continue
+                    val relPath = if (contentPrefix.isNotEmpty()) clean.removePrefix(contentPrefix) else clean
+                    if (relPath.isEmpty()) continue
+                    if (!ModuleZipGuard.isSafeEntryName(relPath)) {
+                        runCatching { stageWrapper.deleteRecursively() }
+                        return KryptonModuleCheckResult.Failure("Refused unsafe or executable file in module: $relPath")
                     }
-                    val cleanName = ze.name.replace('\\', '/').trimStart('/')
-                    if (!ModuleZipGuard.isSafeEntryName(cleanName)) {
-                        return KryptonModuleImportResult.Failure("Refused unsafe or executable entry: $cleanName")
+                    extractedCount++
+                    if (extractedCount > ModuleZipGuard.MAX_ZIP_ENTRIES) {
+                        runCatching { stageWrapper.deleteRecursively() }
+                        return KryptonModuleCheckResult.Failure("Module has too many files (max ${ModuleZipGuard.MAX_ZIP_ENTRIES})")
                     }
-                    val outFile = ModuleZipGuard.resolveSafeChild(stagingDir, cleanName)
-                        ?: return KryptonModuleImportResult.Failure("Invalid entry path: $cleanName")
+                    val outFile = ModuleZipGuard.resolveSafeChild(contentRoot, relPath)
+                        ?: run {
+                            runCatching { stageWrapper.deleteRecursively() }
+                            return KryptonModuleCheckResult.Failure("Invalid entry path: $relPath")
+                        }
                     outFile.parentFile?.mkdirs()
                     var entryBytes = 0L
                     FileOutputStream(outFile).use { out ->
@@ -298,123 +743,222 @@ class KryptonModuleRegistry @Inject constructor(
                             entryBytes += read
                             totalBytes += read
                             if (entryBytes > ModuleZipGuard.MAX_ENTRY_BYTES) {
-                                return KryptonModuleImportResult.Failure("File exceeds 6 MB limit: $cleanName")
+                                runCatching { stageWrapper.deleteRecursively() }
+                                return KryptonModuleCheckResult.Failure("File exceeds 6 MB limit: $relPath")
                             }
                             if (totalBytes > ModuleZipGuard.MAX_TOTAL_BYTES) {
-                                return KryptonModuleImportResult.Failure("Extracted pack exceeds 24 MB limit")
+                                runCatching { stageWrapper.deleteRecursively() }
+                                return KryptonModuleCheckResult.Failure("Extracted module exceeds 24 MB limit")
                             }
                             out.write(buf, 0, read)
                         }
                     }
-                    extractedFiles += cleanName
+                    zip.closeEntry()
+                    if (ModuleZipGuard.isSuspiciousCompressionRatio(ze.compressedSize, entryBytes)) {
+                        runCatching { stageWrapper.deleteRecursively() }
+                        return KryptonModuleCheckResult.Failure("Refused suspiciously compressed file: $relPath")
+                    }
                 }
             }
 
-            // Support both root manifest.json and single-folder wrapped packs (e.g. module/manifest.json).
-            val manifestRel = extractedFiles.firstOrNull { it.equals("manifest.json", ignoreCase = true) }
-                ?: extractedFiles.firstOrNull { it.endsWith("/manifest.json", ignoreCase = true) }
-                ?: return KryptonModuleImportResult.Failure("Pack is missing manifest.json")
-            val contentRoot = File(stagingDir, manifestRel).parentFile ?: stagingDir
-            val manifestJson = runCatching {
-                JSONObject(File(stagingDir, manifestRel).readText(Charsets.UTF_8))
-            }.getOrElse {
-                return KryptonModuleImportResult.Failure("manifest.json is not valid JSON")
+            val manifestFile = File(contentRoot, "manifest.json")
+            if (!manifestFile.isFile) {
+                runCatching { stageWrapper.deleteRecursively() }
+                return KryptonModuleCheckResult.Failure("Module pack is missing manifest.json")
+            }
+            val manifestJson = KryptonModuleManifestParser.parseJsonObject(manifestFile.readText(Charsets.UTF_8))
+                ?: run {
+                    runCatching { stageWrapper.deleteRecursively() }
+                    return KryptonModuleCheckResult.Failure("manifest.json is not valid JSON")
+                }
+            if (KryptonModuleManifestParser.isLikelyPwaManifest(manifestJson)) {
+                runCatching { stageWrapper.deleteRecursively() }
+                return KryptonModuleCheckResult.Failure("That archive contains a website manifest, not a module")
             }
 
-            val rawId = manifestJson.optString("id").ifBlank { fallbackName.substringBeforeLast('.') }
-            val safeId = ModuleZipGuard.sanitizeId(rawId)
-            val destDir = ModuleZipGuard.resolveSafeChild(rootDir, safeId)
-                ?: return KryptonModuleImportResult.Failure("Invalid module ID")
-
-            synchronized(lock) {
-                if (destDir.exists()) destDir.deleteRecursively()
-                destDir.mkdirs()
-                contentRoot.copyRecursively(destDir, overwrite = true)
-
-                val parsed = buildEntryFromManifest(
-                    safeId = safeId,
-                    manifest = manifestJson,
-                    moduleDir = destDir,
-                    origin = origin,
-                    sourceUrl = sourceUrl,
-                    priority = (_entries.value.maxOfOrNull { it.priority } ?: 0) + 1,
-                )
-                val existing = _entries.value.filterNot { it.id == parsed.entry.id }
-                val updated = existing + parsed.entry
-                persist(updated)
-                _entries.value = updated
-                _activeLook.value = computeActiveLook(updated)
-                KryptonModuleImportResult.Success(parsed.entry, parsed.warnings)
-            }
-        } finally {
-            runCatching { stagingDir.deleteRecursively() }
+            return registerStaged(
+                stageId = stageId,
+                stageWrapper = stageWrapper,
+                contentRoot = contentRoot,
+                manifestJson = manifestJson,
+                origin = origin,
+                sourceUrl = sourceUrl,
+                sourceLabel = sourceLabel,
+                fallbackName = fallbackName,
+                manifestSourceKind = "zip",
+            )
+        } catch (e: Exception) {
+            runCatching { stageWrapper.deleteRecursively() }
+            return KryptonModuleCheckResult.Failure(e.message ?: "Failed to unpack module")
         }
+    }
+
+    private fun registerStaged(
+        stageId: String,
+        stageWrapper: File,
+        contentRoot: File,
+        manifestJson: JsonObject,
+        origin: KryptonModuleOrigin,
+        sourceUrl: String?,
+        sourceLabel: String,
+        fallbackName: String,
+        manifestSourceKind: String,
+    ): KryptonModuleCheckResult {
+        val rawId = manifestJson.stringOrNull("id") ?: fallbackName.substringBeforeLast('.')
+        val safeId = ModuleZipGuard.sanitizeId(rawId)
+        val parsed = buildEntryFromManifest(
+            safeId = safeId,
+            manifest = manifestJson,
+            moduleDir = contentRoot,
+            origin = origin,
+            sourceUrl = sourceUrl,
+            priority = 0,
+            enabled = false,
+            previousSettingValues = emptyMap(),
+            manifestSourceKind = manifestSourceKind,
+        )
+        val isUpdate = synchronized(lock) { _entries.value.any { it.id == safeId } }
+        val preview = KryptonModulePreview(
+            stagingId = stageId,
+            id = safeId,
+            name = parsed.entry.name,
+            version = parsed.entry.version,
+            description = parsed.entry.description,
+            author = parsed.entry.author,
+            category = parsed.entry.category,
+            flairs = parsed.entry.flairs,
+            origin = origin,
+            sourceLabel = sourceLabel,
+            iconPath = parsed.entry.iconPath,
+            accentHex = parsed.entry.colors.accentHex,
+            settingsCount = parsed.entry.settings.size,
+            shaderCount = parsed.entry.shaderFiles.size,
+            pageCount = parsed.entry.pageCount,
+            endpoints = parsed.entry.endpoints,
+            warnings = parsed.warnings,
+            isUpdate = isUpdate,
+        )
+        synchronized(lock) {
+            // Keep staging cache bounded (max 4 concurrent previews).
+            while (stagedImports.size >= 4) {
+                val oldestKey = stagedImports.keys.firstOrNull() ?: break
+                val evicted = stagedImports.remove(oldestKey)
+                runCatching { evicted?.stageWrapper?.deleteRecursively() }
+            }
+            stagedImports[stageId] = StagedImport(
+                id = stageId,
+                stageWrapper = stageWrapper,
+                contentRoot = contentRoot,
+                manifestJson = manifestJson,
+                origin = origin,
+                sourceUrl = sourceUrl,
+                manifestSourceKind = manifestSourceKind,
+                preview = preview,
+                warnings = parsed.warnings,
+            )
+        }
+        return KryptonModuleCheckResult.Ready(preview)
     }
 
     private data class ParsedModule(val entry: KryptonModuleEntry, val warnings: List<String>)
 
     private fun buildEntryFromManifest(
         safeId: String,
-        manifest: JSONObject,
+        manifest: JsonObject,
         moduleDir: File,
         origin: KryptonModuleOrigin,
         sourceUrl: String?,
         priority: Int,
+        enabled: Boolean,
+        previousSettingValues: Map<String, String>,
+        manifestSourceKind: String,
     ): ParsedModule {
         val warnings = mutableListOf<String>()
-        val name = manifest.optString("name").ifBlank { safeId }
-        val version = manifest.optString("version").ifBlank { "1.0.0" }
-        val description = manifest.optString("description").ifBlank { "Imported module pack" }
-        val author = manifest.optString("author").orEmpty()
-        val category = KryptonModuleCategory.parse(manifest.optString("category"))
+        val name = manifest.stringOrNull("name") ?: safeId
+        val version = manifest.stringOrNull("version") ?: "1.0.0"
+        val description = manifest.stringOrNull("description") ?: "Imported module pack"
+        val author = manifest.stringOrNull("author").orEmpty()
+        val category = KryptonModuleCategory.parse(manifest.stringOrNull("category"))
         val flairs = buildList {
-            val arr = manifest.optJSONArray("flairs")
-            if (arr != null) {
-                for (i in 0 until arr.length()) {
-                    arr.optString(i).takeIf { it.isNotBlank() }?.let(::add)
-                }
+            manifest.arrayOrNull("flairs")?.forEach { el ->
+                el.takeIf { it.isJsonPrimitive }?.asString?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
             }
         }
 
-        // Parse both Krypton native colors{} and Mochy/Pearmochy look{}/theme.colors{} schemas.
-        val lookObj = manifest.optJSONObject("look")
-        val themeColors = manifest.optJSONObject("theme")?.optJSONObject("colors")
-        val nativeColors = manifest.optJSONObject("colors")
+        val settings = KryptonModuleManifestParser.parseSettings(manifest)
+        val validKeys = settings.map { it.key }.toSet()
+        val keptSettingValues = previousSettingValues.filterKeys { it in validKeys }
+
+        val rawLook = manifest.objOrNull("look").toStringMap()
+        val themeObj = manifest.objOrNull("theme")
+        val rawThemeColors = themeObj?.objOrNull("colors").toStringMap()
+        val rawThemeSettings = themeObj?.objOrNull("settings").toStringMap()
+        val nativeColors = manifest.objOrNull("colors")
+        val glassObj = manifest.objOrNull("glass")
+        val rawGlass = glassObj.toStringMap()
+
+        val effectiveValues = buildMap {
+            settings.forEach { put(it.key, it.defaultValue) }
+            keptSettingValues.forEach { (k, v) -> put(k, v) }
+        }
+
         val colors = KryptonModuleColors(
             accentHex = firstNonBlank(
-                nativeColors?.optString("accent"),
-                lookObj?.optString("accentColor"),
-                themeColors?.optString("accent")?.substringAfter('|'),
+                nativeColors?.stringOrNull("accent"),
+                KryptonModuleManifestParser.resolveModuleVar(rawThemeColors["accent"], effectiveValues),
+                rawLook["accentColor"],
             ),
             backgroundHex = firstNonBlank(
-                nativeColors?.optString("background"),
-                themeColors?.optString("background"),
+                nativeColors?.stringOrNull("background"),
+                KryptonModuleManifestParser.resolveModuleVar(rawThemeColors["background"], effectiveValues),
             ),
             surfaceHex = firstNonBlank(
-                nativeColors?.optString("surface"),
-                themeColors?.optString("surface"),
+                nativeColors?.stringOrNull("surface"),
+                KryptonModuleManifestParser.resolveModuleVar(rawThemeColors["surface"], effectiveValues),
+                KryptonModuleManifestParser.resolveModuleVar(rawThemeSettings["card"], effectiveValues),
             ),
             inkHex = firstNonBlank(
-                nativeColors?.optString("ink"),
-                themeColors?.optString("ink"),
+                nativeColors?.stringOrNull("ink"),
+                KryptonModuleManifestParser.resolveModuleVar(rawThemeColors["ink"], effectiveValues),
             ),
             mutedHex = firstNonBlank(
-                nativeColors?.optString("muted"),
-                themeColors?.optString("muted"),
+                nativeColors?.stringOrNull("muted"),
+                KryptonModuleManifestParser.resolveModuleVar(rawThemeColors["muted"], effectiveValues),
+            ),
+            lineHex = firstNonBlank(
+                nativeColors?.stringOrNull("line"),
+                KryptonModuleManifestParser.resolveModuleVar(rawThemeColors["line"], effectiveValues),
+            ),
+            pressHex = firstNonBlank(
+                nativeColors?.stringOrNull("press"),
+                KryptonModuleManifestParser.resolveModuleVar(rawThemeColors["press"], effectiveValues),
             ),
             pureBlack = when {
-                nativeColors != null && nativeColors.has("pureBlack") -> nativeColors.optBoolean("pureBlack")
-                lookObj != null && lookObj.has("pureBlack") -> lookObj.optString("pureBlack").equals("true", true) || lookObj.optBoolean("pureBlack", false)
+                nativeColors != null && nativeColors.has("pureBlack") ->
+                    KryptonModuleManifestParser.parseBool(nativeColors.stringOrNull("pureBlack"), null)
+                rawLook.containsKey("pureBlack") ->
+                    KryptonModuleManifestParser.parseBool(rawLook["pureBlack"], null)
                 else -> null
             },
         )
 
-        val iconPath = resolveAssetFile(moduleDir, manifest.optString("icon"))
-        val bannerPath = resolveAssetFile(moduleDir, manifest.optString("banner"))
-        val fontPath = resolveAssetFile(
-            moduleDir,
-            manifest.optJSONObject("font")?.optString("regular"),
-        )
+        val blurRangeArr = glassObj?.arrayOrNull("blurRange")
+        val blurRangeMin = blurRangeArr?.takeIf { it.size() >= 2 }?.get(0)?.let {
+            runCatching { it.asFloat }.getOrNull()
+        }
+        val blurRangeMax = blurRangeArr?.takeIf { it.size() >= 2 }?.get(1)?.let {
+            runCatching { it.asFloat }.getOrNull()
+        }
+        val blurByKey = glassObj?.stringOrNull("blurBy")?.removePrefix("$")?.substringBefore('|')?.trim()
+        val fallbackObj = glassObj?.objOrNull("fallback")
+
+        val iconPath = resolveAssetFile(moduleDir, manifest.stringOrNull("icon"))
+        val bannerPath = resolveAssetFile(moduleDir, manifest.stringOrNull("banner"))
+        val fontDeclared = manifest.objOrNull("font")?.stringOrNull("regular")
+        val fontPath = resolveAssetFile(moduleDir, fontDeclared)
+        if (!fontDeclared.isNullOrBlank() && fontPath == null && manifestSourceKind == "zip") {
+            warnings += "Optional font not bundled ($fontDeclared) — using app font"
+        }
 
         val shaderFiles = mutableListOf<String>()
         val shaderErrors = mutableMapOf<String, String>()
@@ -435,23 +979,31 @@ class KryptonModuleRegistry @Inject constructor(
                 }
         }
 
-        val glassDeclared = manifest.optJSONObject("glass")?.optString("shader")
+        val glassDeclared = glassObj?.stringOrNull("shader")
         val glassShaderFile = resolveAssetFile(moduleDir, glassDeclared)
-            ?: shaderFiles.firstOrNull { it.contains("glass", ignoreCase = true) }
-        val backdropShaderFile = shaderFiles.firstOrNull {
-            it.contains("mesh", ignoreCase = true) ||
-                it.contains("backdrop", ignoreCase = true) ||
-                it.contains("luminous", ignoreCase = true)
+            ?: shaderFiles.firstOrNull { File(it).name.contains("glass", ignoreCase = true) }
+        val backdropShaderFiles = shaderFiles.filter { path ->
+            val fileName = File(path).name
+            path != glassShaderFile && (
+                fileName.contains("mesh", ignoreCase = true) ||
+                    fileName.contains("backdrop", ignoreCase = true) ||
+                    fileName.contains("luminous", ignoreCase = true)
+                )
         }
+        // Prefer mesh_backdrop if available, else first backdrop shader (user can switch on detail screen).
+        val backdropShaderFile = backdropShaderFiles.firstOrNull { File(it).name.contains("mesh", ignoreCase = true) }
+            ?: backdropShaderFiles.firstOrNull()
+
+        val tabIconPaths = KryptonModuleManifestParser.parseTabIconPaths(manifest) { rel ->
+            resolveAssetFile(moduleDir, rel)
+        }
+        val pageCount = manifest.arrayOrNull("pages")?.size() ?: 0
 
         val endpoints = buildList {
-            val epArr = manifest.optJSONArray("endpoints")
-            if (epArr != null) {
-                for (i in 0 until epArr.length()) {
-                    epArr.optString(i).takeIf { ModuleUrlGuard.isSafeHttpsUrl(it) }?.let(::add)
-                }
+            manifest.arrayOrNull("endpoints")?.forEach { el ->
+                el.takeIf { it.isJsonPrimitive }?.asString?.takeIf { ModuleUrlGuard.isSafeHttpsUrl(it) }?.let(::add)
             }
-            manifest.optString("apiUrl").takeIf { ModuleUrlGuard.isSafeHttpsUrl(it) }?.let(::add)
+            manifest.stringOrNull("apiUrl")?.takeIf { ModuleUrlGuard.isSafeHttpsUrl(it) }?.let(::add)
         }.distinct()
 
         val entry = KryptonModuleEntry(
@@ -464,12 +1016,13 @@ class KryptonModuleRegistry @Inject constructor(
             flairs = flairs.ifEmpty {
                 buildList {
                     if (shaderFiles.isNotEmpty()) add("AGSL")
+                    if (settings.isNotEmpty()) add("${settings.size} Options")
                     if (colors.accentHex != null) add("Theme")
                     if (endpoints.isNotEmpty()) add("HTTPS")
                 }
             },
             origin = origin,
-            enabled = true,
+            enabled = enabled,
             priority = priority,
             addedAt = System.currentTimeMillis(),
             sourceUrl = sourceUrl,
@@ -479,10 +1032,27 @@ class KryptonModuleRegistry @Inject constructor(
             shaderFiles = shaderFiles,
             glassShaderFile = glassShaderFile,
             backdropShaderFile = backdropShaderFile,
+            backdropShaderFiles = backdropShaderFiles,
             shaderValidationErrors = shaderErrors,
             fontPath = fontPath,
             endpoints = endpoints,
             isBuiltIn = false,
+            settings = settings,
+            settingValues = keptSettingValues,
+            rawLook = rawLook,
+            rawThemeColors = rawThemeColors,
+            rawThemeSettings = rawThemeSettings,
+            rawGlass = rawGlass,
+            glassBlurDp = glassObj?.floatOrNull("blur"),
+            glassBlurRangeMin = blurRangeMin,
+            glassBlurRangeMax = blurRangeMax,
+            glassBlurByKey = blurByKey,
+            glassTintHex = fallbackObj?.stringOrNull("tint"),
+            glassRimHex = fallbackObj?.stringOrNull("rim"),
+            glassSheen = fallbackObj?.floatOrNull("sheen"),
+            tabIconPaths = tabIconPaths,
+            pageCount = pageCount,
+            manifestSourceKind = manifestSourceKind,
         )
         return ParsedModule(entry, warnings)
     }
@@ -497,6 +1067,75 @@ class KryptonModuleRegistry @Inject constructor(
     private fun firstNonBlank(vararg values: String?): String? =
         values.firstOrNull { !it.isNullOrBlank() && !it.startsWith("$") }?.trim()
 
+    private fun hostOf(url: String): String =
+        url.substringAfter("://").substringBefore('/').ifBlank { "web" }
+
+    private fun isZipFile(file: File): Boolean {
+        if (!file.isFile || file.length() < 4L) return false
+        return runCatching {
+            file.inputStream().use { input ->
+                val header = ByteArray(4)
+                val read = input.read(header)
+                read == 4 &&
+                    header[0] == 'P'.code.toByte() &&
+                    header[1] == 'K'.code.toByte() &&
+                    (header[2] == 3.toByte() || header[2] == 5.toByte() || header[2] == 7.toByte())
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun copyLimited(input: InputStream, dest: File, maxBytes: Long): Long? {
+        var total = 0L
+        FileOutputStream(dest).use { out ->
+            val buf = ByteArray(16 * 1024)
+            while (true) {
+                val read = input.read(buf)
+                if (read < 0) break
+                total += read
+                if (total > maxBytes) return null
+                out.write(buf, 0, read)
+            }
+        }
+        return total
+    }
+
+    private fun fetchTextIfOk(url: String, accept: String): String? = runCatching {
+        val req = Request.Builder()
+            .url(url)
+            .header("Accept", accept)
+            .header("User-Agent", "KryptonPlayer-Modules/1.0")
+            .build()
+        httpClient.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return null
+            resp.body?.string()
+        }
+    }.getOrNull()
+
+    private fun fetchTextLimited(url: String, maxBytes: Long): String? = runCatching {
+        val req = Request.Builder()
+            .url(url)
+            .header("User-Agent", "KryptonPlayer-Modules/1.0")
+            .build()
+        httpClient.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return null
+            val body = resp.body ?: return null
+            val bytes = body.byteStream().use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(8 * 1024)
+                var total = 0L
+                while (true) {
+                    val read = input.read(buf)
+                    if (read < 0) break
+                    total += read
+                    if (total > maxBytes) return null
+                    out.write(buf, 0, read)
+                }
+                out.toByteArray()
+            }
+            bytes.toString(Charsets.UTF_8)
+        }
+    }.getOrNull()
+
     private fun resolveDisplayName(uri: Uri): String? = runCatching {
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { cursor ->
@@ -508,251 +1147,119 @@ class KryptonModuleRegistry @Inject constructor(
         val activeLooks = list
             .filter { it.enabled && it.isLookModule }
             .sortedBy { it.priority }
-        if (activeLooks.isEmpty()) return KryptonActiveLook()
-
-        var topId: String? = null
-        var topName: String? = null
-        var accent: Long? = null
-        var bg: Long? = null
-        var surface: Long? = null
-        var pureBlack: Boolean? = null
-        var glassShader: String? = null
-        var backdropShader: String? = null
-        var fontPath: String? = null
-
-        for (mod in activeLooks) {
-            if (mod.id != BUILTIN_DEFAULT_LOOK_ID) {
-                topId = mod.id
-                topName = mod.name
-            }
-            parseModuleHexArgb(mod.colors.accentHex)?.let { accent = it }
-            parseModuleHexArgb(mod.colors.backgroundHex)?.let { bg = it }
-            parseModuleHexArgb(mod.colors.surfaceHex)?.let { surface = it }
-            mod.colors.pureBlack?.let { pureBlack = it }
-            mod.glassShaderFile?.let { path ->
-                readShaderSource(mod, path)?.let { glassShader = it }
-            }
-            mod.backdropShaderFile?.let { path ->
-                readShaderSource(mod, path)?.let { backdropShader = it }
-            }
-            mod.fontPath?.let { fontPath = it }
-        }
-
-        return KryptonActiveLook(
-            moduleId = topId ?: activeLooks.last().id,
-            moduleName = topName ?: activeLooks.last().name,
-            accentColorArgb = accent,
-            backgroundColorArgb = bg,
-            surfaceColorArgb = surface,
-            pureBlack = pureBlack,
-            glassShaderSource = glassShader,
-            backdropShaderSource = backdropShader,
-            fontPath = fontPath,
-            activeCount = activeLooks.size,
-        )
+        return KryptonModuleManifestParser.resolveActiveLook(activeLooks, ::readShaderSource)
     }
 
     private fun readInstalledEntries(): List<KryptonModuleEntry> {
         if (!registryFile.isFile) return emptyList()
         return runCatching {
-            val root = JSONObject(registryFile.readText(Charsets.UTF_8))
-            val arr = root.optJSONArray("installed") ?: JSONArray()
-            buildList {
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    add(jsonToEntry(o))
+            val root = KryptonModuleManifestParser.parseJsonObject(registryFile.readText(Charsets.UTF_8))
+                ?: return emptyList()
+            val version = root.get("version")?.takeIf { it.isJsonPrimitive }?.asInt ?: 1
+            val arr = root.arrayOrNull("installed") ?: JsonArray()
+            val entries = buildList {
+                for (el in arr) {
+                    val o = el.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+                    val id = o.stringOrNull("id") ?: continue
+                    if (o.boolOrFalse("isBuiltIn")) continue
+                    val migrated = if (version < 2) migrateLegacyEntry(o, id) else null
+                    if (migrated != null) {
+                        add(migrated)
+                        continue
+                    }
+                    val rawEntry = runCatching { gson.fromJson(o, KryptonModuleEntry::class.java) }.getOrNull() ?: continue
+                    // Guard against nulls if any older schema field or nested field was missing during Gson deserialization.
+                    val normalizedSettings = rawEntry.settings.orEmpty().mapNotNull { s ->
+                        val key = (s.key as String?)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                        val normalizedOptions = s.options.orEmpty().mapNotNull { opt ->
+                            val value = (opt.value as String?) ?: return@mapNotNull null
+                            opt.copy(
+                                value = value,
+                                label = (opt.label as String?) ?: value,
+                                look = opt.look.orEmpty(),
+                                glass = opt.glass.orEmpty(),
+                            )
+                        }
+                        s.copy(
+                            key = key,
+                            label = (s.label as String?) ?: key,
+                            kind = (s.kind as KryptonModuleSettingKind?) ?: KryptonModuleSettingKind.TEXT,
+                            defaultValue = (s.defaultValue as String?) ?: "",
+                            options = normalizedOptions,
+                            lookOnTrue = s.lookOnTrue.orEmpty(),
+                            glassOnTrue = s.glassOnTrue.orEmpty(),
+                        )
+                    }
+                    val normalized = rawEntry.copy(
+                        id = id,
+                        name = (rawEntry.name as String?)?.takeIf { it.isNotBlank() } ?: id,
+                        version = (rawEntry.version as String?)?.takeIf { it.isNotBlank() } ?: "1.0.0",
+                        description = (rawEntry.description as String?) ?: "",
+                        author = (rawEntry.author as String?) ?: "",
+                        flairs = rawEntry.flairs.orEmpty(),
+                        shaderFiles = rawEntry.shaderFiles.orEmpty(),
+                        backdropShaderFiles = rawEntry.backdropShaderFiles.orEmpty(),
+                        shaderValidationErrors = rawEntry.shaderValidationErrors.orEmpty(),
+                        endpoints = rawEntry.endpoints.orEmpty(),
+                        settings = normalizedSettings,
+                        settingValues = rawEntry.settingValues.orEmpty(),
+                        rawLook = rawEntry.rawLook.orEmpty(),
+                        rawThemeColors = rawEntry.rawThemeColors.orEmpty(),
+                        rawThemeSettings = rawEntry.rawThemeSettings.orEmpty(),
+                        rawGlass = rawEntry.rawGlass.orEmpty(),
+                        tabIconPaths = rawEntry.tabIconPaths.orEmpty(),
+                        colors = rawEntry.colors ?: KryptonModuleColors(),
+                        origin = (rawEntry.origin as KryptonModuleOrigin?) ?: KryptonModuleOrigin.FILE,
+                        category = (rawEntry.category as KryptonModuleCategory?) ?: KryptonModuleCategory.LOOKS,
+                        manifestSourceKind = (rawEntry.manifestSourceKind as String?) ?: "zip",
+                        isBuiltIn = false,
+                    )
+                    add(normalized)
                 }
             }
+            if (version < 2) persist(entries)
+            entries
         }.getOrDefault(emptyList())
     }
 
-    private fun readBuiltInOverrides(): Map<String, Pair<Boolean, Int>> {
-        if (!registryFile.isFile) return emptyMap()
-        return runCatching {
-            val root = JSONObject(registryFile.readText(Charsets.UTF_8))
-            val obj = root.optJSONObject("builtInStates") ?: return emptyMap()
-            buildMap {
-                obj.keys().forEach { key ->
-                    val st = obj.optJSONObject(key) ?: return@forEach
-                    put(key, st.optBoolean("enabled", false) to st.optInt("priority", 0))
-                }
-            }
-        }.getOrDefault(emptyMap())
+    /** Upgrades v1 registry entries in-place by re-parsing their unpacked `manifest.json` on disk. */
+    private fun migrateLegacyEntry(old: JsonObject, rawId: String): KryptonModuleEntry? {
+        val safeId = ModuleZipGuard.sanitizeId(rawId)
+        val moduleDir = ModuleZipGuard.resolveSafeChild(rootDir, safeId) ?: return null
+        val manifestFile = File(moduleDir, "manifest.json")
+        if (!manifestFile.isFile) return null
+        val manifestJson = KryptonModuleManifestParser.parseJsonObject(manifestFile.readText(Charsets.UTF_8))
+            ?: return null
+        val origin = KryptonModuleOrigin.parse(old.stringOrNull("origin"))
+        val enabled = old.boolOrFalse("enabled")
+        val priority = old.get("priority")?.takeIf { it.isJsonPrimitive }?.let { runCatching { it.asInt }.getOrNull() } ?: 0
+        val sourceUrl = old.stringOrNull("sourceUrl")
+        val addedAt = old.get("addedAt")?.takeIf { it.isJsonPrimitive }?.let { runCatching { it.asLong }.getOrNull() } ?: System.currentTimeMillis()
+        return buildEntryFromManifest(
+            safeId = safeId,
+            manifest = manifestJson,
+            moduleDir = moduleDir,
+            origin = origin,
+            sourceUrl = sourceUrl,
+            priority = priority,
+            enabled = enabled,
+            previousSettingValues = emptyMap(),
+            manifestSourceKind = "zip",
+        ).entry.copy(addedAt = addedAt)
     }
 
-    private fun persist(all: List<KryptonModuleEntry>) {
-        val installedArr = JSONArray()
-        all.filterNot { it.isBuiltIn }.forEach { installedArr.put(entryToJson(it)) }
-        val builtInObj = JSONObject()
-        all.filter { it.isBuiltIn }.forEach { entry ->
-            builtInObj.put(
-                entry.id,
-                JSONObject()
-                    .put("enabled", entry.enabled)
-                    .put("priority", entry.priority),
-            )
+    private fun persist(installed: List<KryptonModuleEntry>) {
+        val root = JsonObject().apply {
+            addProperty("version", 2)
+            add("installed", gson.toJsonTree(installed.filterNot { it.isBuiltIn }))
         }
-        val root = JSONObject()
-            .put("version", 1)
-            .put("installed", installedArr)
-            .put("builtInStates", builtInObj)
-        runCatching { registryFile.writeText(root.toString(2), Charsets.UTF_8) }
-    }
-
-    private fun entryToJson(e: KryptonModuleEntry): JSONObject = JSONObject().apply {
-        put("id", e.id)
-        put("name", e.name)
-        put("version", e.version)
-        put("description", e.description)
-        put("author", e.author)
-        put("category", e.category.wire)
-        put("flairs", JSONArray(e.flairs))
-        put("origin", e.origin.wire)
-        put("enabled", e.enabled)
-        put("priority", e.priority)
-        put("addedAt", e.addedAt)
-        put("sourceUrl", e.sourceUrl ?: JSONObject.NULL)
-        put("iconPath", e.iconPath ?: JSONObject.NULL)
-        put("bannerPath", e.bannerPath ?: JSONObject.NULL)
-        put(
-            "colors",
-            JSONObject()
-                .put("accentHex", e.colors.accentHex ?: JSONObject.NULL)
-                .put("backgroundHex", e.colors.backgroundHex ?: JSONObject.NULL)
-                .put("surfaceHex", e.colors.surfaceHex ?: JSONObject.NULL)
-                .put("inkHex", e.colors.inkHex ?: JSONObject.NULL)
-                .put("mutedHex", e.colors.mutedHex ?: JSONObject.NULL)
-                .put("pureBlack", e.colors.pureBlack ?: JSONObject.NULL),
-        )
-        put("shaderFiles", JSONArray(e.shaderFiles))
-        put("glassShaderFile", e.glassShaderFile ?: JSONObject.NULL)
-        put("backdropShaderFile", e.backdropShaderFile ?: JSONObject.NULL)
-        val errObj = JSONObject()
-        e.shaderValidationErrors.forEach { (k, v) -> errObj.put(k, v) }
-        put("shaderValidationErrors", errObj)
-        put("fontPath", e.fontPath ?: JSONObject.NULL)
-        put("endpoints", JSONArray(e.endpoints))
-    }
-
-    private fun jsonToEntry(o: JSONObject): KryptonModuleEntry {
-        val c = o.optJSONObject("colors")
-        val flairs = o.optJSONArray("flairs").toStringList()
-        val shaderFiles = o.optJSONArray("shaderFiles").toStringList()
-        val endpoints = o.optJSONArray("endpoints").toStringList()
-        val errObj = o.optJSONObject("shaderValidationErrors")
-        val errs = buildMap {
-            errObj?.keys()?.forEach { k -> put(k, errObj.optString(k)) }
-        }
-        return KryptonModuleEntry(
-            id = o.optString("id"),
-            name = o.optString("name"),
-            version = o.optString("version", "1.0.0"),
-            description = o.optString("description"),
-            author = o.optString("author"),
-            category = KryptonModuleCategory.parse(o.optString("category")),
-            flairs = flairs,
-            origin = KryptonModuleOrigin.parse(o.optString("origin")),
-            enabled = o.optBoolean("enabled", false),
-            priority = o.optInt("priority", 0),
-            addedAt = o.optLong("addedAt", 0L),
-            sourceUrl = o.optNullableString("sourceUrl"),
-            iconPath = o.optNullableString("iconPath"),
-            bannerPath = o.optNullableString("bannerPath"),
-            colors = KryptonModuleColors(
-                accentHex = c?.optNullableString("accentHex"),
-                backgroundHex = c?.optNullableString("backgroundHex"),
-                surfaceHex = c?.optNullableString("surfaceHex"),
-                inkHex = c?.optNullableString("inkHex"),
-                mutedHex = c?.optNullableString("mutedHex"),
-                pureBlack = if (c != null && c.has("pureBlack") && !c.isNull("pureBlack")) c.optBoolean("pureBlack") else null,
-            ),
-            shaderFiles = shaderFiles,
-            glassShaderFile = o.optNullableString("glassShaderFile"),
-            backdropShaderFile = o.optNullableString("backdropShaderFile"),
-            shaderValidationErrors = errs,
-            fontPath = o.optNullableString("fontPath"),
-            endpoints = endpoints,
-            isBuiltIn = false,
-        )
-    }
-
-    private fun JSONObject.optNullableString(key: String): String? =
-        if (!has(key) || isNull(key)) null else optString(key).takeIf { it.isNotBlank() }
-
-    private fun JSONArray?.toStringList(): List<String> {
-        if (this == null) return emptyList()
-        return buildList {
-            for (i in 0 until length()) {
-                optString(i).takeIf { it.isNotBlank() }?.let(::add)
+        val tmpFile = File(rootDir, "registry.json.tmp")
+        runCatching {
+            tmpFile.writeText(gson.toJson(root), Charsets.UTF_8)
+            if (!tmpFile.renameTo(registryFile)) {
+                registryFile.writeText(tmpFile.readText(Charsets.UTF_8), Charsets.UTF_8)
+                tmpFile.delete()
             }
         }
-    }
-
-    private fun mergeWithBuiltIns(
-        installed: List<KryptonModuleEntry>,
-        overrides: Map<String, Pair<Boolean, Int>>,
-    ): List<KryptonModuleEntry> {
-        val builtIns = defaultBuiltInModules().map { entry ->
-            val ov = overrides[entry.id]
-            if (ov != null) entry.copy(enabled = ov.first, priority = ov.second) else entry
-        }
-        return (builtIns + installed).sortedWith(compareByDescending<KryptonModuleEntry> { it.enabled }.thenByDescending { it.priority })
-    }
-
-    private fun defaultBuiltInModules(): List<KryptonModuleEntry> = listOf(
-        KryptonModuleEntry(
-            id = BUILTIN_DEFAULT_LOOK_ID,
-            name = "Krypton Obsidian",
-            version = "1.0.0",
-            description = "Pure black dark theme with clean monochrome surfaces.",
-            author = "Krypton Player",
-            category = KryptonModuleCategory.LOOKS,
-            flairs = listOf("Theme", "Default"),
-            origin = KryptonModuleOrigin.BUILT_IN,
-            enabled = true,
-            priority = 1,
-            colors = KryptonModuleColors(pureBlack = true),
-            isBuiltIn = true,
-        ),
-        KryptonModuleEntry(
-            id = "builtin_luminous_glass",
-            name = "Luminous Glass",
-            version = "1.0.0",
-            description = "Soft mint accent and ambient glow backdrop for supported devices.",
-            author = "Krypton Player",
-            category = KryptonModuleCategory.LOOKS,
-            flairs = listOf("Look", "Backdrop"),
-            origin = KryptonModuleOrigin.BUILT_IN,
-            enabled = false,
-            priority = 0,
-            colors = KryptonModuleColors(accentHex = "#26E6A8", pureBlack = true),
-            shaderFiles = listOf(BUILTIN_LIQUID_GLASS_SHADER),
-            backdropShaderFile = BUILTIN_LIQUID_GLASS_SHADER,
-            isBuiltIn = true,
-        ),
-    )
-
-    companion object {
-        const val BUILTIN_DEFAULT_LOOK_ID = "builtin_krypton_obsidian"
-        const val BUILTIN_LIQUID_GLASS_SHADER = "builtin://luminous_mesh.agsl"
-
-        private val BUILTIN_LUMINOUS_MESH_AGSL = """
-            uniform float2 size;
-            uniform float time;
-            layout(color) uniform half4 primaryColor;
-            layout(color) uniform half4 secondaryColor;
-
-            half4 main(float2 p) {
-                float2 uv = p / max(size, float2(1.0, 1.0));
-                float t = time * 0.25;
-                float2 a0 = float2(0.20 + 0.14 * sin(t * 0.9), 0.28 + 0.16 * cos(t * 0.7));
-                float2 a1 = float2(0.80 + 0.12 * cos(t * 0.8), 0.68 + 0.16 * sin(t * 1.1));
-                float b0 = smoothstep(0.85, 0.0, distance(uv, a0));
-                float b1 = smoothstep(0.80, 0.0, distance(uv, a1));
-                float3 base = float3(0.03, 0.035, 0.045);
-                float3 col = base + float3(primaryColor.rgb) * b0 * 0.22 + float3(secondaryColor.rgb) * b1 * 0.16;
-                return half4(clamp(col, 0.0, 1.0), 1.0);
-            }
-        """.trimIndent()
     }
 }

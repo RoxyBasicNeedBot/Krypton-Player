@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -36,6 +37,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,19 +51,29 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleCheckResult
 import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleImportResult
+import dev.roxy.kryptonplayer.core.data.modules.KryptonModulePreview
 import dev.roxy.kryptonplayer.core.ui.components.MochiActionBottomSheet
+import dev.roxy.kryptonplayer.core.ui.components.MochiSwitch
 import dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily
 import dev.roxy.kryptonplayer.feature.settings.R as SettingsR
+import java.io.File
 import kotlinx.coroutines.launch
 
 private val ZipPickerMimeTypes = arrayOf("application/zip", "application/octet-stream", "*/*")
@@ -68,6 +81,7 @@ private val ZipPickerMimeTypes = arrayOf("application/zip", "application/octet-s
 private enum class AddModuleStep {
     HOME,
     BY_LINK,
+    PREVIEW,
 }
 
 @Composable
@@ -80,32 +94,84 @@ internal fun FindModulesSheet(
     val keyboard = LocalSoftwareKeyboardController.current
 
     var step by rememberSaveable { mutableStateOf(AddModuleStep.HOME) }
+    var previousStep by rememberSaveable { mutableStateOf(AddModuleStep.HOME) }
     var link by rememberSaveable { mutableStateOf("") }
     var checking by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
+    var preview by remember { mutableStateOf<KryptonModulePreview?>(null) }
+    var enableOnAdd by rememberSaveable { mutableStateOf(true) }
+    var committed by remember { mutableStateOf(false) }
 
-    fun importZip(uri: Uri) {
+    DisposableEffect(Unit) {
+        onDispose {
+            if (!committed) {
+                preview?.stagingId?.let(viewModel::cancelPendingImport)
+            }
+        }
+    }
+
+    // Recover gracefully if configuration change recreated `step=PREVIEW` without an in-memory staged preview.
+    LaunchedEffect(step, preview) {
+        if (step == AddModuleStep.PREVIEW && preview == null) {
+            step = previousStep
+        }
+    }
+
+    fun clearPreview() {
+        preview?.stagingId?.let(viewModel::cancelPendingImport)
+        preview = null
+    }
+
+    fun checkZip(uri: Uri) {
         if (checking) return
         checking = true
         problem = null
         scope.launch {
-            when (val result = viewModel.importFromUriResult(uri)) {
-                is KryptonModuleImportResult.Success -> onAdded(result.entry.id)
-                is KryptonModuleImportResult.Failure -> problem = result.reason
+            when (val result = viewModel.checkFromUriResult(uri)) {
+                is KryptonModuleCheckResult.Ready -> {
+                    clearPreview()
+                    previousStep = AddModuleStep.HOME
+                    preview = result.preview
+                    step = AddModuleStep.PREVIEW
+                }
+                is KryptonModuleCheckResult.Failure -> problem = result.reason
             }
             checking = false
         }
     }
 
-    fun importLink() {
+    fun checkLink() {
         val trimmed = link.trim()
         if (trimmed.isEmpty() || checking) return
         keyboard?.hide()
         checking = true
         problem = null
         scope.launch {
-            when (val result = viewModel.importFromUrlResult(trimmed)) {
-                is KryptonModuleImportResult.Success -> onAdded(result.entry.id)
+            when (val result = viewModel.checkFromUrlResult(trimmed)) {
+                is KryptonModuleCheckResult.Ready -> {
+                    clearPreview()
+                    previousStep = AddModuleStep.BY_LINK
+                    preview = result.preview
+                    step = AddModuleStep.PREVIEW
+                }
+                is KryptonModuleCheckResult.Failure -> problem = result.reason
+            }
+            checking = false
+        }
+    }
+
+    fun installPreview() {
+        val current = preview ?: return
+        if (checking) return
+        checking = true
+        problem = null
+        scope.launch {
+            when (val result = viewModel.commitPendingImport(current.stagingId, enableAfterAdd = enableOnAdd)) {
+                is KryptonModuleImportResult.Success -> {
+                    committed = true
+                    preview = null
+                    onAdded(result.entry.id)
+                }
                 is KryptonModuleImportResult.Failure -> problem = result.reason
             }
             checking = false
@@ -115,15 +181,25 @@ internal fun FindModulesSheet(
     val zipPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
-        if (uri != null) importZip(uri)
+        if (uri != null) checkZip(uri)
     }
 
     MochiActionBottomSheet(
-        onDismissRequest = { if (!checking) onDismiss() },
+        onDismissRequest = {
+            if (!checking) {
+                clearPreview()
+                onDismiss()
+            }
+        },
     ) {
-        BackHandler(enabled = step == AddModuleStep.BY_LINK && !checking) {
+        BackHandler(enabled = step != AddModuleStep.HOME && !checking) {
             problem = null
-            step = AddModuleStep.HOME
+            if (step == AddModuleStep.PREVIEW) {
+                clearPreview()
+                step = previousStep
+            } else {
+                step = AddModuleStep.HOME
+            }
         }
 
         AnimatedContent(
@@ -143,7 +219,12 @@ internal fun FindModulesSheet(
                         problem = null
                         step = AddModuleStep.BY_LINK
                     },
-                    onGoBack = { if (!checking) onDismiss() },
+                    onGoBack = {
+                        if (!checking) {
+                            clearPreview()
+                            onDismiss()
+                        }
+                    },
                 )
 
                 AddModuleStep.BY_LINK -> AddModuleByLinkStep(
@@ -154,7 +235,7 @@ internal fun FindModulesSheet(
                         link = it
                         problem = null
                     },
-                    onSubmit = ::importLink,
+                    onSubmit = ::checkLink,
                     onGoBack = {
                         if (!checking) {
                             problem = null
@@ -162,6 +243,27 @@ internal fun FindModulesSheet(
                         }
                     },
                 )
+
+                AddModuleStep.PREVIEW -> {
+                    val activePreview = preview
+                    if (activePreview != null) {
+                        AddModulePreviewStep(
+                            preview = activePreview,
+                            enableOnAdd = enableOnAdd,
+                            checking = checking,
+                            problem = problem,
+                            onEnableChange = { enableOnAdd = it },
+                            onConfirm = ::installPreview,
+                            onGoBack = {
+                                if (!checking) {
+                                    problem = null
+                                    clearPreview()
+                                    step = previousStep
+                                }
+                            },
+                        )
+                    }
+                }
             }
         }
     }
@@ -223,7 +325,7 @@ private fun AddModuleHomeStep(
                     modifier = Modifier.size(16.dp),
                 )
                 Text(
-                    text = "Checking…",
+                    text = "Checking module…",
                     color = Color.White.copy(alpha = 0.72f),
                     fontFamily = JioHotstarFontFamily,
                     fontSize = 13.sp,
@@ -255,7 +357,7 @@ private fun AddModuleByLinkStep(
             .padding(horizontal = 4.dp),
     ) {
         Text(
-            text = "Add new module",
+            text = "Add by link",
             color = Color.White,
             fontFamily = JioHotstarFontFamily,
             fontSize = 28.sp,
@@ -274,7 +376,7 @@ private fun AddModuleByLinkStep(
         ) {
             if (link.isEmpty()) {
                 Text(
-                    text = "https://… or a GitHub project",
+                    text = "github.com/owner/repo, .zip, or manifest.json",
                     color = Color.White.copy(alpha = 0.48f),
                     fontFamily = JioHotstarFontFamily,
                     fontSize = 14.sp,
@@ -307,7 +409,7 @@ private fun AddModuleByLinkStep(
         if (link.isNotBlank() || checking) {
             Spacer(Modifier.height(12.dp))
             SheetWhitePillButton(
-                text = if (checking) "Checking…" else "Add module",
+                text = if (checking) "Checking…" else "Check link",
                 enabled = canSubmit,
                 onClick = onSubmit,
             )
@@ -315,12 +417,193 @@ private fun AddModuleByLinkStep(
 
         Spacer(Modifier.height(20.dp))
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            NoteLine("• Only HTTPS links are allowed")
-            NoteLine("• Zip packs only")
-            NoteLine("• Only add modules from sources you trust")
+            NoteLine("• HTTPS links: GitHub repo (.git ok), release, .zip, or manifest.json")
+            NoteLine("• Supports .kryptonmodule.zip, .mochyymodule.zip & source repos")
+            NoteLine("• Zero code runs — only themes, shaders & declarative options")
         }
 
         Spacer(Modifier.height(24.dp))
+        SheetGoBackButton(text = "go back", enabled = !checking, onClick = onGoBack)
+    }
+}
+
+@Composable
+private fun AddModulePreviewStep(
+    preview: KryptonModulePreview,
+    enableOnAdd: Boolean,
+    checking: Boolean,
+    problem: String?,
+    onEnableChange: (Boolean) -> Unit,
+    onConfirm: () -> Unit,
+    onGoBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val iconFile = remember(preview.iconPath) {
+        preview.iconPath?.let { File(it).takeIf { f -> f.isFile } }
+    }
+    val accent = remember(preview.accentHex, preview.category) {
+        parseModuleHexColor(preview.accentHex) ?: categoryTint(preview.category)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp),
+    ) {
+        Text(
+            text = if (preview.isUpdate) "Update module?" else "Add this module?",
+            color = Color.White,
+            fontFamily = JioHotstarFontFamily,
+            fontSize = 26.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.03).em,
+        )
+        Spacer(Modifier.height(16.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color(0xFF1F1F24))
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(54.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF2B2B32)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (iconFile != null) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(context)
+                            .data(iconFile)
+                            .crossfade(true)
+                            .build(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(categoryIconRes(preview.category)),
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = preview.name,
+                    color = Color.White,
+                    fontFamily = JioHotstarFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = buildString {
+                        append("v${preview.version}")
+                        if (preview.author.isNotBlank()) append(" · ${preview.author}")
+                    },
+                    color = Color.White.copy(alpha = 0.68f),
+                    fontFamily = JioHotstarFontFamily,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = preview.sourceLabel,
+                    color = ModuleMutedText,
+                    fontFamily = JioHotstarFontFamily,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        if (preview.description.isNotBlank()) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = preview.description,
+                color = Color.White.copy(alpha = 0.82f),
+                fontFamily = JioHotstarFontFamily,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        Spacer(Modifier.height(10.dp))
+        ModuleFlairRow(
+            flairs = buildList {
+                add(preview.category.label)
+                if (preview.settingsCount > 0) add("${preview.settingsCount} options")
+                if (preview.shaderCount > 0) add("${preview.shaderCount} shaders")
+                addAll(preview.flairs)
+            }.distinct().take(4),
+            small = true,
+            wrap = true,
+        )
+
+        if (preview.warnings.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            preview.warnings.take(2).forEach { warn ->
+                Text(
+                    text = "• $warn",
+                    color = Color(0xFFFFD54F),
+                    fontFamily = JioHotstarFontFamily,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color.White.copy(alpha = 0.08f))
+                .clickable(enabled = !checking) { onEnableChange(!enableOnAdd) }
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Enable right after adding",
+                color = Color.White,
+                fontFamily = JioHotstarFontFamily,
+                fontWeight = FontWeight.Medium,
+                fontSize = 14.sp,
+                modifier = Modifier.weight(1f),
+            )
+            MochiSwitch(
+                checked = enableOnAdd,
+                onCheckedChange = onEnableChange,
+                enabled = !checking,
+                onTrackColor = StatusOn,
+            )
+        }
+
+        problem?.let { ProblemText(it) }
+
+        Spacer(Modifier.height(16.dp))
+        SheetWhitePillButton(
+            text = when {
+                checking -> "Installing…"
+                preview.isUpdate -> "Update ${preview.name}"
+                else -> "Add ${preview.name}"
+            },
+            enabled = !checking,
+            onClick = onConfirm,
+        )
+        Spacer(Modifier.height(10.dp))
         SheetGoBackButton(text = "go back", enabled = !checking, onClick = onGoBack)
     }
 }

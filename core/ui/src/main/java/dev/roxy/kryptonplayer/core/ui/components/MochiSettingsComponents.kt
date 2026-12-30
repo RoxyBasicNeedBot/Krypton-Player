@@ -209,7 +209,39 @@ fun MochiSwitch(
     onTrackColor: Color = MochiSettingsColors.SwitchTrackOn,
 ) {
     val mochyHaptics = LocalMochyHaptics.current
+    val activeLook = dev.roxy.kryptonplayer.core.ui.modules.LocalKryptonActiveLook.current
     val interactionSource = remember { MutableInteractionSource() }
+
+    val resolvedOnTrackColor = if (onTrackColor == MochiSettingsColors.SwitchTrackOn) {
+        activeLook.switchOnColorArgb?.let { Color(it) } ?: onTrackColor
+    } else {
+        onTrackColor
+    }
+    val shapeMode = activeLook.switchShape
+    val trackW = when (shapeMode) {
+        "wide" -> 58.dp
+        "square" -> 54.dp
+        else -> 52.dp
+    }
+    val trackH = when (shapeMode) {
+        "wide" -> 30.dp
+        "square" -> 30.dp
+        else -> 32.dp
+    }
+    val thumbW = when (shapeMode) {
+        "wide" -> 34.dp
+        "square" -> 26.dp
+        else -> 24.dp
+    }
+    val thumbH = when (shapeMode) {
+        "wide" -> 24.dp
+        "square" -> 24.dp
+        else -> 24.dp
+    }
+    val horizPad = if (shapeMode == "wide" || shapeMode == "square") 3.dp else 4.dp
+    val trackShape = if (shapeMode == "square") RoundedCornerShape(9.dp) else CircleShape
+    val thumbShape = if (shapeMode == "square") RoundedCornerShape(7.dp) else CircleShape
+    val travelMax = (trackW - thumbW - horizPad * 2).coerceAtLeast(0.dp)
 
     val progress by animateFloatAsState(
         targetValue = if (checked) 1f else 0f,
@@ -218,7 +250,7 @@ fun MochiSwitch(
     )
 
     val trackColor by animateColorAsState(
-        targetValue = if (checked) onTrackColor else Color.Transparent,
+        targetValue = if (checked) resolvedOnTrackColor else Color.Transparent,
         animationSpec = tween(durationMillis = 150),
         label = "mochy_switch_track",
     )
@@ -238,10 +270,10 @@ fun MochiSwitch(
     Box(
         modifier = modifier
             .alpha(if (enabled) 1f else 0.38f)
-            .size(width = 52.dp, height = 32.dp)
-            .clip(CircleShape)
+            .size(width = trackW, height = trackH)
+            .clip(trackShape)
             .background(trackColor)
-            .border(width = 1.dp, color = borderColor, shape = CircleShape)
+            .border(width = 1.dp, color = borderColor, shape = trackShape)
             .semantics {
                 role = Role.Switch
                 toggleableState = ToggleableState(checked)
@@ -256,15 +288,15 @@ fun MochiSwitch(
                     onCheckedChange(next)
                 },
             )
-            .padding(horizontal = 4.dp),
+            .padding(horizontal = horizPad),
         contentAlignment = Alignment.CenterStart,
     ) {
-        val travelDp = 20.dp * progress
+        val travelDp = travelMax * progress
         Box(
             modifier = Modifier
                 .offset { IntOffset(travelDp.toPx().roundToInt(), 0) }
-                .size(24.dp)
-                .clip(CircleShape)
+                .size(width = thumbW, height = thumbH)
+                .clip(thumbShape)
                 .background(thumbColor),
         )
     }
@@ -303,11 +335,27 @@ fun MochiSettingsCard(
     cornerRadius: Dp = 20.dp,
     content: @Composable () -> Unit,
 ) {
+    val activeLook = dev.roxy.kryptonplayer.core.ui.modules.LocalKryptonActiveLook.current
+    val resolvedContainer = if (containerColor == MochiSettingsColors.Card) {
+        activeLook.surfaceColorArgb?.let { Color(it) } ?: containerColor
+    } else {
+        containerColor
+    }
+    val resolvedBorder = if (borderColor == MochiSettingsColors.Border) {
+        activeLook.lineColorArgb?.let { Color(it).copy(alpha = 0.35f) } ?: borderColor
+    } else {
+        borderColor
+    }
+    val resolvedCorner = if (cornerRadius == 20.dp) {
+        activeLook.cardCornerDp?.dp ?: cornerRadius
+    } else {
+        cornerRadius
+    }
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(cornerRadius),
-        color = containerColor,
-        border = BorderStroke(0.75.dp, borderColor),
+        shape = RoundedCornerShape(resolvedCorner),
+        color = resolvedContainer,
+        border = BorderStroke(0.75.dp, resolvedBorder),
     ) {
         content()
     }

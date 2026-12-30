@@ -81,7 +81,7 @@ import dev.roxy.kryptonplayer.core.data.modules.KryptonActiveLook
 import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleCategory
 import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleEntry
 import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleOrigin
-import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleRegistry
+import dev.roxy.kryptonplayer.core.ui.modules.LocalKryptonActiveLook
 import dev.roxy.kryptonplayer.core.ui.components.HapticCue
 import dev.roxy.kryptonplayer.core.ui.components.LocalMochyHaptics
 import dev.roxy.kryptonplayer.core.ui.components.MochiActionBottomSheet
@@ -135,15 +135,16 @@ fun ModulesScreen(
     val activeLookId = remember(activeLook, entries) {
         activeLook.moduleId
             ?: entries.firstOrNull { it.enabled && it.isLookModule }?.id
-            ?: KryptonModuleRegistry.BUILTIN_DEFAULT_LOOK_ID
     }
+    val localLook = LocalKryptonActiveLook.current
+    val hubBg = localLook.backgroundColorArgb?.let { Color(it) } ?: Color.Black
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(hubBg),
     ) {
         val columns = when {
             maxWidth >= 900.dp -> 4
@@ -200,7 +201,7 @@ fun ModulesScreen(
                                 .fillMaxHeight(),
                         )
                     }
-                    if (row.size > 1) {
+                    if (row.size < columns) {
                         repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
@@ -208,7 +209,14 @@ fun ModulesScreen(
 
             ActiveLookCard(
                 activeLook = activeLook,
-                onClick = { onModuleClick(activeLookId) },
+                onClick = {
+                    val targetId = activeLookId
+                    if (targetId != null) {
+                        onModuleClick(targetId)
+                    } else {
+                        onCategoryClick(KryptonModuleCategory.LOOKS.wire)
+                    }
+                },
             )
 
             Row(
@@ -361,13 +369,16 @@ private fun WideHubCard(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val localLook = LocalKryptonActiveLook.current
+    val cardColor = localLook.surfaceColorArgb?.let { Color(it) } ?: HubTileColor
+    val cardCorner = localLook.cardCornerDp?.dp ?: 24.dp
     Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = minHeight)
             .mochyPressBounce(interaction, pressedScale = 0.97f)
-            .clip(RoundedCornerShape(24.dp))
-            .background(HubTileColor)
+            .clip(RoundedCornerShape(cardCorner))
+            .background(cardColor)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -422,8 +433,8 @@ private fun ActiveLookCard(
         activeLook.accentColorArgb?.let { Color(it) } ?: Color(0xFFE5E5EA)
     }
     WideHubCard(
-        title = activeLook.moduleName ?: "Krypton Obsidian",
-        subtitle = "Active look",
+        title = activeLook.moduleName ?: "No active look",
+        subtitle = if (activeLook.moduleName != null) "Active look" else "Tap to add or enable",
         minHeight = 76.dp,
         leading = {
             Box(
@@ -461,12 +472,15 @@ private fun ShelfTile(
     modifier: Modifier = Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val localLook = LocalKryptonActiveLook.current
+    val cardColor = localLook.surfaceColorArgb?.let { Color(it) } ?: HubTileColor
+    val cardCorner = localLook.cardCornerDp?.dp ?: 22.dp
     Row(
         modifier = modifier
             .heightIn(min = 78.dp)
             .mochyPressBounce(interaction, pressedScale = 0.97f)
-            .clip(RoundedCornerShape(22.dp))
-            .background(HubTileColor)
+            .clip(RoundedCornerShape(cardCorner))
+            .background(cardColor)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -515,9 +529,9 @@ private fun ModuleGuideSheet(onDismiss: () -> Unit) {
                 .padding(horizontal = 6.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            GuideLine("Add looks, sources, subtitles, or tools from a .zip file or HTTPS link.")
-            GuideLine("Turn modules on or off anytime. For looks, the top one takes priority.")
-            GuideLine("Modules only store themes, assets, and settings — they never run code.")
+            GuideLine("Import modules from a .zip pack, GitHub repo link (including .git), release URL, or manifest.json URL.")
+            GuideLine("Open any installed module to customize its options, shaders, and live look settings.")
+            GuideLine("Modules are declarative & zero-code — they never run executable code.")
         }
         Spacer(Modifier.height(6.dp))
         SheetGoBackButton(text = "Done", onClick = onDismiss)
@@ -608,15 +622,8 @@ internal fun categoryTint(category: KryptonModuleCategory): Color = when (catego
 internal fun moduleCountLabel(count: Int): String =
     if (count == 1) "1 module" else "$count modules"
 
-internal fun parseModuleHexColor(raw: String?): Color? {
-    val cleaned = raw?.trim()?.removePrefix("#") ?: return null
-    val argb = when (cleaned.length) {
-        6 -> cleaned.toLongOrNull(16)?.or(0xFF000000L)
-        8 -> cleaned.toLongOrNull(16)
-        else -> null
-    } ?: return null
-    return Color(argb)
-}
+internal fun parseModuleHexColor(raw: String?): Color? =
+    dev.roxy.kryptonplayer.core.data.modules.parseModuleHexArgb(raw)?.let { Color(it) }
 
 internal fun moduleAccentColor(entry: KryptonModuleEntry): Color =
     parseModuleHexColor(entry.colors.accentHex)

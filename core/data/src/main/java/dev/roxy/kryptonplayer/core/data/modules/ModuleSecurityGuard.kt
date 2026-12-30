@@ -72,22 +72,52 @@ object ModuleZipGuard {
     const val MAX_ZIP_ENTRIES = 256
     const val MAX_ENTRY_BYTES = 6L * 1024L * 1024L
     const val MAX_TOTAL_BYTES = 24L * 1024L * 1024L
+    const val MAX_ZIP_BOMB_RATIO = 100L
+    const val MIN_ZIP_BOMB_CHECK_BYTES = 1L * 1024L * 1024L
 
     private val forbiddenExtensions = setOf(
-        "dex", "apk", "so", "jar", "js", "mjs", "cjs", "wasm", "sh", "bat", "exe", "dll",
+        "dex", "apk", "aab", "aar", "so", "jar", "class",
+        "js", "mjs", "cjs", "wasm", "sh", "bat", "cmd", "ps1", "exe", "dll",
     )
 
-    fun isSafeEntryName(rawName: String): Boolean {
+    /** Benign archive metadata entries silently ignored when scanning module ZIPs. */
+    fun shouldSkipEntryName(rawName: String): Boolean {
+        val name = rawName.replace('\\', '/').trimStart('/')
+        if (name.isEmpty()) return true
+        val segments = name.split('/')
+        if (segments.any { it.equals("__MACOSX", ignoreCase = true) }) return true
+        val fileName = segments.lastOrNull().orEmpty()
+        if (fileName.equals(".DS_Store", ignoreCase = true) || fileName.equals("Thumbs.db", ignoreCase = true)) {
+            return true
+        }
+        return false
+    }
+
+    /** Path traversal / OS-invalid character check (independent of executable extension check). */
+    fun isSafePath(rawName: String): Boolean {
         val name = rawName.replace('\\', '/').trim()
         if (name.isEmpty() || name.startsWith("/") || name.contains(":")) return false
         if (name.contains('\u0000')) return false
         val segments = name.split('/')
         if (segments.any { it == ".." }) return false
         val fileName = segments.lastOrNull().orEmpty()
-        if (fileName.isEmpty() || fileName == ".DS_Store") return false
+        return fileName.isNotEmpty()
+    }
+
+    /** Full safety check used when extracting module content entries. */
+    fun isSafeEntryName(rawName: String): Boolean {
+        if (!isSafePath(rawName)) return false
+        if (shouldSkipEntryName(rawName)) return false
+        val name = rawName.replace('\\', '/').trim()
+        val fileName = name.substringAfterLast('/')
         val ext = fileName.substringAfterLast('.', "").lowercase()
         if (ext in forbiddenExtensions) return false
         return true
+    }
+
+    fun isSuspiciousCompressionRatio(compressedSize: Long, uncompressedSize: Long): Boolean {
+        if (uncompressedSize < MIN_ZIP_BOMB_CHECK_BYTES || compressedSize <= 0L) return false
+        return (uncompressedSize / compressedSize) > MAX_ZIP_BOMB_RATIO
     }
 
     fun resolveSafeChild(rootDir: File, relativePath: String): File? {
@@ -111,7 +141,9 @@ object ModuleZipGuard {
  * Blocks insecure schemes and local/private network targets when fetching remote module packs.
  */
 object ModuleUrlGuard {
-    fun isSafeHttpsUrl(raw: String): Boolean {
+    const val MAX_MANIFEST_BYTES = 512L * 1024L
+
+    fun isSafeHttpsUrl(raw: String, resolveDns: Boolean = false): Boolean {
         val trimmed = raw.trim()
         if (trimmed.isBlank()) return false
         val uri = runCatching { URI(trimmed) }.getOrNull() ?: return false
@@ -119,20 +151,24 @@ object ModuleUrlGuard {
         if (scheme != "https") return false
         val host = uri.host?.lowercase()?.trim() ?: return false
         if (host.isBlank() || host == "localhost" || host.endsWith(".local")) return false
-        return !isPrivateOrLoopbackHost(host)
+        return !isPrivateOrLoopbackHost(host, resolveDns)
     }
 
-    private fun isPrivateOrLoopbackHost(host: String): Boolean {
-        // Fast IPv4/IPv6 literal check without DNS blocking on UI paths.
-        val isNumericIpv4 = host.matches(Regex("""\d{1,3}(\.\d{1,3}){3}"""))
+    private fun isPrivateOrLoopbackHost(host: String, resolveDns: Boolean): Boolean {
+        // Reject dotted, decimal, hex, or octal IPv4 literals as well as IPv6 literals.
+        val isIpv4Like = host.matches(Regex("""[\d.a-fA-FxX]+""")) &&
+            (host.all { it.isDigit() } || host.startsWith("0x") || host.matches(Regex("""\d+(\.\d+){1,3}""")))
         val isIpv6Literal = host.contains(':')
-        if (!isNumericIpv4 && !isIpv6Literal) return false
+        if (!isIpv4Like && !isIpv6Literal && !resolveDns) return false
         return runCatching {
-            val addr = InetAddress.getByName(host)
-            addr.isLoopbackAddress ||
-                addr.isSiteLocalAddress ||
-                addr.isLinkLocalAddress ||
-                addr.isAnyLocalAddress
+            val addrs = InetAddress.getAllByName(host)
+            addrs.isEmpty() || addrs.any { addr ->
+                addr.isLoopbackAddress ||
+                    addr.isSiteLocalAddress ||
+                    addr.isLinkLocalAddress ||
+                    addr.isAnyLocalAddress ||
+                    addr.isMulticastAddress
+            }
         }.getOrDefault(true)
     }
 }

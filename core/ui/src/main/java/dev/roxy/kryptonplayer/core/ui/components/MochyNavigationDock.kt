@@ -15,8 +15,10 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,12 +32,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,6 +51,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -53,6 +59,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -60,12 +67,18 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import dev.roxy.kryptonplayer.core.ui.R
 import dev.roxy.kryptonplayer.core.ui.liquidglass.PlatformBackdrop
+import dev.roxy.kryptonplayer.core.ui.modules.LocalKryptonActiveLook
+import java.io.File
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -137,10 +150,6 @@ fun MochyNavigationDock(
     onSearchDoubleTap: (() -> Unit)? = null,
     backdrop: PlatformBackdrop? = null,
 ) {
-    val haptics = LocalMochyHaptics.current
-    val viewConfiguration = LocalViewConfiguration.current
-    val lastTap = remember { longArrayOf(0L) }
-
     val tabs = remember {
         listOf(
             MochyNavTabItem(
@@ -171,17 +180,90 @@ fun MochyNavigationDock(
     }
 
     val safeSelectedIndex = selectedTabIndex.coerceIn(0, tabs.lastIndex)
+    val activeLook = LocalKryptonActiveLook.current
+    val barPlace = activeLook.barPlace ?: "floating"
+    val barMaterial = activeLook.barMaterial ?: if (activeLook.glassEnabled) "glass" else null
+    val barLabels = activeLook.barLabels ?: "never"
+    val accentTint = activeLook.accentColorArgb?.let { Color(it) }
+
+    val horizontalPad = when (barPlace) {
+        "edge" -> 0.dp
+        "compact", "hidden" -> 42.dp
+        else -> 24.dp
+    }
+    val verticalPad = when (barPlace) {
+        "edge" -> 0.dp
+        "compact", "hidden" -> 6.dp
+        else -> 8.dp
+    }
+    val dockHeight = when {
+        barPlace == "compact" || barPlace == "hidden" -> if (barLabels == "never") 54.dp else 66.dp
+        barLabels != "never" -> 68.dp
+        else -> MochyNavBarHeight
+    }
+    val dockShape = if (barPlace == "edge") RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp) else MochyNavBarShape
+    val maxWidth = when (barPlace) {
+        "edge" -> Dp.Unspecified
+        "compact", "hidden" -> 320.dp
+        else -> 420.dp
+    }
+
+    val blurAllowed = activeLook.blurEnabled != false && activeLook.glassTabs != false
+    val effectiveBlur = if (blurAllowed) (activeLook.glassBlurDp ?: 14f).coerceIn(0f, 32f).dp else 0.dp
+    val effectiveBase = when (barMaterial) {
+        "glass" -> activeLook.glassTintColorArgb?.let { Color(it) } ?: ChromeBaseColor.copy(alpha = 0.62f)
+        "tint" -> (accentTint ?: ChromeBaseColor).copy(alpha = 0.24f)
+        "clear" -> Color(0xFF0A0B0E).copy(alpha = 0.24f)
+        "dark" -> Color(0xFF0E0F12).copy(alpha = 0.96f)
+        else -> ChromeBaseColor
+    }
+    val effectiveFrostAlpha = when (barMaterial) {
+        "glass" -> (activeLook.glassTintColorArgb?.let { Color(it).alpha } ?: 0.66f).coerceIn(0.28f, 0.90f)
+        "tint" -> 0.56f
+        "clear" -> 0.28f
+        "dark" -> 0.95f
+        else -> FrostTintAlpha
+    }
+    val hasExplicitMaterial = barMaterial != null
+    val effectiveOutline = when {
+        barMaterial == "glass" || barMaterial == "clear" ->
+            activeLook.glassRimColorArgb?.let { Color(it) } ?: Color.White.copy(alpha = 0.22f)
+        barMaterial == "tint" -> (accentTint ?: Color.White).copy(alpha = 0.32f)
+        else -> ChromeOutlineColor
+    }
+    val effectiveHighlight = when {
+        accentTint != null && activeLook.glassEnabled -> accentTint.copy(alpha = 0.20f)
+        else -> ChromeHighlightColor
+    }
+    val sheenAlpha = (activeLook.glassSheenAlpha ?: 0.08f).coerceIn(0f, 0.32f)
+
+    val dockPaddingModifier = if (barPlace == "edge") {
+        modifier
+    } else {
+        modifier
+            .navigationBarsPadding()
+            .padding(horizontal = horizontalPad, vertical = verticalPad)
+    }
+
     MochyFloatingCapsuleBar(
         tabs = tabs,
         selectedTabIndex = safeSelectedIndex,
         onTabSelected = onTabSelected,
-        modifier = modifier
-            .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 8.dp),
-        height = MochyNavBarHeight,
-        baseColor = ChromeBaseColor,
-        outlineColor = ChromeOutlineColor,
-        highlightColor = ChromeHighlightColor,
+        modifier = dockPaddingModifier,
+        height = dockHeight,
+        barShape = dockShape,
+        maxBarWidth = maxWidth,
+        isEdgeDocked = barPlace == "edge",
+        baseColor = effectiveBase,
+        frostAlpha = effectiveFrostAlpha,
+        useFrostAlphaWithoutBackdrop = hasExplicitMaterial,
+        blurRadius = effectiveBlur,
+        sheenAlpha = sheenAlpha,
+        outlineColor = effectiveOutline,
+        highlightColor = effectiveHighlight,
+        activeTint = accentTint ?: Color.White,
+        barLabels = barLabels,
+        tabIconPaths = activeLook.tabIconPaths,
         onSearchDoubleTap = onSearchDoubleTap,
         backdrop = backdrop,
         persistTransitionState = true,
@@ -199,9 +281,19 @@ internal fun MochyFloatingCapsuleBar(
     onTabSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
     height: Dp = MochyNavBarHeight,
+    barShape: androidx.compose.ui.graphics.Shape = MochyNavBarShape,
+    maxBarWidth: Dp = 420.dp,
+    isEdgeDocked: Boolean = false,
     baseColor: Color = ChromeBaseColor,
+    frostAlpha: Float = FrostTintAlpha,
+    useFrostAlphaWithoutBackdrop: Boolean = false,
+    blurRadius: Dp = 14.dp,
+    sheenAlpha: Float = 0.08f,
     outlineColor: Color = ChromeOutlineColor,
     highlightColor: Color = ChromeHighlightColor,
+    activeTint: Color = Color.White,
+    barLabels: String = "never",
+    tabIconPaths: Map<String, String> = emptyMap(),
     onSearchDoubleTap: (() -> Unit)? = null,
     backdrop: PlatformBackdrop? = null,
     persistTransitionState: Boolean = false,
@@ -217,29 +309,38 @@ internal fun MochyFloatingCapsuleBar(
         persistTransitionState = persistTransitionState,
     )
     val outlineStroke = remember { ChromeOutlineStroke }
+    val topSheen = remember(sheenAlpha) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = sheenAlpha),
+                Color.Transparent,
+            ),
+        )
+    }
 
-    val dockSurfaceModifier = if (backdrop != null) {
+    val dockSurfaceModifier = if (backdrop != null && blurRadius > 0.dp) {
         Modifier
             .drawBackdrop(
                 backdrop = backdrop,
-                shape = { MochyNavBarShape },
+                shape = { barShape },
                 highlight = null,
                 shadow = null,
                 innerShadow = null,
                 effects = {
                     runCatching {
-                        blur(14.dp.toPx())
+                        blur(blurRadius.toPx())
                     }
                 },
                 onDrawSurface = {
-                    drawRect(baseColor.copy(alpha = FrostTintAlpha))
-                    drawRect(ChromeTopSheen)
+                    drawRect(baseColor.copy(alpha = frostAlpha))
+                    drawRect(topSheen)
                 },
             )
     } else {
+        val alpha = if (backdrop != null || useFrostAlphaWithoutBackdrop) frostAlpha else FallbackTintAlpha
         Modifier
-            .background(baseColor.copy(alpha = FallbackTintAlpha))
-            .background(ChromeTopSheen)
+            .background(baseColor.copy(alpha = alpha))
+            .background(topSheen)
     }
 
     Box(
@@ -249,23 +350,37 @@ internal fun MochyFloatingCapsuleBar(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 420.dp)
-                .height(height)
-                .clip(MochyNavBarShape)
+                .then(if (maxBarWidth != Dp.Unspecified) Modifier.widthIn(max = maxBarWidth) else Modifier)
+                .clip(barShape)
                 .then(dockSurfaceModifier)
+                .then(if (isEdgeDocked) Modifier.navigationBarsPadding() else Modifier)
+                .height(height)
                 .drawWithContent {
                     drawContent()
                     val half = ChromeOutlineWidthPx / 2f
-                    drawRoundRect(
-                        color = outlineColor,
-                        topLeft = Offset(half, half),
-                        size = Size(
-                            width = (size.width - ChromeOutlineWidthPx).coerceAtLeast(0f),
-                            height = (size.height - ChromeOutlineWidthPx).coerceAtLeast(0f),
-                        ),
-                        cornerRadius = CornerRadius((size.height / 2f - half).coerceAtLeast(0f)),
-                        style = outlineStroke,
-                    )
+                    if (isEdgeDocked) {
+                        val r = 24.dp.toPx()
+                        val path = androidx.compose.ui.graphics.Path().apply {
+                            moveTo(half, size.height)
+                            lineTo(half, r)
+                            quadraticTo(half, half, r, half)
+                            lineTo(size.width - r, half)
+                            quadraticTo(size.width - half, half, size.width - half, r)
+                            lineTo(size.width - half, size.height)
+                        }
+                        drawPath(path = path, color = outlineColor, style = outlineStroke)
+                    } else {
+                        drawRoundRect(
+                            color = outlineColor,
+                            topLeft = Offset(half, half),
+                            size = Size(
+                                width = (size.width - ChromeOutlineWidthPx).coerceAtLeast(0f),
+                                height = (size.height - ChromeOutlineWidthPx).coerceAtLeast(0f),
+                            ),
+                            cornerRadius = CornerRadius((size.height / 2f - half).coerceAtLeast(0f)),
+                            style = outlineStroke,
+                        )
+                    }
                 },
         ) {
             Row(
@@ -290,9 +405,16 @@ internal fun MochyFloatingCapsuleBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 tabs.forEachIndexed { index, tab ->
+                    val customIconPath = remember(tabIconPaths, tab.title) {
+                        tabIconPaths[tab.title.lowercase()]
+                            ?.let { path -> File(path).takeIf { it.isFile } }
+                    }
                     MochyTabSlot(
                         tab = tab,
                         isSelected = index == safeSelectedIndex,
+                        activeTint = activeTint,
+                        showLabel = barLabels == "always" || (barLabels == "selected" && index == safeSelectedIndex),
+                        customIconFile = customIconPath,
                         iconOverlay = { defaultIcon -> iconOverlay(index, defaultIcon) },
                         onClick = {
                             val now = android.os.SystemClock.uptimeMillis()
@@ -320,6 +442,9 @@ internal fun MochyFloatingCapsuleBar(
 private fun RowScope.MochyTabSlot(
     tab: MochyNavTabItem,
     isSelected: Boolean,
+    activeTint: Color = Color.White,
+    showLabel: Boolean = false,
+    customIconFile: File? = null,
     iconOverlay: @Composable (defaultIcon: @Composable () -> Unit) -> Unit = { it() },
     onClick: () -> Unit,
 ) {
@@ -349,18 +474,54 @@ private fun RowScope.MochyTabSlot(
         contentAlignment = Alignment.Center,
     ) {
         iconOverlay {
-            TabIcons(tab = tab, isSelected = isSelected) { lit.value }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                TabIcons(
+                    tab = tab,
+                    isSelected = isSelected,
+                    activeTint = activeTint,
+                    customIconFile = customIconFile,
+                    compactForLabel = showLabel,
+                ) { lit.value }
+                if (showLabel) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = tab.title,
+                        color = if (isSelected) activeTint else Color.White.copy(alpha = 0.72f),
+                        fontSize = 9.5.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }
 
-/** Smoothly crossfades unlit and lit tab icons (or pops a single monochrome brand mark) over dark glass. */
+/** Smoothly crossfades unlit and lit tab icons (or renders module PNG tab icons) over dark glass. */
 @Composable
 private fun TabIcons(
     tab: MochyNavTabItem,
     isSelected: Boolean,
+    activeTint: Color,
+    customIconFile: File?,
+    compactForLabel: Boolean,
     lit: () -> Float,
 ) {
+    val iconSize = if (compactForLabel) (tab.iconSize - 3.dp).coerceAtLeast(18.dp) else tab.iconSize
+    var customIconFailed by remember(customIconFile) { mutableStateOf(false) }
+    if (customIconFile != null && !customIconFailed) {
+        val tintColor = if (isSelected) activeTint else Color.White.copy(alpha = UnlitIconAlpha)
+        AsyncImage(
+            model = customIconFile,
+            contentDescription = null,
+            colorFilter = ColorFilter.tint(tintColor),
+            contentScale = ContentScale.Fit,
+            onError = { customIconFailed = true },
+            modifier = Modifier.size(iconSize),
+        )
+        return
+    }
     Box(contentAlignment = Alignment.Center) {
         if (tab.unlitVector != null && tab.litVector != null) {
             Icon(
@@ -368,7 +529,7 @@ private fun TabIcons(
                 contentDescription = null,
                 tint = Color.White,
                 modifier = Modifier
-                    .size(tab.iconSize)
+                    .size(iconSize)
                     .graphicsLayer {
                         alpha = UnlitIconAlpha * (1f - lit())
                         compositingStrategy = CompositingStrategy.ModulateAlpha
@@ -377,9 +538,9 @@ private fun TabIcons(
             Icon(
                 imageVector = tab.litVector,
                 contentDescription = null,
-                tint = Color.White,
+                tint = activeTint,
                 modifier = Modifier
-                    .size(tab.iconSize)
+                    .size(iconSize)
                     .graphicsLayer {
                         alpha = lit()
                         compositingStrategy = CompositingStrategy.ModulateAlpha
@@ -395,9 +556,9 @@ private fun TabIcons(
             Icon(
                 painter = painterResource(id = tab.litIconRes),
                 contentDescription = null,
-                tint = Color.White,
+                tint = if (isSelected) activeTint else Color.White,
                 modifier = Modifier
-                    .size(tab.iconSize)
+                    .size(iconSize)
                     .graphicsLayer {
                         val progress = lit()
                         val s = brandScale.value
@@ -413,7 +574,7 @@ private fun TabIcons(
                 contentDescription = null,
                 tint = Color.White,
                 modifier = Modifier
-                    .size(tab.iconSize)
+                    .size(iconSize)
                     .graphicsLayer {
                         alpha = UnlitIconAlpha * (1f - lit())
                         compositingStrategy = CompositingStrategy.ModulateAlpha
@@ -422,9 +583,9 @@ private fun TabIcons(
             Icon(
                 painter = painterResource(id = tab.litIconRes),
                 contentDescription = null,
-                tint = Color.White,
+                tint = activeTint,
                 modifier = Modifier
-                    .size(tab.iconSize)
+                    .size(iconSize)
                     .graphicsLayer {
                         alpha = lit()
                         compositingStrategy = CompositingStrategy.ModulateAlpha

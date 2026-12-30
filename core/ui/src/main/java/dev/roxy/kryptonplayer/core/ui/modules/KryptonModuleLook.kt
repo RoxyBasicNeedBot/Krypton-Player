@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -27,8 +29,29 @@ import dev.roxy.kryptonplayer.core.data.modules.ShaderSecurityGuard
 
 val LocalKryptonActiveLook = staticCompositionLocalOf { KryptonActiveLook() }
 
-private val uniformNameRegex = Regex("""\buniform\s+(?:float|float2|float3|float4|half|half2|half3|half4|int)\s+(\w+)\s*;""")
+/**
+ * Verifies an AGSL shader compiles cleanly with [android.graphics.RuntimeShader] on API 33+.
+ * Returns null when compiled cleanly (or on API < 33 where transpilation/fallback applies),
+ * or a short error message when compilation fails.
+ */
+fun validateAgslShaderCompilation(source: String): String? {
+    val staticErr = ShaderSecurityGuard.validate(source)
+    if (staticErr != null) return staticErr
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+    return runCatching {
+        createAgslShader(source)
+        null
+    }.getOrElse { err ->
+        err.message?.take(160) ?: "AGSL compile error"
+    }
+}
+
+private val uniformDeclRegex = Regex(
+    """(layout\s*\(\s*color\s*\)\s*)?\buniform\s+(float2|float3|float4|half2|half3|half4|float|half)\s+(\w+)\s*;""",
+)
 private val shaderInputRegex = Regex("""\buniform\s+shader\s+\w+\s*;""")
+
+private data class UniformSpec(val type: String, val isColor: Boolean)
 
 /**
  * Renders a safe live preview of a module backdrop shader:
@@ -116,63 +139,75 @@ private fun AgslBackdropPreviewApi33(
         runCatching { createAgslShader(shaderSource) }.getOrNull()
     }
     val declaredUniforms = remember(shaderSource) {
-        uniformNameRegex.findAll(shaderSource).map { it.groupValues[1] }.toSet()
+        uniformDeclRegex.findAll(shaderSource).associate { match ->
+            match.groupValues[3] to UniformSpec(
+                type = match.groupValues[2],
+                isColor = match.groupValues[1].isNotBlank(),
+            )
+        }
     }
-    if (compiled == null) {
+    var bindFailed by remember(shaderSource) { mutableStateOf(false) }
+    if (compiled == null || bindFailed) {
         FallbackRadialBackdropPreview(accentColor = accentColor, modifier = modifier)
         return
     }
 
-    val transition = rememberInfiniteTransition(label = "krypton_module_shader")
-    val timeSec by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 60f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 60_000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "shader_time",
-    )
+    val timeSec = if (animate) {
+        val transition = rememberInfiniteTransition(label = "krypton_module_shader")
+        val animated by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 60f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 60_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "shader_time",
+        )
+        animated
+    } else {
+        0f
+    }
     val brush = remember(compiled) { ShaderBrush(compiled.asAgslPaintShader()) }
     val primaryArgb = accentColor.toArgb()
     val secondaryArgb = Color(0xFF6CE5FF).toArgb()
 
     Canvas(modifier = modifier.fillMaxSize()) {
-        runCatching {
-            if ("size" in declaredUniforms) {
-                compiled.setAgslUniform("size", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
+        val boundOk = runCatching {
+            fun setFloat(name: String, value: Float) {
+                val spec = declaredUniforms[name] ?: return
+                if (!spec.isColor && (spec.type == "float" || spec.type == "half")) {
+                    compiled.setAgslUniform(name, value)
+                }
             }
-            if ("time" in declaredUniforms) {
-                compiled.setAgslUniform("time", if (animate) timeSec else 0f)
+            fun setVec2(name: String, x: Float, y: Float) {
+                val spec = declaredUniforms[name] ?: return
+                if (!spec.isColor && (spec.type == "float2" || spec.type == "half2")) {
+                    compiled.setAgslUniform(name, x, y)
+                }
             }
-            if ("playing" in declaredUniforms) {
-                compiled.setAgslUniform("playing", if (animate) 1f else 0f)
+            fun setColor(name: String, argb: Int) {
+                val spec = declaredUniforms[name] ?: return
+                if (spec.isColor) {
+                    compiled.setAgslColorUniform(name, argb)
+                }
             }
-            if ("level" in declaredUniforms) {
-                compiled.setAgslUniform("level", 0.35f)
-            }
-            if ("bass" in declaredUniforms) {
-                compiled.setAgslUniform("bass", 0.25f)
-            }
-            if ("primaryColor" in declaredUniforms) {
-                compiled.setAgslColorUniform("primaryColor", primaryArgb)
-            }
-            if ("secondaryColor" in declaredUniforms) {
-                compiled.setAgslColorUniform("secondaryColor", secondaryArgb)
-            }
-            if ("accent" in declaredUniforms) {
-                compiled.setAgslColorUniform("accent", primaryArgb)
-            }
-            if ("cover" in declaredUniforms) {
-                compiled.setAgslColorUniform("cover", primaryArgb)
-            }
-            if ("played" in declaredUniforms) {
-                compiled.setAgslColorUniform("played", secondaryArgb)
-            }
-            if ("remaining" in declaredUniforms) {
-                compiled.setAgslColorUniform("remaining", Color(0xFF1F2937).toArgb())
-            }
+
+            setVec2("size", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
+            setFloat("time", if (animate) timeSec else 0f)
+            setFloat("playing", if (animate) 1f else 0f)
+            setFloat("level", 0.35f)
+            setFloat("bass", 0.25f)
+            setColor("primaryColor", primaryArgb)
+            setColor("secondaryColor", secondaryArgb)
+            setColor("accent", primaryArgb)
+            setColor("cover", primaryArgb)
+            setColor("played", secondaryArgb)
+            setColor("remaining", Color(0xFF1F2937).toArgb())
+        }.isSuccess
+        if (boundOk) {
             drawRect(brush = brush)
+        } else {
+            bindFailed = true
         }
     }
 }

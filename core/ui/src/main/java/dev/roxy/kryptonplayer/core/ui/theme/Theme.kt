@@ -360,12 +360,18 @@ fun KryptonPlayerTheme(
     // Apply OLED pitch-black (#000000) when pureBlack is enabled, or softer obsidian charcoal when off
     val moduleBgOverride = activeLook?.backgroundColorArgb?.let { Color(it) }
     val moduleSurfaceOverride = activeLook?.surfaceColorArgb?.let { Color(it) }
+    val moduleInkOverride = activeLook?.inkColorArgb?.let { Color(it) }
+    val moduleMutedOverride = activeLook?.mutedColorArgb?.let { Color(it) }
+    val moduleLineOverride = activeLook?.lineColorArgb?.let { Color(it) }
     val appliedColorScheme = remember(
         baseColorScheme,
         highContrastDarkTheme,
         effectivePureBlack,
         moduleBgOverride,
         moduleSurfaceOverride,
+        moduleInkOverride,
+        moduleMutedOverride,
+        moduleLineOverride,
     ) {
         if (effectivePureBlack) {
             baseColorScheme.copy(
@@ -379,11 +385,11 @@ fun KryptonPlayerTheme(
                 surfaceContainerHigh = Color(0xFF191A1F),
                 surfaceContainerHighest = Color(0xFF23242B),
                 surfaceVariant = Color(0xFF141519),
-                onBackground = Color(0xFFF5F5F7),
-                onSurface = Color(0xFFF5F5F7),
-                onSurfaceVariant = if (highContrastDarkTheme) Color(0xFFD2D6E0) else Color(0xFFA1A4AE),
-                outline = Color.White.copy(alpha = if (highContrastDarkTheme) 0.32f else 0.16f),
-                outlineVariant = Color.White.copy(alpha = if (highContrastDarkTheme) 0.18f else 0.08f),
+                onBackground = moduleInkOverride ?: Color(0xFFF5F5F7),
+                onSurface = moduleInkOverride ?: Color(0xFFF5F5F7),
+                onSurfaceVariant = moduleMutedOverride ?: if (highContrastDarkTheme) Color(0xFFD2D6E0) else Color(0xFFA1A4AE),
+                outline = moduleLineOverride ?: Color.White.copy(alpha = if (highContrastDarkTheme) 0.32f else 0.16f),
+                outlineVariant = moduleLineOverride?.copy(alpha = 0.5f) ?: Color.White.copy(alpha = if (highContrastDarkTheme) 0.18f else 0.08f),
             )
         } else {
             baseColorScheme.copy(
@@ -397,11 +403,11 @@ fun KryptonPlayerTheme(
                 surfaceContainerHigh = Color(0xFF22232B),
                 surfaceContainerHighest = Color(0xFF2B2D37),
                 surfaceVariant = Color(0xFF1D1F27),
-                onBackground = Color(0xFFF5F5F7),
-                onSurface = Color(0xFFF5F5F7),
-                onSurfaceVariant = if (highContrastDarkTheme) Color(0xFFD6DAE4) else Color(0xFFA8ABB6),
-                outline = Color.White.copy(alpha = if (highContrastDarkTheme) 0.34f else 0.18f),
-                outlineVariant = Color.White.copy(alpha = if (highContrastDarkTheme) 0.20f else 0.10f),
+                onBackground = moduleInkOverride ?: Color(0xFFF5F5F7),
+                onSurface = moduleInkOverride ?: Color(0xFFF5F5F7),
+                onSurfaceVariant = moduleMutedOverride ?: if (highContrastDarkTheme) Color(0xFFD6DAE4) else Color(0xFFA8ABB6),
+                outline = moduleLineOverride ?: Color.White.copy(alpha = if (highContrastDarkTheme) 0.34f else 0.18f),
+                outlineVariant = moduleLineOverride?.copy(alpha = 0.5f) ?: Color.White.copy(alpha = if (highContrastDarkTheme) 0.20f else 0.10f),
             )
         }
     }

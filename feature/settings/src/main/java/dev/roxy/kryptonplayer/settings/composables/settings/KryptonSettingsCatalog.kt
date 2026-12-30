@@ -499,7 +499,7 @@ internal fun buildKryptonRecommendations(
             id = "rec_modules_hub",
             title = "Explore Look & Shader Modules",
             pageLabel = "modules",
-            detail = "Import .kryptonmodule.zip or .mochyymodule.zip packs",
+            detail = "Import from GitHub links, .zip packs, or manifest.json",
             iconRes = SettingsR.drawable.mochy10_puzzle,
             accentTint = Color(0xFFF2D14B),
             setting = Setting.MODULES,

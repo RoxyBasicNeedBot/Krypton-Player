@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.roxy.kryptonplayer.core.data.modules.KryptonActiveLook
 import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleCategory
+import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleCheckResult
 import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleEntry
 import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleImportResult
 import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleRegistry
@@ -47,6 +48,19 @@ class ModulesViewModel @Inject constructor(
         _statusMessage.value = "Moved look to top"
     }
 
+    fun setSettingValue(moduleId: String, key: String, value: String) {
+        registry.setSettingValue(moduleId, key, value)
+    }
+
+    fun resetSettings(moduleId: String) {
+        registry.resetSettings(moduleId)
+        _statusMessage.value = "Reset module options"
+    }
+
+    fun selectBackdropShader(moduleId: String, shaderPath: String) {
+        registry.selectBackdropShader(moduleId, shaderPath)
+    }
+
     fun updateOrder(category: KryptonModuleCategory, orderedIds: List<String>) {
         registry.updateOrder(category, orderedIds)
     }
@@ -62,15 +76,43 @@ class ModulesViewModel @Inject constructor(
     fun readShaderSource(entry: KryptonModuleEntry, filePath: String): String? =
         registry.readShaderSource(entry, filePath)
 
-    suspend fun importFromUriResult(uri: Uri): KryptonModuleImportResult {
-        if (_isImporting.value) {
-            return KryptonModuleImportResult.Failure("Already checking a module")
+    suspend fun checkFromUriResult(uri: Uri): KryptonModuleCheckResult {
+        if (!_isImporting.compareAndSet(expect = false, update = true)) {
+            return KryptonModuleCheckResult.Failure("Already checking a module")
         }
-        _isImporting.value = true
         return try {
-            val result = registry.importFromUri(uri)
+            registry.checkFromUri(uri)
+        } finally {
+            _isImporting.value = false
+        }
+    }
+
+    suspend fun checkFromUrlResult(url: String): KryptonModuleCheckResult {
+        if (!_isImporting.compareAndSet(expect = false, update = true)) {
+            return KryptonModuleCheckResult.Failure("Already checking a module")
+        }
+        return try {
+            registry.checkFromUrl(url)
+        } finally {
+            _isImporting.value = false
+        }
+    }
+
+    suspend fun commitPendingImport(
+        stagingId: String,
+        enableAfterAdd: Boolean,
+    ): KryptonModuleImportResult {
+        if (!_isImporting.compareAndSet(expect = false, update = true)) {
+            return KryptonModuleImportResult.Failure("Already installing a module")
+        }
+        return try {
+            val result = registry.commitPendingImport(stagingId, enableAfterAdd)
             if (result is KryptonModuleImportResult.Success) {
-                _statusMessage.value = "Added ${result.entry.name}"
+                _statusMessage.value = if (enableAfterAdd) {
+                    "Added & enabled ${result.entry.name}"
+                } else {
+                    "Added ${result.entry.name}"
+                }
             }
             result
         } finally {
@@ -78,38 +120,36 @@ class ModulesViewModel @Inject constructor(
         }
     }
 
-    suspend fun importFromUrlResult(url: String): KryptonModuleImportResult {
-        if (_isImporting.value) {
-            return KryptonModuleImportResult.Failure("Already checking a module")
-        }
-        _isImporting.value = true
-        return try {
-            val result = registry.importFromUrl(url)
-            if (result is KryptonModuleImportResult.Success) {
-                _statusMessage.value = "Added ${result.entry.name}"
-            }
-            result
-        } finally {
-            _isImporting.value = false
-        }
+    fun cancelPendingImport(stagingId: String) {
+        registry.cancelPendingImport(stagingId)
     }
 
     fun importFromUri(uri: Uri) {
-        if (_isImporting.value) return
+        if (!_isImporting.compareAndSet(expect = false, update = true)) return
         viewModelScope.launch {
-            val result = importFromUriResult(uri)
-            if (result is KryptonModuleImportResult.Failure) {
-                _statusMessage.value = result.reason
+            try {
+                val result = registry.importFromUri(uri)
+                _statusMessage.value = when (result) {
+                    is KryptonModuleImportResult.Success -> "Added ${result.entry.name}"
+                    is KryptonModuleImportResult.Failure -> result.reason
+                }
+            } finally {
+                _isImporting.value = false
             }
         }
     }
 
     fun importFromUrl(url: String) {
-        if (_isImporting.value) return
+        if (!_isImporting.compareAndSet(expect = false, update = true)) return
         viewModelScope.launch {
-            val result = importFromUrlResult(url)
-            if (result is KryptonModuleImportResult.Failure) {
-                _statusMessage.value = result.reason
+            try {
+                val result = registry.importFromUrl(url)
+                _statusMessage.value = when (result) {
+                    is KryptonModuleImportResult.Success -> "Added ${result.entry.name}"
+                    is KryptonModuleImportResult.Failure -> result.reason
+                }
+            } finally {
+                _isImporting.value = false
             }
         }
     }

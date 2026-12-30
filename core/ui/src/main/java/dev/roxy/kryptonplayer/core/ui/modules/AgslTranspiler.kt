@@ -109,8 +109,44 @@ object AgslTranspiler {
         )
     }
 
+    /**
+     * Rewrites `<input>.eval(<expr>)` into `texture(<input>, (1.0 / max(_u_content_size, vec2(1.0))) * (<expr>))`
+     * with balanced parenthesis matching so compound expressions like `at - n * spread` keep proper precedence.
+     */
     private fun rewriteEvalCalls(source: String, inputName: String): String {
         val pattern = Regex("""\b${Regex.escape(inputName)}\s*\.\s*eval\s*\(""")
-        return pattern.replace(source) { "texture($inputName, (1.0 / max(_u_content_size, vec2(1.0))) * " }
+        val out = StringBuilder(source.length + 64)
+        var cursor = 0
+        while (cursor < source.length) {
+            val match = pattern.find(source, cursor)
+            if (match == null) {
+                out.append(source, cursor, source.length)
+                break
+            }
+            out.append(source, cursor, match.range.first)
+            val argStart = match.range.last + 1
+            var depth = 1
+            var i = argStart
+            while (i < source.length && depth > 0) {
+                when (source[i]) {
+                    '(' -> depth++
+                    ')' -> depth--
+                }
+                i++
+            }
+            if (depth != 0) {
+                // Unbalanced expression: leave remainder untouched rather than corrupting shader code.
+                out.append(source, match.range.first, source.length)
+                break
+            }
+            val argExpr = rewriteEvalCalls(source.substring(argStart, i - 1).trim(), inputName)
+            out.append("texture(")
+            out.append(inputName)
+            out.append(", (1.0 / max(_u_content_size, vec2(1.0))) * (")
+            out.append(argExpr)
+            out.append("))")
+            cursor = i
+        }
+        return out.toString()
     }
 }

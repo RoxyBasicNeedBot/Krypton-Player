@@ -285,8 +285,10 @@ internal fun MochySubSettingsScaffold(
     maxContentWidth: Dp = 640.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val activeLook = dev.roxy.kryptonplayer.core.ui.modules.LocalKryptonActiveLook.current
+    val canvasColor = activeLook.backgroundColorArgb?.let { Color(it) } ?: MochySubColors.Canvas
     val scrollState = rememberScrollState()
-    val backdrop = rememberBackdrop(MochySubColors.Canvas)
+    val backdrop = rememberBackdrop(canvasColor)
     val collapse: State<Float> = rememberMochyCollapseProgress(scrollState, enterDp = 26.dp, exitDp = 8.dp)
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val totalHeaderHeight = statusBarTop + ExpandedHeaderHeight
@@ -310,7 +312,7 @@ internal fun MochySubSettingsScaffold(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MochySubColors.Canvas)
+            .background(canvasColor)
             .onSizeChanged { pageWidthPx = it.width.toFloat() },
     ) {
         // Sliding page wrapper supporting interactive left-edge swipe-to-go-back with API 31+ DECAL blur
@@ -355,7 +357,7 @@ internal fun MochySubSettingsScaffold(
                 modifier = Modifier
                     .fillMaxSize()
                     .layerBackdrop(backdrop)
-                    .background(MochySubColors.Canvas),
+                    .background(canvasColor),
                 contentAlignment = Alignment.TopCenter,
             ) {
                 Column(
@@ -384,8 +386,8 @@ internal fun MochySubSettingsScaffold(
                 MochyScrollBlurHeader(
                     scrollFraction = collapseProgress,
                     backdrop = backdrop,
-                    tintColor = MochySubColors.Canvas,
-                    maxBlurRadius = 24.dp,
+                    tintColor = canvasColor,
+                    maxBlurRadius = if (activeLook.progressiveBlur == false) 0.dp else 24.dp,
                     animateFraction = false,
                     applyStatusBarsPadding = false,
                     modifier = Modifier
