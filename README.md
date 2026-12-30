@@ -507,7 +507,7 @@ License    : GNU Affero General Public License v3.0
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **31** | **17** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 30, 2026 • 13:25 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 30, 2026 • 16:27 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -518,11 +518,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`00fa260`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/00fa260a20af0cc07436378be08198b99d6221fb) | feat(modules): live Pearmochy look/options, GitHub URL import preview... | `@RoxyBasicNeedBot` | Dec 30, 2026 |
+| [`e3e65fa`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/e3e65fa7551e70668029ced9cb2916c2d0f67032) | docs(readme): add official Discord server section and permanent invit... | `@RoxyBasicNeedBot` | Dec 29, 2026 |
+| [`db272a1`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/db272a10bf8577988e0771754d2dfa322e62ebac) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 30, 2026 |
 | [`a31819a`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a31819abdbcd6e0493d047fa6b047faa36c53e1e) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 30, 2026 |
 | [`4d47d95`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/4d47d95759fe0f32d94d0790af58829a83b67803) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 29, 2026 |
-| [`ee55f81`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/ee55f81d7e0bb4609acbc4e5ddb912c0fece03b5) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 29, 2026 |
-| [`7c8d8dd`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/7c8d8dd03227a729b12ae516a6867621266e563e) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 29, 2026 |
-| [`e3654cc`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/e3654cce066ba3db97957f71c11111d12d81f8d2) | feat(modules,mpv): Mochy-style Modules flow, 4th-tab card, webm masco... | `@RoxyBasicNeedBot` | Dec 29, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
