@@ -44,6 +44,9 @@ internal fun ModuleStickerVideo(
     shape: Shape = RoundedCornerShape(18.dp),
     borderWidth: Dp = 0.75.dp,
     borderColor: Color = Color.White.copy(alpha = 0.10f),
+    backgroundColor: Color = Color(0xFF1F2026),
+    @androidx.annotation.DrawableRes fallbackIconRes: Int = SettingsR.drawable.mochy10_puzzle,
+    fallbackIconTint: Color = Color(0xFFF2D14B),
 ) {
     val context = LocalContext.current
     var isReady by remember(rawRes) { mutableStateOf(false) }
@@ -60,7 +63,7 @@ internal fun ModuleStickerVideo(
     Box(
         modifier = modifier
             .clip(shape)
-            .background(Color(0xFF1F2026))
+            .background(backgroundColor)
             .border(borderWidth, borderColor, shape),
         contentAlignment = Alignment.Center,
     ) {
@@ -111,9 +114,9 @@ internal fun ModuleStickerVideo(
 
         if (!isReady || failed) {
             Icon(
-                painter = painterResource(SettingsR.drawable.mochy10_puzzle),
+                painter = painterResource(fallbackIconRes),
                 contentDescription = null,
-                tint = Color(0xFFF2D14B),
+                tint = fallbackIconTint,
                 modifier = Modifier.size(26.dp),
             )
         }

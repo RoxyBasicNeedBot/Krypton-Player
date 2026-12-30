@@ -357,4 +357,58 @@ class KryptonModuleManifestParserTest {
         assertFalse(ModuleZipGuard.isSuspiciousCompressionRatio(compressedSize = 10L, uncompressedSize = 500_000L))
         assertFalse(ModuleZipGuard.isSuspiciousCompressionRatio(compressedSize = 0L, uncompressedSize = 2L * 1024L * 1024L))
     }
+
+    @Test
+    fun parseModuleUrl_supportsGitLabCodebergAndModuleJson() {
+        assertEquals(
+            ParsedModuleUrl.GitLabRepo("group", "my-look", null),
+            KryptonModuleManifestParser.parseModuleUrl("https://gitlab.com/group/my-look.git"),
+        )
+        assertEquals(
+            ParsedModuleUrl.GitLabRepo("group/sub", "my-look", "dev"),
+            KryptonModuleManifestParser.parseModuleUrl("https://gitlab.com/group/sub/my-look/-/tree/dev"),
+        )
+        assertEquals(
+            ParsedModuleUrl.DirectManifest("https://gitlab.com/group/my-look/-/raw/main/module/manifest.json"),
+            KryptonModuleManifestParser.parseModuleUrl("https://gitlab.com/group/my-look/-/blob/main/module/manifest.json"),
+        )
+        assertEquals(
+            ParsedModuleUrl.CodebergRepo("alice", "skin", "main"),
+            KryptonModuleManifestParser.parseModuleUrl("https://codeberg.org/alice/skin/src/branch/main"),
+        )
+        assertEquals(
+            ParsedModuleUrl.DirectManifest("https://codeberg.org/alice/skin/raw/branch/main/manifest.json"),
+            KryptonModuleManifestParser.parseModuleUrl("https://codeberg.org/alice/skin/src/branch/main/manifest.json"),
+        )
+        assertEquals(
+            ParsedModuleUrl.DirectManifest("https://example.com/module.json"),
+            KryptonModuleManifestParser.parseModuleUrl("https://example.com/module.json"),
+        )
+    }
+
+    @Test
+    fun parseResourcesAndInferCategory_workWithoutExplicitCategory() {
+        val lyricsMod = KryptonModuleManifestParser.parseJsonObject(
+            """{"id":"lrc","name":"Lyrics","resources":["lyrics",{"name":"subtitles"}],"url":"https://example.com"}""",
+        )!!
+        val lyricsResources = KryptonModuleManifestParser.parseResources(lyricsMod)
+        assertEquals(listOf("lyrics", "subtitles"), lyricsResources)
+        assertEquals(KryptonModuleCategory.SUBTITLES, KryptonModuleManifestParser.inferCategory(lyricsMod, lyricsResources))
+
+        val sourceMod = KryptonModuleManifestParser.parseJsonObject(
+            """{"id":"src","name":"Stream","resources":["search","stream"],"url":"https://example.com"}""",
+        )!!
+        assertEquals(
+            KryptonModuleCategory.SOURCES,
+            KryptonModuleManifestParser.inferCategory(sourceMod, KryptonModuleManifestParser.parseResources(sourceMod)),
+        )
+
+        val lookMod = KryptonModuleManifestParser.parseJsonObject(
+            """{"id":"look","name":"Glass","glass":{"blur":12}}""",
+        )!!
+        assertEquals(
+            KryptonModuleCategory.LOOKS,
+            KryptonModuleManifestParser.inferCategory(lookMod, emptyList()),
+        )
+    }
 }

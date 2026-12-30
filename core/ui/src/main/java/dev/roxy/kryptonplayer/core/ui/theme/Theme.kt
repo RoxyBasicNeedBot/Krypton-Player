@@ -418,7 +418,51 @@ fun KryptonPlayerTheme(
         animateColorScheme(appliedColorScheme)
     }
 
-    val activeTypography = if (useSystemFont) SystemTypography else Typography
+    val baseTypography = if (useSystemFont) SystemTypography else Typography
+    val customFontPath = activeLook?.fontPath
+    val customFontFamily by androidx.compose.runtime.produceState<androidx.compose.ui.text.font.FontFamily?>(
+        initialValue = null,
+        customFontPath,
+        activeLook?.moduleId,
+    ) {
+        value = if (customFontPath.isNullOrBlank()) {
+            null
+        } else {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val file = java.io.File(customFontPath)
+                val canonical = runCatching { file.canonicalPath }.getOrNull() ?: return@withContext null
+                val modulesDirCanonical = runCatching {
+                    java.io.File(context.filesDir, "krypton_modules").canonicalPath
+                }.getOrNull() ?: return@withContext null
+                if (!canonical.startsWith(modulesDirCanonical + java.io.File.separator) || !file.isFile) {
+                    return@withContext null
+                }
+                runCatching {
+                    androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.createFromFile(file))
+                }.getOrNull()
+            }
+        }
+    }
+    val activeTypography = remember(baseTypography, customFontFamily) {
+        val customFamily = customFontFamily ?: return@remember baseTypography
+        baseTypography.copy(
+            displayLarge = baseTypography.displayLarge.copy(fontFamily = customFamily),
+            displayMedium = baseTypography.displayMedium.copy(fontFamily = customFamily),
+            displaySmall = baseTypography.displaySmall.copy(fontFamily = customFamily),
+            headlineLarge = baseTypography.headlineLarge.copy(fontFamily = customFamily),
+            headlineMedium = baseTypography.headlineMedium.copy(fontFamily = customFamily),
+            headlineSmall = baseTypography.headlineSmall.copy(fontFamily = customFamily),
+            titleLarge = baseTypography.titleLarge.copy(fontFamily = customFamily),
+            titleMedium = baseTypography.titleMedium.copy(fontFamily = customFamily),
+            titleSmall = baseTypography.titleSmall.copy(fontFamily = customFamily),
+            bodyLarge = baseTypography.bodyLarge.copy(fontFamily = customFamily),
+            bodyMedium = baseTypography.bodyMedium.copy(fontFamily = customFamily),
+            bodySmall = baseTypography.bodySmall.copy(fontFamily = customFamily),
+            labelLarge = baseTypography.labelLarge.copy(fontFamily = customFamily),
+            labelMedium = baseTypography.labelMedium.copy(fontFamily = customFamily),
+            labelSmall = baseTypography.labelSmall.copy(fontFamily = customFamily),
+        )
+    }
 
     MaterialExpressiveTheme(
         colorScheme = finalColorScheme,

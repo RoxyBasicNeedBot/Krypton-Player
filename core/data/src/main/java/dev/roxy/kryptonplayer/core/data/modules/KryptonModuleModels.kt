@@ -104,6 +104,7 @@ data class KryptonModuleEntry(
     val shaderValidationErrors: Map<String, String> = emptyMap(),
     val fontPath: String? = null,
     val endpoints: List<String> = emptyList(),
+    val resources: List<String> = emptyList(),
     val isBuiltIn: Boolean = false,
     val settings: List<KryptonModuleSetting> = emptyList(),
     val settingValues: Map<String, String> = emptyMap(),
@@ -209,6 +210,11 @@ sealed interface KryptonModuleCheckResult {
 sealed interface KryptonModuleImportResult {
     data class Success(val entry: KryptonModuleEntry, val warnings: List<String> = emptyList()) : KryptonModuleImportResult
     data class Failure(val reason: String) : KryptonModuleImportResult
+}
+
+sealed interface KryptonEndpointProbeResult {
+    data class Ok(val code: Int, val latencyMs: Long) : KryptonEndpointProbeResult
+    data class Failed(val reason: String) : KryptonEndpointProbeResult
 }
 
 private val moduleHexRegex = Regex("""^[0-9a-fA-F]+$""")

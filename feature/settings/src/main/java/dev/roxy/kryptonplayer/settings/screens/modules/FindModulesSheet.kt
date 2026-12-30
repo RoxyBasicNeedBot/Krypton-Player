@@ -4,7 +4,12 @@
 //   - ui/screens/settings/modules/ScriptWarningSheet.kt (ModuleGoBackButton)
 package dev.roxy.kryptonplayer.settings.screens.modules
 
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
+import android.os.Build
+import android.os.Environment
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -76,7 +81,43 @@ import dev.roxy.kryptonplayer.feature.settings.R as SettingsR
 import java.io.File
 import kotlinx.coroutines.launch
 
-private val ZipPickerMimeTypes = arrayOf("application/zip", "application/octet-stream", "*/*")
+// Strict archive + JSON MIME list so Android pickers show .zip / manifest.json files instead of videos.
+private val ArchivePickerMimeTypes = arrayOf(
+    "application/zip",
+    "application/x-zip-compressed",
+    "application/x-zip",
+    "application/java-archive",
+    "application/json",
+    "text/json",
+)
+private val AllFilesPickerMimeTypes = arrayOf("*/*")
+
+private class ModuleDocumentContract : ActivityResultContracts.OpenDocument() {
+    override fun createIntent(context: Context, input: Array<String>): Intent {
+        val isAllFiles = input.size == 1 && input[0] == "*/*"
+        return super.createIntent(context, input).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            if (isAllFiles) {
+                removeExtra(Intent.EXTRA_MIME_TYPES)
+            } else {
+                putExtra(Intent.EXTRA_MIME_TYPES, input)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                // Hint the system picker to open Downloads directly instead of Recent Videos.
+                val downloadsUri = runCatching {
+                    DocumentsContract.buildDocumentUri(
+                        "com.android.externalstorage.documents",
+                        "primary:${Environment.DIRECTORY_DOWNLOADS}",
+                    )
+                }.getOrNull()
+                if (downloadsUri != null) {
+                    putExtra(DocumentsContract.EXTRA_INITIAL_URI, downloadsUri)
+                }
+            }
+        }
+    }
+}
 
 private enum class AddModuleStep {
     HOME,
@@ -179,7 +220,7 @@ internal fun FindModulesSheet(
     }
 
     val zipPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
+        contract = ModuleDocumentContract(),
     ) { uri ->
         if (uri != null) checkZip(uri)
     }
@@ -213,7 +254,11 @@ internal fun FindModulesSheet(
                     problem = problem,
                     onPickZip = {
                         problem = null
-                        zipPicker.launch(ZipPickerMimeTypes)
+                        zipPicker.launch(ArchivePickerMimeTypes)
+                    },
+                    onBrowseAllFiles = {
+                        problem = null
+                        zipPicker.launch(AllFilesPickerMimeTypes)
                     },
                     onAddByLink = {
                         problem = null
@@ -274,6 +319,7 @@ private fun AddModuleHomeStep(
     checking: Boolean,
     problem: String?,
     onPickZip: () -> Unit,
+    onBrowseAllFiles: () -> Unit,
     onAddByLink: () -> Unit,
     onGoBack: () -> Unit,
 ) {
@@ -298,7 +344,7 @@ private fun AddModuleHomeStep(
         ) {
             AddSourceTile(
                 iconRes = SettingsR.drawable.mochy10_folder,
-                label = "Add zip\nmodule",
+                label = "Add zip /\nmanifest",
                 enabled = !checking,
                 onClick = onPickZip,
                 modifier = Modifier.weight(1f),
@@ -312,6 +358,18 @@ private fun AddModuleHomeStep(
                 modifier = Modifier.weight(1f),
             )
         }
+
+        Text(
+            text = "Can't see a custom module file? Browse all files",
+            color = Color.White.copy(alpha = 0.62f),
+            fontFamily = JioHotstarFontFamily,
+            fontSize = 12.sp,
+            modifier = Modifier
+                .padding(top = 12.dp, start = 4.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(enabled = !checking, onClick = onBrowseAllFiles)
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+        )
 
         if (checking) {
             Row(
@@ -417,9 +475,9 @@ private fun AddModuleByLinkStep(
 
         Spacer(Modifier.height(20.dp))
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            NoteLine("• HTTPS links: GitHub repo (.git ok), release, .zip, or manifest.json")
-            NoteLine("• Supports .kryptonmodule.zip, .mochyymodule.zip & source repos")
-            NoteLine("• Zero code runs — only themes, shaders & declarative options")
+            NoteLine("• Supports GitHub, GitLab, Codeberg, releases, .zip & manifest.json")
+            NoteLine("• Also accepts direct HTTPS web module base links")
+            NoteLine("• Zero code runs — only themes, fonts, shaders & options")
         }
 
         Spacer(Modifier.height(24.dp))

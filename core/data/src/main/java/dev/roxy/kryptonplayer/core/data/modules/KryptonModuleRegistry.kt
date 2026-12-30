@@ -31,9 +31,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 
 /**
  * Manages Krypton Player's modular Look packs (`.kryptonmodule.zip`, `.mochyymodule.zip`,
@@ -48,6 +53,7 @@ class KryptonModuleRegistry @Inject constructor(
     private val registryFile: File by lazy { File(rootDir, "registry.json") }
     private val stagingRootDir: File by lazy { File(context.cacheDir, "krypton_module_staging").apply { mkdirs() } }
     private val lock = Any()
+    private val persistLock = Any()
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val gson: Gson by lazy { GsonBuilder().setPrettyPrinting().create() }
 
@@ -103,8 +109,18 @@ class KryptonModuleRegistry @Inject constructor(
         }
     }
 
+    private fun persistAndRefreshAsync() {
+        ioScope.launch {
+            synchronized(persistLock) {
+                val latest = synchronized(lock) { _entries.value }
+                persist(latest)
+                _activeLook.value = computeActiveLook(latest)
+            }
+        }
+    }
+
     fun setEnabled(id: String, enabled: Boolean) {
-        val snapshot = synchronized(lock) {
+        val changed = synchronized(lock) {
             val current = _entries.value
             val target = current.firstOrNull { it.id == id } ?: return
             if (target.enabled == enabled) return
@@ -117,16 +133,13 @@ class KryptonModuleRegistry @Inject constructor(
                 if (entry.id == id) entry.copy(enabled = enabled, priority = nextPriority) else entry
             }.sortedWith(compareByDescending<KryptonModuleEntry> { it.enabled }.thenByDescending { it.priority })
             _entries.value = updated
-            updated
+            true
         }
-        ioScope.launch {
-            persist(snapshot)
-            _activeLook.value = computeActiveLook(snapshot)
-        }
+        if (changed) persistAndRefreshAsync()
     }
 
     fun raisePriority(id: String) {
-        val snapshot = synchronized(lock) {
+        val changed = synchronized(lock) {
             val current = _entries.value
             if (current.none { it.id == id }) return
             val top = (current.maxOfOrNull { it.priority } ?: 0) + 1
@@ -134,16 +147,13 @@ class KryptonModuleRegistry @Inject constructor(
                 if (entry.id == id) entry.copy(priority = top, enabled = true) else entry
             }.sortedWith(compareByDescending<KryptonModuleEntry> { it.enabled }.thenByDescending { it.priority })
             _entries.value = updated
-            updated
+            true
         }
-        ioScope.launch {
-            persist(snapshot)
-            _activeLook.value = computeActiveLook(snapshot)
-        }
+        if (changed) persistAndRefreshAsync()
     }
 
     fun setSettingValue(moduleId: String, key: String, value: String) {
-        val snapshot = synchronized(lock) {
+        val changed = synchronized(lock) {
             val current = _entries.value
             val target = current.firstOrNull { it.id == moduleId } ?: return
             if (target.settingValues[key] == value) return
@@ -155,16 +165,13 @@ class KryptonModuleRegistry @Inject constructor(
                 }
             }
             _entries.value = updated
-            updated
+            true
         }
-        ioScope.launch {
-            persist(snapshot)
-            _activeLook.value = computeActiveLook(snapshot)
-        }
+        if (changed) persistAndRefreshAsync()
     }
 
     fun resetSettings(moduleId: String) {
-        val snapshot = synchronized(lock) {
+        val changed = synchronized(lock) {
             val current = _entries.value
             val target = current.firstOrNull { it.id == moduleId } ?: return
             if (target.settingValues.isEmpty()) return
@@ -172,16 +179,13 @@ class KryptonModuleRegistry @Inject constructor(
                 if (entry.id == moduleId) entry.copy(settingValues = emptyMap()) else entry
             }
             _entries.value = updated
-            updated
+            true
         }
-        ioScope.launch {
-            persist(snapshot)
-            _activeLook.value = computeActiveLook(snapshot)
-        }
+        if (changed) persistAndRefreshAsync()
     }
 
     fun selectBackdropShader(moduleId: String, shaderPath: String) {
-        val snapshot = synchronized(lock) {
+        val changed = synchronized(lock) {
             val current = _entries.value
             val target = current.firstOrNull { it.id == moduleId } ?: return
             if (shaderPath !in target.backdropShaderFiles || target.backdropShaderFile == shaderPath) return
@@ -189,16 +193,13 @@ class KryptonModuleRegistry @Inject constructor(
                 if (entry.id == moduleId) entry.copy(backdropShaderFile = shaderPath) else entry
             }
             _entries.value = updated
-            updated
+            true
         }
-        ioScope.launch {
-            persist(snapshot)
-            _activeLook.value = computeActiveLook(snapshot)
-        }
+        if (changed) persistAndRefreshAsync()
     }
 
     fun updateOrder(category: KryptonModuleCategory, orderedIds: List<String>) {
-        val snapshot = synchronized(lock) {
+        val changed = synchronized(lock) {
             val current = _entries.value
             val rankMap = orderedIds.withIndex().associate { (index, id) -> id to (orderedIds.size - index) }
             if (current.none { it.category == category && it.id in rankMap }) return
@@ -210,31 +211,32 @@ class KryptonModuleRegistry @Inject constructor(
                 }
             }.sortedWith(compareByDescending<KryptonModuleEntry> { it.enabled }.thenByDescending { it.priority })
             _entries.value = updated
-            updated
+            true
         }
-        ioScope.launch {
-            persist(snapshot)
-            _activeLook.value = computeActiveLook(snapshot)
-        }
+        if (changed) persistAndRefreshAsync()
     }
 
     fun remove(id: String): Boolean {
-        val snapshot = synchronized(lock) {
+        val removed = synchronized(lock) {
             val current = _entries.value
             if (current.none { it.id == id }) return false
-            val updated = current.filterNot { it.id == id }
-            _entries.value = updated
-            updated
+            _entries.value = current.filterNot { it.id == id }
+            true
         }
-        ioScope.launch {
-            val dir = ModuleZipGuard.resolveSafeChild(rootDir, ModuleZipGuard.sanitizeId(id))
-            if (dir != null && dir.exists()) {
-                runCatching { dir.deleteRecursively() }
+        if (removed) {
+            ioScope.launch {
+                synchronized(persistLock) {
+                    val dir = ModuleZipGuard.resolveSafeChild(rootDir, ModuleZipGuard.sanitizeId(id))
+                    if (dir != null && dir.exists()) {
+                        runCatching { dir.deleteRecursively() }
+                    }
+                    val latest = synchronized(lock) { _entries.value }
+                    persist(latest)
+                    _activeLook.value = computeActiveLook(latest)
+                }
             }
-            persist(snapshot)
-            _activeLook.value = computeActiveLook(snapshot)
         }
-        return true
+        return removed
     }
 
     fun readShaderSource(entry: KryptonModuleEntry, filePath: String): String? {
@@ -246,28 +248,131 @@ class KryptonModuleRegistry @Inject constructor(
         return if (ShaderSecurityGuard.validate(text) == null) text else null
     }
 
-    /** Stage and inspect a selected local `.zip` pack without installing yet. */
+    /** Stage and inspect a selected local `.zip` pack or standalone `manifest.json` without installing yet. */
     suspend fun checkFromUri(uri: Uri): KryptonModuleCheckResult = withContext(Dispatchers.IO) {
         val displayName = resolveDisplayName(uri) ?: "module.zip"
-        val tempZip = File.createTempFile("krypton_pick_", ".zip", stagingRootDir)
+        val tempFile = File.createTempFile("krypton_pick_", ".bin", stagingRootDir)
+        var stageWrapper: File? = null
         try {
             val stream = context.contentResolver.openInputStream(uri)
                 ?: return@withContext KryptonModuleCheckResult.Failure("Unable to open selected file")
-            stream.use { input -> copyLimited(input, tempZip, ModuleZipGuard.MAX_TOTAL_BYTES) }
-                ?: return@withContext KryptonModuleCheckResult.Failure("Module pack exceeds 24 MB limit")
+            stream.use { input -> copyLimited(input, tempFile, ModuleZipGuard.MAX_TOTAL_BYTES) }
+                ?: return@withContext KryptonModuleCheckResult.Failure("Module file exceeds 24 MB limit")
+            if (isMochyPackFile(tempFile)) {
+                return@withContext KryptonModuleCheckResult.Failure(
+                    "Binary .mochypck packs contain compiled code and aren't supported in Krypton's zero-code sandbox. Import a .zip module or manifest.json instead.",
+                )
+            }
+            if (!isZipFile(tempFile)) {
+                val maybeJson = if (tempFile.length() <= ModuleUrlGuard.MAX_MANIFEST_BYTES) {
+                    runCatching { tempFile.readText(Charsets.UTF_8).trimStart('\uFEFF', ' ', '\t', '\r', '\n') }.getOrNull()
+                } else {
+                    null
+                }
+                if (maybeJson != null && maybeJson.startsWith("{")) {
+                    val json = KryptonModuleManifestParser.parseJsonObject(maybeJson)
+                        ?: return@withContext KryptonModuleCheckResult.Failure("Selected JSON file isn't valid JSON")
+                    val validationError = validateManifestObject(json)
+                    if (validationError != null) {
+                        return@withContext KryptonModuleCheckResult.Failure(validationError)
+                    }
+                    val stageId = UUID.randomUUID().toString()
+                    stageWrapper = File(stagingRootDir, stageId).apply { mkdirs() }
+                    val contentRoot = File(stageWrapper, "content").apply { mkdirs() }
+                    File(contentRoot, "manifest.json").writeText(maybeJson, Charsets.UTF_8)
+                    return@withContext registerStaged(
+                        stageId = stageId,
+                        stageWrapper = stageWrapper,
+                        contentRoot = contentRoot,
+                        manifestJson = json,
+                        origin = KryptonModuleOrigin.FILE,
+                        sourceUrl = null,
+                        sourceLabel = displayName,
+                        fallbackName = json.stringOrNull("name") ?: displayName.substringBeforeLast('.'),
+                        manifestSourceKind = "manifest_json",
+                    )
+                }
+                return@withContext KryptonModuleCheckResult.Failure(
+                    "That file isn't a valid .zip module pack or manifest.json",
+                )
+            }
             stageZipFile(
-                zipFile = tempZip,
+                zipFile = tempFile,
                 origin = KryptonModuleOrigin.FILE,
                 sourceUrl = null,
                 sourceLabel = displayName,
                 fallbackName = displayName,
             )
         } catch (e: Exception) {
+            runCatching { stageWrapper?.deleteRecursively() }
             KryptonModuleCheckResult.Failure(e.message ?: "Failed to read module pack")
         } finally {
-            runCatching { tempZip.delete() }
+            runCatching { tempFile.delete() }
         }
     }
+
+    private fun validateManifestObject(json: JsonObject): String? {
+        if (KryptonModuleManifestParser.isLikelyPwaManifest(json)) {
+            return "That file is a website manifest, not a Krypton/Mochy module"
+        }
+        if (json.stringOrNull("name").isNullOrBlank() && json.stringOrNull("id").isNullOrBlank()) {
+            return "manifest.json is missing both \"id\" and \"name\""
+        }
+        if (!json.stringOrNull("code").isNullOrBlank()) {
+            return "Compiled code modules (\"code\": APK) aren't supported in Krypton's zero-code sandbox."
+        }
+        return null
+    }
+
+    /** Probes an HTTPS module endpoint with coroutine-safe cancellation and HEAD->GET fallback. */
+    suspend fun probeEndpoint(rawUrl: String): KryptonEndpointProbeResult = withContext(Dispatchers.IO) {
+        val url = rawUrl.trim()
+        if (!ModuleUrlGuard.isSafeHttpsUrl(url, resolveDns = true)) {
+            return@withContext KryptonEndpointProbeResult.Failed("Unsafe or non-HTTPS endpoint")
+        }
+        val startMs = System.currentTimeMillis()
+        val headReq = Request.Builder()
+            .url(url)
+            .head()
+            .header("User-Agent", "KryptonPlayer-Modules/1.0")
+            .build()
+        val headResult = executeCancellable(headReq, startMs)
+        if (headResult is KryptonEndpointProbeResult.Ok && headResult.code == 405) {
+            val getReq = Request.Builder()
+                .url(url)
+                .get()
+                .header("User-Agent", "KryptonPlayer-Modules/1.0")
+                .build()
+            executeCancellable(getReq, startMs)
+        } else {
+            headResult
+        }
+    }
+
+    private suspend fun executeCancellable(request: Request, startMs: Long): KryptonEndpointProbeResult =
+        suspendCancellableCoroutine { cont ->
+            val call = httpClient.newCall(request)
+            cont.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: java.io.IOException) {
+                    if (cont.isActive) {
+                        cont.resume(KryptonEndpointProbeResult.Failed(e.message ?: "Connection failed"))
+                    }
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    response.use { resp ->
+                        val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+                        val result = if (resp.isSuccessful || resp.code in setOf(401, 403, 405)) {
+                            KryptonEndpointProbeResult.Ok(resp.code, elapsed)
+                        } else {
+                            KryptonEndpointProbeResult.Failed("HTTP ${resp.code} (${elapsed} ms)")
+                        }
+                        if (cont.isActive) cont.resume(result)
+                    }
+                }
+            })
+        }
 
     /** Direct import helper kept for callers that don't use the preview step. */
     suspend fun importFromUri(uri: Uri): KryptonModuleImportResult = when (val check = checkFromUri(uri)) {
@@ -325,6 +430,18 @@ class KryptonModuleRegistry @Inject constructor(
                 subPath = null,
                 sourceUrl = normalized,
             )
+            is ParsedModuleUrl.GitLabRepo -> resolveAndDownloadGitLab(
+                ownerPath = parsed.ownerPath,
+                repo = parsed.repo,
+                branch = parsed.branch,
+                sourceUrl = normalized,
+            )
+            is ParsedModuleUrl.CodebergRepo -> resolveAndDownloadCodeberg(
+                owner = parsed.owner,
+                repo = parsed.repo,
+                branch = parsed.branch,
+                sourceUrl = normalized,
+            )
         }
     }
 
@@ -343,7 +460,8 @@ class KryptonModuleRegistry @Inject constructor(
             val safeId = staged.preview.id
             val destDir = ModuleZipGuard.resolveSafeChild(rootDir, safeId)
                 ?: return@withContext KryptonModuleImportResult.Failure("Invalid module ID")
-            synchronized(lock) {
+            synchronized(persistLock) {
+                synchronized(lock) {
                 val previous = _entries.value.firstOrNull { it.id == safeId }
                 // Atomic swap via sibling temp & backup directories so a failed copy never wipes an existing module.
                 val tmpDir = File(rootDir, ".tmp_${safeId}_${System.nanoTime()}")
@@ -392,6 +510,7 @@ class KryptonModuleRegistry @Inject constructor(
                 _entries.value = updated
                 _activeLook.value = computeActiveLook(updated)
                 KryptonModuleImportResult.Success(parsed.entry, parsed.warnings)
+                }
             }
         } catch (e: Exception) {
             KryptonModuleImportResult.Failure(e.message ?: "Failed to install module")
@@ -434,6 +553,40 @@ class KryptonModuleRegistry @Inject constructor(
             "github.com/$owner/$repo ($resolvedBranch)"
         }
         return downloadAndStageZip(archiveUrl, sourceUrl, label, subPath = subPath)
+    }
+
+    private fun resolveAndDownloadGitLab(
+        ownerPath: String,
+        repo: String,
+        branch: String?,
+        sourceUrl: String,
+    ): KryptonModuleCheckResult {
+        val candidates = if (!branch.isNullOrBlank()) listOf(branch) else listOf("main", "master")
+        var lastResult: KryptonModuleCheckResult = KryptonModuleCheckResult.Failure("Couldn't download archive from gitlab.com/$ownerPath/$repo")
+        for (b in candidates) {
+            val url = "https://gitlab.com/$ownerPath/$repo/-/archive/$b/$repo-$b.zip"
+            val result = downloadAndStageZip(url, sourceUrl, "gitlab.com/$ownerPath/$repo ($b)", subPath = null)
+            if (result is KryptonModuleCheckResult.Ready) return result
+            lastResult = result
+        }
+        return lastResult
+    }
+
+    private fun resolveAndDownloadCodeberg(
+        owner: String,
+        repo: String,
+        branch: String?,
+        sourceUrl: String,
+    ): KryptonModuleCheckResult {
+        val candidates = if (!branch.isNullOrBlank()) listOf(branch) else listOf("main", "master")
+        var lastResult: KryptonModuleCheckResult = KryptonModuleCheckResult.Failure("Couldn't download archive from codeberg.org/$owner/$repo")
+        for (b in candidates) {
+            val url = "https://codeberg.org/$owner/$repo/archive/$b.zip"
+            val result = downloadAndStageZip(url, sourceUrl, "codeberg.org/$owner/$repo ($b)", subPath = null)
+            if (result is KryptonModuleCheckResult.Ready) return result
+            lastResult = result
+        }
+        return lastResult
     }
 
     private fun findGitHubReleaseAsset(owner: String, repo: String, tag: String?): Pair<String, String>? {
@@ -497,13 +650,11 @@ class KryptonModuleRegistry @Inject constructor(
         return try {
             val text = fetchTextLimited(manifestUrl, ModuleUrlGuard.MAX_MANIFEST_BYTES)
                 ?: return KryptonModuleCheckResult.Failure("Couldn't download manifest.json from that link")
-            val json = KryptonModuleManifestParser.parseJsonObject(text)
+            val json = KryptonModuleManifestParser.parseJsonObject(text.trimStart('\uFEFF'))
                 ?: return KryptonModuleCheckResult.Failure("manifest.json at that link isn't valid JSON")
-            if (KryptonModuleManifestParser.isLikelyPwaManifest(json)) {
-                return KryptonModuleCheckResult.Failure("That link points to a website manifest, not a Krypton/Mochy module")
-            }
-            if (json.stringOrNull("name").isNullOrBlank() && json.stringOrNull("id").isNullOrBlank()) {
-                return KryptonModuleCheckResult.Failure("manifest.json is missing both \"id\" and \"name\"")
+            val validationError = validateManifestObject(json)
+            if (validationError != null) {
+                return KryptonModuleCheckResult.Failure(validationError)
             }
 
             val stageId = UUID.randomUUID().toString()
@@ -558,15 +709,13 @@ class KryptonModuleRegistry @Inject constructor(
                 )
             }
             if (contentType.contains("json") || tempFile.length() <= ModuleUrlGuard.MAX_MANIFEST_BYTES) {
-                val maybeJson = runCatching { tempFile.readText(Charsets.UTF_8) }.getOrNull()
-                if (maybeJson != null && maybeJson.trimStart().startsWith("{")) {
+                val maybeJson = runCatching { tempFile.readText(Charsets.UTF_8).trimStart('\uFEFF', ' ', '\t', '\r', '\n') }.getOrNull()
+                if (maybeJson != null && maybeJson.startsWith("{")) {
                     val json = KryptonModuleManifestParser.parseJsonObject(maybeJson)
                     if (json != null) {
-                        if (KryptonModuleManifestParser.isLikelyPwaManifest(json)) {
-                            return KryptonModuleCheckResult.Failure("That link points to a website manifest, not a module")
-                        }
-                        if (json.stringOrNull("name").isNullOrBlank() && json.stringOrNull("id").isNullOrBlank()) {
-                            return KryptonModuleCheckResult.Failure("JSON response is missing both \"id\" and \"name\"")
+                        val validationError = validateManifestObject(json)
+                        if (validationError != null) {
+                            return KryptonModuleCheckResult.Failure(validationError)
                         }
                         val stageId = UUID.randomUUID().toString()
                         stageWrapper = File(stagingRootDir, stageId).apply { mkdirs() }
@@ -580,11 +729,20 @@ class KryptonModuleRegistry @Inject constructor(
                             origin = KryptonModuleOrigin.WEB,
                             sourceUrl = sourceUrl,
                             sourceLabel = hostOf(url),
-                            fallbackName = hostOf(url),
+                            fallbackName = json.stringOrNull("name") ?: hostOf(url),
                             manifestSourceKind = "manifest_json",
                         )
                     }
                 }
+            }
+            // Mochi-style web module base URL fallback: strip query/fragment before appending /manifest.json.
+            val cleanBase = url.substringBefore('#').substringBefore('?').trimEnd('/')
+            val isAlreadyManifestOrZip = cleanBase.endsWith("/manifest.json", ignoreCase = true) ||
+                cleanBase.endsWith("/module.json", ignoreCase = true) ||
+                cleanBase.endsWith(".zip", ignoreCase = true)
+            if (!isAlreadyManifestOrZip) {
+                val fallback = checkRemoteManifest("$cleanBase/manifest.json", sourceUrl, hostOf(url))
+                if (fallback is KryptonModuleCheckResult.Ready) return fallback
             }
             return KryptonModuleCheckResult.Failure(
                 "That link isn't a valid module .zip or manifest.json (got ${contentType.ifBlank { "unknown file" }})",
@@ -651,12 +809,19 @@ class KryptonModuleRegistry @Inject constructor(
         fallbackName: String,
         subPathFilter: String? = null,
     ): KryptonModuleCheckResult {
+        if (isMochyPackFile(zipFile)) {
+            return KryptonModuleCheckResult.Failure(
+                "Binary .mochypck packs contain compiled code and aren't supported in Krypton's zero-code sandbox.",
+            )
+        }
         if (!isZipFile(zipFile)) {
             return KryptonModuleCheckResult.Failure("That file isn't a valid .zip module pack")
         }
         val normalizedSubPath = subPathFilter?.trim('/')?.takeIf { it.isNotEmpty() }
-        // Pass 1: Locate shallowest manifest.json (scoped to subPathFilter when importing a /tree/<branch>/<subPath> link).
+        // Pass 1: Locate shallowest manifest.json (or module.json fallback; depth <= 3).
         val manifestCandidates = mutableListOf<String>()
+        val fallbackModuleCandidates = mutableListOf<String>()
+        var sawPackJson = false
         var scanCount = 0
         runCatching {
             ZipInputStream(zipFile.inputStream().buffered()).use { zip ->
@@ -672,18 +837,28 @@ class KryptonModuleRegistry @Inject constructor(
                     if (!ModuleZipGuard.isSafePath(clean)) {
                         return KryptonModuleCheckResult.Failure("Refused unsafe path in archive: $clean")
                     }
+                    if (clean.equals("pack.json", ignoreCase = true) || clean.endsWith("/pack.json", ignoreCase = true)) {
+                        sawPackJson = true
+                    }
+                    val depth = clean.count { it == '/' }
+                    if (normalizedSubPath == null && depth > 3) continue
+                    if (normalizedSubPath != null && depth > 6) continue
                     val isManifest = clean.equals("manifest.json", ignoreCase = true) ||
                         clean.endsWith("/manifest.json", ignoreCase = true)
-                    if (isManifest) {
+                    val isModuleJson = clean.equals("module.json", ignoreCase = true) ||
+                        clean.endsWith("/module.json", ignoreCase = true)
+                    if (isManifest || isModuleJson) {
+                        val targetList = if (isManifest) manifestCandidates else fallbackModuleCandidates
                         if (normalizedSubPath == null) {
-                            manifestCandidates += clean
+                            targetList += clean
                         } else {
-                            // GitHub codeload archives wrap files under `<repo>-<branch>/`.
+                            // Repo source archives wrap files under `<repo>-<branch>/`.
                             val withoutRoot = if (clean.contains('/')) clean.substringAfter('/') else clean
                             if (withoutRoot.equals("$normalizedSubPath/manifest.json", ignoreCase = true) ||
+                                withoutRoot.equals("$normalizedSubPath/module.json", ignoreCase = true) ||
                                 withoutRoot.startsWith("$normalizedSubPath/", ignoreCase = true)
                             ) {
-                                manifestCandidates += clean
+                                targetList += clean
                             }
                         }
                     }
@@ -694,13 +869,15 @@ class KryptonModuleRegistry @Inject constructor(
         }
 
         val manifestPath = manifestCandidates.minByOrNull { path -> path.count { it == '/' } }
+            ?: fallbackModuleCandidates.minByOrNull { path -> path.count { it == '/' } }
             ?: return KryptonModuleCheckResult.Failure(
-                if (normalizedSubPath != null) {
-                    "No manifest.json found inside $normalizedSubPath"
-                } else {
-                    "Module pack is missing manifest.json"
+                when {
+                    sawPackJson -> "Found pack.json (compiled pack source), not a declarative module manifest.json."
+                    normalizedSubPath != null -> "No manifest.json found inside $normalizedSubPath"
+                    else -> "Module pack is missing manifest.json"
                 },
             )
+        val manifestFileName = manifestPath.substringAfterLast('/')
         val contentPrefix = if (manifestPath.contains('/')) manifestPath.substringBeforeLast('/') + "/" else ""
 
         // Pass 2: Extract strictly entries under contentPrefix.
@@ -761,19 +938,24 @@ class KryptonModuleRegistry @Inject constructor(
                 }
             }
 
-            val manifestFile = File(contentRoot, "manifest.json")
+            val manifestFile = File(contentRoot, manifestFileName).takeIf { it.isFile }
+                ?: File(contentRoot, "manifest.json")
             if (!manifestFile.isFile) {
                 runCatching { stageWrapper.deleteRecursively() }
                 return KryptonModuleCheckResult.Failure("Module pack is missing manifest.json")
             }
-            val manifestJson = KryptonModuleManifestParser.parseJsonObject(manifestFile.readText(Charsets.UTF_8))
+            val manifestJson = KryptonModuleManifestParser.parseJsonObject(manifestFile.readText(Charsets.UTF_8).trimStart('\uFEFF'))
                 ?: run {
                     runCatching { stageWrapper.deleteRecursively() }
                     return KryptonModuleCheckResult.Failure("manifest.json is not valid JSON")
                 }
-            if (KryptonModuleManifestParser.isLikelyPwaManifest(manifestJson)) {
+            if (manifestFile.name != "manifest.json") {
+                manifestFile.copyTo(File(contentRoot, "manifest.json"), overwrite = true)
+            }
+            val validationError = validateManifestObject(manifestJson)
+            if (validationError != null) {
                 runCatching { stageWrapper.deleteRecursively() }
-                return KryptonModuleCheckResult.Failure("That archive contains a website manifest, not a module")
+                return KryptonModuleCheckResult.Failure(validationError)
             }
 
             return registerStaged(
@@ -878,7 +1060,8 @@ class KryptonModuleRegistry @Inject constructor(
         val version = manifest.stringOrNull("version") ?: "1.0.0"
         val description = manifest.stringOrNull("description") ?: "Imported module pack"
         val author = manifest.stringOrNull("author").orEmpty()
-        val category = KryptonModuleCategory.parse(manifest.stringOrNull("category"))
+        val resources = KryptonModuleManifestParser.parseResources(manifest)
+        val category = KryptonModuleManifestParser.inferCategory(manifest, resources)
         val flairs = buildList {
             manifest.arrayOrNull("flairs")?.forEach { el ->
                 el.takeIf { it.isJsonPrimitive }?.asString?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
@@ -905,7 +1088,11 @@ class KryptonModuleRegistry @Inject constructor(
         val colors = KryptonModuleColors(
             accentHex = firstNonBlank(
                 nativeColors?.stringOrNull("accent"),
+                nativeColors?.stringOrNull("primary"),
+                manifest.stringOrNull("accentColor"),
                 KryptonModuleManifestParser.resolveModuleVar(rawThemeColors["accent"], effectiveValues),
+                KryptonModuleManifestParser.resolveModuleVar(rawThemeColors["primary"], effectiveValues),
+                themeObj?.stringOrNull("accent"),
                 rawLook["accentColor"],
             ),
             backgroundHex = firstNonBlank(
@@ -914,12 +1101,16 @@ class KryptonModuleRegistry @Inject constructor(
             ),
             surfaceHex = firstNonBlank(
                 nativeColors?.stringOrNull("surface"),
+                nativeColors?.stringOrNull("card"),
                 KryptonModuleManifestParser.resolveModuleVar(rawThemeColors["surface"], effectiveValues),
+                KryptonModuleManifestParser.resolveModuleVar(rawThemeColors["card"], effectiveValues),
                 KryptonModuleManifestParser.resolveModuleVar(rawThemeSettings["card"], effectiveValues),
             ),
             inkHex = firstNonBlank(
                 nativeColors?.stringOrNull("ink"),
+                nativeColors?.stringOrNull("text"),
                 KryptonModuleManifestParser.resolveModuleVar(rawThemeColors["ink"], effectiveValues),
+                KryptonModuleManifestParser.resolveModuleVar(rawThemeColors["text"], effectiveValues),
             ),
             mutedHex = firstNonBlank(
                 nativeColors?.stringOrNull("muted"),
@@ -927,7 +1118,11 @@ class KryptonModuleRegistry @Inject constructor(
             ),
             lineHex = firstNonBlank(
                 nativeColors?.stringOrNull("line"),
+                nativeColors?.stringOrNull("divider"),
+                nativeColors?.stringOrNull("border"),
                 KryptonModuleManifestParser.resolveModuleVar(rawThemeColors["line"], effectiveValues),
+                KryptonModuleManifestParser.resolveModuleVar(rawThemeColors["divider"], effectiveValues),
+                KryptonModuleManifestParser.resolveModuleVar(rawThemeColors["border"], effectiveValues),
             ),
             pressHex = firstNonBlank(
                 nativeColors?.stringOrNull("press"),
@@ -1004,6 +1199,7 @@ class KryptonModuleRegistry @Inject constructor(
                 el.takeIf { it.isJsonPrimitive }?.asString?.takeIf { ModuleUrlGuard.isSafeHttpsUrl(it) }?.let(::add)
             }
             manifest.stringOrNull("apiUrl")?.takeIf { ModuleUrlGuard.isSafeHttpsUrl(it) }?.let(::add)
+            manifest.stringOrNull("url")?.takeIf { ModuleUrlGuard.isSafeHttpsUrl(it) }?.let(::add)
         }.distinct()
 
         val entry = KryptonModuleEntry(
@@ -1018,6 +1214,7 @@ class KryptonModuleRegistry @Inject constructor(
                     if (shaderFiles.isNotEmpty()) add("AGSL")
                     if (settings.isNotEmpty()) add("${settings.size} Options")
                     if (colors.accentHex != null) add("Theme")
+                    if (resources.isNotEmpty()) addAll(resources.take(2).map { it.replaceFirstChar(Char::titlecase) })
                     if (endpoints.isNotEmpty()) add("HTTPS")
                 }
             },
@@ -1036,6 +1233,7 @@ class KryptonModuleRegistry @Inject constructor(
             shaderValidationErrors = shaderErrors,
             fontPath = fontPath,
             endpoints = endpoints,
+            resources = resources,
             isBuiltIn = false,
             settings = settings,
             settingValues = keptSettingValues,
@@ -1069,6 +1267,21 @@ class KryptonModuleRegistry @Inject constructor(
 
     private fun hostOf(url: String): String =
         url.substringAfter("://").substringBefore('/').ifBlank { "web" }
+
+    private fun isMochyPackFile(file: File): Boolean {
+        if (!file.isFile || file.length() < 4L) return false
+        return runCatching {
+            file.inputStream().use { input ->
+                val header = ByteArray(4)
+                val read = input.read(header)
+                read == 4 &&
+                    header[0] == 'M'.code.toByte() &&
+                    header[1] == 'P'.code.toByte() &&
+                    header[2] == 'C'.code.toByte() &&
+                    header[3] == 'K'.code.toByte()
+            }
+        }.getOrDefault(false)
+    }
 
     private fun isZipFile(file: File): Boolean {
         if (!file.isFile || file.length() < 4L) return false
@@ -1201,6 +1414,7 @@ class KryptonModuleRegistry @Inject constructor(
                         backdropShaderFiles = rawEntry.backdropShaderFiles.orEmpty(),
                         shaderValidationErrors = rawEntry.shaderValidationErrors.orEmpty(),
                         endpoints = rawEntry.endpoints.orEmpty(),
+                        resources = rawEntry.resources.orEmpty(),
                         settings = normalizedSettings,
                         settingValues = rawEntry.settingValues.orEmpty(),
                         rawLook = rawEntry.rawLook.orEmpty(),

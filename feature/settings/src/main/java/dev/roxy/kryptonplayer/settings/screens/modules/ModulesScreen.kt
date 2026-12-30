@@ -86,6 +86,7 @@ import dev.roxy.kryptonplayer.core.ui.components.HapticCue
 import dev.roxy.kryptonplayer.core.ui.components.LocalMochyHaptics
 import dev.roxy.kryptonplayer.core.ui.components.MochiActionBottomSheet
 import dev.roxy.kryptonplayer.core.ui.components.MochiActionSheetHeader
+import dev.roxy.kryptonplayer.core.ui.components.MochyBetaBadge
 import dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily
 import dev.roxy.kryptonplayer.feature.settings.R as SettingsR
 import java.io.File
@@ -167,16 +168,26 @@ fun ModulesScreen(
         ) {
             HubBack(onClick = onNavigateUp)
 
-            Text(
-                text = "Module\nManager",
-                fontFamily = JioHotstarFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 44.sp,
-                lineHeight = 46.sp,
-                letterSpacing = (-0.03).em,
-                color = Color.White,
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.padding(top = 10.dp, bottom = 8.dp),
-            )
+            ) {
+                Text(
+                    text = "Module\nManager",
+                    fontFamily = JioHotstarFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 44.sp,
+                    lineHeight = 46.sp,
+                    letterSpacing = (-0.03).em,
+                    color = Color.White,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                MochyBetaBadge(
+                    label = "BETA",
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            }
 
             WideHubCard(
                 title = "Add modules",

@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.roxy.kryptonplayer.core.data.modules.KryptonActiveLook
+import dev.roxy.kryptonplayer.core.data.modules.KryptonEndpointProbeResult
 import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleCategory
 import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleCheckResult
 import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleEntry
@@ -75,6 +76,9 @@ class ModulesViewModel @Inject constructor(
 
     fun readShaderSource(entry: KryptonModuleEntry, filePath: String): String? =
         registry.readShaderSource(entry, filePath)
+
+    suspend fun probeEndpoint(url: String): KryptonEndpointProbeResult =
+        registry.probeEndpoint(url)
 
     suspend fun checkFromUriResult(uri: Uri): KryptonModuleCheckResult {
         if (!_isImporting.compareAndSet(expect = false, update = true)) {

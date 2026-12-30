@@ -12,6 +12,8 @@ sealed interface ParsedModuleUrl {
     data class GitHubReleaseTag(val owner: String, val repo: String, val tag: String) : ParsedModuleUrl
     data class GitHubTree(val owner: String, val repo: String, val branch: String, val subPath: String?) : ParsedModuleUrl
     data class GitHubRepo(val owner: String, val repo: String) : ParsedModuleUrl
+    data class GitLabRepo(val ownerPath: String, val repo: String, val branch: String? = null) : ParsedModuleUrl
+    data class CodebergRepo(val owner: String, val repo: String, val branch: String? = null) : ParsedModuleUrl
     data class DirectManifest(val url: String) : ParsedModuleUrl
     data class DirectZip(val url: String) : ParsedModuleUrl
 }
@@ -35,9 +37,13 @@ internal object KryptonModuleManifestParser {
             cleaned.startsWith("https://", ignoreCase = true) -> cleaned
             cleaned.startsWith("http://", ignoreCase = true) -> return null
             cleaned.contains("://") -> return null
-            cleaned.startsWith("www.github.com/", ignoreCase = true) ->
+            cleaned.startsWith("www.github.com/", ignoreCase = true) ||
+                cleaned.startsWith("www.gitlab.com/", ignoreCase = true) ||
+                cleaned.startsWith("www.codeberg.org/", ignoreCase = true) ->
                 "https://" + cleaned.replaceFirst(Regex("""^www\.""", RegexOption.IGNORE_CASE), "")
             cleaned.startsWith("github.com/", ignoreCase = true) ||
+                cleaned.startsWith("gitlab.com/", ignoreCase = true) ||
+                cleaned.startsWith("codeberg.org/", ignoreCase = true) ||
                 cleaned.startsWith("raw.githubusercontent.com/", ignoreCase = true) ||
                 cleaned.startsWith("codeload.github.com/", ignoreCase = true) ->
                 "https://$cleaned"
@@ -47,10 +53,10 @@ internal object KryptonModuleManifestParser {
         val uri = runCatching { URI(candidate) }.getOrNull() ?: return null
         if (!uri.scheme.equals("https", ignoreCase = true) || uri.host.isNullOrBlank()) return null
         // Canonicalize www.github.com -> github.com so GitHub parsers match cleanly.
-        return if (uri.host.equals("www.github.com", ignoreCase = true)) {
-            candidate.replaceFirst(Regex("""^https://www\.github\.com""", RegexOption.IGNORE_CASE), "https://github.com")
-        } else {
-            candidate
+        return when (uri.host?.lowercase()) {
+            "www.github.com", "www.gitlab.com", "www.codeberg.org" ->
+                candidate.replaceFirst(Regex("""^https://www\.""", RegexOption.IGNORE_CASE), "https://")
+            else -> candidate
         }
     }
 
@@ -110,8 +116,77 @@ internal object KryptonModuleManifestParser {
             }
         }
 
+        if (host == "gitlab.com" && segments.size >= 2) {
+            val dashIdx = segments.indexOf("-")
+            val repoSegments = (if (dashIdx >= 2) segments.subList(0, dashIdx) else segments).toMutableList()
+            if (repoSegments.size >= 2) {
+                val repo = repoSegments.removeAt(repoSegments.lastIndex).removeSuffix(".git").removeSuffix(".GIT")
+                if (repo.isBlank()) return null
+                val ownerPath = repoSegments.joinToString("/")
+                if (dashIdx >= 2 && segments.size > dashIdx + 1) {
+                    val action = segments[dashIdx + 1].lowercase()
+                    return when (action) {
+                        "raw" -> if (segments.size > dashIdx + 3 && pathNoTrailing.endsWith(".json", ignoreCase = true)) {
+                            ParsedModuleUrl.DirectManifest(normalizedHttpsUrl)
+                        } else {
+                            null
+                        }
+                        "blob" -> if (segments.size > dashIdx + 3 && pathNoTrailing.endsWith(".json", ignoreCase = true)) {
+                            val b = segments[dashIdx + 2]
+                            val fp = segments.drop(dashIdx + 3).joinToString("/")
+                            ParsedModuleUrl.DirectManifest("https://gitlab.com/$ownerPath/$repo/-/raw/$b/$fp")
+                        } else {
+                            null
+                        }
+                        "archive" -> if (pathNoTrailing.endsWith(".zip", ignoreCase = true)) {
+                            ParsedModuleUrl.DirectZip(normalizedHttpsUrl)
+                        } else {
+                            null
+                        }
+                        "tree" -> if (segments.size > dashIdx + 2) {
+                            ParsedModuleUrl.GitLabRepo(ownerPath, repo, segments.drop(dashIdx + 2).joinToString("/"))
+                        } else {
+                            ParsedModuleUrl.GitLabRepo(ownerPath, repo, null)
+                        }
+                        else -> ParsedModuleUrl.GitLabRepo(ownerPath, repo, null)
+                    }
+                }
+                return ParsedModuleUrl.GitLabRepo(ownerPath, repo, null)
+            }
+        }
+
+        if (host == "codeberg.org" && segments.size >= 2) {
+            val owner = segments[0]
+            val repo = segments[1].removeSuffix(".git").removeSuffix(".GIT")
+            if (owner.isBlank() || repo.isBlank()) return null
+            if (segments.size >= 3) {
+                val section = segments[2].lowercase()
+                if (section == "archive" || section == "releases") {
+                    return if (pathNoTrailing.endsWith(".zip", ignoreCase = true)) {
+                        ParsedModuleUrl.DirectZip(normalizedHttpsUrl)
+                    } else {
+                        null
+                    }
+                }
+                if (section == "raw" && pathNoTrailing.endsWith(".json", ignoreCase = true)) {
+                    return ParsedModuleUrl.DirectManifest(normalizedHttpsUrl)
+                }
+                if (section == "src" && segments.size >= 5 && segments[3].equals("branch", true)) {
+                    if (segments.size >= 6 && pathNoTrailing.endsWith(".json", ignoreCase = true)) {
+                        val b = segments[4]
+                        val fp = segments.drop(5).joinToString("/")
+                        return ParsedModuleUrl.DirectManifest("https://codeberg.org/$owner/$repo/raw/branch/$b/$fp")
+                    }
+                    return ParsedModuleUrl.CodebergRepo(owner, repo, segments[4])
+                }
+            }
+            return ParsedModuleUrl.CodebergRepo(owner, repo, null)
+        }
+
         if (pathNoTrailing.endsWith("/manifest.json", ignoreCase = true) ||
-            pathNoTrailing.equals("manifest.json", ignoreCase = true)
+            pathNoTrailing.equals("manifest.json", ignoreCase = true) ||
+            pathNoTrailing.endsWith("/module.json", ignoreCase = true) ||
+            pathNoTrailing.equals("module.json", ignoreCase = true)
         ) {
             return ParsedModuleUrl.DirectManifest(normalizedHttpsUrl)
         }
@@ -130,6 +205,34 @@ internal object KryptonModuleManifestParser {
         val hasPwaKey = pwaOnlyKeys.any { root.has(it) }
         val hasModuleKey = moduleManifestKeys.any { root.has(it) }
         return hasPwaKey && !hasModuleKey
+    }
+
+    fun parseResources(root: JsonObject): List<String> = buildList {
+        root.arrayOrNull("resources")?.forEach { el ->
+            when {
+                el.isJsonPrimitive -> el.asString.trim().lowercase().takeIf { it.isNotEmpty() }?.let(::add)
+                el.isJsonObject -> el.asJsonObject.stringOrNull("name")?.lowercase()?.let(::add)
+            }
+        }
+    }.distinct()
+
+    fun inferCategory(root: JsonObject, resources: List<String>): KryptonModuleCategory {
+        val explicit = root.stringOrNull("category")
+        if (!explicit.isNullOrBlank()) return KryptonModuleCategory.parse(explicit)
+        if (resources.any { it in setOf("lyrics", "lyric", "subtitle", "subtitles", "caption", "captions") } &&
+            resources.none { it in setOf("stream", "search") }
+        ) {
+            return KryptonModuleCategory.SUBTITLES
+        }
+        if (resources.isNotEmpty() || root.has("url") || root.has("endpoints") || root.has("apiUrl")) {
+            return KryptonModuleCategory.SOURCES
+        }
+        if (root.has("look") || root.has("theme") || root.has("colors") ||
+            root.has("glass") || root.has("bar") || root.has("player") || root.has("pages")
+        ) {
+            return KryptonModuleCategory.LOOKS
+        }
+        return KryptonModuleCategory.TOOLS
     }
 
     fun resolveModuleVar(raw: String?, values: Map<String, String>): String? {

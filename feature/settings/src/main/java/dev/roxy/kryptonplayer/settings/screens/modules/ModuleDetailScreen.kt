@@ -50,6 +50,8 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,6 +80,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import dev.roxy.kryptonplayer.core.data.modules.KryptonEndpointProbeResult
 import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleEntry
 import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleOrigin
 import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleSetting
@@ -98,8 +101,8 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.runtime.rememberUpdatedState
 
 private val BannerHeight = 260.dp
 private val PageCardColor = Color.White.copy(alpha = 0.10f)
@@ -261,6 +264,7 @@ fun ModuleDetailScreen(
                     entry = entry,
                     shaderCheck = shaderCheck,
                     coveredByName = coveredByName,
+                    onProbeEndpoint = { url -> viewModel.probeEndpoint(url) },
                     onRaise = { viewModel.raisePriority(entry.id) },
                 )
 
@@ -945,8 +949,17 @@ private fun InfoCard(
     entry: KryptonModuleEntry,
     shaderCheck: Map<String, String?>,
     coveredByName: String?,
+    onProbeEndpoint: suspend (String) -> KryptonEndpointProbeResult,
     onRaise: () -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
+    val endpoint = entry.endpoints.firstOrNull()
+    var probing by remember(entry.id, endpoint) { mutableStateOf(false) }
+    var probeStatus by remember(entry.id, endpoint) { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var probeJob by remember(entry.id, endpoint) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    androidx.compose.runtime.DisposableEffect(entry.id, endpoint) {
+        onDispose { probeJob?.cancel() }
+    }
     val addedLabel = remember(entry.addedAt) {
         if (entry.addedAt > 0L) {
             DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(entry.addedAt))
@@ -991,6 +1004,58 @@ private fun InfoCard(
         }
         if (entry.pageCount > 0) {
             InfoLine("Pages", "${entry.pageCount} declared (theme/options applied)")
+        }
+        if (entry.resources.isNotEmpty()) {
+            InfoLine("Resources", entry.resources.joinToString(", "))
+        }
+        if (!endpoint.isNullOrBlank()) {
+            InfoLine("Endpoint", endpoint.substringAfter("://").substringBefore('/'))
+            Spacer(Modifier.height(10.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .clickable(enabled = !probing) {
+                            probeJob?.cancel()
+                            probing = true
+                            probeStatus = null
+                            probeJob = scope.launch {
+                                try {
+                                    val res = onProbeEndpoint(endpoint)
+                                    probeStatus = when (res) {
+                                        is KryptonEndpointProbeResult.Ok -> true to "Reachable (HTTP ${res.code} · ${res.latencyMs} ms)"
+                                        is KryptonEndpointProbeResult.Failed -> false to res.reason
+                                    }
+                                } finally {
+                                    probing = false
+                                }
+                            }
+                        }
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                ) {
+                    Text(
+                        text = if (probing) "Testing…" else "Test connection",
+                        fontFamily = JioHotstarFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        color = Color.White,
+                    )
+                }
+                probeStatus?.let { (ok, label) ->
+                    Text(
+                        text = label,
+                        fontFamily = JioHotstarFontFamily,
+                        fontSize = 11.5.sp,
+                        color = if (ok) StatusOn else RemoveTint,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
 
         if (shaderCheck.isNotEmpty()) {
