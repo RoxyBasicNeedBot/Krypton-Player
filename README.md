@@ -507,7 +507,7 @@ License    : GNU Affero General Public License v3.0
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **31** | **17** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 31, 2026 • 04:22 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 31, 2026 • 09:01 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -518,11 +518,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`baae6be`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/baae6be1165b1662092507acc07dda52a289988b) | feat(explore): add Saved sub-nav tab and fix See All blur header & do... | `@RoxyBasicNeedBot` | Dec 31, 2026 |
+| [`f1e1a0e`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/f1e1a0e4ea639c2c4c5e9dfddcb79eaa3ba9642f) | revert(thumbnail): restore pre-4487d2c MpvFrameExtractor MMR handling | `@RoxyBasicNeedBot` | Dec 31, 2026 |
+| [`550bd97`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/550bd97a6feadb3f322785437bc80531f3100111) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 31, 2026 |
 | [`24c1918`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/24c1918a396ee4a2d9982fe4b0183c3db9af2855) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 30, 2026 |
 | [`07bbcb8`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/07bbcb8c4e69ace5a7374bdc0718f0d95fcf0ea3) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 30, 2026 |
-| [`53cfbff`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/53cfbff01c0108355f51161f14493da0812001e9) | feat(explore,hub): add persistent Explore mini nav bar and align Join... | `@RoxyBasicNeedBot` | Dec 30, 2026 |
-| [`f88034c`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/f88034c80fcad10d415e19f5ad529528f7568462) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 30, 2026 |
-| [`3972648`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/3972648f061ba27361d0f4d594bb4f00a53978ac) | fix(ui): add missing getValue import in Theme.kt for custom module fo... | `@RoxyBasicNeedBot` | Dec 30, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
@@ -536,7 +536,7 @@ License    : GNU Affero General Public License v3.0
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>195 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>197 commits</sub></td>
     <td align="center" width="120"><a href="https://github.com/Zwitter01"><img src="https://avatars.githubusercontent.com/u/190810210?v=4&s=96" width="56" height="56" alt="Zwitter01" /><br /><sub><b>@Zwitter01</b></sub></a><br /><sub>1 commits</sub></td>
   </tr>
 </table>
