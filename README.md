@@ -507,7 +507,7 @@ License    : GNU Affero General Public License v3.0
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **31** | **17** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 31, 2026 • 16:27 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 31, 2026 • 17:11 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -518,11 +518,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`a487ea7`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/a487ea7af90e34b731e34b274e201921dceacb61) | feat(modules): add Mochi-style Module Store, live GitHub Pages catalo... | `@RoxyBasicNeedBot` | Dec 31, 2026 |
+| [`e7594a1`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/e7594a1d2b6bdab3df35ef8aaac5097c5e3a4532) | fix(tdlib,player): prevent empty/truncated/non-media streams and prox... | `@RoxyBasicNeedBot` | Dec 31, 2026 |
+| [`c3ff135`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c3ff135f38e60101fc467b2f5de425056c1e206a) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 31, 2026 |
 | [`8f58b21`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8f58b21f49727fabd31669eb8ba7f27e16ed7eea) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 31, 2026 |
 | [`ac0b2b0`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/ac0b2b0f97cbf468432fcf41ee698b2cc3d29b5b) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 31, 2026 |
-| [`c8c7fb0`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c8c7fb0873b4a1496c3a8a31d1d35817188c039f) | feat(modules): add Nano Banana icon and banner art for built-in Subti... | `@RoxyBasicNeedBot` | Dec 31, 2026 |
-| [`2c86b99`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/2c86b99f89c42ce6ab08bd5df6c38a57a82a0fb5) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 31, 2026 |
-| [`26cdd1e`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/26cdd1e79e2baed45ee3baffb2ad270ed4727d8d) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 31, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
