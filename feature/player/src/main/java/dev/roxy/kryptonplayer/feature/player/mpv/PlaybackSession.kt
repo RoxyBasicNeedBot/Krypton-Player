@@ -798,6 +798,7 @@ object PlaybackSession : MPVLib.EventObserver, MpvShaderRuntime {
         runCatching { MPVLib.removeLogObserver(mpvLogObserver) }
         runCatching { MPVLib.removeObserver(this) }
         runCatching { MPVLib.destroy() }
+        MpvLiveSubtitleObserver.resetSessionState()
         initialized = false
         nativeCoreReady = false
         nativeCoreCreated = false

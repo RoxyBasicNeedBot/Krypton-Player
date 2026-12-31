@@ -496,6 +496,7 @@ fun MediaPlayerScreen(
     val isCurrentMediaLiked = localLikeOverride ?: repoLiked
 
     var overlayView by remember { mutableStateOf<OverlayView?>(null) }
+    val subtitleAnimConfig by viewModel.activeSubtitleAnimConfig.collectAsStateWithLifecycle()
     val subtitleOptionsState = dev.roxy.kryptonplayer.feature.player.state.rememberSubtitleOptionsState(
         player = player,
         onEvent = viewModel::onSubtitleOptionEvent,
@@ -517,6 +518,7 @@ fun MediaPlayerScreen(
                     videoZoomAndContentScaleState = videoZoomAndContentScaleState,
                     volumeAndBrightnessGestureState = volumeAndBrightnessGestureState,
                     subtitleOptionsState = subtitleOptionsState,
+                    subtitleAnimConfig = subtitleAnimConfig,
                 )
 
                 AnimatedVisibility(

@@ -15,9 +15,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import dev.roxy.kryptonplayer.core.common.extensions.isTelevisionDevice
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackController
+import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleRegistry
 import dev.roxy.kryptonplayer.core.ui.theme.KryptonPlayerTheme
 import dev.roxy.kryptonplayer.feature.player.model.ReelItem
 import kotlinx.serialization.json.Json
@@ -47,6 +50,9 @@ class ReelsActivity : ComponentActivity() {
     @Inject
     lateinit var telegramLikedRepository: dev.roxy.kryptonplayer.core.data.repository.TelegramLikedRepository
 
+    @Inject
+    lateinit var moduleRegistry: KryptonModuleRegistry
+
     companion object {
         var playlist: List<ReelItem> = emptyList()
         var playlistKey: String = ""
@@ -75,7 +81,8 @@ class ReelsActivity : ComponentActivity() {
         }
 
         setContent {
-            KryptonPlayerTheme(darkTheme = true) {
+            val activeLook by moduleRegistry.activeLook.collectAsStateWithLifecycle()
+            KryptonPlayerTheme(darkTheme = true, activeLook = activeLook) {
                 BoxWithConstraints(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center

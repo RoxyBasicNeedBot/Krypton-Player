@@ -296,7 +296,7 @@ class MPVView(
             if (preferences.preferredAudioLanguage.isNotBlank()) {
                 PlaybackSession.setOptionString("alang", preferences.preferredAudioLanguage)
             }
-            PlaybackSession.setOptionString("sub-visibility", "yes")
+            PlaybackSession.setOptionString("sub-visibility", MpvLiveSubtitleObserver.effectiveSubVisibility())
             if (preferences.preferredSubtitleLanguage.isNotBlank()) {
                 PlaybackSession.setOptionString("slang", preferences.preferredSubtitleLanguage)
             }
@@ -326,7 +326,7 @@ class MPVView(
 
         fun applySubtitlePreferences(preferences: PlayerPreferences) {
             if (!PlaybackSession.isInitialized) return
-            PlaybackSession.setPropertyString("sub-visibility", "yes")
+            PlaybackSession.setPropertyString("sub-visibility", MpvLiveSubtitleObserver.effectiveSubVisibility())
             PlaybackSession.setPropertyString("slang", preferences.preferredSubtitleLanguage.trim())
             PlaybackSession.setPropertyString(
                 "sub-ass-override",

@@ -371,7 +371,7 @@ internal object KryptonModuleManifestParser {
             when {
                 tabKey == "home" -> result.putIfAbsent("home", icon)
                 tabKey == "search" -> result.putIfAbsent("search", icon)
-                routeKey == "explore" -> result.putIfAbsent("explore", icon)
+                tabKey == "explore" || routeKey == "explore" -> result.putIfAbsent("explore", icon)
                 tabKey == "settings" || pageKey == "mochy" -> result.putIfAbsent("settings", icon)
             }
         }
@@ -501,10 +501,11 @@ internal object KryptonModuleManifestParser {
                 }
             }
 
-            // Colors (support `$accent|#2F8FFF` references).
-            val rawAccent = resolveModuleVar(mod.rawThemeColors["accent"], values)
+            // Colors (dynamic SELECT/TOGGLE overrides take priority over static manifest literals).
+            val rawAccent = resolveModuleVar(mergedLook["accentColor"], values)
                 ?: resolveModuleVar(values["accent"], values)
-                ?: resolveModuleVar(mergedLook["accentColor"], values)
+                ?: resolveModuleVar(mod.rawThemeColors["accent"], values)
+                ?: resolveModuleVar(mod.rawThemeColors["primary"], values)
                 ?: mod.colors.accentHex
             parseModuleHexArgb(rawAccent)?.let { accent = it }
 
@@ -512,6 +513,7 @@ internal object KryptonModuleManifestParser {
             parseModuleHexArgb(rawBg)?.let { bg = it }
 
             val rawSurface = resolveModuleVar(mod.rawThemeColors["surface"], values)
+                ?: resolveModuleVar(mod.rawThemeColors["card"], values)
                 ?: resolveModuleVar(mod.rawThemeSettings["card"], values)
                 ?: mod.colors.surfaceHex
             parseModuleHexArgb(rawSurface)?.let { surface = it }
@@ -547,7 +549,10 @@ internal object KryptonModuleManifestParser {
             val hasGlassSpec = mod.glassShaderFile != null ||
                 mod.glassTintHex != null ||
                 mod.glassBlurDp != null ||
-                (mod.glassBlurRangeMin != null && mod.glassBlurRangeMax != null)
+                (mod.glassBlurRangeMin != null && mod.glassBlurRangeMax != null) ||
+                parseBool(resolveModuleVar(mergedGlass["buttons"], values), null) == true ||
+                parseBool(resolveModuleVar(mergedGlass["popups"], values), null) == true ||
+                parseBool(resolveModuleVar(mergedGlass["tabs"], values), null) == true
             if (hasGlassSpec) {
                 glassEnabled = true
             }

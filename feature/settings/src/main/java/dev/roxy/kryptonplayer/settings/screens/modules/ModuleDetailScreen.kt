@@ -168,11 +168,13 @@ fun ModuleDetailScreen(
         }
     }
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val globalLook = dev.roxy.kryptonplayer.core.ui.modules.LocalKryptonActiveLook.current
+    val detailBg = globalLook.backgroundColorArgb?.let { Color(it) } ?: Color.Black
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(detailBg),
     ) {
         Box(
             modifier = Modifier
@@ -953,11 +955,11 @@ private fun InfoCard(
     onRaise: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val endpoint = entry.endpoints.firstOrNull()
-    var probing by remember(entry.id, endpoint) { mutableStateOf(false) }
-    var probeStatus by remember(entry.id, endpoint) { mutableStateOf<Pair<Boolean, String>?>(null) }
-    var probeJob by remember(entry.id, endpoint) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    androidx.compose.runtime.DisposableEffect(entry.id, endpoint) {
+    val endpoints = entry.endpoints
+    var probingUrl by remember(entry.id) { mutableStateOf<String?>(null) }
+    var probeResults by remember(entry.id) { mutableStateOf<Map<String, Pair<Boolean, String>>>(emptyMap()) }
+    var probeJob by remember(entry.id) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    androidx.compose.runtime.DisposableEffect(entry.id) {
         onDispose { probeJob?.cancel() }
     }
     val addedLabel = remember(entry.addedAt) {
@@ -1008,52 +1010,76 @@ private fun InfoCard(
         if (entry.resources.isNotEmpty()) {
             InfoLine("Resources", entry.resources.joinToString(", "))
         }
-        if (!endpoint.isNullOrBlank()) {
-            InfoLine("Endpoint", endpoint.substringAfter("://").substringBefore('/'))
-            Spacer(Modifier.height(10.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(
+        if (endpoints.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            endpoints.forEach { ep ->
+                val isProbing = probingUrl == ep
+                val status = probeResults[ep]
+                Column(
                     modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.14f))
-                        .clickable(enabled = !probing) {
-                            probeJob?.cancel()
-                            probing = true
-                            probeStatus = null
-                            probeJob = scope.launch {
-                                try {
-                                    val res = onProbeEndpoint(endpoint)
-                                    probeStatus = when (res) {
-                                        is KryptonEndpointProbeResult.Ok -> true to "Reachable (HTTP ${res.code} · ${res.latencyMs} ms)"
-                                        is KryptonEndpointProbeResult.Failed -> false to res.reason
-                                    }
-                                } finally {
-                                    probing = false
-                                }
-                            }
-                        }
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White.copy(alpha = 0.06f))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                 ) {
-                    Text(
-                        text = if (probing) "Testing…" else "Test connection",
-                        fontFamily = JioHotstarFontFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp,
-                        color = Color.White,
-                    )
-                }
-                probeStatus?.let { (ok, label) ->
-                    Text(
-                        text = label,
-                        fontFamily = JioHotstarFontFamily,
-                        fontSize = 11.5.sp,
-                        color = if (ok) StatusOn else RemoveTint,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = ep.substringAfter("://").substringBefore('/'),
+                            fontFamily = JioHotstarFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.5.sp,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.14f))
+                                .clickable(enabled = probingUrl == null) {
+                                    probeJob?.cancel()
+                                    probingUrl = ep
+                                    probeJob = scope.launch {
+                                        try {
+                                            val res = onProbeEndpoint(ep)
+                                            val mapped = when (res) {
+                                                is KryptonEndpointProbeResult.Ok -> true to "HTTP ${res.code} · ${res.latencyMs} ms"
+                                                is KryptonEndpointProbeResult.Failed -> false to res.reason
+                                            }
+                                            probeResults = probeResults + (ep to mapped)
+                                        } finally {
+                                            if (probingUrl == ep) probingUrl = null
+                                        }
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 5.dp),
+                        ) {
+                            Text(
+                                text = if (isProbing) "Testing…" else "Test",
+                                fontFamily = JioHotstarFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.5.sp,
+                                color = Color.White,
+                            )
+                        }
+                    }
+                    status?.let { (ok, label) ->
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = label,
+                            fontFamily = JioHotstarFontFamily,
+                            fontSize = 11.sp,
+                            color = if (ok) StatusOn else RemoveTint,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }

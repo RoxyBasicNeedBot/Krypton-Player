@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -88,6 +89,8 @@ import dev.roxy.kryptonplayer.core.ui.components.MochyBottomBlurScrim
 import dev.roxy.kryptonplayer.core.ui.components.MochyNavigationDock
 import dev.roxy.kryptonplayer.core.ui.components.WhatsNewUpdateOverlay
 import dev.roxy.kryptonplayer.core.ui.components.rememberMochyHaptics
+import dev.roxy.kryptonplayer.core.ui.liquidglass.layerBackdrop
+import dev.roxy.kryptonplayer.core.ui.liquidglass.rememberBackdrop
 import dev.roxy.kryptonplayer.core.ui.theme.KryptonPlayerTheme
 import dev.roxy.kryptonplayer.core.ui.theme.LocalPlaybackController
 import dev.roxy.kryptonplayer.crash.CrashBreadcrumbs
@@ -97,6 +100,8 @@ import dev.roxy.kryptonplayer.feature.videopicker.composables.MiniPlayerHostStat
 import dev.roxy.kryptonplayer.feature.videopicker.composables.shouldShowMiniPlayer
 import dev.roxy.kryptonplayer.feature.videopicker.navigation.MediaPickerRoute
 import dev.roxy.kryptonplayer.feature.videopicker.navigation.navigateToTelegramCloud
+import dev.roxy.kryptonplayer.settings.navigation.PendingModuleImport
+import dev.roxy.kryptonplayer.settings.navigation.navigateToModules
 import dev.roxy.kryptonplayer.navigation.MediaRootRoute
 import dev.roxy.kryptonplayer.navigation.SETTINGS_ROUTE
 import dev.roxy.kryptonplayer.navigation.mediaNavGraph
@@ -139,6 +144,7 @@ class MainActivity : ComponentActivity() {
 
     private val sharedUrlFlow = MutableStateFlow<String?>(null)
     private val pendingAssistantCommand = MutableStateFlow<AssistantCommand?>(null)
+    private val pendingModuleZipUri = MutableStateFlow<Uri?>(null)
 
     private fun extractUrl(text: String?): String? {
         if (text == null) return null
@@ -147,13 +153,44 @@ class MainActivity : ComponentActivity() {
         return matchResult?.value
     }
 
+    private fun isCandidateModuleZipIntent(intent: Intent, uri: Uri): Boolean {
+        if (!uri.scheme.equals("content", ignoreCase = true)) return false
+        val mime = (intent.type ?: runCatching { contentResolver.getType(uri) }.getOrNull()).orEmpty().lowercase()
+        if (mime.startsWith("video/") || mime.startsWith("audio/") || mime.startsWith("image/")) return false
+        if (mime in setOf(
+                "application/zip",
+                "application/x-zip-compressed",
+                "application/x-zip",
+                "multipart/x-zip",
+                "application/x-compressed",
+                "application/java-archive",
+            )
+        ) return true
+        val path = uri.lastPathSegment.orEmpty().lowercase()
+        return path.endsWith(".zip") || path.endsWith(".kryptonmodule") || path.endsWith(".json")
+    }
+
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
             val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
             val url = extractUrl(sharedText)
             if (url != null) {
                 sharedUrlFlow.value = url
+            }
+        } else if (intent.action == Intent.ACTION_SEND) {
+            val sharedUri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+            if (sharedUri != null && isCandidateModuleZipIntent(intent, sharedUri)) {
+                pendingModuleZipUri.value = sharedUri
+                return
+            }
+        } else if (intent.action == Intent.ACTION_VIEW) {
+            val viewUri = intent.data
+            if (viewUri != null && isCandidateModuleZipIntent(intent, viewUri)) {
+                pendingModuleZipUri.value = viewUri
+                return
             }
         }
         parseAssistantIntent(intent)?.let { command ->
@@ -182,7 +219,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         AudioLabEngine.init(applicationContext)
         mediaService.initialize(this@MainActivity)
-        handleIntent(intent)
+        if (savedInstanceState == null) {
+            handleIntent(intent)
+        }
 
         setContent {
             val appUiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -535,6 +574,14 @@ class MainActivity : ComponentActivity() {
                         }
 
                         // Shared URL handling disabled since yt-dlp downloader is removed
+                        val incomingModuleUri by pendingModuleZipUri.collectAsStateWithLifecycle()
+                        LaunchedEffect(incomingModuleUri, isOnboardingCompleted, mainNavController) {
+                            val uri = incomingModuleUri ?: return@LaunchedEffect
+                            if (!isOnboardingCompleted) return@LaunchedEffect
+                            pendingModuleZipUri.value = null
+                            PendingModuleImport.enqueue(uri)
+                            mainNavController.navigateToModules()
+                        }
 
                         val playerPrefs = (appUiState as? MainActivityUiState.Success)?.playerPreferences
 
@@ -563,8 +610,13 @@ class MainActivity : ComponentActivity() {
                                 )
                             },
                         ) {
+                            val rootBackdrop = rememberBackdrop(MaterialTheme.colorScheme.background)
                             Box(modifier = Modifier.fillMaxSize()) {
-                            SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+                            SharedTransitionLayout(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .layerBackdrop(rootBackdrop),
+                            ) {
                                 CompositionLocalProvider(LocalSharedTransitionScope provides this) {
                                     NavHost(
                                         navController = mainNavController,
@@ -618,6 +670,7 @@ class MainActivity : ComponentActivity() {
                                 isSettingsRoot -> isSettingsHubVisible
                                 currentRoute != null -> (
                                     !currentRoute.contains("Preferences", ignoreCase = true) &&
+                                        !currentRoute.contains("module", ignoreCase = true) &&
                                         !currentRoute.contains("Stats", ignoreCase = true) &&
                                         !currentRoute.contains("Backup", ignoreCase = true) &&
                                         !currentRoute.contains("Storage", ignoreCase = true) &&
@@ -700,7 +753,7 @@ class MainActivity : ComponentActivity() {
                                             navigateToMainTab(MainTargetTab.SEARCH)
                                             MediaPickerTabController.requestSearchFocus()
                                         },
-                                        backdrop = null,
+                                        backdrop = rootBackdrop,
                                         modifier = Modifier.align(Alignment.BottomCenter),
                                     )
                                 }

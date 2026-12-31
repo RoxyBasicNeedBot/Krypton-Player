@@ -418,7 +418,7 @@ class MpvPlaybackController @Inject constructor(
             PlaybackSession.setPropertyString("sid", "no")
         } else {
             val track = current.subtitleTracks.getOrNull(index) ?: return
-            PlaybackSession.setPropertyString("sub-visibility", "yes")
+            PlaybackSession.setPropertyString("sub-visibility", MpvLiveSubtitleObserver.effectiveSubVisibility())
             PlaybackSession.setPropertyString("sid", track.id.toString())
         }
         updateCurrentItemMetadata { it.copy(subtitleTrackIndex = index) }
@@ -710,7 +710,7 @@ class MpvPlaybackController @Inject constructor(
         }
         val mode = if (select) "select" else "auto"
         if (select) {
-            PlaybackSession.setPropertyString("sub-visibility", "yes")
+            PlaybackSession.setPropertyString("sub-visibility", MpvLiveSubtitleObserver.effectiveSubVisibility())
         }
         PlaybackSession.command("sub-add", localPath, mode, title)
     }
@@ -992,7 +992,7 @@ class MpvPlaybackController @Inject constructor(
         item.subtitleSpeed?.let { speed ->
             PlaybackSession.setPropertyDouble("sub-speed", speed.toDouble())
         }
-        PlaybackSession.setPropertyString("sub-visibility", "yes")
+        PlaybackSession.setPropertyString("sub-visibility", MpvLiveSubtitleObserver.effectiveSubVisibility())
         setLoudnessGainMb(_state.value.volumeBoostGainMb)
         if (_state.value.skipSilenceEnabled) {
             setSkipSilenceEnabled(true)

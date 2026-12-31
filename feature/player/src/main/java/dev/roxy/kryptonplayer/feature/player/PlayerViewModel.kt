@@ -36,6 +36,9 @@ import dev.roxy.kryptonplayer.core.data.network.models.SyncMember
 import dev.roxy.kryptonplayer.core.data.repository.WatchPartyRepository
 import dev.roxy.kryptonplayer.core.data.lyrics.LyricsRepository
 import dev.roxy.kryptonplayer.core.data.lyrics.LyricsUiState
+import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleRegistry
+import dev.roxy.kryptonplayer.feature.player.ui.SubtitleAnimationConfig
+import dev.roxy.kryptonplayer.feature.player.ui.resolveSubtitleAnimationConfig
 
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -63,8 +66,19 @@ class PlayerViewModel @Inject constructor(
     private val imdbSuggestApi: dev.roxy.kryptonplayer.core.data.network.subtitles.ImdbSuggestApi,
     private val lyricsRepository: dev.roxy.kryptonplayer.core.data.lyrics.LyricsRepository,
     private val introSkipRepository: dev.roxy.kryptonplayer.core.data.skip.IntroSkipRepository,
-    val telegramLikedRepository: dev.roxy.kryptonplayer.core.data.repository.TelegramLikedRepository
+    val telegramLikedRepository: dev.roxy.kryptonplayer.core.data.repository.TelegramLikedRepository,
+    private val moduleRegistry: KryptonModuleRegistry,
 ) : ViewModel() {
+
+    val activeSubtitleAnimConfig: StateFlow<SubtitleAnimationConfig?> =
+        moduleRegistry.activeSubtitleModule
+            .map { resolveSubtitleAnimationConfig(it) }
+            .distinctUntilChanged()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000L),
+                initialValue = resolveSubtitleAnimationConfig(moduleRegistry.activeSubtitleModule.value),
+            )
 
     val likedKeys = telegramLikedRepository.likedKeys
 

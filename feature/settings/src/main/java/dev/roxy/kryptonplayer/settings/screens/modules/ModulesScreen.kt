@@ -17,7 +17,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.InteractionSource
@@ -82,6 +81,7 @@ import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleCategory
 import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleEntry
 import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleOrigin
 import dev.roxy.kryptonplayer.core.ui.modules.LocalKryptonActiveLook
+import dev.roxy.kryptonplayer.settings.navigation.PendingModuleImport
 import dev.roxy.kryptonplayer.core.ui.components.HapticCue
 import dev.roxy.kryptonplayer.core.ui.components.LocalMochyHaptics
 import dev.roxy.kryptonplayer.core.ui.components.MochiActionBottomSheet
@@ -122,7 +122,19 @@ fun ModulesScreen(
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
 
     var showFindSheet by remember { mutableStateOf(false) }
+    var incomingImportUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var showGuideSheet by remember { mutableStateOf(false) }
+    val pendingSharedUri by PendingModuleImport.pendingUri.collectAsStateWithLifecycle()
+
+    LaunchedEffect(pendingSharedUri) {
+        if (pendingSharedUri != null) {
+            val consumed = PendingModuleImport.consume()
+            if (consumed != null) {
+                incomingImportUri = consumed
+                showFindSheet = true
+            }
+        }
+    }
 
     LaunchedEffect(statusMessage) {
         val message = statusMessage ?: return@LaunchedEffect
@@ -230,43 +242,6 @@ fun ModulesScreen(
                 },
             )
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp),
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                val addInteraction = remember { MutableInteractionSource() }
-                Row(
-                    modifier = Modifier
-                        .mochyPressBounce(addInteraction, pressedScale = 0.95f)
-                        .clip(CircleShape)
-                        .background(Color(0xFF232327))
-                        .clickable(
-                            interactionSource = addInteraction,
-                            indication = null,
-                            onClick = { showFindSheet = true },
-                        )
-                        .padding(horizontal = 18.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "+",
-                        fontFamily = JioHotstarFontFamily,
-                        fontSize = 16.sp,
-                        color = Color.White,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "Add modules",
-                        fontFamily = JioHotstarFontFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp,
-                        color = Color.White,
-                    )
-                }
-            }
-
             Text(
                 text = "Module guide",
                 fontFamily = JioHotstarFontFamily,
@@ -284,8 +259,14 @@ fun ModulesScreen(
     if (showFindSheet) {
         FindModulesSheet(
             viewModel = viewModel,
-            onDismiss = { showFindSheet = false },
+            initialUri = incomingImportUri,
+            onInitialUriConsumed = { incomingImportUri = null },
+            onDismiss = {
+                incomingImportUri = null
+                showFindSheet = false
+            },
             onAdded = { moduleId ->
+                incomingImportUri = null
                 showFindSheet = false
                 onModuleClick(moduleId)
             },
@@ -647,7 +628,11 @@ internal fun moduleArtModel(pathOrUrl: String?): Any? {
     val raw = pathOrUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
     return when {
         raw.startsWith("https://", ignoreCase = true) -> raw
-        else -> File(raw).takeIf { it.isFile }
+        else -> {
+            val file = File(raw)
+            val canonical = runCatching { file.canonicalPath }.getOrNull() ?: return null
+            if (canonical.contains("${File.separator}files${File.separator}krypton_modules${File.separator}") && file.isFile) file else null
+        }
     }
 }
 

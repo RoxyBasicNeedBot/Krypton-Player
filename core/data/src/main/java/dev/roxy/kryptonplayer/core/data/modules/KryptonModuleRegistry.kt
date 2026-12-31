@@ -36,9 +36,13 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.CookieJar
+import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import java.net.InetAddress
+import java.net.UnknownHostException
 
 /**
  * Manages Krypton Player's modular Look packs (`.kryptonmodule.zip`, `.mochyymodule.zip`,
@@ -72,19 +76,57 @@ class KryptonModuleRegistry @Inject constructor(
     private val stagedImports = LinkedHashMap<String, StagedImport>()
 
     private val httpClient: OkHttpClient by lazy {
+        val guardedDns = object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> {
+                val lower = hostname.lowercase().trim()
+                if (lower == "localhost" ||
+                    lower.endsWith(".localhost") ||
+                    lower.endsWith(".local") ||
+                    lower.endsWith(".lan") ||
+                    lower.endsWith(".internal") ||
+                    lower.endsWith(".home.arpa")
+                ) {
+                    throw UnknownHostException("Blocked private host: $hostname")
+                }
+                val addrs = Dns.SYSTEM.lookup(hostname)
+                if (addrs.isEmpty() || addrs.any(ModuleUrlGuard::isBlockedAddress)) {
+                    throw UnknownHostException("Blocked non-public address for: $hostname")
+                }
+                return addrs
+            }
+        }
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
-            .followRedirects(true)
+            .cookieJar(CookieJar.NO_COOKIES)
+            .dns(guardedDns)
+            .followRedirects(false)
             .followSslRedirects(false)
-            .addNetworkInterceptor { chain ->
-                val reqUrl = chain.request().url.toString()
-                if (!ModuleUrlGuard.isSafeHttpsUrl(reqUrl, resolveDns = true)) {
-                    throw java.io.IOException("Blocked unsafe redirect target")
-                }
-                chain.proceed(chain.request())
-            }
             .build()
+    }
+
+    /** Executes an HTTPS GET following at most 5 safe same-security redirects (no HTTPS->HTTP downgrade). */
+    private fun executeSafeGet(initialUrl: String, accept: String? = null): Response? {
+        var current = initialUrl
+        repeat(6) {
+            if (!ModuleUrlGuard.isSafeHttpsUrl(current, resolveDns = false)) return null
+            val builder = Request.Builder()
+                .url(current)
+                .header("User-Agent", "KryptonPlayer-Modules/1.0")
+            if (accept != null) builder.header("Accept", accept)
+            val resp = runCatching { httpClient.newCall(builder.build()).execute() }.getOrNull() ?: return null
+            if (resp.code in setOf(301, 302, 303, 307, 308)) {
+                val location = resp.header("Location")
+                resp.close()
+                if (location.isNullOrBlank()) return null
+                val next = runCatching { java.net.URI(current).resolve(location).toString() }.getOrNull() ?: return null
+                if (!next.startsWith("https://", ignoreCase = true)) return null
+                current = next
+            } else {
+                return resp
+            }
+        }
+        return null
     }
 
     private val _entries = MutableStateFlow<List<KryptonModuleEntry>>(emptyList())
@@ -92,6 +134,15 @@ class KryptonModuleRegistry @Inject constructor(
 
     private val _activeLook = MutableStateFlow(KryptonActiveLook())
     val activeLook: StateFlow<KryptonActiveLook> = _activeLook.asStateFlow()
+
+    private val _activeSubtitleModule = MutableStateFlow<KryptonModuleEntry?>(null)
+    val activeSubtitleModule: StateFlow<KryptonModuleEntry?> = _activeSubtitleModule.asStateFlow()
+
+    private val _activeSourceModules = MutableStateFlow<List<KryptonModuleEntry>>(emptyList())
+    val activeSourceModules: StateFlow<List<KryptonModuleEntry>> = _activeSourceModules.asStateFlow()
+
+    private val _activeToolModules = MutableStateFlow<List<KryptonModuleEntry>>(emptyList())
+    val activeToolModules: StateFlow<List<KryptonModuleEntry>> = _activeToolModules.asStateFlow()
 
     init {
         ioScope.launch {
@@ -101,12 +152,23 @@ class KryptonModuleRegistry @Inject constructor(
     }
 
     fun reloadFromDisk() {
-        synchronized(lock) {
-            val installed = readInstalledEntries()
-                .sortedWith(compareByDescending<KryptonModuleEntry> { it.enabled }.thenByDescending { it.priority })
-            _entries.value = installed
-            _activeLook.value = computeActiveLook(installed)
+        synchronized(persistLock) {
+            synchronized(lock) {
+                val (installed, builtInStates, needsPersist) = readRegistryState()
+                val merged = mergeWithBuiltIns(installed, builtInStates)
+                    .sortedWith(compareByDescending<KryptonModuleEntry> { it.enabled }.thenByDescending { it.priority })
+                if (needsPersist) persist(merged)
+                publishStateLocked(merged)
+            }
         }
+    }
+
+    private fun publishStateLocked(list: List<KryptonModuleEntry>) {
+        _entries.value = list
+        _activeLook.value = computeActiveLook(list)
+        _activeSubtitleModule.value = computeActiveSubtitleModule(list)
+        _activeSourceModules.value = list.filter { it.enabled && it.category == KryptonModuleCategory.SOURCES }
+        _activeToolModules.value = list.filter { it.enabled && it.category == KryptonModuleCategory.TOOLS }
     }
 
     private fun persistAndRefreshAsync() {
@@ -114,7 +176,7 @@ class KryptonModuleRegistry @Inject constructor(
             synchronized(persistLock) {
                 val latest = synchronized(lock) { _entries.value }
                 persist(latest)
-                _activeLook.value = computeActiveLook(latest)
+                synchronized(lock) { publishStateLocked(latest) }
             }
         }
     }
@@ -219,7 +281,8 @@ class KryptonModuleRegistry @Inject constructor(
     fun remove(id: String): Boolean {
         val removed = synchronized(lock) {
             val current = _entries.value
-            if (current.none { it.id == id }) return false
+            val target = current.firstOrNull { it.id == id } ?: return false
+            if (target.isBuiltIn) return false
             _entries.value = current.filterNot { it.id == id }
             true
         }
@@ -232,7 +295,7 @@ class KryptonModuleRegistry @Inject constructor(
                     }
                     val latest = synchronized(lock) { _entries.value }
                     persist(latest)
-                    _activeLook.value = computeActiveLook(latest)
+                    synchronized(lock) { publishStateLocked(latest) }
                 }
             }
         }
@@ -244,6 +307,7 @@ class KryptonModuleRegistry @Inject constructor(
         val rootCanonical = runCatching { rootDir.canonicalPath }.getOrNull() ?: return null
         val fileCanonical = runCatching { file.canonicalPath }.getOrNull() ?: return null
         if (!fileCanonical.startsWith(rootCanonical + File.separator) || !file.isFile) return null
+        if (file.length() > ShaderSecurityGuard.MAX_SHADER_BYTES) return null
         val text = runCatching { file.readText(Charsets.UTF_8) }.getOrNull() ?: return null
         return if (ShaderSecurityGuard.validate(text) == null) text else null
     }
@@ -363,7 +427,7 @@ class KryptonModuleRegistry @Inject constructor(
                 override fun onResponse(call: Call, response: Response) {
                     response.use { resp ->
                         val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
-                        val result = if (resp.isSuccessful || resp.code in setOf(401, 403, 405)) {
+                        val result = if (resp.isSuccessful || resp.code in setOf(301, 302, 303, 307, 308, 401, 403, 405)) {
                             KryptonEndpointProbeResult.Ok(resp.code, elapsed)
                         } else {
                             KryptonEndpointProbeResult.Failed("HTTP ${resp.code} (${elapsed} ms)")
@@ -458,6 +522,9 @@ class KryptonModuleRegistry @Inject constructor(
             ?: return@withContext KryptonModuleImportResult.Failure("Staged module expired — please check the link again")
         try {
             val safeId = staged.preview.id
+            if (ModuleZipGuard.isReservedId(safeId)) {
+                return@withContext KryptonModuleImportResult.Failure("That ID is reserved for Krypton Player")
+            }
             val destDir = ModuleZipGuard.resolveSafeChild(rootDir, safeId)
                 ?: return@withContext KryptonModuleImportResult.Failure("Invalid module ID")
             synchronized(persistLock) {
@@ -507,8 +574,7 @@ class KryptonModuleRegistry @Inject constructor(
                 val updated = (existing + parsed.entry)
                     .sortedWith(compareByDescending<KryptonModuleEntry> { it.enabled }.thenByDescending { it.priority })
                 persist(updated)
-                _entries.value = updated
-                _activeLook.value = computeActiveLook(updated)
+                publishStateLocked(updated)
                 KryptonModuleImportResult.Success(parsed.entry, parsed.warnings)
                 }
             }
@@ -662,6 +728,10 @@ class KryptonModuleRegistry @Inject constructor(
             val contentRoot = File(stageWrapper, "content").apply { mkdirs() }
             File(contentRoot, "manifest.json").writeText(text, Charsets.UTF_8)
 
+            // Fetch allowlisted relative assets declared by the remote manifest (icon, banner, font, glass shader, tab icons).
+            val baseDirUrl = manifestUrl.substringBeforeLast('/') + "/"
+            fetchRemoteManifestAssets(json, baseDirUrl, contentRoot)
+
             registerStaged(
                 stageId = stageId,
                 stageWrapper = stageWrapper,
@@ -683,12 +753,8 @@ class KryptonModuleRegistry @Inject constructor(
         val tempFile = File.createTempFile("krypton_dl_", ".bin", stagingRootDir)
         var stageWrapper: File? = null
         try {
-            val req = Request.Builder()
-                .url(url)
-                .header("User-Agent", "KryptonPlayer-Modules/1.0")
-                .build()
             val contentType: String
-            httpClient.newCall(req).execute().use { resp ->
+            executeSafeGet(url)?.use { resp ->
                 if (!resp.isSuccessful) {
                     return KryptonModuleCheckResult.Failure("Download failed (HTTP ${resp.code})")
                 }
@@ -698,7 +764,7 @@ class KryptonModuleRegistry @Inject constructor(
                     copyLimited(input, tempFile, ModuleZipGuard.MAX_TOTAL_BYTES) != null
                 }
                 if (!ok) return KryptonModuleCheckResult.Failure("Module pack exceeds 24 MB limit")
-            }
+            } ?: return KryptonModuleCheckResult.Failure("Download failed or blocked by security check")
             if (isZipFile(tempFile)) {
                 return stageZipFile(
                     zipFile = tempFile,
@@ -721,6 +787,8 @@ class KryptonModuleRegistry @Inject constructor(
                         stageWrapper = File(stagingRootDir, stageId).apply { mkdirs() }
                         val contentRoot = File(stageWrapper, "content").apply { mkdirs() }
                         File(contentRoot, "manifest.json").writeText(maybeJson, Charsets.UTF_8)
+                        val baseDirUrl = url.substringBeforeLast('/') + "/"
+                        fetchRemoteManifestAssets(json, baseDirUrl, contentRoot)
                         return registerStaged(
                             stageId = stageId,
                             stageWrapper = stageWrapper,
@@ -766,11 +834,7 @@ class KryptonModuleRegistry @Inject constructor(
         }
         val tempFile = File.createTempFile("krypton_mod_", ".zip", stagingRootDir)
         try {
-            val req = Request.Builder()
-                .url(zipUrl)
-                .header("User-Agent", "KryptonPlayer-Modules/1.0")
-                .build()
-            httpClient.newCall(req).execute().use { resp ->
+            executeSafeGet(zipUrl)?.use { resp ->
                 if (!resp.isSuccessful) {
                     return KryptonModuleCheckResult.Failure("Download failed (HTTP ${resp.code})")
                 }
@@ -779,7 +843,7 @@ class KryptonModuleRegistry @Inject constructor(
                     copyLimited(input, tempFile, ModuleZipGuard.MAX_TOTAL_BYTES) != null
                 }
                 if (!ok) return KryptonModuleCheckResult.Failure("Module pack exceeds 24 MB limit")
-            }
+            } ?: return KryptonModuleCheckResult.Failure("Download failed or blocked by security check")
             return stageZipFile(
                 zipFile = tempFile,
                 origin = KryptonModuleOrigin.WEB,
@@ -897,6 +961,7 @@ class KryptonModuleRegistry @Inject constructor(
                     if (contentPrefix.isNotEmpty() && !clean.startsWith(contentPrefix)) continue
                     val relPath = if (contentPrefix.isNotEmpty()) clean.removePrefix(contentPrefix) else clean
                     if (relPath.isEmpty()) continue
+                    if (ModuleZipGuard.shouldSkipBenignDocEntry(relPath)) continue
                     if (!ModuleZipGuard.isSafeEntryName(relPath)) {
                         runCatching { stageWrapper.deleteRecursively() }
                         return KryptonModuleCheckResult.Failure("Refused unsafe or executable file in module: $relPath")
@@ -1312,24 +1377,55 @@ class KryptonModuleRegistry @Inject constructor(
         return total
     }
 
-    private fun fetchTextIfOk(url: String, accept: String): String? = runCatching {
-        val req = Request.Builder()
-            .url(url)
-            .header("Accept", accept)
-            .header("User-Agent", "KryptonPlayer-Modules/1.0")
-            .build()
-        httpClient.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return null
-            resp.body?.string()
+    private fun fetchRemoteManifestAssets(
+        manifest: JsonObject,
+        baseDirUrl: String,
+        contentRoot: File,
+    ) {
+        val candidates = linkedSetOf<String>()
+        manifest.stringOrNull("icon")?.let { candidates.add(it) }
+        manifest.stringOrNull("banner")?.let { candidates.add(it) }
+        manifest.objOrNull("font")?.stringOrNull("regular")?.let { candidates.add(it) }
+        manifest.objOrNull("glass")?.stringOrNull("shader")?.let { candidates.add(it) }
+        manifest.objOrNull("bar")?.arrayOrNull("tabs")?.forEach { el ->
+            el.takeIf { it.isJsonObject }?.asJsonObject?.stringOrNull("icon")?.let { candidates.add(it) }
         }
-    }.getOrNull()
+        var totalDownloaded = 0L
+        for (rawRel in candidates.take(24)) {
+            val rel = rawRel.trim().replace('\\', '/').trimStart('/')
+            if (rel.startsWith("https://", ignoreCase = true) || rel.startsWith("http://", ignoreCase = true)) continue
+            if (!ModuleZipGuard.isSafeEntryName(rel)) continue
+            val dest = ModuleZipGuard.resolveSafeChild(contentRoot, rel) ?: continue
+            val assetUrl = runCatching { java.net.URI(baseDirUrl).resolve(rel).toString() }.getOrNull() ?: continue
+            if (!ModuleUrlGuard.isSafeHttpsUrl(assetUrl, resolveDns = false)) continue
+            val isShader = rel.endsWith(".agsl", ignoreCase = true) || rel.endsWith(".sksl", ignoreCase = true)
+            val cap = if (isShader) ShaderSecurityGuard.MAX_SHADER_BYTES.toLong() else ModuleUrlGuard.MAX_ASSET_BYTES
+            val remainingBudget = (ModuleZipGuard.MAX_TOTAL_BYTES - totalDownloaded).coerceAtLeast(0L)
+            if (remainingBudget == 0L) break
+            val effectiveCap = minOf(cap, remainingBudget)
+            runCatching {
+                executeSafeGet(assetUrl)?.use { resp ->
+                    if (!resp.isSuccessful) return@use
+                    val body = resp.body ?: return@use
+                    dest.parentFile?.mkdirs()
+                    val written = body.byteStream().use { input -> copyLimited(input, dest, effectiveCap) }
+                    if (written == null) {
+                        dest.delete()
+                    } else if (isShader && ShaderSecurityGuard.validate(dest.readText(Charsets.UTF_8)) != null) {
+                        dest.delete()
+                    } else {
+                        totalDownloaded += written
+                    }
+                }
+            }
+        }
+    }
 
-    private fun fetchTextLimited(url: String, maxBytes: Long): String? = runCatching {
-        val req = Request.Builder()
-            .url(url)
-            .header("User-Agent", "KryptonPlayer-Modules/1.0")
-            .build()
-        httpClient.newCall(req).execute().use { resp ->
+    private fun fetchTextIfOk(url: String, accept: String): String? =
+        fetchTextLimited(url, ModuleUrlGuard.MAX_MANIFEST_BYTES, accept = accept)
+
+    private fun fetchTextLimited(url: String, maxBytes: Long, accept: String? = null): String? = runCatching {
+        executeSafeGet(url, accept = accept)?.use { resp ->
             if (!resp.isSuccessful) return null
             val body = resp.body ?: return null
             val bytes = body.byteStream().use { input ->
@@ -1363,12 +1459,229 @@ class KryptonModuleRegistry @Inject constructor(
         return KryptonModuleManifestParser.resolveActiveLook(activeLooks, ::readShaderSource)
     }
 
-    private fun readInstalledEntries(): List<KryptonModuleEntry> {
-        if (!registryFile.isFile) return emptyList()
+    private fun computeActiveSubtitleModule(list: List<KryptonModuleEntry>): KryptonModuleEntry? =
+        list.filter { it.enabled && it.category == KryptonModuleCategory.SUBTITLES }
+            .maxByOrNull { it.priority }
+
+    private data class BuiltInOverride(
+        val enabled: Boolean = false,
+        val priority: Int = 0,
+        val settingValues: Map<String, String> = emptyMap(),
+    )
+
+    private fun defaultBuiltInModules(): List<KryptonModuleEntry> = listOf(
+        KryptonModuleEntry(
+            id = BUILTIN_SUBTITLE_ANIMATION_ID,
+            name = "Subtitle Animation",
+            version = "1.0.0",
+            description = "Karaoke & lyrics-style animated subtitles (Sweep, Word Pop, Stage Glow, Typewriter, Smooth Fade). Disabled by default — enable anytime for animated playback subtitles.",
+            author = "Krypton Player",
+            category = KryptonModuleCategory.SUBTITLES,
+            flairs = listOf("Karaoke", "Lyrics Sync", "Built-in"),
+            origin = KryptonModuleOrigin.BUILT_IN,
+            enabled = false,
+            priority = 0,
+            isBuiltIn = true,
+            colors = KryptonModuleColors(
+                accentHex = "#F5C518",
+                backgroundHex = "#07080A",
+                surfaceHex = "#12141C",
+                inkHex = "#FFFFFF",
+                mutedHex = "#9EA4B8",
+                pureBlack = true,
+            ),
+            resources = listOf("subtitles", "lyrics", "karaoke"),
+            settings = listOf(
+                KryptonModuleSetting(
+                    key = "animPreset",
+                    label = "Animation Style",
+                    description = "Choose how each subtitle line animates during playback.",
+                    group = "Karaoke Animation",
+                    kind = KryptonModuleSettingKind.SELECT,
+                    defaultValue = "karaoke_wipe",
+                    options = listOf(
+                        KryptonModuleSettingOption("karaoke_wipe", "Karaoke Sweep", "Smooth left-to-right color wipe synced with playback."),
+                        KryptonModuleSettingOption("word_pop", "Word Pop", "Active word softly pops up and illuminates."),
+                        KryptonModuleSettingOption("fade_line", "Smooth Fade", "Vertical lift and cross-fade between cues."),
+                        KryptonModuleSettingOption("neon_glow", "Stage Glow", "Karaoke sweep with warm outer luminance."),
+                        KryptonModuleSettingOption("typewriter", "Live Typewriter", "Reveals text sequentially over the cue duration."),
+                        KryptonModuleSettingOption("cinema_clean", "Classic Cinema", "Minimal clean motion with crisp shadow."),
+                    ),
+                ),
+                KryptonModuleSetting(
+                    key = "accent",
+                    label = "Active Word Highlight",
+                    description = "Color used for the currently spoken or sung highlight.",
+                    group = "Karaoke Animation",
+                    kind = KryptonModuleSettingKind.SELECT,
+                    defaultValue = "#F5C518",
+                    options = listOf(
+                        KryptonModuleSettingOption("#F5C518", "Cinema Gold"),
+                        KryptonModuleSettingOption("#38BDF8", "Electric Cyan"),
+                        KryptonModuleSettingOption("#FF4D6D", "Neon Rose"),
+                        KryptonModuleSettingOption("#30D158", "Stage Green"),
+                        KryptonModuleSettingOption("#A78BFA", "Aurora Violet"),
+                        KryptonModuleSettingOption("#FFFFFF", "Pure White"),
+                    ),
+                ),
+                KryptonModuleSetting(
+                    key = "sweepDirection",
+                    label = "Sweep Direction",
+                    group = "Karaoke Animation",
+                    kind = KryptonModuleSettingKind.SELECT,
+                    defaultValue = "left_to_right",
+                    whenCondition = "animPreset=karaoke_wipe",
+                    options = listOf(
+                        KryptonModuleSettingOption("left_to_right", "Left to Right"),
+                        KryptonModuleSettingOption("center_out", "Center Out"),
+                    ),
+                ),
+                KryptonModuleSetting(
+                    key = "wordBounce",
+                    label = "Active Word Bounce",
+                    group = "Karaoke Animation",
+                    kind = KryptonModuleSettingKind.TOGGLE,
+                    defaultValue = "true",
+                    whenCondition = "animPreset=word_pop",
+                ),
+                KryptonModuleSetting(
+                    key = "glowIntensity",
+                    label = "Stage Glow Intensity",
+                    group = "Karaoke Animation",
+                    kind = KryptonModuleSettingKind.SLIDER,
+                    defaultValue = "0.65",
+                    min = 0f,
+                    max = 1f,
+                    step = 0.05f,
+                    whenCondition = "animPreset=neon_glow",
+                ),
+                KryptonModuleSetting(
+                    key = "transitionSpeedMs",
+                    label = "Transition Speed (ms)",
+                    group = "Karaoke Animation",
+                    kind = KryptonModuleSettingKind.SLIDER,
+                    defaultValue = "220",
+                    min = 80f,
+                    max = 600f,
+                    step = 20f,
+                ),
+                KryptonModuleSetting(
+                    key = "fontFamily",
+                    label = "Subtitle Font Style",
+                    group = "Typography & Layout",
+                    kind = KryptonModuleSettingKind.SELECT,
+                    defaultValue = "sans_bold",
+                    options = listOf(
+                        KryptonModuleSettingOption("sans_bold", "Modern Bold Sans"),
+                        KryptonModuleSettingOption("display_clean", "Cinema Display"),
+                        KryptonModuleSettingOption("mono_lyrics", "Monospace Sync"),
+                        KryptonModuleSettingOption("serif_classic", "Editorial Serif"),
+                    ),
+                ),
+                KryptonModuleSetting(
+                    key = "fontScale",
+                    label = "Text Scale",
+                    group = "Typography & Layout",
+                    kind = KryptonModuleSettingKind.SLIDER,
+                    defaultValue = "1.05",
+                    min = 0.7f,
+                    max = 1.6f,
+                    step = 0.05f,
+                ),
+                KryptonModuleSetting(
+                    key = "textAlign",
+                    label = "Text Alignment",
+                    group = "Typography & Layout",
+                    kind = KryptonModuleSettingKind.SELECT,
+                    defaultValue = "center",
+                    options = listOf(
+                        KryptonModuleSettingOption("center", "Center (Karaoke)"),
+                        KryptonModuleSettingOption("left", "Left (Story)"),
+                    ),
+                ),
+                KryptonModuleSetting(
+                    key = "linePosition",
+                    label = "Screen Position",
+                    group = "Typography & Layout",
+                    kind = KryptonModuleSettingKind.SELECT,
+                    defaultValue = "bottom",
+                    options = listOf(
+                        KryptonModuleSettingOption("bottom", "Bottom"),
+                        KryptonModuleSettingOption("lower_third", "Lower Third"),
+                        KryptonModuleSettingOption("center_karaoke", "Center Stage"),
+                    ),
+                ),
+                KryptonModuleSetting(
+                    key = "pillBackground",
+                    label = "Frosted Lyric Pill",
+                    description = "Adds a dark translucent pill behind animated captions.",
+                    group = "Backdrop & Style",
+                    kind = KryptonModuleSettingKind.TOGGLE,
+                    defaultValue = "true",
+                ),
+                KryptonModuleSetting(
+                    key = "outlineWidth",
+                    label = "Outline Thickness",
+                    group = "Backdrop & Style",
+                    kind = KryptonModuleSettingKind.SLIDER,
+                    defaultValue = "2.0",
+                    min = 0f,
+                    max = 6f,
+                    step = 0.5f,
+                ),
+                KryptonModuleSetting(
+                    key = "shadowDepth",
+                    label = "Drop Shadow Depth",
+                    group = "Backdrop & Style",
+                    kind = KryptonModuleSettingKind.SLIDER,
+                    defaultValue = "0.6",
+                    min = 0f,
+                    max = 1f,
+                    step = 0.1f,
+                ),
+            ),
+        ),
+    )
+
+    private fun mergeWithBuiltIns(
+        installed: List<KryptonModuleEntry>,
+        overrides: Map<String, BuiltInOverride>,
+    ): List<KryptonModuleEntry> {
+        val builtIns = defaultBuiltInModules().map { def ->
+            val ov = overrides[def.id]
+            if (ov != null) {
+                def.copy(
+                    enabled = ov.enabled,
+                    priority = ov.priority,
+                    settingValues = ov.settingValues,
+                )
+            } else {
+                def
+            }
+        }
+        return builtIns + installed
+    }
+
+    private fun readRegistryState(): Triple<List<KryptonModuleEntry>, Map<String, BuiltInOverride>, Boolean> {
+        if (!registryFile.isFile) return Triple(emptyList(), emptyMap(), false)
         return runCatching {
             val root = KryptonModuleManifestParser.parseJsonObject(registryFile.readText(Charsets.UTF_8))
-                ?: return emptyList()
+                ?: return Triple(emptyList(), emptyMap(), false)
             val version = root.get("version")?.takeIf { it.isJsonPrimitive }?.asInt ?: 1
+            val builtInStates = buildMap {
+                root.objOrNull("builtInStates")?.entrySet()?.forEach { (id, el) ->
+                    val o = el.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
+                    val enabled = o.boolOrFalse("enabled")
+                    val priority = o.get("priority")?.takeIf { it.isJsonPrimitive }
+                        ?.let { runCatching { it.asInt }.getOrNull() } ?: 0
+                    val values = buildMap {
+                        o.objOrNull("settingValues")?.entrySet()?.forEach { (k, v) ->
+                            if (v.isJsonPrimitive) put(k, v.asString)
+                        }
+                    }
+                    put(id, BuiltInOverride(enabled = enabled, priority = priority, settingValues = values))
+                }
+            }
             val arr = root.arrayOrNull("installed") ?: JsonArray()
             val entries = buildList {
                 for (el in arr) {
@@ -1431,9 +1744,8 @@ class KryptonModuleRegistry @Inject constructor(
                     add(normalized)
                 }
             }
-            if (version < 2) persist(entries)
-            entries
-        }.getOrDefault(emptyList())
+            Triple(entries, builtInStates, version < 3)
+        }.getOrDefault(Triple(emptyList(), emptyMap(), false))
     }
 
     /** Upgrades v1 registry entries in-place by re-parsing their unpacked `manifest.json` on disk. */
@@ -1462,10 +1774,22 @@ class KryptonModuleRegistry @Inject constructor(
         ).entry.copy(addedAt = addedAt)
     }
 
-    private fun persist(installed: List<KryptonModuleEntry>) {
+    private fun persist(allEntries: List<KryptonModuleEntry>) {
+        val builtInObj = JsonObject()
+        allEntries.filter { it.isBuiltIn }.forEach { entry ->
+            builtInObj.add(
+                entry.id,
+                JsonObject().apply {
+                    addProperty("enabled", entry.enabled)
+                    addProperty("priority", entry.priority)
+                    add("settingValues", gson.toJsonTree(entry.settingValues))
+                },
+            )
+        }
         val root = JsonObject().apply {
-            addProperty("version", 2)
-            add("installed", gson.toJsonTree(installed.filterNot { it.isBuiltIn }))
+            addProperty("version", 3)
+            add("builtInStates", builtInObj)
+            add("installed", gson.toJsonTree(allEntries.filterNot { it.isBuiltIn }))
         }
         val tmpFile = File(rootDir, "registry.json.tmp")
         runCatching {
@@ -1475,5 +1799,9 @@ class KryptonModuleRegistry @Inject constructor(
                 tmpFile.delete()
             }
         }
+    }
+
+    companion object {
+        const val BUILTIN_SUBTITLE_ANIMATION_ID = "builtin_subtitle_animation"
     }
 }

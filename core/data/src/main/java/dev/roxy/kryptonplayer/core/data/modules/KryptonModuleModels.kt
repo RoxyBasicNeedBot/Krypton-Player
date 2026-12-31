@@ -232,21 +232,41 @@ fun parseModuleHexArgb(raw: String?): Long? {
 fun matchesModuleSettingCondition(condition: String?, values: Map<String, String>): Boolean {
     val raw = condition?.trim().orEmpty()
     if (raw.isEmpty()) return true
+    if (raw.contains("||")) {
+        val parts = raw.split("||").map { it.trim() }.filter { it.isNotEmpty() }
+        return if (parts.isEmpty()) true else parts.any { matchesModuleSettingCondition(it, values) }
+    }
+    if (raw.contains("&&")) {
+        val parts = raw.split("&&").map { it.trim() }.filter { it.isNotEmpty() }
+        return if (parts.isEmpty()) true else parts.all { matchesModuleSettingCondition(it, values) }
+    }
     return when {
         raw.contains("!=") -> {
             val k = raw.substringBefore("!=").trim()
-            val v = raw.substringAfter("!=").trim()
+            val v = raw.substringAfter("!=").trim().unquoteModuleLiteral()
             !values[k].orEmpty().equals(v, ignoreCase = true)
+        }
+        raw.contains("==") -> {
+            val k = raw.substringBefore("==").trim()
+            val v = raw.substringAfter("==").trim().unquoteModuleLiteral()
+            values[k].orEmpty().equals(v, ignoreCase = true)
         }
         raw.contains('=') -> {
             val k = raw.substringBefore('=').trim()
-            val v = raw.substringAfter('=').trim()
+            val v = raw.substringAfter('=').trim().unquoteModuleLiteral()
             values[k].orEmpty().equals(v, ignoreCase = true)
         }
         raw.startsWith('!') -> !isModuleTruthy(values[raw.substring(1).trim()])
         else -> isModuleTruthy(values[raw])
     }
 }
+
+private fun String.unquoteModuleLiteral(): String =
+    if (length >= 2 && ((first() == '"' && last() == '"') || (first() == '\'' && last() == '\''))) {
+        substring(1, length - 1)
+    } else {
+        this
+    }
 
 private fun isModuleTruthy(raw: String?): Boolean = when (raw?.trim()?.lowercase()) {
     "true", "1", "yes", "on" -> true

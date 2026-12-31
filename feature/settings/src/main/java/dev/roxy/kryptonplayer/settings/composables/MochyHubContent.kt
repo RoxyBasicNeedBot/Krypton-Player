@@ -1013,11 +1013,14 @@ fun MochyHubContent(
                             },
                         contentAlignment = Alignment.TopCenter,
                     ) {
+                        val hubLook = dev.roxy.kryptonplayer.core.ui.modules.LocalKryptonActiveLook.current
+                        val sheetBg = hubLook.backgroundColorArgb?.let { Color(it) } ?: MochyV10Tokens.Canvas
+                        val sheetCorner = hubLook.cardCornerDp?.let { (it + 6f).coerceIn(18f, 36f).dp } ?: HubSheetCornerDp
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(topStart = HubSheetCornerDp, topEnd = HubSheetCornerDp))
-                                .background(MochyV10Tokens.Canvas)
+                                .clip(RoundedCornerShape(topStart = sheetCorner, topEnd = sheetCorner))
+                                .background(sheetBg)
                                 .graphicsLayer {
                                     alpha = (1f - expand * 2.1f).coerceIn(0f, 1f)
                                     translationY = expand * 24.dp.toPx()

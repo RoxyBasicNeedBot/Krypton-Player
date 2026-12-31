@@ -825,10 +825,13 @@ internal fun MochySettingsSection(
                 modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
             )
         }
+        val look = dev.roxy.kryptonplayer.core.ui.modules.LocalKryptonActiveLook.current
+        val groupColor = look.surfaceColorArgb?.let { Color(it) } ?: MochySubColors.GroupCard
+        val groupShape = look.cardCornerDp?.let { RoundedCornerShape(it.dp) } ?: GroupedCardShape
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = GroupedCardShape,
-            colors = CardDefaults.cardColors(containerColor = MochySubColors.GroupCard),
+            shape = groupShape,
+            colors = CardDefaults.cardColors(containerColor = groupColor),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         ) {
             Column(modifier = Modifier.padding(vertical = 6.dp)) {

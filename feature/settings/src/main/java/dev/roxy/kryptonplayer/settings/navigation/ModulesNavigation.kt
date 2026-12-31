@@ -10,6 +10,10 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import androidx.navigation.navOptions
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleCategory
 import dev.roxy.kryptonplayer.settings.screens.modules.ModuleCategoryScreen
 import dev.roxy.kryptonplayer.settings.screens.modules.ModuleDetailScreen
@@ -18,6 +22,21 @@ import dev.roxy.kryptonplayer.settings.screens.modules.ModulesScreen
 const val modulesPreferencesNavigationRoute = "modules_preferences_route"
 const val moduleCategoryNavigationRoute = "modules_category_route"
 const val moduleDetailNavigationRoute = "module_detail_route"
+
+/**
+ * Safely hands off incoming shared/opened `.zip` module `content://` URIs from MainActivity
+ * to ModulesScreen -> FindModulesSheet without putting raw URIs inside Navigation route strings.
+ */
+object PendingModuleImport {
+    private val _pendingUri = MutableStateFlow<Uri?>(null)
+    val pendingUri: StateFlow<Uri?> = _pendingUri.asStateFlow()
+
+    fun enqueue(uri: Uri) {
+        _pendingUri.value = uri
+    }
+
+    fun consume(): Uri? = _pendingUri.getAndUpdate { null }
+}
 
 private const val CategoryArg = "category"
 private const val ModuleIdArg = "moduleId"

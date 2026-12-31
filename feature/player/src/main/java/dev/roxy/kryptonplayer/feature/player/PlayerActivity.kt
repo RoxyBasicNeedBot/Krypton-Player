@@ -32,6 +32,7 @@ import dev.roxy.kryptonplayer.core.common.extensions.safeQueryParameter
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackController
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackEvent
 import dev.roxy.kryptonplayer.core.common.playback.PlaybackLoopMode
+import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleRegistry
 import dev.roxy.kryptonplayer.core.ui.theme.KryptonPlayerTheme
 import dev.roxy.kryptonplayer.core.ui.theme.LocalPlaybackController
 import dev.roxy.kryptonplayer.feature.player.extensions.registerForSuspendActivityResult
@@ -69,6 +70,9 @@ class PlayerActivity : ComponentActivity() {
     @Inject
     lateinit var playbackController: PlaybackController
 
+    @Inject
+    lateinit var moduleRegistry: KryptonModuleRegistry
+
     private var eventsJob: Job? = null
     private lateinit var playerApi: PlayerApi
 
@@ -92,6 +96,7 @@ class PlayerActivity : ComponentActivity() {
 
         setContent {
             val uiState by playerViewModel.uiState.collectAsStateWithLifecycle()
+            val activeLook by moduleRegistry.activeLook.collectAsStateWithLifecycle()
             val appPreferences = uiState.applicationPreferences ?: dev.roxy.kryptonplayer.core.model.ApplicationPreferences()
             CompositionLocalProvider(
                 LocalUseMaterialYouControls provides (uiState.playerPreferences?.useMaterialYouControls == true),
@@ -103,6 +108,7 @@ class PlayerActivity : ComponentActivity() {
                     dynamicColor = appPreferences.useDynamicColors,
                     customThemeValue = appPreferences.customThemeValue,
                     pureBlack = appPreferences.pureBlack,
+                    activeLook = activeLook,
                 ) {
                     MediaPlayerScreen(
                         player = playbackController,

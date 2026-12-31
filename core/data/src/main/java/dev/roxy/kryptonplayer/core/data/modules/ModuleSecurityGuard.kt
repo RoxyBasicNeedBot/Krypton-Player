@@ -75,10 +75,18 @@ object ModuleZipGuard {
     const val MAX_ZIP_BOMB_RATIO = 100L
     const val MIN_ZIP_BOMB_CHECK_BYTES = 1L * 1024L * 1024L
 
-    private val forbiddenExtensions = setOf(
-        "dex", "apk", "aab", "aar", "so", "jar", "class",
-        "js", "mjs", "cjs", "wasm", "sh", "bat", "cmd", "ps1", "exe", "dll",
+    private val allowedExtensions = setOf(
+        "json", "png", "jpg", "jpeg", "webp", "gif",
+        "ttf", "otf", "agsl", "sksl",
+        "ass", "srt", "vtt", "txt",
     )
+
+    val reservedIds = setOf(
+        "krypton", "app", "system", "core", "settings", "modules",
+        "builtin_subtitle_animation",
+    )
+
+    fun isReservedId(id: String): Boolean = id.trim().lowercase() in reservedIds
 
     /** Benign archive metadata entries silently ignored when scanning module ZIPs. */
     fun shouldSkipEntryName(rawName: String): Boolean {
@@ -93,6 +101,19 @@ object ModuleZipGuard {
         return false
     }
 
+    /** Benign repo documentation/metadata files skipped (never extracted) beside manifest.json. */
+    fun shouldSkipBenignDocEntry(rawName: String): Boolean {
+        if (!isSafePath(rawName)) return false
+        val fileName = rawName.replace('\\', '/').trim().substringAfterLast('/').lowercase()
+        return fileName in setOf(
+            "license", "license.txt", "license.md",
+            "notice", "notice.txt",
+            "readme", "readme.md", "readme.txt",
+            "changelog", "changelog.md",
+            ".gitignore", ".gitattributes",
+        ) || fileName.endsWith(".md")
+    }
+
     /** Path traversal / OS-invalid character check (independent of executable extension check). */
     fun isSafePath(rawName: String): Boolean {
         val name = rawName.replace('\\', '/').trim()
@@ -104,14 +125,15 @@ object ModuleZipGuard {
         return fileName.isNotEmpty()
     }
 
-    /** Full safety check used when extracting module content entries. */
+    /** Full safety check used when extracting module content entries (strict allowlist). */
     fun isSafeEntryName(rawName: String): Boolean {
         if (!isSafePath(rawName)) return false
         if (shouldSkipEntryName(rawName)) return false
         val name = rawName.replace('\\', '/').trim()
         val fileName = name.substringAfterLast('/')
+        if (fileName.startsWith('.')) return false
         val ext = fileName.substringAfterLast('.', "").lowercase()
-        if (ext in forbiddenExtensions) return false
+        if (ext.isEmpty() || ext !in allowedExtensions) return false
         return true
     }
 
@@ -142,33 +164,71 @@ object ModuleZipGuard {
  */
 object ModuleUrlGuard {
     const val MAX_MANIFEST_BYTES = 512L * 1024L
+    const val MAX_URL_LENGTH = 4096
+    const val MAX_ASSET_BYTES = 4L * 1024L * 1024L
 
     fun isSafeHttpsUrl(raw: String, resolveDns: Boolean = false): Boolean {
         val trimmed = raw.trim()
-        if (trimmed.isBlank()) return false
+        if (trimmed.isBlank() || trimmed.length > MAX_URL_LENGTH) return false
+        if (trimmed.any { it.code < 0x20 || it.code == 0x7F }) return false
         val uri = runCatching { URI(trimmed) }.getOrNull() ?: return false
         val scheme = uri.scheme?.lowercase() ?: return false
         if (scheme != "https") return false
+        if (!uri.rawUserInfo.isNullOrEmpty()) return false
         val host = uri.host?.lowercase()?.trim() ?: return false
-        if (host.isBlank() || host == "localhost" || host.endsWith(".local")) return false
+        if (host.isBlank() ||
+            host == "localhost" ||
+            host.endsWith(".localhost") ||
+            host.endsWith(".local") ||
+            host.endsWith(".lan") ||
+            host.endsWith(".internal") ||
+            host.endsWith(".home.arpa")
+        ) return false
         return !isPrivateOrLoopbackHost(host, resolveDns)
     }
 
+    fun isBlockedAddress(addr: InetAddress): Boolean {
+        if (addr.isLoopbackAddress ||
+            addr.isSiteLocalAddress ||
+            addr.isLinkLocalAddress ||
+            addr.isAnyLocalAddress ||
+            addr.isMulticastAddress
+        ) return true
+        val bytes = addr.address
+        // Handle IPv4 and IPv4-mapped IPv6 (::ffff:a.b.c.d).
+        val v4 = when {
+            bytes.size == 4 -> bytes
+            bytes.size == 16 &&
+                (0..9).all { bytes[it].toInt() == 0 } &&
+                bytes[10] == 0xFF.toByte() &&
+                bytes[11] == 0xFF.toByte() -> bytes.copyOfRange(12, 16)
+            else -> null
+        }
+        if (v4 != null) {
+            val b0 = v4[0].toInt() and 0xFF
+            val b1 = v4[1].toInt() and 0xFF
+            if (b0 == 0 || b0 == 10 || b0 == 127) return true
+            if (b0 == 100 && b1 in 64..127) return true // CGNAT 100.64.0.0/10
+            if (b0 == 169 && b1 == 254) return true     // Link-local
+            if (b0 == 172 && b1 in 16..31) return true
+            if (b0 == 192 && b1 == 168) return true
+            if (b0 == 198 && (b1 == 18 || b1 == 19)) return true // Benchmark 198.18.0.0/15
+            if (b0 >= 224) return true                  // Multicast & reserved 240.0.0.0/4
+        } else if (bytes.size == 16) {
+            val b0 = bytes[0].toInt() and 0xFF
+            if ((b0 and 0xFE) == 0xFC) return true      // IPv6 ULA fc00::/7
+        }
+        return false
+    }
+
     private fun isPrivateOrLoopbackHost(host: String, resolveDns: Boolean): Boolean {
-        // Reject dotted, decimal, hex, or octal IPv4 literals as well as IPv6 literals.
         val isIpv4Like = host.matches(Regex("""[\d.a-fA-FxX]+""")) &&
             (host.all { it.isDigit() } || host.startsWith("0x") || host.matches(Regex("""\d+(\.\d+){1,3}""")))
         val isIpv6Literal = host.contains(':')
         if (!isIpv4Like && !isIpv6Literal && !resolveDns) return false
         return runCatching {
             val addrs = InetAddress.getAllByName(host)
-            addrs.isEmpty() || addrs.any { addr ->
-                addr.isLoopbackAddress ||
-                    addr.isSiteLocalAddress ||
-                    addr.isLinkLocalAddress ||
-                    addr.isAnyLocalAddress ||
-                    addr.isMulticastAddress
-            }
+            addrs.isEmpty() || addrs.any(::isBlockedAddress)
         }.getOrDefault(true)
     }
 }

@@ -7,12 +7,10 @@ package dev.roxy.kryptonplayer.settings.screens.modules
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.provider.DocumentsContract
-import android.os.Build
-import android.os.Environment
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import dev.roxy.kryptonplayer.core.ui.components.launchSafely
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -81,42 +79,28 @@ import dev.roxy.kryptonplayer.feature.settings.R as SettingsR
 import java.io.File
 import kotlinx.coroutines.launch
 
-// Strict archive + JSON MIME list so Android pickers show .zip / manifest.json files instead of videos.
+// Broad archive + JSON MIME list so Android pickers show .zip / .kryptonmodule.zip / manifest.json
+// downloaded from Telegram, WhatsApp, Discord, or browsers (often labeled application/octet-stream).
 private val ArchivePickerMimeTypes = arrayOf(
     "application/zip",
     "application/x-zip-compressed",
     "application/x-zip",
+    "multipart/x-zip",
+    "application/x-compressed",
     "application/java-archive",
+    "application/octet-stream",
     "application/json",
     "text/json",
+    "text/plain",
 )
-private val AllFilesPickerMimeTypes = arrayOf("*/*")
 
 private class ModuleDocumentContract : ActivityResultContracts.OpenDocument() {
-    override fun createIntent(context: Context, input: Array<String>): Intent {
-        val isAllFiles = input.size == 1 && input[0] == "*/*"
-        return super.createIntent(context, input).apply {
+    override fun createIntent(context: Context, input: Array<String>): Intent =
+        super.createIntent(context, input).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
-            if (isAllFiles) {
-                removeExtra(Intent.EXTRA_MIME_TYPES)
-            } else {
-                putExtra(Intent.EXTRA_MIME_TYPES, input)
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                // Hint the system picker to open Downloads directly instead of Recent Videos.
-                val downloadsUri = runCatching {
-                    DocumentsContract.buildDocumentUri(
-                        "com.android.externalstorage.documents",
-                        "primary:${Environment.DIRECTORY_DOWNLOADS}",
-                    )
-                }.getOrNull()
-                if (downloadsUri != null) {
-                    putExtra(DocumentsContract.EXTRA_INITIAL_URI, downloadsUri)
-                }
-            }
+            putExtra(Intent.EXTRA_MIME_TYPES, input)
         }
-    }
 }
 
 private enum class AddModuleStep {
@@ -130,7 +114,10 @@ internal fun FindModulesSheet(
     viewModel: ModulesViewModel,
     onDismiss: () -> Unit,
     onAdded: (String) -> Unit,
+    initialUri: Uri? = null,
+    onInitialUriConsumed: () -> Unit = {},
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
 
@@ -225,6 +212,20 @@ internal fun FindModulesSheet(
         if (uri != null) checkZip(uri)
     }
 
+    // Separate ACTION_GET_CONTENT launcher lets users browse via Samsung My Files, ZArchiver, Solid Explorer, etc.
+    val allFilesPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null) checkZip(uri)
+    }
+
+    LaunchedEffect(initialUri, checking) {
+        val uri = initialUri ?: return@LaunchedEffect
+        if (checking) return@LaunchedEffect
+        onInitialUriConsumed()
+        checkZip(uri)
+    }
+
     MochiActionBottomSheet(
         onDismissRequest = {
             if (!checking) {
@@ -254,11 +255,11 @@ internal fun FindModulesSheet(
                     problem = problem,
                     onPickZip = {
                         problem = null
-                        zipPicker.launch(ArchivePickerMimeTypes)
+                        zipPicker.launchSafely(context, ArchivePickerMimeTypes)
                     },
                     onBrowseAllFiles = {
                         problem = null
-                        zipPicker.launch(AllFilesPickerMimeTypes)
+                        allFilesPicker.launchSafely(context, "*/*")
                     },
                     onAddByLink = {
                         problem = null
@@ -612,13 +613,21 @@ private fun AddModulePreviewStep(
 
         if (preview.warnings.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
-            preview.warnings.take(2).forEach { warn ->
+            preview.warnings.take(6).forEach { warn ->
                 Text(
                     text = "• $warn",
                     color = Color(0xFFFFD54F),
                     fontFamily = JioHotstarFontFamily,
                     fontSize = 12.sp,
                     lineHeight = 16.sp,
+                )
+            }
+            if (preview.warnings.size > 6) {
+                Text(
+                    text = "+${preview.warnings.size - 6} more warning(s)",
+                    color = Color(0xFFFFD54F).copy(alpha = 0.8f),
+                    fontFamily = JioHotstarFontFamily,
+                    fontSize = 11.5.sp,
                 )
             }
         }

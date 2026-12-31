@@ -259,10 +259,13 @@ internal fun SettingsPaneSection(
             color = MochiSettingsColors.TextSecondary,
             modifier = Modifier.padding(horizontal = 6.dp),
         )
+        val look = dev.roxy.kryptonplayer.core.ui.modules.LocalKryptonActiveLook.current
+        val sectionColor = look.surfaceColorArgb?.let { Color(it) } ?: PaneBubbleColor
+        val sectionCorner = look.cardCornerDp?.dp ?: PaneSectionCornerRadius
         MochiSettingsCard(
-            containerColor = PaneBubbleColor,
-            borderColor = Color.Transparent,
-            cornerRadius = PaneSectionCornerRadius,
+            containerColor = sectionColor,
+            borderColor = look.lineColorArgb?.let { Color(it).copy(alpha = 0.5f) } ?: Color.Transparent,
+            cornerRadius = sectionCorner,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 items.forEachIndexed { index, item ->
@@ -289,7 +292,7 @@ internal fun SettingsPaneLinkRow(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val rowBg by animateColorAsState(
-        targetValue = if (isPressed) PaneRowPressedColor else PaneBubbleColor,
+        targetValue = if (isPressed) Color.White.copy(alpha = 0.08f) else Color.Transparent,
         animationSpec = tween(140),
         label = "settings_pane_row_bg",
     )

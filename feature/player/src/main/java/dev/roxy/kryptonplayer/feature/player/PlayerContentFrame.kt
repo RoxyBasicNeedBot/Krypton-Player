@@ -3,6 +3,7 @@ package dev.roxy.kryptonplayer.feature.player
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -21,6 +22,7 @@ import dev.roxy.kryptonplayer.feature.player.mpv.Anime4KManager
 import dev.roxy.kryptonplayer.feature.player.mpv.HdrScreenMode
 import dev.roxy.kryptonplayer.feature.player.mpv.HdrToysProfile
 import dev.roxy.kryptonplayer.feature.player.mpv.MPVView
+import dev.roxy.kryptonplayer.feature.player.mpv.MpvLiveSubtitleObserver
 import dev.roxy.kryptonplayer.feature.player.mpv.PlaybackSession
 import dev.roxy.kryptonplayer.feature.player.state.ControlsVisibilityState
 import dev.roxy.kryptonplayer.feature.player.state.PictureInPictureState
@@ -29,8 +31,10 @@ import dev.roxy.kryptonplayer.feature.player.state.SubtitleOptionsState
 import dev.roxy.kryptonplayer.feature.player.state.TapGestureState
 import dev.roxy.kryptonplayer.feature.player.state.VideoZoomAndContentScaleState
 import dev.roxy.kryptonplayer.feature.player.state.VolumeAndBrightnessGestureState
+import dev.roxy.kryptonplayer.feature.player.ui.LiveSubtitleOverlay
 import dev.roxy.kryptonplayer.feature.player.ui.PlayerGestures
 import dev.roxy.kryptonplayer.feature.player.ui.ShutterView
+import dev.roxy.kryptonplayer.feature.player.ui.SubtitleAnimationConfig
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlin.math.ln
@@ -47,6 +51,7 @@ fun PlayerContentFrame(
     videoZoomAndContentScaleState: VideoZoomAndContentScaleState,
     volumeAndBrightnessGestureState: VolumeAndBrightnessGestureState,
     subtitleOptionsState: SubtitleOptionsState,
+    subtitleAnimConfig: SubtitleAnimationConfig? = null,
 ) {
     val initialSnap = player.state.value
     val isInitialized by remember(player) {
@@ -61,6 +66,43 @@ fun PlayerContentFrame(
     val hdrMode by remember(player) {
         player.state.map { it.hdrMode }.distinctUntilChanged()
     }.collectAsState(initial = initialSnap.hdrMode)
+    val selectedSubCodec by remember(player) {
+        player.state.map { snap -> snap.subtitleTracks.firstOrNull { it.isSelected }?.let { it.codec ?: "" } }.distinctUntilChanged()
+    }.collectAsState(initial = initialSnap.subtitleTracks.firstOrNull { it.isSelected }?.let { it.codec ?: "" })
+    val playerPosMs by remember(player) {
+        player.state.map { it.currentPositionMs }.distinctUntilChanged()
+    }.collectAsState(initial = initialSnap.currentPositionMs)
+    val isPlaying by remember(player) {
+        player.state.map { it.isPlaying }.distinctUntilChanged()
+    }.collectAsState(initial = initialSnap.isPlaying)
+    val playbackSpeed by remember(player) {
+        player.state.map { it.playbackSpeed }.distinctUntilChanged()
+    }.collectAsState(initial = initialSnap.playbackSpeed)
+    val liveCue by MpvLiveSubtitleObserver.currentCue.collectAsState()
+    val overlayActive = subtitleAnimConfig != null &&
+        selectedSubCodec != null &&
+        !MpvLiveSubtitleObserver.isBitmapSubtitleCodec(selectedSubCodec)
+
+    val observerOwner = remember { Any() }
+    DisposableEffect(observerOwner, subtitleAnimConfig != null, isInitialized) {
+        val attachNow = subtitleAnimConfig != null && isInitialized
+        if (attachNow) {
+            MpvLiveSubtitleObserver.attach(observerOwner)
+        }
+        onDispose {
+            if (attachNow) {
+                MpvLiveSubtitleObserver.detach(observerOwner)
+            }
+        }
+    }
+
+    LaunchedEffect(overlayActive, isInitialized) {
+        if (!PlaybackSession.isInitialized) return@LaunchedEffect
+        if (overlayActive) {
+            MpvLiveSubtitleObserver.ensureObserving()
+        }
+        MpvLiveSubtitleObserver.setOverlaySuppressed(overlayActive)
+    }
     var mpvViewRef by remember { mutableStateOf<MPVView?>(null) }
     var viewWidthPx by remember { mutableStateOf(1) }
     var viewHeightPx by remember { mutableStateOf(1) }
@@ -178,6 +220,19 @@ fun PlayerContentFrame(
                 }
             },
         )
+
+        if (overlayActive && subtitleAnimConfig != null) {
+            LiveSubtitleOverlay(
+                cue = liveCue,
+                config = subtitleAnimConfig,
+                playerPreferences = playerPreferences,
+                playerPosMs = playerPosMs,
+                playbackSpeed = playbackSpeed,
+                isPlaying = isPlaying,
+                controlsVisible = controlsVisibilityState.controlsVisible && !controlsVisibilityState.controlsLocked,
+                isInPip = pictureInPictureState.isInPictureInPictureMode,
+            )
+        }
 
         if (showShutter) {
             ShutterView()
