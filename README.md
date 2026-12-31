@@ -507,7 +507,7 @@ License    : GNU Affero General Public License v3.0
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **31** | **17** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 31, 2026 • 09:01 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 31, 2026 • 09:58 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -518,11 +518,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`335e1d6`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/335e1d6cd378395255e8a3dd7abf7ec6d8e7c697) | feat(modules,player): harden universal module engine, add built-in li... | `@RoxyBasicNeedBot` | Dec 31, 2026 |
+| [`fa575d5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/fa575d5a3fb84695e98fd01650f0ec042376b7d1) | fix(explore): smooth 900ms See All scroll animation and validate Netw... | `@RoxyBasicNeedBot` | Dec 31, 2026 |
+| [`7c70ed8`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/7c70ed84b18e54f46022291310c7984e54cf1805) | fix(playback,diagnostics): validate playable URIs and sanitize diagno... | `@RoxyBasicNeedBot` | Dec 31, 2026 |
+| [`d9977c6`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/d9977c6602b7a02dd0a3d5f97932b5ba7edff5b8) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 31, 2026 |
 | [`baae6be`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/baae6be1165b1662092507acc07dda52a289988b) | feat(explore): add Saved sub-nav tab and fix See All blur header & do... | `@RoxyBasicNeedBot` | Dec 31, 2026 |
-| [`f1e1a0e`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/f1e1a0e4ea639c2c4c5e9dfddcb79eaa3ba9642f) | revert(thumbnail): restore pre-4487d2c MpvFrameExtractor MMR handling | `@RoxyBasicNeedBot` | Dec 31, 2026 |
-| [`550bd97`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/550bd97a6feadb3f322785437bc80531f3100111) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 31, 2026 |
-| [`24c1918`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/24c1918a396ee4a2d9982fe4b0183c3db9af2855) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 30, 2026 |
-| [`07bbcb8`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/07bbcb8c4e69ace5a7374bdc0718f0d95fcf0ea3) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 30, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
