@@ -1,6 +1,7 @@
 package dev.roxy.kryptonplayer.core.data.reporting
 
 import dev.roxy.kryptonplayer.core.common.CrashReporter
+import dev.roxy.kryptonplayer.core.common.extensions.sanitizeDiagnosticScheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -359,11 +360,7 @@ object MediaDiagnosticsTracker {
     ) {
         currentTitle = title
         currentUri = LogSanitizer.sanitize(uri)
-        uriScheme = try {
-            android.net.Uri.parse(uri).scheme ?: "unknown"
-        } catch (_: Exception) {
-            "unknown"
-        }
+        uriScheme = sanitizeDiagnosticScheme(uri)
         mimeType = mime ?: "video/*"
         isLocal = isLocalFile
         localFileSize = fileSizeFormatted
@@ -473,10 +470,10 @@ object MediaDiagnosticsTracker {
         CrashReporter.setKey("http_code", effectiveHttpCode)
         val isExternalStreamLoadFailure =
             errorCodeName == "MPV_END_FILE_ERROR" &&
-                (uriScheme == "http" || uriScheme == "https") &&
+                (uriScheme == "http" || uriScheme == "https" || uriScheme == "invalid") &&
                 !isLocal &&
-                !currentUri.startsWith("http://127.0.0.1") &&
-                !currentUri.startsWith("http://localhost") &&
+                !currentUri.startsWith("http://127.0.0.1", ignoreCase = true) &&
+                !currentUri.startsWith("http://localhost", ignoreCase = true) &&
                 lastErrorMessage.equals("loading failed", ignoreCase = true)
         if (isExternalStreamLoadFailure) {
             CrashReporter.log(

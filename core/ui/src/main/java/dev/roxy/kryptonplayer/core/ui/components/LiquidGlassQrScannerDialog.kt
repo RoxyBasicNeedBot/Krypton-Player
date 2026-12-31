@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.widget.Toast
+import dev.roxy.kryptonplayer.core.common.extensions.isValidPlayableUri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
@@ -268,11 +269,15 @@ fun LiquidGlassQrScannerDialog(
                     val resolved = withContext(Dispatchers.IO) { resolveShareLinkMedia(payload.shareUrl) }
                     if (resolved != null) {
                         val (playUrl, title) = resolved
-                        Toast.makeText(context, "Playing ${title ?: "shared video"}...", Toast.LENGTH_SHORT).show()
-                        launchNetworkStreamIntent(
-                            context,
-                            NetworkStreamPlayPayload(url = playUrl, title = title),
-                        )
+                        if (isValidPlayableUri(playUrl)) {
+                            Toast.makeText(context, "Playing ${title ?: "shared video"}...", Toast.LENGTH_SHORT).show()
+                            launchNetworkStreamIntent(
+                                context,
+                                NetworkStreamPlayPayload(url = playUrl, title = title),
+                            )
+                        } else {
+                            Toast.makeText(context, "Share link expired or invalid", Toast.LENGTH_SHORT).show()
+                        }
                     } else {
                         Toast.makeText(context, "Share link expired or invalid", Toast.LENGTH_SHORT).show()
                     }

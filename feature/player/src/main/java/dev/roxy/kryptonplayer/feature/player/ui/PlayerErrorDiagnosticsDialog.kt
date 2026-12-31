@@ -27,6 +27,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
+import dev.roxy.kryptonplayer.core.common.extensions.extractFirstPlayableUrl
+import dev.roxy.kryptonplayer.core.common.extensions.isValidPlayableUri
 import dev.roxy.kryptonplayer.core.common.extensions.safeQueryParameter
 import dev.roxy.kryptonplayer.core.ui.components.LottieTelegramDelete
 import androidx.compose.material.icons.filled.Link
@@ -515,8 +517,10 @@ fun PlayerErrorDiagnosticsDialog(
             confirmButton = {
                 Button(
                     onClick = {
-                        val cleanUrl = enteredStreamUrl.trim()
-                        if (cleanUrl.isNotEmpty()) {
+                        val cleanUrl = extractFirstPlayableUrl(enteredStreamUrl) ?: enteredStreamUrl.trim()
+                        if (!isValidPlayableUri(cleanUrl)) {
+                            Toast.makeText(context, "Enter a valid stream URL", Toast.LENGTH_SHORT).show()
+                        } else {
                             try {
                                 val newMediaItem = PlaybackMediaItem(
                                     mediaId = cleanUrl,

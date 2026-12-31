@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import dev.roxy.kryptonplayer.core.common.extensions.extractFirstPlayableUrl
+import dev.roxy.kryptonplayer.core.common.extensions.isValidPlayableUri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -423,6 +425,10 @@ fun launchNetworkStreamIntent(
     payload: NetworkStreamPlayPayload,
 ) {
     val normalized = StreamHostDetector.normalizeUrl(payload.url)
+    if (!isValidPlayableUri(normalized)) {
+        Toast.makeText(context, "Enter a valid stream URL", Toast.LENGTH_SHORT).show()
+        return
+    }
     val lower = normalized.lowercase(Locale.US)
     if (lower.startsWith("http://") || lower.startsWith("https://")) {
         val threat = StreamSecurityGuard.inspectRequestUrl(normalized, blockPrivateNetwork = false)
@@ -804,7 +810,11 @@ fun MochyNetworkStreamSheet(
             val label = if (parsed.detectedFormat == "curl") "cURL" else "pipe"
             showToastPill("Parsed $label link + headers")
         }
-        return parsed.url.ifBlank { rawInput.trim() }
+        val baseUrl = parsed.url.ifBlank { rawInput.trim() }
+        if (!parsed.hasExtractedHeaders && !isValidPlayableUri(baseUrl)) {
+            extractFirstPlayableUrl(baseUrl)?.let { return it }
+        }
+        return baseUrl
     }
 
     fun startResolve(
@@ -6624,8 +6634,8 @@ private fun detectNetworkStreamInfo(raw: String): NetworkStreamDescriptor {
         }
         else -> hostKind.badge
     }
-    val parsed = runCatching { Uri.parse(normalizeStreamInput(trimmed)) }.getOrNull()
-    val playable = hasSchemeOrHost && parsed != null && (!parsed.host.isNullOrBlank() || parsed.port > 0)
+    val normalizedForCheck = normalizeStreamInput(trimmed)
+    val playable = hasSchemeOrHost && isValidPlayableUri(normalizedForCheck)
     return NetworkStreamDescriptor(
         badge = badge,
         isPlayable = playable,
