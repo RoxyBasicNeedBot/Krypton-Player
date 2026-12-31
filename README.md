@@ -507,7 +507,7 @@ License    : GNU Affero General Public License v3.0
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **31** | **17** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 31, 2026 • 18:11 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 31, 2026 • 18:46 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -518,11 +518,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`7063cb2`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/7063cb2af098e779ee914cfcdfa346ec9cb816fb) | fix(player,thumbs): 4K thumbnails, inline lyrics overlay & quick pane... | `@RoxyBasicNeedBot` | Dec 31, 2026 |
+| [`2c145ef`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/2c145eff4d77f8697fe9b84fdebdea973e119a17) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 31, 2026 |
 | [`156a1bd`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/156a1bda51eebe775014fd67a9625356a25b14f1) | feat(lyrics): replace bottom sheet with full-screen Mochi-style anima... | `@RoxyBasicNeedBot` | Dec 31, 2026 |
 | [`ecac0bc`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/ecac0bcb29dd5b5878c07f34ed35ded93ccfd4ee) | docs(modules): auto-refresh module catalog metadata [skip ci] | `@github-actions[bot]` | Dec 31, 2026 |
 | [`eef2cdf`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/eef2cdf54a82405f42ad559061528b05d9f5695e) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 31, 2026 |
-| [`7fffda6`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/7fffda69427f9bac11a1c9982ad85b1258b002a0) | refactor(modules): clean AMOLED Discover UI, remove Pearmochy/Mochi c... | `@RoxyBasicNeedBot` | Dec 31, 2026 |
-| [`2947875`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/29478750c8c318afcc799e36c02a4218705e3f8a) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 31, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
