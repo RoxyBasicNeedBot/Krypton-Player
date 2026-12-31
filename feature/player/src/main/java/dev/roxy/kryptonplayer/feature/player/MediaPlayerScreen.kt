@@ -58,7 +58,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.derivedStateOf
 import dev.roxy.kryptonplayer.feature.player.ui.ringtone.RingtoneMakerBottomSheet
 import dev.roxy.kryptonplayer.feature.player.ui.clipmaker.VideoClipMakerBottomSheet
-import dev.roxy.kryptonplayer.feature.player.ui.lyrics.LiveLyricsBottomSheet
+import dev.roxy.kryptonplayer.feature.player.ui.lyrics.MochyLyricsOverlay
 import dev.roxy.kryptonplayer.feature.player.state.rememberAudioOutputState
 import dev.roxy.kryptonplayer.feature.player.ui.AudioOutputBottomSheet
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -451,6 +451,7 @@ fun MediaPlayerScreen(
     LaunchedEffect(pictureInPictureState.isInPictureInPictureMode) {
         if (pictureInPictureState.isInPictureInPictureMode) {
             controlsVisibilityState.hideControls()
+            showLiveLyricsSheet = false
         }
     }
 
@@ -1116,14 +1117,24 @@ fun MediaPlayerScreen(
         }
     }
 
-    if (showLiveLyricsSheet) {
-        LiveLyricsBottomSheet(
+    AnimatedVisibility(
+        visible = showLiveLyricsSheet && !pictureInPictureState.isInPictureInPictureMode,
+        enter = fadeIn(tween(240)) + slideInVertically(
+            initialOffsetY = { (it * 0.08f).toInt() },
+            animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 260f),
+        ),
+        exit = fadeOut(tween(180)) + slideOutVertically(
+            targetOffsetY = { (it * 0.08f).toInt() },
+            animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.90f, stiffness = 420f),
+        ),
+    ) {
+        MochyLyricsOverlay(
             viewModel = viewModel,
             player = player,
             videoTitle = metadataState.title,
             artist = metadataState.artist,
             artworkUri = metadataState.artworkUri,
-            onDismiss = { showLiveLyricsSheet = false }
+            onDismiss = { showLiveLyricsSheet = false },
         )
     }
 
@@ -1243,6 +1254,8 @@ fun MediaPlayerScreen(
     BackHandler {
         if (showWatchPartyInfoDialog) {
             showWatchPartyInfoDialog = false
+        } else if (showLiveLyricsSheet) {
+            showLiveLyricsSheet = false
         } else if (showChatPanel) {
             showChatPanel = false
         } else if (overlayView != null) {
