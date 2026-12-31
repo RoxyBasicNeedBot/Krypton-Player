@@ -37,26 +37,11 @@ class MpvFrameExtractor @Inject constructor(
     private fun recordThumbnailError(stage: String, err: Throwable) {
         val msg = err.message ?: err.javaClass.simpleName
         CrashBreadcrumbs.recordError("Thumbnail", "$stage failed: $msg")
-        if (isExpectedUnreadableMediaError(stage, err, msg)) return
         val key = "$stage:${err.javaClass.simpleName}:${msg.take(80)}"
         if (key != lastReportedErrorKey) {
             lastReportedErrorKey = key
             CrashReporter.recordException(err, "Seekbar thumbnail $stage failed")
         }
-    }
-
-    /**
-     * MediaMetadataRetriever throws RuntimeException("setDataSource failed: status = 0x80000000")
-     * and standard I/O or permission exceptions for deleted, truncated, unsupported, or revoked files.
-     * Keep those in breadcrumbs instead of flooding Crashlytics with non-actionable non-fatals.
-     */
-    private fun isExpectedUnreadableMediaError(stage: String, err: Throwable, msg: String): Boolean {
-        if (stage != "MMR") return false
-        return err is java.io.FileNotFoundException ||
-            err is java.io.IOException ||
-            err is SecurityException ||
-            err is IllegalArgumentException ||
-            (err is RuntimeException && msg.contains("setDataSource failed", ignoreCase = true))
     }
 
     override suspend fun extractFrame(
@@ -155,8 +140,7 @@ class MpvFrameExtractor @Inject constructor(
     ): Bitmap? {
         val mmr = MediaMetadataRetriever()
         return try {
-            val dataSourceSet = setRetrieverDataSource(mmr, uri)
-            if (!dataSourceSet) return null
+            mmr.setDataSource(context, uri)
             val timeUs = positionMs.coerceAtLeast(0L) * 1000L
             val frame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
                 mmr.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, maxDim, maxDim)
@@ -168,41 +152,8 @@ class MpvFrameExtractor @Inject constructor(
             recordThumbnailError("MMR", err)
             null
         } finally {
-            runCatching {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    mmr.close()
-                } else {
-                    mmr.release()
-                }
-            }
+            runCatching { mmr.release() }
         }
-    }
-
-    private fun setRetrieverDataSource(mmr: MediaMetadataRetriever, uri: Uri): Boolean {
-        val primaryError = try {
-            mmr.setDataSource(context, uri)
-            return true
-        } catch (err: Throwable) {
-            err
-        }
-        // On some Android OEM builds, setDataSource(Context, Uri) fails with 0x80000000 for valid
-        // content:// URIs whose ParcelFileDescriptor is still readable via FileDescriptor.
-        if (uri.scheme.equals("content", ignoreCase = true)) {
-            val fdError = try {
-                val opened = context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
-                    mmr.setDataSource(pfd.fileDescriptor)
-                    true
-                } ?: false
-                if (opened) return true
-                null
-            } catch (err: Throwable) {
-                err
-            }
-            recordThumbnailError("MMR", fdError ?: primaryError)
-            return false
-        }
-        recordThumbnailError("MMR", primaryError)
-        return false
     }
 
     private fun Bitmap.isUsable(): Boolean = !isRecycled && width > 0 && height > 0
