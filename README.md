@@ -507,7 +507,7 @@ License    : GNU Affero General Public License v3.0
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **31** | **17** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 31, 2026 • 13:40 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 31, 2026 • 15:47 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -518,11 +518,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`c8c7fb0`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c8c7fb0873b4a1496c3a8a31d1d35817188c039f) | feat(modules): add Nano Banana icon and banner art for built-in Subti... | `@RoxyBasicNeedBot` | Dec 31, 2026 |
+| [`2c86b99`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/2c86b99f89c42ce6ab08bd5df6c38a57a82a0fb5) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 31, 2026 |
 | [`26cdd1e`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/26cdd1e79e2baed45ee3baffb2ad270ed4727d8d) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 31, 2026 |
 | [`335e1d6`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/335e1d6cd378395255e8a3dd7abf7ec6d8e7c697) | feat(modules,player): harden universal module engine, add built-in li... | `@RoxyBasicNeedBot` | Dec 31, 2026 |
 | [`fa575d5`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/fa575d5a3fb84695e98fd01650f0ec042376b7d1) | fix(explore): smooth 900ms See All scroll animation and validate Netw... | `@RoxyBasicNeedBot` | Dec 31, 2026 |
-| [`7c70ed8`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/7c70ed84b18e54f46022291310c7984e54cf1805) | fix(playback,diagnostics): validate playable URIs and sanitize diagno... | `@RoxyBasicNeedBot` | Dec 31, 2026 |
-| [`d9977c6`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/d9977c6602b7a02dd0a3d5f97932b5ba7edff5b8) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 31, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
@@ -536,7 +536,7 @@ License    : GNU Affero General Public License v3.0
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>200 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>201 commits</sub></td>
     <td align="center" width="120"><a href="https://github.com/Zwitter01"><img src="https://avatars.githubusercontent.com/u/190810210?v=4&s=96" width="56" height="56" alt="Zwitter01" /><br /><sub><b>@Zwitter01</b></sub></a><br /><sub>1 commits</sub></td>
   </tr>
 </table>
