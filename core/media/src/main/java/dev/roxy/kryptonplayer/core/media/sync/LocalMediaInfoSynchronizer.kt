@@ -25,7 +25,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 
 class LocalMediaInfoSynchronizer @Inject constructor(
     private val mediumDao: MediumDao,
@@ -37,6 +39,9 @@ class LocalMediaInfoSynchronizer @Inject constructor(
 
     private val activeSyncJobs = mutableMapOf<String, Job>()
     private val mutex = Mutex()
+    // Cap concurrent MediaMetadataRetriever/MediaExtractor work so 4K video thumbnail decoding
+    // is never starved of device MediaCodec/mediaserver slots while scrolling local storage.
+    private val syncSemaphore = Semaphore(permits = 2)
 
     override fun sync(uri: Uri) {
         applicationScope.launch(dispatcher) {
@@ -74,8 +79,11 @@ class LocalMediaInfoSynchronizer @Inject constructor(
         val mediumUri = medium.mediumEntity.uriString
         val filePath = medium.mediumEntity.path
 
-        val metadata = extractRetrieverMetadata(uri, filePath)
-        val tracks = extractTracks(uri, filePath, mediumUri, metadata)
+        val (metadata, tracks) = syncSemaphore.withPermit {
+            val meta = extractRetrieverMetadata(uri, filePath)
+            val parsedTracks = extractTracks(uri, filePath, mediumUri, meta)
+            meta to parsedTracks
+        }
 
         val videoStreamInfo = tracks.videoStream ?: if (metadata.width > 0 && metadata.height > 0) {
             VideoStreamInfoEntity(

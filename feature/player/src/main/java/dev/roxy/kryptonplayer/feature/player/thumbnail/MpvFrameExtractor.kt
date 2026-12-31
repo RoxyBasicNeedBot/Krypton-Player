@@ -49,6 +49,7 @@ class MpvFrameExtractor @Inject constructor(
         positionMs: Long,
         width: Int,
         height: Int,
+        allowMmrFallback: Boolean,
     ): Bitmap? = withContext(Dispatchers.IO) {
         val maxDim = max(width, height).coerceIn(64, 1280)
         val posSec = (positionMs.coerceAtLeast(0L) / 1000.0)
@@ -62,13 +63,13 @@ class MpvFrameExtractor @Inject constructor(
         try {
             val targetPath = proxyUrl ?: resolvePathForThumbnailer(uri)
             if (targetPath == null) {
-                return@withContext if (!shouldProxy) {
+                return@withContext if (!shouldProxy && allowMmrFallback) {
                     mutex.withLock { extractViaMediaMetadataRetriever(uri, positionMs, maxDim) }
                 } else {
                     null
                 }
             }
-            extractWithMpvOrRetriever(targetPath, uri, posSec, positionMs, maxDim)
+            extractWithMpvOrRetriever(targetPath, uri, posSec, positionMs, maxDim, allowMmrFallback)
         } finally {
             if (proxyUrl != null) {
                 runCatching { telegramStreamingProxy.unregisterUrl(proxyUrl) }
@@ -82,6 +83,7 @@ class MpvFrameExtractor @Inject constructor(
         posSec: Double,
         positionMs: Long,
         maxDim: Int,
+        allowMmrFallback: Boolean,
     ): Bitmap? = mutex.withLock {
         ensureInitializedLocked()
         val fastBitmap = runCatching {
@@ -100,7 +102,10 @@ class MpvFrameExtractor @Inject constructor(
         }.getOrNull()?.takeIf { it.isUsable() }
         if (mpvBitmap != null) return@withLock mpvBitmap
 
-        if (!path.startsWith("http://", ignoreCase = true) && !path.startsWith("https://", ignoreCase = true)) {
+        if (allowMmrFallback &&
+            !path.startsWith("http://", ignoreCase = true) &&
+            !path.startsWith("https://", ignoreCase = true)
+        ) {
             return@withLock extractViaMediaMetadataRetriever(originalUri, positionMs, maxDim)
         }
         null
@@ -108,14 +113,16 @@ class MpvFrameExtractor @Inject constructor(
 
     private fun ensureInitializedLocked() {
         if (fastThumbnailsInitialized) return
-        runCatching {
+        val ok = runCatching {
             Utils.copyAssets(context)
             MPVLib.setThumbnailJavaVM(context)
             FastThumbnails.initialize(context)
         }.onFailure { err ->
             recordThumbnailError("FastThumbnailsInit", err)
+        }.isSuccess
+        if (ok) {
+            fastThumbnailsInitialized = true
         }
-        fastThumbnailsInitialized = true
     }
 
     private fun resolvePathForThumbnailer(uri: Uri): String? {
@@ -142,10 +149,23 @@ class MpvFrameExtractor @Inject constructor(
         return try {
             mmr.setDataSource(context, uri)
             val timeUs = positionMs.coerceAtLeast(0L) * 1000L
-            val frame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                mmr.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, maxDim, maxDim)
-            } else {
-                mmr.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            val frame = when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
+                    val params = MediaMetadataRetriever.BitmapParams().apply {
+                        preferredConfig = Bitmap.Config.ARGB_8888
+                    }
+                    runCatching {
+                        mmr.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, maxDim, maxDim, params)
+                    }.getOrNull() ?: runCatching {
+                        mmr.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, params)
+                    }.getOrNull()
+                }
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 -> {
+                    runCatching {
+                        mmr.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, maxDim, maxDim)
+                    }.getOrNull() ?: mmr.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                }
+                else -> mmr.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
             }
             frame?.takeIf { it.isUsable() }
         } catch (err: Throwable) {

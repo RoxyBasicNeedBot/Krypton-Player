@@ -428,23 +428,17 @@ private fun ThumbnailView(
                 else -> video.uriString
             }
         }
-        val surfaceColor = MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp)
         if (preferences.showThumbnailField && thumbnailData != null) {
             AsyncImage(
                 model = ImageRequest.Builder(context)
                     .data(thumbnailData)
+                    .size(512, 512)
                     .crossfade(500)
                     .build(),
                 contentDescription = null,
                 alignment = Alignment.Center,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
-                placeholder = remember(surfaceColor) {
-                    androidx.compose.ui.graphics.painter.ColorPainter(surfaceColor)
-                },
-                error = remember(surfaceColor) {
-                    androidx.compose.ui.graphics.painter.ColorPainter(surfaceColor)
-                },
             )
         }
         if (preferences.showDurationField) {

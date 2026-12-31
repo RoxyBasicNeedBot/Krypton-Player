@@ -67,7 +67,8 @@ data class PlayerPreferences(
     val subtitleTranslationTargetLang: String = "en",
     val subtitleTranslationEngine: String = "auto",
 
-    // Lyrics Preferences (ArchiveTune Style)
+    // Lyrics Preferences (ArchiveTune / Mochi Inline Style)
+    val lyricsEnabled: Boolean = true,
     val lyricsMode: String = "ENHANCED",
     val lyricsTextSize: Int = DEFAULT_LYRICS_TEXT_SIZE,
     val lyricsLineSpacing: Float = 1.3f,

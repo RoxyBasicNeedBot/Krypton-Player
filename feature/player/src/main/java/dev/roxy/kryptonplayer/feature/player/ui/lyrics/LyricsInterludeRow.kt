@@ -49,6 +49,7 @@ internal fun LyricsInterludeRow(
     active: Boolean,
     isPlaying: Boolean,
     positionProvider: () -> Long,
+    centered: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val span = (endMs - startMs).coerceAtLeast(1L).toFloat()
@@ -120,8 +121,8 @@ internal fun LyricsInterludeRow(
                 }
             }
             .graphicsLayer { alpha = expandState.value.coerceIn(0f, 1f) }
-            .padding(horizontal = LYRICS_ANCHORED_PADDING),
-        contentAlignment = Alignment.CenterStart,
+            .padding(horizontal = if (centered) 0.dp else LYRICS_ANCHORED_PADDING),
+        contentAlignment = if (centered) Alignment.Center else Alignment.CenterStart,
     ) {
         Canvas(
             modifier = Modifier
@@ -131,6 +132,8 @@ internal fun LyricsInterludeRow(
             val dotPx = DotSize.toPx()
             val radius = dotPx / 2f
             val gapPx = DotGap.toPx()
+            val totalDotsW = DOT_COUNT * dotPx + (DOT_COUNT - 1) * gapPx
+            val startX = if (centered) ((size.width - totalDotsW) * 0.5f + radius) else radius
             val progress = ((framePosMs - startMs) / span).coerceIn(0f, 1f)
             val finale = smoothStep((progress - FINALE_FRACTION) / (1f - FINALE_FRACTION))
             val finalePulse = sin(PI.toFloat() * finale) * 0.7f
@@ -148,7 +151,7 @@ internal fun LyricsInterludeRow(
                 }
                 val glow = (glowDecay * 0.55f + finalePulse).coerceIn(0f, 1f)
                 val bobY = sin((nowMs / 2600f) * (2f * PI.toFloat()) - i * 0.9f) * 1.8.dp.toPx()
-                val cx = radius + i * (dotPx + gapPx)
+                val cx = startX + i * (dotPx + gapPx)
                 val cy = size.height / 2f + bobY
                 val dotAlpha = ((REST_ALPHA + 0.70f * fill) * pop).coerceIn(0f, 1f)
 

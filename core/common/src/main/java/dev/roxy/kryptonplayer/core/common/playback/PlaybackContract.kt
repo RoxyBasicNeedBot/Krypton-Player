@@ -228,6 +228,7 @@ interface FrameThumbnailExtractor {
         positionMs: Long,
         width: Int = 640,
         height: Int = 360,
+        allowMmrFallback: Boolean = true,
     ): Bitmap?
 
     fun release()

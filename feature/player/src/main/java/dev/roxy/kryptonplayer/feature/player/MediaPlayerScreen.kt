@@ -58,7 +58,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.derivedStateOf
 import dev.roxy.kryptonplayer.feature.player.ui.ringtone.RingtoneMakerBottomSheet
 import dev.roxy.kryptonplayer.feature.player.ui.clipmaker.VideoClipMakerBottomSheet
-import dev.roxy.kryptonplayer.feature.player.ui.lyrics.MochyLyricsOverlay
+import dev.roxy.kryptonplayer.core.data.lyrics.LyricsUiState
+import dev.roxy.kryptonplayer.feature.player.ui.lyrics.LyricsTogglePopover
 import dev.roxy.kryptonplayer.feature.player.state.rememberAudioOutputState
 import dev.roxy.kryptonplayer.feature.player.ui.AudioOutputBottomSheet
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -253,6 +254,8 @@ fun MediaPlayerScreen(
     val audioOutputState = rememberAudioOutputState()
     var showAudioOutputSheet by rememberSaveable { mutableStateOf(false) }
     val hasLyrics by viewModel.hasLyrics.collectAsStateWithLifecycle()
+    val lyricsUiState by viewModel.lyricsState.collectAsStateWithLifecycle()
+    val activeInlineLyrics = (lyricsUiState as? LyricsUiState.Available)?.lyrics
     val skipSegments by viewModel.skipSegments.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     val hostView = androidx.compose.ui.platform.LocalView.current
@@ -327,17 +330,22 @@ fun MediaPlayerScreen(
         }
     }
 
-    LaunchedEffect(mediaPresentationState.currentUri, metadataState.title, metadataState.artist) {
+    LaunchedEffect(mediaPresentationState.currentUri, metadataState.title, metadataState.artist, playerPreferences.lyricsEnabled) {
+        if (!playerPreferences.lyricsEnabled) return@LaunchedEffect
         val currentTitle = metadataState.title
-        if (!currentTitle.isNullOrBlank()) {
-            viewModel.checkAndLoadLyrics(
-                context = context,
-                videoUri = mediaPresentationState.currentUri,
-                mediaTitle = currentTitle,
-                artist = metadataState.artist,
-                mediaUri = mediaPresentationState.currentUri?.toString()
-            )
+        if (currentTitle.isNullOrBlank()) {
+            if (mediaPresentationState.currentUri != null) {
+                viewModel.clearLyricsCache()
+            }
+            return@LaunchedEffect
         }
+        viewModel.checkAndLoadLyrics(
+            context = context,
+            videoUri = mediaPresentationState.currentUri,
+            mediaTitle = currentTitle,
+            artist = metadataState.artist,
+            mediaUri = mediaPresentationState.currentUri?.toString()
+        )
     }
     // Push host state as soon as the WebSocket connects so rooms never stay stuck at pause.
     LaunchedEffect(player, uiState.isConnectedToWatchParty) {
@@ -520,6 +528,7 @@ fun MediaPlayerScreen(
                     volumeAndBrightnessGestureState = volumeAndBrightnessGestureState,
                     subtitleOptionsState = subtitleOptionsState,
                     subtitleAnimConfig = subtitleAnimConfig,
+                    inlineLyrics = activeInlineLyrics,
                 )
 
                 AnimatedVisibility(
@@ -711,8 +720,9 @@ fun MediaPlayerScreen(
                                         showWatchPartyInfoDialog = true
                                     },
                                     hasLyrics = hasLyrics,
+                                    lyricsEnabled = playerPreferences.lyricsEnabled,
                                     onLyricsClick = {
-                                        showLiveLyricsSheet = true
+                                        showLiveLyricsSheet = !showLiveLyricsSheet
                                     },
                                     showLikeButton = isTelegramMedia,
                                     isLiked = isCurrentMediaLiked,
@@ -1119,21 +1129,38 @@ fun MediaPlayerScreen(
 
     AnimatedVisibility(
         visible = showLiveLyricsSheet && !pictureInPictureState.isInPictureInPictureMode,
-        enter = fadeIn(tween(240)) + slideInVertically(
-            initialOffsetY = { (it * 0.08f).toInt() },
-            animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 260f),
+        enter = fadeIn(tween(180)) + slideInVertically(
+            initialOffsetY = { -it / 6 },
+            animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 360f),
         ),
-        exit = fadeOut(tween(180)) + slideOutVertically(
-            targetOffsetY = { (it * 0.08f).toInt() },
-            animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.90f, stiffness = 420f),
+        exit = fadeOut(tween(140)) + slideOutVertically(
+            targetOffsetY = { -it / 6 },
+            animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.90f, stiffness = 460f),
         ),
     ) {
-        MochyLyricsOverlay(
+        LyricsTogglePopover(
             viewModel = viewModel,
-            player = player,
+            preferences = playerPreferences,
             videoTitle = metadataState.title,
             artist = metadataState.artist,
-            artworkUri = metadataState.artworkUri,
+            onSearch = { q ->
+                viewModel.updatePlayerPreferences { it.copy(lyricsEnabled = true) }
+                viewModel.searchLyricsManually(q)
+            },
+            onRefresh = {
+                viewModel.updatePlayerPreferences { it.copy(lyricsEnabled = true) }
+                viewModel.clearLyricsCache()
+                val title = metadataState.title.orEmpty()
+                if (title.isNotBlank()) {
+                    viewModel.checkAndLoadLyrics(
+                        context = context,
+                        videoUri = mediaPresentationState.currentUri,
+                        mediaTitle = title,
+                        artist = metadataState.artist,
+                        mediaUri = mediaPresentationState.currentUri?.toString(),
+                    )
+                }
+            },
             onDismiss = { showLiveLyricsSheet = false },
         )
     }

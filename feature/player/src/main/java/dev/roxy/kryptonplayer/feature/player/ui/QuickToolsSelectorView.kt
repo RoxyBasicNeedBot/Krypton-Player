@@ -76,8 +76,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -121,7 +119,9 @@ import dev.roxy.kryptonplayer.core.model.ScreenOrientation
 import dev.roxy.kryptonplayer.core.model.VideoContentScale
 import dev.roxy.kryptonplayer.core.ui.R
 import dev.roxy.kryptonplayer.core.ui.components.LottieLyricsIcon
-import dev.roxy.kryptonplayer.core.ui.components.NextSwitch
+import dev.roxy.kryptonplayer.core.ui.components.MochiSwitch
+import dev.roxy.kryptonplayer.core.ui.modules.LocalKryptonActiveLook
+import dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily
 import dev.roxy.kryptonplayer.feature.player.extensions.repeatingClickable
 import dev.roxy.kryptonplayer.feature.player.extensions.roundToTwoDecimals
 import dev.roxy.kryptonplayer.feature.player.state.rememberPlaybackParametersState
@@ -203,23 +203,23 @@ fun BoxScope.QuickToolsSelectorView(
     OverlayView(
         modifier = modifier,
         show = show,
-        title = "Player Settings & Options"
+        title = "Quick Settings",
+        onClose = onDismiss,
     ) {
+        val activeLook = LocalKryptonActiveLook.current
+        val trackColor = activeLook.surfaceColorArgb?.let { Color(it) } ?: FamPlayerMonochrome.Surface2
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // 6-Tab Signature Bar (strict monochrome OLED)
+            // 6-Tab Segmented Bar matching Settings/Modules OLED aesthetic (borderless)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        color = FamPlayerMonochrome.Surface2,
-                        shape = RoundedCornerShape(14.dp)
-                    )
-                    .border(0.7.dp, FamPlayerMonochrome.BorderSubtle, RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(trackColor)
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
@@ -241,8 +241,8 @@ fun BoxScope.QuickToolsSelectorView(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(38.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
                             .background(bgSelectedColor)
                             .clickable { activeTab = index },
                         contentAlignment = Alignment.Center
@@ -251,13 +251,13 @@ fun BoxScope.QuickToolsSelectorView(
                             imageVector = icon,
                             contentDescription = label,
                             tint = contentColor,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                 }
             }
 
-            // Tab Subtitle Badge
+            // Tab Subtitle Badge matching MochySettingsSection heading
             val tabTitle = when (activeTab) {
                 0 -> "Press to Tap Controls"
                 1 -> "Layout & Orientation"
@@ -268,11 +268,12 @@ fun BoxScope.QuickToolsSelectorView(
             }
             Text(
                 text = tabTitle,
-                style = MaterialTheme.typography.labelMedium,
+                fontFamily = JioHotstarFontFamily,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 0.4.sp,
-                color = FamPlayerMonochrome.Silver,
-                modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+                letterSpacing = (-0.2).sp,
+                color = FamPlayerMonochrome.White,
+                modifier = Modifier.padding(start = 6.dp, top = 4.dp)
             )
 
             // Tab Body Content
@@ -569,9 +570,9 @@ fun BoxScope.QuickToolsSelectorView(
         )
     }
 
-    // Dialog: Seekbar Style
+    // Dialog: Seekbar Style (uses "SIMPLE" to match AppearancePreferencesScreen & ControlsBottomView)
     if (showSeekBarStyleDialog) {
-        val styles = remember { listOf("STANDARD", "WAVY", "THICK", "SLIM") }
+        val styles = remember { listOf("STANDARD", "WAVY", "THICK", "SIMPLE") }
         PremiumSelectionDialog(
             title = "Seekbar Style",
             onDismiss = { showSeekBarStyleDialog = false },
@@ -580,7 +581,7 @@ fun BoxScope.QuickToolsSelectorView(
                 showSeekBarStyleDialog = false
             },
             options = styles,
-            selectedOption = appPreferences.playerSliderStyle,
+            selectedOption = if (appPreferences.playerSliderStyle == "SLIM") "SIMPLE" else appPreferences.playerSliderStyle,
             onOptionSelected = {
                 onUpdateApplicationPreferences { pref -> pref.copy(playerSliderStyle = it) }
                 showSeekBarStyleDialog = false
@@ -589,7 +590,7 @@ fun BoxScope.QuickToolsSelectorView(
                 when (it) {
                     "WAVY" -> "Wavy (Organic Curve)"
                     "THICK" -> "Thick (Bold Track)"
-                    "SLIM" -> "Slim (Minimalist Line)"
+                    "SIMPLE", "SLIM" -> "Simple (Minimalist Line)"
                     else -> "Standard"
                 }
             },
@@ -597,7 +598,7 @@ fun BoxScope.QuickToolsSelectorView(
                 when (it) {
                     "WAVY" -> "Animated fluid wave curve during active playback"
                     "THICK" -> "Substantial, easily draggable touch track"
-                    "SLIM" -> "Discreet thin timeline for distraction-free watching"
+                    "SIMPLE" -> "Discreet thin timeline for distraction-free watching"
                     else -> "Clean balanced default progress bar"
                 }
             }
@@ -863,7 +864,7 @@ private fun PlayerAppearanceTab(
                 subtitle = when (appPreferences.playerSliderStyle) {
                     "WAVY" -> "Wavy (Organic Curve)"
                     "THICK" -> "Thick (Bold Track)"
-                    "SLIM" -> "Slim (Minimalist Line)"
+                    "SIMPLE", "SLIM" -> "Simple (Minimalist Line)"
                     else -> "Standard"
                 },
                 onClick = onShowSeekBarStyleDialog
@@ -1119,21 +1120,22 @@ private fun MediaInformationTab(player: PlaybackController?) {
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // Hero Media Overview Card
+        val heroLook = LocalKryptonActiveLook.current
         Surface(
-            color = FamPlayerMonochrome.Surface2,
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(0.7.dp, FamPlayerMonochrome.BorderSubtle),
+            color = heroLook.surfaceColorArgb?.let { Color(it) } ?: FamPlayerMonochrome.Surface2,
+            shape = RoundedCornerShape(heroLook.cardCornerDp?.dp ?: 24.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
+                    fontFamily = JioHotstarFontFamily,
+                    fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                     color = FamPlayerMonochrome.White,
                     maxLines = 2,
@@ -1145,36 +1147,51 @@ private fun MediaInformationTab(player: PlaybackController?) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (width > 0 && height > 0) {
-                        SuggestionChip(
-                            onClick = {},
-                            label = { Text("${width}x$height", style = MaterialTheme.typography.labelSmall) },
-                            colors = SuggestionChipDefaults.suggestionChipColors(
-                                containerColor = FamPlayerMonochrome.White,
-                                labelColor = FamPlayerMonochrome.InkOnWhite
-                            ),
-                            border = BorderStroke(0.7.dp, FamPlayerMonochrome.White),
-                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(FamPlayerMonochrome.White)
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                        ) {
+                            Text(
+                                text = "${width}x$height",
+                                fontFamily = JioHotstarFontFamily,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = FamPlayerMonochrome.InkOnWhite,
+                            )
+                        }
                     }
                     if (fps > 0f) {
-                        SuggestionChip(
-                            onClick = {},
-                            label = { Text("${fps.roundToInt()} fps", style = MaterialTheme.typography.labelSmall) },
-                            colors = SuggestionChipDefaults.suggestionChipColors(
-                                containerColor = FamPlayerMonochrome.Surface3,
-                                labelColor = FamPlayerMonochrome.Silver
-                            ),
-                            border = BorderStroke(0.7.dp, FamPlayerMonochrome.BorderSubtle),
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(FamPlayerMonochrome.Surface3)
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                        ) {
+                            Text(
+                                text = "${fps.roundToInt()} fps",
+                                fontFamily = JioHotstarFontFamily,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = FamPlayerMonochrome.Silver,
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(FamPlayerMonochrome.Surface3)
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                    ) {
+                        Text(
+                            text = durationStr,
+                            fontFamily = JioHotstarFontFamily,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = FamPlayerMonochrome.Silver,
                         )
                     }
-                    SuggestionChip(
-                        onClick = {},
-                        label = { Text(durationStr, style = MaterialTheme.typography.labelSmall) },
-                        colors = SuggestionChipDefaults.suggestionChipColors(
-                            containerColor = FamPlayerMonochrome.Surface3,
-                            labelColor = FamPlayerMonochrome.Silver
-                        ),
-                        border = BorderStroke(0.7.dp, FamPlayerMonochrome.BorderSubtle),
-                    )
                 }
             }
         }
@@ -1354,23 +1371,22 @@ private fun SpeedAndToolsTab(
             ) {
                 listOf("OFF", "A", "B", "C", "A_PLUS", "ARTCNN").forEach { mode ->
                     val selected = snapState.anime4kMode == mode
-                    FilterChip(
-                        selected = selected,
-                        onClick = { player.setAnime4KMode(mode) },
-                        label = { Text("Anime4K: $mode", fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = FamPlayerMonochrome.Surface2,
-                            labelColor = FamPlayerMonochrome.Silver,
-                            selectedContainerColor = FamPlayerMonochrome.White,
-                            selectedLabelColor = FamPlayerMonochrome.InkOnWhite,
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = selected,
-                            borderColor = FamPlayerMonochrome.BorderSubtle,
-                            selectedBorderColor = FamPlayerMonochrome.White,
-                        ),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (selected) FamPlayerMonochrome.White else FamPlayerMonochrome.Surface2)
+                            .clickable { player.setAnime4KMode(mode) }
+                            .padding(horizontal = 13.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Anime4K: $mode",
+                            fontFamily = JioHotstarFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) FamPlayerMonochrome.InkOnWhite else FamPlayerMonochrome.Silver,
+                        )
+                    }
                 }
             }
             Row(
@@ -1379,23 +1395,22 @@ private fun SpeedAndToolsTab(
             ) {
                 listOf("OFF", "PQ", "HLG", "BT2390", "REINHARD").forEach { hdr ->
                     val selected = snapState.hdrMode == hdr
-                    FilterChip(
-                        selected = selected,
-                        onClick = { player.setHdrMode(hdr) },
-                        label = { Text("HDR: $hdr", fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = FamPlayerMonochrome.Surface2,
-                            labelColor = FamPlayerMonochrome.Silver,
-                            selectedContainerColor = FamPlayerMonochrome.White,
-                            selectedLabelColor = FamPlayerMonochrome.InkOnWhite,
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = selected,
-                            borderColor = FamPlayerMonochrome.BorderSubtle,
-                            selectedBorderColor = FamPlayerMonochrome.White,
-                        ),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (selected) FamPlayerMonochrome.White else FamPlayerMonochrome.Surface2)
+                            .clickable { player.setHdrMode(hdr) }
+                            .padding(horizontal = 13.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "HDR: $hdr",
+                            fontFamily = JioHotstarFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) FamPlayerMonochrome.InkOnWhite else FamPlayerMonochrome.Silver,
+                        )
+                    }
                 }
             }
         }
@@ -1537,8 +1552,10 @@ private fun SpeedSheetContent(player: PlaybackController) {
             // Speed readout
             Text(
                 text = String.format(Locale.US, "%.2fx", currentSpeed),
-                fontSize = 42.sp,
-                fontWeight = FontWeight.Black,
+                fontFamily = JioHotstarFontFamily,
+                fontSize = 40.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-1.2).sp,
                 color = FamPlayerMonochrome.White,
                 textAlign = TextAlign.Center
             )
@@ -1618,15 +1635,10 @@ private fun SpeedSheetContent(player: PlaybackController) {
                             modifier = Modifier
                                 .weight(1f)
                                 .height(38.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(
                                     if (isSelected) FamPlayerMonochrome.White
                                     else FamPlayerMonochrome.Surface3
-                                )
-                                .border(
-                                    width = 0.7.dp,
-                                    color = if (isSelected) FamPlayerMonochrome.White else FamPlayerMonochrome.BorderSubtle,
-                                    shape = RoundedCornerShape(10.dp)
                                 )
                                 .clickable {
                                     hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1636,6 +1648,7 @@ private fun SpeedSheetContent(player: PlaybackController) {
                         ) {
                             Text(
                                 text = String.format(Locale.US, "%.2fx", speed),
+                                fontFamily = JioHotstarFontFamily,
                                 color = if (isSelected) FamPlayerMonochrome.InkOnWhite else FamPlayerMonochrome.White,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 fontSize = 13.sp
@@ -1656,10 +1669,12 @@ private fun SpeedSheetContent(player: PlaybackController) {
             ) {
                 Text(
                     text = stringResource(R.string.skip_silence),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White
+                    fontFamily = JioHotstarFontFamily,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White.copy(alpha = 0.92f)
                 )
-                NextSwitch(
+                MochiSwitch(
                     checked = playbackParametersState.skipSilenceEnabled,
                     onCheckedChange = { playbackParametersState.setIsSkipSilenceEnabled(it) }
                 )
@@ -1674,36 +1689,39 @@ private fun SpeedSheetContent(player: PlaybackController) {
 private fun SheetSectionLabel(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelMedium,
+        fontFamily = JioHotstarFontFamily,
+        fontSize = 15.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = 0.4.sp,
-        color = FamPlayerMonochrome.Muted,
-        modifier = Modifier.padding(start = 4.dp)
+        letterSpacing = (-0.2).sp,
+        color = FamPlayerMonochrome.White,
+        modifier = Modifier.padding(start = 6.dp, top = 2.dp)
     )
 }
 
 @Composable
 private fun SheetCard(content: @Composable ColumnScope.() -> Unit) {
+    val activeLook = LocalKryptonActiveLook.current
+    val cardColor = activeLook.surfaceColorArgb?.let { Color(it) } ?: FamPlayerMonochrome.Surface2
+    val cardCorner = activeLook.cardCornerDp?.dp ?: 26.dp
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(cardCorner),
         colors = CardDefaults.cardColors(
-            containerColor = FamPlayerMonochrome.Surface2,
+            containerColor = cardColor,
             contentColor = FamPlayerMonochrome.White
         ),
-        border = BorderStroke(0.7.dp, FamPlayerMonochrome.BorderSubtle)
     ) {
-        Column(content = content)
+        Column(
+            modifier = Modifier.padding(vertical = 6.dp),
+            content = content,
+        )
     }
 }
 
 @Composable
 private fun SheetDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(start = 52.dp),
-        thickness = 0.75.dp,
-        color = FamPlayerMonochrome.BorderSubtle.copy(alpha = 0.75f)
-    )
+    // Borderless divider-free spacing matching MochySettingsSection & Module Manager cards.
+    Spacer(modifier = Modifier.height(2.dp))
 }
 
 @Composable
@@ -1717,36 +1735,37 @@ private fun SheetRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 18.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(FamPlayerMonochrome.Surface3)
-                .border(0.7.dp, FamPlayerMonochrome.BorderSubtle, RoundedCornerShape(10.dp)),
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(FamPlayerMonochrome.IconCircle),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                tint = FamPlayerMonochrome.White
+                modifier = Modifier.size(16.dp),
+                tint = FamPlayerMonochrome.IconInk
             )
         }
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = FamPlayerMonochrome.White
+                fontFamily = JioHotstarFontFamily,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                color = Color.White.copy(alpha = 0.92f)
             )
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
+                fontFamily = JioHotstarFontFamily,
+                fontSize = 12.sp,
                 color = FamPlayerMonochrome.Muted
             )
         }
@@ -1772,41 +1791,42 @@ private fun SheetToggleRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 18.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(if (checked) FamPlayerMonochrome.White else FamPlayerMonochrome.Surface3)
-                .border(0.7.dp, if (checked) FamPlayerMonochrome.White else FamPlayerMonochrome.BorderSubtle, RoundedCornerShape(10.dp)),
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(FamPlayerMonochrome.IconCircle),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                tint = if (checked) FamPlayerMonochrome.InkOnWhite else FamPlayerMonochrome.Silver
+                modifier = Modifier.size(16.dp),
+                tint = FamPlayerMonochrome.IconInk
             )
         }
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = FamPlayerMonochrome.White
+                fontFamily = JioHotstarFontFamily,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                color = Color.White.copy(alpha = 0.92f)
             )
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
+                fontFamily = JioHotstarFontFamily,
+                fontSize = 12.sp,
                 color = FamPlayerMonochrome.Muted
             )
         }
 
-        NextSwitch(
+        MochiSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange
         )
@@ -1983,10 +2003,9 @@ private fun <T> PremiumSelectionDialog(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .wrapContentHeight(),
-            shape = RoundedCornerShape(24.dp),
-            color = FamPlayerMonochrome.Surface1,
+            shape = RoundedCornerShape(28.dp),
+            color = FamPlayerMonochrome.Surface2,
             tonalElevation = 0.dp,
-            border = BorderStroke(0.8.dp, FamPlayerMonochrome.BorderSubtle)
         ) {
             Column(
                 modifier = Modifier
@@ -2135,31 +2154,32 @@ private fun InfoPropertyRow(
         Box(
             modifier = Modifier
                 .size(32.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(FamPlayerMonochrome.Surface3)
-                .border(0.7.dp, FamPlayerMonochrome.BorderSubtle, RoundedCornerShape(8.dp)),
+                .clip(CircleShape)
+                .background(FamPlayerMonochrome.IconCircle),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = FamPlayerMonochrome.White,
+                tint = FamPlayerMonochrome.IconInk,
                 modifier = Modifier.size(16.dp)
             )
         }
         Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
+            fontFamily = JioHotstarFontFamily,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
             color = FamPlayerMonochrome.Muted,
-            modifier = Modifier.width(110.dp)
+            modifier = Modifier.width(104.dp)
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.SemiBold,
-            color = FamPlayerMonochrome.White,
+            fontFamily = JioHotstarFontFamily,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = Color.White.copy(alpha = 0.92f),
             modifier = Modifier.weight(1f),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
@@ -2189,10 +2209,9 @@ private fun AspectRatioSelectionDialog(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .wrapContentHeight(),
-            shape = RoundedCornerShape(24.dp),
-            color = FamPlayerMonochrome.Surface1,
+            shape = RoundedCornerShape(28.dp),
+            color = FamPlayerMonochrome.Surface2,
             tonalElevation = 0.dp,
-            border = BorderStroke(0.8.dp, FamPlayerMonochrome.BorderSubtle),
         ) {
             Column(
                 modifier = Modifier
@@ -2261,26 +2280,27 @@ private fun QuickToolTile(
     customIcon: (@Composable () -> Unit)? = null,
     onClick: () -> Unit
 ) {
+    val activeLook = LocalKryptonActiveLook.current
+    val cardColor = activeLook.surfaceColorArgb?.let { Color(it) } ?: FamPlayerMonochrome.Surface2
+    val cardCorner = activeLook.cardCornerDp?.dp ?: 22.dp
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = FamPlayerMonochrome.Surface2,
-        border = BorderStroke(0.7.dp, FamPlayerMonochrome.BorderSubtle),
+        shape = RoundedCornerShape(cardCorner),
+        color = cardColor,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 11.dp),
+                .padding(horizontal = 16.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(34.dp)
                     .clip(CircleShape)
-                    .background(FamPlayerMonochrome.Surface3)
-                    .border(0.7.dp, FamPlayerMonochrome.BorderSubtle, CircleShape),
+                    .background(if (customIcon != null) FamPlayerMonochrome.Surface3 else FamPlayerMonochrome.IconCircle),
                 contentAlignment = Alignment.Center
             ) {
                 if (customIcon != null) {
@@ -2289,8 +2309,8 @@ private fun QuickToolTile(
                     Icon(
                         painter = painterResource(id = iconRes),
                         contentDescription = null,
-                        tint = FamPlayerMonochrome.White,
-                        modifier = Modifier.size(20.dp)
+                        tint = FamPlayerMonochrome.IconInk,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -2300,13 +2320,15 @@ private fun QuickToolTile(
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = FamPlayerMonochrome.White
+                    fontFamily = JioHotstarFontFamily,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White.copy(alpha = 0.92f)
                 )
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = JioHotstarFontFamily,
+                    fontSize = 12.sp,
                     color = FamPlayerMonochrome.Muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

@@ -23,6 +23,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -60,6 +61,7 @@ fun ControlsTopView(
     onWatchPartyChatClick: (() -> Unit)? = null,
     onWatchPartyInfoClick: () -> Unit = {},
     hasLyrics: Boolean = false,
+    lyricsEnabled: Boolean = true,
     onLyricsClick: () -> Unit = {},
     decoderText: String = "HW",
     onDecoderClick: () -> Unit = {},
@@ -168,15 +170,17 @@ fun ControlsTopView(
             }
         }
 
-        // Instant Live Synced Lyrics Button (if song has lyrics)
-        if (hasLyrics) {
+        // Instant In-Video Lyrics Toggle Button (shows when lyrics available or disabled so user can toggle back on)
+        if (hasLyrics || !lyricsEnabled) {
             PlayerButton(
-                modifier = Modifier.size(40.dp),
-                onClick = onLyricsClick
+                modifier = Modifier
+                    .size(40.dp)
+                    .alpha(if (lyricsEnabled && hasLyrics) 1f else 0.58f),
+                onClick = onLyricsClick,
             ) {
                 LottieLyricsIcon(
                     size = 24.dp,
-                    isPlaying = true
+                    isPlaying = lyricsEnabled && hasLyrics,
                 )
             }
         }

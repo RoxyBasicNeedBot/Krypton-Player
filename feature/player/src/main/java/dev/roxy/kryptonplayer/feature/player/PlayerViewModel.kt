@@ -331,6 +331,11 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun clearLyricsCache() {
+        lyricsSearchJob?.cancel()
+        lyricsSearchJob = null
+        lastSearchedLyricsKey = null
+        _lyricsState.value = LyricsUiState.Idle
+        _hasLyrics.value = false
         lyricsRepository.clearCache()
     }
 

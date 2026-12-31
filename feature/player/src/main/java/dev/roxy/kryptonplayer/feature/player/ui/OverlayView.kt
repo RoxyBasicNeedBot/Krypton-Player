@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -73,25 +74,30 @@ import androidx.compose.ui.unit.sp
 import dev.roxy.kryptonplayer.core.ui.components.MochyMotion
 import dev.roxy.kryptonplayer.core.ui.components.NextSwitch
 import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
+import dev.roxy.kryptonplayer.core.ui.modules.LocalKryptonActiveLook
 import dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import dev.roxy.kryptonplayer.core.ui.theme.KryptonPlayerTheme
 import dev.roxy.kryptonplayer.core.ui.theme.LocalIsDarkTheme
 
 /**
- * Strictly monochrome Black & White palette tokens for Krypton Player sheets.
+ * Monochrome OLED sheet tokens matching Krypton Settings, Modules & Appearance screens.
  */
 internal object FamPlayerMonochrome {
-    val Surface1 = Color(0xFF121212)
-    val Surface2 = Color(0xFF1C1C1F)
-    val Surface3 = Color(0xFF26262B)
-    val SurfaceElevated = Color(0xFF303036)
-    val Handle = Color(0xFF45454E)
+    val Surface1 = Color(0xFF000000)
+    val Surface2 = Color(0xFF1C1C1E)
+    val Surface3 = Color(0xFF282830)
+    val SurfaceElevated = Color(0xFF2C2C2E)
+    val Handle = Color(0x33FFFFFF)
     val White = Color(0xFFFFFFFF)
     val Silver = Color(0xFFD6D6DC)
-    val Muted = Color(0xFF8E8E96)
+    val Muted = Color(0xFF8E8E93)
     val Disabled = Color(0xFF64646C)
     val InkOnWhite = Color(0xFF0E0E10)
-    val BorderSubtle = Color(0xFF2A2A30)
+    val IconCircle = Color(0xFFE5E5EA)
+    val IconInk = Color(0xFF1C1C1E)
+    val BorderSubtle = Color(0x22FFFFFF)
     val BorderActive = Color(0xFFFFFFFF)
 }
 
@@ -100,14 +106,21 @@ fun BoxScope.OverlayView(
     modifier: Modifier = Modifier,
     show: Boolean,
     title: String,
+    onClose: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val configuration = LocalConfiguration.current
     val layoutDirection = LocalLayoutDirection.current
     val isPortrait = configuration.isPortrait
-    val endPadding = WindowInsets.safeDrawing
-        .asPaddingValues()
-        .calculateEndPadding(layoutDirection)
+    val activeLook = LocalKryptonActiveLook.current
+    val canvasColor = activeLook.backgroundColorArgb?.let { Color(it) } ?: FamPlayerMonochrome.Surface1
+    val safeDrawingInsets = WindowInsets.safeDrawing.asPaddingValues()
+    val endPadding = safeDrawingInsets.calculateEndPadding(layoutDirection)
+    val bottomPadding = if (isPortrait) {
+        safeDrawingInsets.calculateBottomPadding()
+    } else {
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    }
 
     val sheetShape = if (isPortrait) {
         RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
@@ -124,11 +137,11 @@ fun BoxScope.OverlayView(
         onSecondary = FamPlayerMonochrome.InkOnWhite,
         secondaryContainer = FamPlayerMonochrome.Surface3,
         onSecondaryContainer = FamPlayerMonochrome.White,
-        surface = FamPlayerMonochrome.Surface1,
+        surface = canvasColor,
         onSurface = FamPlayerMonochrome.White,
         surfaceVariant = FamPlayerMonochrome.Surface3,
         onSurfaceVariant = FamPlayerMonochrome.Muted,
-        surfaceContainerLow = FamPlayerMonochrome.Surface1,
+        surfaceContainerLow = canvasColor,
         surfaceContainer = FamPlayerMonochrome.Surface2,
         surfaceContainerHigh = FamPlayerMonochrome.Surface3,
         surfaceContainerHighest = FamPlayerMonochrome.SurfaceElevated,
@@ -162,14 +175,14 @@ fun BoxScope.OverlayView(
     ) {
         Surface(
             shape = sheetShape,
-            color = FamPlayerMonochrome.Surface1.copy(alpha = 0.98f),
+            color = canvasColor.copy(alpha = 0.98f),
             tonalElevation = 0.dp,
             modifier = modifier
                 .then(
                     if (isPortrait) {
                         Modifier
                             .fillMaxWidth()
-                            .fillMaxHeight(0.85f)
+                            .fillMaxHeight(0.86f)
                     } else {
                         Modifier
                             .fillMaxWidth(0.50f)
@@ -177,13 +190,8 @@ fun BoxScope.OverlayView(
                     },
                 )
                 .border(
-                    width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        listOf(
-                            FamPlayerMonochrome.White.copy(alpha = 0.22f),
-                            FamPlayerMonochrome.BorderSubtle.copy(alpha = 0.7f),
-                        ),
-                    ),
+                    width = 0.75.dp,
+                    color = Color.White.copy(alpha = 0.10f),
                     shape = sheetShape,
                 ),
         ) {
@@ -192,67 +200,70 @@ fun BoxScope.OverlayView(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(end = endPadding),
+                            .padding(end = endPadding, bottom = bottomPadding),
                     ) {
-                        // Top gradient sheet header (monochrome ambient radial wash)
-                        Box(
+                        // Clean OLED header matching Modules & Settings
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(
-                                    Brush.radialGradient(
-                                        colors = listOf(
-                                            FamPlayerMonochrome.SurfaceElevated.copy(alpha = 0.75f),
-                                            FamPlayerMonochrome.Surface1.copy(alpha = 0f),
-                                        ),
-                                        center = Offset(220f, 0f),
-                                        radius = 580f,
-                                    ),
-                                )
                                 .padding(
-                                    top = if (isPortrait) 10.dp else 20.dp,
-                                    bottom = 14.dp,
-                                    start = 24.dp,
-                                    end = 24.dp,
+                                    top = if (isPortrait) 10.dp else 18.dp,
+                                    bottom = 12.dp,
+                                    start = 22.dp,
+                                    end = 18.dp,
                                 ),
                         ) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalAlignment = Alignment.Start,
-                            ) {
-                                if (isPortrait) {
+                            if (isPortrait) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 12.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
                                     Box(
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(bottom = 14.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .width(42.dp)
-                                                .height(4.dp)
-                                                .clip(CircleShape)
-                                                .background(FamPlayerMonochrome.Handle),
-                                        )
-                                    }
+                                            .width(40.dp)
+                                            .height(4.dp)
+                                            .clip(CircleShape)
+                                            .background(FamPlayerMonochrome.Handle),
+                                    )
                                 }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
                                 Text(
                                     text = title,
                                     fontFamily = JioHotstarFontFamily,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 20.sp,
-                                    letterSpacing = (-0.35).sp,
+                                    fontSize = 23.sp,
+                                    letterSpacing = (-0.5).sp,
                                     color = FamPlayerMonochrome.White,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
                                 )
+                                if (onClose != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .background(FamPlayerMonochrome.SurfaceElevated)
+                                            .clickable(onClick = onClose),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "Close",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
                             }
                         }
-
-                        HorizontalDivider(
-                            thickness = 1.dp,
-                            color = FamPlayerMonochrome.BorderSubtle.copy(alpha = 0.75f),
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
                         content()
                     }
                 }

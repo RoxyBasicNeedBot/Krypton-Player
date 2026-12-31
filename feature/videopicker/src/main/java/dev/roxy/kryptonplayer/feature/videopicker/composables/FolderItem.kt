@@ -447,6 +447,7 @@ private fun FolderMediaPreview(
             AsyncImage(
                 model = ImageRequest.Builder(context)
                     .data(thumbData)
+                    .size(512, 512)
                     .crossfade(true)
                     .build(),
                 contentDescription = null,

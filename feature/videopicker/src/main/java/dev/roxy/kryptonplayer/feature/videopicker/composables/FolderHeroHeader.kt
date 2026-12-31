@@ -247,6 +247,7 @@ fun FolderHeroHeader(
                     AsyncImage(
                         model = ImageRequest.Builder(context)
                             .data(coverModel)
+                            .size(720, 720)
                             .crossfade(true)
                             .build(),
                         contentDescription = targetVideo?.displayName ?: folder.name,

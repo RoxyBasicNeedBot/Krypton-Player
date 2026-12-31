@@ -31,7 +31,9 @@ import dev.roxy.kryptonplayer.feature.player.state.SubtitleOptionsState
 import dev.roxy.kryptonplayer.feature.player.state.TapGestureState
 import dev.roxy.kryptonplayer.feature.player.state.VideoZoomAndContentScaleState
 import dev.roxy.kryptonplayer.feature.player.state.VolumeAndBrightnessGestureState
+import dev.roxy.kryptonplayer.core.data.lyrics.LyricsData
 import dev.roxy.kryptonplayer.feature.player.ui.LiveSubtitleOverlay
+import dev.roxy.kryptonplayer.feature.player.ui.lyrics.InlineLyricsOverlay
 import dev.roxy.kryptonplayer.feature.player.ui.PlayerGestures
 import dev.roxy.kryptonplayer.feature.player.ui.ShutterView
 import dev.roxy.kryptonplayer.feature.player.ui.SubtitleAnimationConfig
@@ -52,6 +54,7 @@ fun PlayerContentFrame(
     volumeAndBrightnessGestureState: VolumeAndBrightnessGestureState,
     subtitleOptionsState: SubtitleOptionsState,
     subtitleAnimConfig: SubtitleAnimationConfig? = null,
+    inlineLyrics: LyricsData? = null,
 ) {
     val initialSnap = player.state.value
     val isInitialized by remember(player) {
@@ -231,6 +234,19 @@ fun PlayerContentFrame(
                 isPlaying = isPlaying,
                 controlsVisible = controlsVisibilityState.controlsVisible && !controlsVisibilityState.controlsLocked,
                 isInPip = pictureInPictureState.isInPictureInPictureMode,
+            )
+        }
+
+        if (playerPreferences.lyricsEnabled && inlineLyrics != null) {
+            InlineLyricsOverlay(
+                lyricsData = inlineLyrics,
+                playerPreferences = playerPreferences,
+                playerPosMs = playerPosMs,
+                playbackSpeed = playbackSpeed,
+                isPlaying = isPlaying,
+                controlsVisible = controlsVisibilityState.controlsVisible && !controlsVisibilityState.controlsLocked,
+                isInPip = pictureInPictureState.isInPictureInPictureMode,
+                avoidBottomSubtitles = selectedSubCodec != null,
             )
         }
 
