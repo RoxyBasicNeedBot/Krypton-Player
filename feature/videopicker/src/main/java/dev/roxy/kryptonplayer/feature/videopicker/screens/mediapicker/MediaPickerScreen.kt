@@ -146,6 +146,8 @@ import com.google.accompanist.permissions.rememberPermissionState
 import com.google.accompanist.permissions.shouldShowRationale
 import dev.roxy.kryptonplayer.core.common.MainTargetTab
 import dev.roxy.kryptonplayer.core.common.MediaPickerTabController
+import dev.roxy.kryptonplayer.core.common.extensions.extractFirstPlayableUrl
+import dev.roxy.kryptonplayer.core.common.extensions.isValidPlayableUri
 import dev.roxy.kryptonplayer.core.common.hasMediaAccessPermission
 import dev.roxy.kryptonplayer.core.common.storagePermissions
 import dev.roxy.kryptonplayer.core.common.storagePermission
@@ -378,7 +380,6 @@ internal fun MediaPickerScreen(
     val highlightsScrollState = rememberScrollState()
     val bestOfScrollState = rememberScrollState()
     val savedScrollState = rememberScrollState()
-    val exploreSeeAllGridState = rememberLazyGridState()
     val folderLazyGridState = remember(uiState.folderName) { LazyGridState() }
     val lazyGridState = if (uiState.folderName == null) homeLazyGridState else folderLazyGridState
 
@@ -387,12 +388,6 @@ internal fun MediaPickerScreen(
     val highlightsCollapseProgress by rememberMochyCollapseProgress(highlightsScrollState, enterDp = 24.dp, exitDp = 6.dp)
     val bestOfCollapseProgress by rememberMochyCollapseProgress(bestOfScrollState, enterDp = 24.dp, exitDp = 6.dp)
     val savedCollapseProgress by rememberMochyCollapseProgress(savedScrollState, enterDp = 24.dp, exitDp = 6.dp)
-    val exploreSeeAllScrollOffset by remember(exploreSeeAllGridState) {
-        derivedStateOf {
-            if (exploreSeeAllGridState.firstVisibleItemIndex > 0) 1f
-            else (exploreSeeAllGridState.firstVisibleItemScrollOffset / 180f).coerceIn(0f, 1f)
-        }
-    }
 
     val folderScrollOffset by remember(folderLazyGridState) {
         derivedStateOf {
@@ -508,6 +503,9 @@ internal fun MediaPickerScreen(
     // TMDB States
     val tmdbExploreViewModel: TmdbExploreViewModel = hiltViewModel()
     val tmdbExploreState by tmdbExploreViewModel.uiState.collectAsStateWithLifecycle()
+    val exploreSeeAllGridState = remember(tmdbExploreState.activeSeeAllCategory) { LazyGridState() }
+    val exploreSeeAllCollapseState = rememberMochyCollapseProgress(exploreSeeAllGridState, enterDp = 24.dp, exitDp = 6.dp)
+    val exploreSeeAllCollapseProgress by exploreSeeAllCollapseState
 
     var detailBackStack by remember { mutableStateOf<List<TmdbDetailDestination>>(emptyList()) }
     var selectedTab by rememberSaveable { mutableStateOf(MediaPickerTab.HOME) }
@@ -727,7 +725,6 @@ internal fun MediaPickerScreen(
                     label = "reelsFabBottomPadding",
                 )
                 val exploreCollapseProgress = when {
-                    tmdbExploreState.activeSeeAllCategory != null -> exploreSeeAllScrollOffset
                     exploreSubMode == ExploreSubMode.HIGHLIGHTS -> highlightsCollapseProgress
                     exploreSubMode == ExploreSubMode.BEST_OF -> bestOfCollapseProgress
                     exploreSubMode == ExploreSubMode.SAVED -> savedCollapseProgress
@@ -894,7 +891,11 @@ internal fun MediaPickerScreen(
                                         .weight(1f)
                                         .graphicsLayer {
                                             alpha = titleAlpha
-                                            translationY = (1f - titleAlpha) * 8f
+                                            translationY = (1f - titleAlpha) * 8.dp.toPx()
+                                            val s = 0.94f + 0.06f * titleAlpha
+                                            scaleX = s
+                                            scaleY = s
+                                            transformOrigin = TransformOrigin(0f, 0.5f)
                                         },
                                 ) {
                                     Text(
@@ -1142,8 +1143,8 @@ internal fun MediaPickerScreen(
                                 ExploreCategory.TRENDING_TV, ExploreCategory.TOP_RATED_TV -> "series"
                                 else -> if (categoryCount == 1) "movie" else "movies"
                             }
-                            val p = exploreSeeAllScrollOffset.coerceIn(0f, 1f)
-                            val titleAlpha = ((p - 0.16f) / 0.84f).coerceIn(0f, 1f)
+                            val p = exploreSeeAllCollapseProgress.coerceIn(0f, 1f)
+                            val titleAlpha = ((p - 0.14f) / 0.86f).coerceIn(0f, 1f)
 
                             MochyScrollBlurHeader(
                                 scrollFraction = p,
@@ -1155,7 +1156,7 @@ internal fun MediaPickerScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(60.dp)
+                                        .height(62.dp)
                                         .padding(horizontal = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -1179,8 +1180,12 @@ internal fun MediaPickerScreen(
                                             .weight(1f)
                                             .graphicsLayer {
                                                 alpha = titleAlpha
-                                                translationY = (1f - titleAlpha) * 8f
-                                                val blurPx = (((1f - titleAlpha) * 12f) / 3f).toInt() * 3f
+                                                translationY = (1f - titleAlpha) * 8.dp.toPx()
+                                                val s = 0.92f + 0.08f * titleAlpha
+                                                scaleX = s
+                                                scaleY = s
+                                                transformOrigin = TransformOrigin(0f, 0.5f)
+                                                val blurPx = (1f - titleAlpha) * 12f
                                                 renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx > 0.5f) {
                                                     createMochyElementBlurEffect(blurPx)
                                                 } else {
@@ -1825,6 +1830,7 @@ internal fun MediaPickerScreen(
                         onRetry = tmdbExploreViewModel::fetchAllData,
                         scrollState = exploreScrollState,
                         seeAllGridState = exploreSeeAllGridState,
+                        seeAllCollapseProgress = exploreSeeAllCollapseProgress,
                         subMode = exploreSubMode,
                         highlightsScrollState = highlightsScrollState,
                         onHighlightClick = tmdbExploreViewModel::openHighlight,
@@ -1970,7 +1976,14 @@ internal fun MediaPickerScreen(
     if (showUrlDialog) {
         NetworkUrlDialog(
             onDismiss = { showUrlDialog = false },
-            onDone = { onPlayVideo(it.trim().toUri()) },
+            onDone = { rawInput ->
+                val candidate = extractFirstPlayableUrl(rawInput) ?: rawInput.trim()
+                if (isValidPlayableUri(candidate)) {
+                    onPlayVideo(candidate.toUri())
+                } else {
+                    Toast.makeText(context, "Enter a valid stream URL", Toast.LENGTH_SHORT).show()
+                }
+            },
             onProfileClick = {
                 showUrlDialog = false
                 onSettingsClick()

@@ -31,7 +31,6 @@ import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -103,6 +102,7 @@ fun TmdbExploreView(
     onRetry: () -> Unit = {},
     scrollState: ScrollState = rememberScrollState(),
     seeAllGridState: LazyGridState = rememberLazyGridState(),
+    seeAllCollapseProgress: Float = 0f,
     subMode: ExploreSubMode = ExploreSubMode.EXPLORE,
     highlightsScrollState: ScrollState = rememberScrollState(),
     onHighlightClick: (EntertainmentHighlight) -> Unit = {},
@@ -149,18 +149,6 @@ fun TmdbExploreView(
             ExploreCategory.TRENDING_TV, ExploreCategory.TOP_RATED_TV -> "TV SERIES"
             else -> "MOVIES"
         }
-        val headerCollapse by remember(seeAllGridState) {
-            derivedStateOf {
-                if (seeAllGridState.firstVisibleItemIndex > 0) 1f
-                else (seeAllGridState.firstVisibleItemScrollOffset / 180f).coerceIn(0f, 1f)
-            }
-        }
-
-        // Always start a newly selected category smoothly at the top hero header.
-        LaunchedEffect(category) {
-            seeAllGridState.scrollToItem(0)
-        }
-
         // Full-bleed vertical grid scrolling directly beneath MediaPickerScreen's MochyScrollBlurHeader.
         BoxWithConstraints(
             modifier = modifier
@@ -201,14 +189,14 @@ fun TmdbExploreView(
                             .fillMaxWidth()
                             .padding(horizontal = 6.dp, vertical = 10.dp)
                             .graphicsLayer {
-                                val p = headerCollapse.coerceIn(0f, 1f)
-                                alpha = (1f - p * 1.15f).coerceIn(0f, 1f)
-                                val scale = 1f - p * 0.08f
+                                val p = seeAllCollapseProgress.coerceIn(0f, 1f)
+                                alpha = (1f - p * 1.35f).coerceIn(0f, 1f)
+                                val scale = 1f - p * 0.14f
                                 scaleX = scale
                                 scaleY = scale
                                 transformOrigin = TransformOrigin(0f, 0.5f)
-                                translationY = -p * 10.dp.toPx()
-                                val blurPx = ((p * 14f) / 3f).toInt() * 3f
+                                translationY = -p * 12.dp.toPx()
+                                val blurPx = p * 14f
                                 renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx > 0.5f) {
                                     createMochyElementBlurEffect(blurPx)
                                 } else {
