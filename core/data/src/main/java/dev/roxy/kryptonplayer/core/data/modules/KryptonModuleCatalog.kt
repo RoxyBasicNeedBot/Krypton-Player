@@ -4,7 +4,9 @@ import android.content.Context
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import java.net.InetAddress
 import java.net.URI
 import java.net.UnknownHostException
@@ -27,6 +29,7 @@ import okhttp3.Response
 
 data class KryptonCatalogModule(
     val id: String,
+    val builtInId: String? = null,
     val name: String,
     val version: String,
     val author: String,
@@ -42,11 +45,9 @@ data class KryptonCatalogModule(
     val zipUrl: String? = null,
     val manifestUrl: String? = null,
     val telegramPostUrl: String = KryptonModuleCatalog.TELEGRAM_MODULES_TOPIC_URL,
-    val accentHex: String? = null,
     val sizeBytes: Long = 0L,
     val updatedAt: String = "",
     val official: Boolean = false,
-    val downloads: Int = 0,
 ) {
     /** Preferred safe HTTPS URL handed into [KryptonModuleRegistry.checkFromUrl]. */
     val preferredInstallUrl: String?
@@ -61,33 +62,11 @@ data class KryptonCatalogModule(
 
 data class KryptonModuleCatalogSnapshot(
     val modules: List<KryptonCatalogModule> = emptyList(),
-    val trendingIds: List<String> = emptyList(),
-    val popularIds: List<String> = emptyList(),
-    val topPickIds: List<String> = emptyList(),
     val telegramTopicUrl: String = KryptonModuleCatalog.TELEGRAM_MODULES_TOPIC_URL,
     val telegramTopicId: Int = KryptonModuleCatalog.TELEGRAM_MODULES_TOPIC_ID,
     val updatedAt: String = "",
     val fromCache: Boolean = false,
-) {
-    val byId: Map<String, KryptonCatalogModule> by lazy { modules.associateBy { it.id } }
-
-    fun trendingModules(): List<KryptonCatalogModule> =
-        trendingIds.mapNotNull { byId[it] }.ifEmpty { modules.sortedByDescending { it.downloads } }
-
-    fun popularModules(): List<KryptonCatalogModule> =
-        popularIds.mapNotNull { byId[it] }.ifEmpty { modules.sortedByDescending { it.downloads } }
-
-    fun topPickModules(): List<KryptonCatalogModule> =
-        topPickIds.mapNotNull { byId[it] }.ifEmpty { modules.filter { it.official }.ifEmpty { modules } }
-
-    fun newestModules(): List<KryptonCatalogModule> =
-        modules.sortedByDescending { it.updatedAt }
-
-    fun bestIn(category: KryptonModuleCategory, limit: Int = 3): List<KryptonCatalogModule> =
-        modules.filter { it.category == category }
-            .sortedWith(compareByDescending<KryptonCatalogModule> { it.downloads }.thenByDescending { it.updatedAt })
-            .take(limit)
-}
+)
 
 data class KryptonModuleCatalogState(
     val snapshot: KryptonModuleCatalogSnapshot = KryptonModuleCatalogSnapshot(),
@@ -104,7 +83,7 @@ class KryptonModuleCatalog @Inject constructor(
         const val CATALOG_URL = "https://roxybasicneedbot.github.io/Krypton-Player/modules-catalog.json"
         const val TELEGRAM_MODULES_TOPIC_URL = "https://t.me/KryptonPlayer/713"
         const val TELEGRAM_MODULES_TOPIC_ID = 713
-        private const val CACHE_FILE_NAME = "krypton_modules_catalog_cache.json"
+        private const val CACHE_FILE_NAME = "krypton_modules_catalog_cache_v2.json"
         private const val PREFS_NAME = "krypton_module_store_prefs"
         private const val KEY_FAVOURITES = "favourite_module_ids"
         private const val MEMORY_CACHE_TTL_MS = 60_000L
@@ -149,14 +128,14 @@ class KryptonModuleCatalog @Inject constructor(
             modules: List<KryptonCatalogModule>,
             query: String,
             selectedCategory: KryptonModuleCategory?,
-            favouritesOnly: Boolean,
-            favouriteIds: Set<String>,
+            savedOnly: Boolean,
+            savedIds: Set<String>,
         ): List<KryptonCatalogModule> {
             val words = query.trim().lowercase(Locale.ROOT)
                 .split(Regex("\\s+"))
                 .filter { it.isNotBlank() }
             return modules.filter { item ->
-                if (favouritesOnly && item.id !in favouriteIds) return@filter false
+                if (savedOnly && item.id !in savedIds) return@filter false
                 if (selectedCategory != null && item.category != selectedCategory) return@filter false
                 if (words.isEmpty()) return@filter true
                 val haystack = buildString {
@@ -175,57 +154,30 @@ class KryptonModuleCatalog @Inject constructor(
             modules = listOf(
                 KryptonCatalogModule(
                     id = "krypton-subtitle-animation",
+                    builtInId = KryptonModuleRegistry.BUILTIN_SUBTITLE_ANIMATION_ID,
                     name = "Subtitle Animation",
                     version = "1.0.0",
-                    author = "Krypton Community",
+                    author = "Krypton Player",
                     category = KryptonModuleCategory.SUBTITLES,
-                    description = "Karaoke and lyrics-style animated subtitle presets, ASS timing templates, and live stage-glow AGSL shaders crafted for Krypton Player.",
-                    flairs = listOf("Karaoke", "Lyrics Sync", "AGSL", "ASS Templates"),
+                    description = "Animated karaoke and lyrics-style subtitles with ASS presets and stage-glow shaders.",
+                    flairs = listOf("Karaoke", "Lyrics Sync"),
                     tags = listOf("subtitles", "lyrics", "karaoke", "ass", "animation"),
                     iconUrl = "https://raw.githubusercontent.com/RoxyBasicNeedBot/krypton-subtitle-animation/main/module/images/icon.png",
                     bannerUrl = "https://raw.githubusercontent.com/RoxyBasicNeedBot/krypton-subtitle-animation/main/module/images/banner.png",
-                    previewUrls = listOf("https://raw.githubusercontent.com/RoxyBasicNeedBot/krypton-subtitle-animation/main/module/images/banner.png"),
+                    previewUrls = emptyList(),
                     installType = "zip",
                     githubUrl = "https://github.com/RoxyBasicNeedBot/krypton-subtitle-animation",
                     zipUrl = "https://raw.githubusercontent.com/RoxyBasicNeedBot/krypton-subtitle-animation/main/Krypton-Player-Subtitle-Animation.zip",
                     manifestUrl = "https://raw.githubusercontent.com/RoxyBasicNeedBot/krypton-subtitle-animation/main/module/manifest.json",
                     telegramPostUrl = TELEGRAM_MODULES_TOPIC_URL,
-                    accentHex = "#F5C518",
                     sizeBytes = 1_995_868L,
                     updatedAt = "2026-12-30T18:00:00Z",
                     official = true,
-                    downloads = 120,
-                ),
-                KryptonCatalogModule(
-                    id = "cupertino",
-                    name = "Pearmochy",
-                    version = "2.3.2",
-                    author = "Mochy",
-                    category = KryptonModuleCategory.LOOKS,
-                    description = "Clean Apple-inspired liquid glass theme with progressive blur, refined typography, and custom icons.",
-                    flairs = listOf("Liquid Glass", "Full UI", "Player"),
-                    tags = listOf("look", "theme", "glass", "cupertino", "ios", "blur"),
-                    iconUrl = "https://raw.githubusercontent.com/realidkroo/pearmochy/main/module/images/icon.png",
-                    bannerUrl = "https://raw.githubusercontent.com/realidkroo/pearmochy/main/module/images/banner.png",
-                    previewUrls = listOf("https://raw.githubusercontent.com/realidkroo/pearmochy/main/module/images/banner.png"),
-                    installType = "github",
-                    githubUrl = "https://github.com/realidkroo/pearmochy",
-                    zipUrl = null,
-                    manifestUrl = "https://raw.githubusercontent.com/realidkroo/pearmochy/main/module/manifest.json",
-                    telegramPostUrl = TELEGRAM_MODULES_TOPIC_URL,
-                    accentHex = "#2F8FFF",
-                    sizeBytes = 0L,
-                    updatedAt = "2026-12-29T12:00:00Z",
-                    official = false,
-                    downloads = 240,
                 ),
             ),
-            trendingIds = listOf("krypton-subtitle-animation", "cupertino"),
-            popularIds = listOf("cupertino", "krypton-subtitle-animation"),
-            topPickIds = listOf("krypton-subtitle-animation", "cupertino"),
             telegramTopicUrl = TELEGRAM_MODULES_TOPIC_URL,
             telegramTopicId = TELEGRAM_MODULES_TOPIC_ID,
-            updatedAt = "2026-12-31T08:55:00Z",
+            updatedAt = "2026-12-31T09:40:00Z",
             fromCache = true,
         )
     }
@@ -300,7 +252,7 @@ class KryptonModuleCatalog @Inject constructor(
         try {
             _state.value = currentState.copy(isLoading = true, error = null)
             val result = withContext(Dispatchers.IO) { fetchRemoteCatalog() }
-            if (result != null && result.modules.isNotEmpty()) {
+            if (result != null) {
                 _state.value = KryptonModuleCatalogState(
                     snapshot = result,
                     isLoading = false,
@@ -314,7 +266,7 @@ class KryptonModuleCatalog @Inject constructor(
                 _state.value = KryptonModuleCatalogState(
                     snapshot = fallback,
                     isLoading = false,
-                    error = "Couldn't refresh live catalog — showing saved modules.",
+                    error = "Offline — showing cached catalog.",
                     lastFetchedAtMs = currentState.lastFetchedAtMs,
                 )
             }
@@ -342,7 +294,7 @@ class KryptonModuleCatalog @Inject constructor(
             if (!ModuleUrlGuard.isSafeHttpsUrl(current, resolveDns = false)) return null
             val req = Request.Builder()
                 .url(current)
-                .header("User-Agent", "KryptonPlayer-ModuleStore/1.0")
+                .header("User-Agent", "KryptonPlayer-Modules/1.0")
                 .header("Accept", "application/json")
                 .build()
             val resp = runCatching { httpClient.newCall(req).execute() }.getOrNull() ?: return null
@@ -360,8 +312,8 @@ class KryptonModuleCatalog @Inject constructor(
         return null
     }
 
-    private fun readLimited(input: java.io.InputStream, maxBytes: Long): ByteArray? {
-        val buffer = java.io.ByteArrayOutputStream()
+    private fun readLimited(input: InputStream, maxBytes: Long): ByteArray? {
+        val buffer = ByteArrayOutputStream()
         val chunk = ByteArray(8192)
         var total = 0L
         while (true) {
@@ -388,21 +340,13 @@ class KryptonModuleCatalog @Inject constructor(
             val topicUrl = root.safeHttpsOrNull("telegramTopicUrl") ?: TELEGRAM_MODULES_TOPIC_URL
             val topicId = root.optInt("telegramTopicId") ?: TELEGRAM_MODULES_TOPIC_ID
             val updatedAt = root.optString("updatedAt")
-            val trendingIds = root.optStringList("trending")
-            val popularIds = root.optStringList("popular")
-            val topPickIds = root.optStringList("topPicks")
-
             val modulesArr = root.getAsJsonArray("modules") ?: return null
             val modules = modulesArr.mapNotNull { el ->
                 if (!el.isJsonObject) return@mapNotNull null
                 parseModuleItem(el.asJsonObject, topicUrl)
             }.distinctBy { it.id }
-            if (modules.isEmpty()) return null
             KryptonModuleCatalogSnapshot(
                 modules = modules,
-                trendingIds = trendingIds,
-                popularIds = popularIds,
-                topPickIds = topPickIds,
                 telegramTopicUrl = topicUrl,
                 telegramTopicId = topicId,
                 updatedAt = updatedAt,
@@ -420,19 +364,27 @@ class KryptonModuleCatalog @Inject constructor(
         val manifestUrl = obj.safeHttpsOrNull("manifestUrl")
         if (githubUrl == null && zipUrl == null && manifestUrl == null) return null
 
+        val builtInId = obj.optString("builtInId").trim().takeIf { it.isNotEmpty() }
+            ?: if (id.equals("krypton-subtitle-animation", ignoreCase = true)) {
+                KryptonModuleRegistry.BUILTIN_SUBTITLE_ANIMATION_ID
+            } else {
+                null
+            }
+
         val category = KryptonModuleCategory.parse(obj.optString("category"))
         val iconUrl = obj.safeHttpsOrNull("icon")
         val bannerUrl = obj.safeHttpsOrNull("banner")
-        val previews = obj.optStringList("previews").filter { it.startsWith("https://", ignoreCase = true) }
+        val previews = obj.optStringList("previews").filter { ModuleUrlGuard.isSafeHttpsUrl(it, resolveDns = false) }
         val topicUrl = obj.safeHttpsOrNull("telegramPostUrl") ?: defaultTopicUrl
         return KryptonCatalogModule(
             id = id,
+            builtInId = builtInId,
             name = name,
             version = obj.optString("version").ifBlank { "1.0.0" },
             author = obj.optString("author").ifBlank { "Community" },
             category = category,
             description = obj.optString("description"),
-            flairs = obj.optStringList("flairs").take(4),
+            flairs = obj.optStringList("flairs").take(3),
             tags = obj.optStringList("tags"),
             iconUrl = iconUrl,
             bannerUrl = bannerUrl,
@@ -442,11 +394,9 @@ class KryptonModuleCatalog @Inject constructor(
             zipUrl = zipUrl,
             manifestUrl = manifestUrl,
             telegramPostUrl = topicUrl,
-            accentHex = obj.optString("accentHex").takeIf { it.startsWith("#") },
             sizeBytes = obj.optLong("sizeBytes") ?: 0L,
             updatedAt = obj.optString("updatedAt"),
             official = obj.optBoolean("official") ?: false,
-            downloads = obj.optInt("downloads") ?: 0,
         )
     }
 
@@ -473,6 +423,6 @@ class KryptonModuleCatalog @Inject constructor(
 
     private fun JsonObject.optStringList(key: String): List<String> =
         get(key)?.takeIf { it.isJsonArray }?.asJsonArray
-            ?.mapNotNull { el -> el.takeIf { it.isJsonPrimitive && !el.isJsonNull }?.asString?.trim()?.takeIf { it.isNotEmpty() } }
+            ?.mapNotNull { el -> el.takeIf { it.isJsonPrimitive && !it.isJsonNull }?.asString?.trim()?.takeIf { it.isNotEmpty() } }
             .orEmpty()
 }

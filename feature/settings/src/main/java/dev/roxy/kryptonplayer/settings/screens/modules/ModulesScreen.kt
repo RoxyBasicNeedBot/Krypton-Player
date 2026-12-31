@@ -209,21 +209,21 @@ fun ModulesScreen(
             )
 
             WideHubCard(
-                title = "Module Store",
-                subtitle = "Trending, search & Topic #713",
+                title = "Discover",
+                subtitle = "Search modules",
                 leading = {
                     Box(
                         modifier = Modifier
                             .size(50.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .background(Color(0xFF2AABEE).copy(alpha = 0.16f)),
+                            .background(Color(0xFF242428)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            painter = painterResource(SettingsR.drawable.mochy10_telegram),
+                            painter = painterResource(SettingsR.drawable.mochy10_search_outline),
                             contentDescription = null,
-                            tint = Color(0xFF2AABEE),
-                            modifier = Modifier.size(26.dp),
+                            tint = Color.White,
+                            modifier = Modifier.size(24.dp),
                         )
                     }
                 },

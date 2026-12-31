@@ -416,26 +416,26 @@ private fun AddModuleHomeStep(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF2AABEE).copy(alpha = 0.16f)),
+                        .background(Color(0xFF34343A)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         painter = painterResource(SettingsR.drawable.mochy10_search_outline),
                         contentDescription = null,
-                        tint = Color(0xFF2AABEE),
-                        modifier = Modifier.size(22.dp),
+                        tint = Color.White,
+                        modifier = Modifier.size(21.dp),
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Module Store",
+                        text = "Discover",
                         color = Color.White,
                         fontFamily = JioHotstarFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp,
                     )
                     Text(
-                        text = "Trending, search & Telegram Topic #713",
+                        text = "Search available modules",
                         color = Color.White.copy(alpha = 0.6f),
                         fontFamily = JioHotstarFontFamily,
                         fontSize = 11.sp,
