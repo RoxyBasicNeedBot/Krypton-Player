@@ -9,7 +9,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -19,11 +21,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -67,10 +70,11 @@ enum class ExploreSubMode {
     EXPLORE,
     HIGHLIGHTS,
     BEST_OF,
+    SAVED,
 }
 
-private val SubNavHeight = 46.dp
-private val SubNavShape = RoundedCornerShape(23.dp)
+private val SubNavHeight = 50.dp
+private val SubNavShape = RoundedCornerShape(25.dp)
 private val SubNavHighlightInset = 4.dp
 private val SubNavHighlightGap = 4.dp
 private val SubNavLeadSpring = spring<Float>(dampingRatio = 0.86f, stiffness = 740f)
@@ -94,6 +98,7 @@ fun ExploreHighlightsSubNavBar(
         ExploreSubMode.EXPLORE -> 0
         ExploreSubMode.HIGHLIGHTS -> 1
         ExploreSubMode.BEST_OF -> 2
+        ExploreSubMode.SAVED -> 3
     }
 
     val pillGlassModifier = if (backdrop != null) {
@@ -119,12 +124,12 @@ fun ExploreHighlightsSubNavBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
-                .widthIn(min = 290.dp, max = 356.dp)
+                .widthIn(min = 304.dp, max = 392.dp)
                 .height(SubNavHeight)
                 .clip(SubNavShape)
                 .then(pillGlassModifier)
@@ -143,7 +148,7 @@ fun ExploreHighlightsSubNavBar(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 4.dp)
-                    .subNavSlidingHighlight(selectedIndex = selectedIndex, slotCount = 3),
+                    .subNavSlidingHighlight(selectedIndex = selectedIndex, slotCount = 4),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ExploreSubNavSlot(
@@ -176,6 +181,17 @@ fun ExploreHighlightsSubNavBar(
                     onClick = {
                         haptics.play(HapticCue.TICK)
                         onModeSelected(ExploreSubMode.BEST_OF)
+                    },
+                )
+
+                ExploreSubNavSlot(
+                    label = "Saved",
+                    unlitIcon = Icons.Outlined.BookmarkBorder,
+                    litIcon = Icons.Rounded.Bookmark,
+                    isSelected = selectedIndex == 3,
+                    onClick = {
+                        haptics.play(HapticCue.TICK)
+                        onModeSelected(ExploreSubMode.SAVED)
                     },
                 )
             }
@@ -224,9 +240,10 @@ private fun RowScope.ExploreSubNavSlot(
             .testTag("explore_subnav_${label.lowercase()}"),
         contentAlignment = Alignment.Center,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier.padding(horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
@@ -234,7 +251,7 @@ private fun RowScope.ExploreSubNavSlot(
                     contentDescription = null,
                     tint = contentColor,
                     modifier = Modifier
-                        .size(15.dp)
+                        .size(16.dp)
                         .graphicsLayer {
                             alpha = 0.72f * (1f - lit)
                             compositingStrategy = CompositingStrategy.ModulateAlpha
@@ -245,18 +262,19 @@ private fun RowScope.ExploreSubNavSlot(
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier
-                        .size(15.dp)
+                        .size(16.dp)
                         .graphicsLayer {
                             alpha = lit
                             compositingStrategy = CompositingStrategy.ModulateAlpha
                         },
                 )
             }
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.height(1.dp))
             Text(
                 text = label,
                 fontFamily = JioHotstarFontFamily,
-                fontSize = 11.5.sp,
+                fontSize = 10.sp,
+                lineHeight = 11.sp,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                 color = contentColor,
                 maxLines = 1,
@@ -270,7 +288,7 @@ private fun RowScope.ExploreSubNavSlot(
 @Composable
 private fun Modifier.subNavSlidingHighlight(
     selectedIndex: Int,
-    slotCount: Int = 3,
+    slotCount: Int = 4,
 ): Modifier {
     val start = remember { Animatable(selectedIndex.toFloat()) }
     val end = remember { Animatable(selectedIndex.toFloat()) }

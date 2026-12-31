@@ -377,6 +377,7 @@ internal fun MediaPickerScreen(
     val exploreScrollState = rememberScrollState()
     val highlightsScrollState = rememberScrollState()
     val bestOfScrollState = rememberScrollState()
+    val savedScrollState = rememberScrollState()
     val exploreSeeAllGridState = rememberLazyGridState()
     val folderLazyGridState = remember(uiState.folderName) { LazyGridState() }
     val lazyGridState = if (uiState.folderName == null) homeLazyGridState else folderLazyGridState
@@ -385,7 +386,13 @@ internal fun MediaPickerScreen(
     val exploreMainCollapseProgress by rememberMochyCollapseProgress(exploreScrollState, enterDp = 24.dp, exitDp = 6.dp)
     val highlightsCollapseProgress by rememberMochyCollapseProgress(highlightsScrollState, enterDp = 24.dp, exitDp = 6.dp)
     val bestOfCollapseProgress by rememberMochyCollapseProgress(bestOfScrollState, enterDp = 24.dp, exitDp = 6.dp)
-    val exploreSeeAllCollapseProgress by rememberMochyCollapseProgress(exploreSeeAllGridState, enterDp = 24.dp, exitDp = 6.dp)
+    val savedCollapseProgress by rememberMochyCollapseProgress(savedScrollState, enterDp = 24.dp, exitDp = 6.dp)
+    val exploreSeeAllScrollOffset by remember(exploreSeeAllGridState) {
+        derivedStateOf {
+            if (exploreSeeAllGridState.firstVisibleItemIndex > 0) 1f
+            else (exploreSeeAllGridState.firstVisibleItemScrollOffset / 180f).coerceIn(0f, 1f)
+        }
+    }
 
     val folderScrollOffset by remember(folderLazyGridState) {
         derivedStateOf {
@@ -703,9 +710,10 @@ internal fun MediaPickerScreen(
             val isWideScreen = maxWidth >= 600.dp
 
                 val isHomeRoot = selectedTab == MediaPickerTab.HOME && uiState.folderName == null && !selectionManager.isInSelectionMode
-                val isExploreRoot = selectedTab == MediaPickerTab.EXPLORE && !selectionManager.isInSelectionMode
+                val isInsideExploreSeeAll = selectedTab == MediaPickerTab.EXPLORE && !selectionManager.isInSelectionMode && tmdbExploreState.activeSeeAllCategory != null
+                val isExploreRoot = selectedTab == MediaPickerTab.EXPLORE && !selectionManager.isInSelectionMode && !isInsideExploreSeeAll
                 val isSearchRoot = selectedTab == MediaPickerTab.SEARCH && uiState.folderName == null && !selectionManager.isInSelectionMode
-                val isBottomNavVisible = uiState.folderName == null && currentDestination == null && !selectionManager.isInSelectionMode
+                val isBottomNavVisible = uiState.folderName == null && currentDestination == null && !selectionManager.isInSelectionMode && !isInsideExploreSeeAll
                 val isExploreSubNavVisible = isBottomNavVisible && selectedTab == MediaPickerTab.EXPLORE && tmdbExploreState.activeSeeAllCategory == null
                 val targetReelsFabBottomPadding =
                     (if (isBottomNavVisible) 80.dp else 0.dp) +
@@ -719,9 +727,10 @@ internal fun MediaPickerScreen(
                     label = "reelsFabBottomPadding",
                 )
                 val exploreCollapseProgress = when {
-                    tmdbExploreState.activeSeeAllCategory != null -> exploreSeeAllCollapseProgress
+                    tmdbExploreState.activeSeeAllCategory != null -> exploreSeeAllScrollOffset
                     exploreSubMode == ExploreSubMode.HIGHLIGHTS -> highlightsCollapseProgress
                     exploreSubMode == ExploreSubMode.BEST_OF -> bestOfCollapseProgress
+                    exploreSubMode == ExploreSubMode.SAVED -> savedCollapseProgress
                     else -> exploreMainCollapseProgress
                 }
 
@@ -1108,6 +1117,111 @@ internal fun MediaPickerScreen(
                                             onSettingsClick()
                                         },
                                     )
+                                }
+                            }
+                        }
+                    } else if (isInsideExploreSeeAll) {
+                        val activeCategory = tmdbExploreState.activeSeeAllCategory
+                        if (activeCategory != null) {
+                            val rawSeeAllItems = when (activeCategory) {
+                                ExploreCategory.POPULAR_MOVIES -> tmdbExploreState.popularMovies
+                                ExploreCategory.TRENDING_TV -> tmdbExploreState.popularTvShows
+                                ExploreCategory.POPULAR_ACTORS -> tmdbExploreState.popularActors
+                                ExploreCategory.UPCOMING_MOVIES -> tmdbExploreState.upcomingMovies
+                                ExploreCategory.TOP_RATED_MOVIES -> tmdbExploreState.topRatedMovies
+                                ExploreCategory.TOP_RATED_TV -> tmdbExploreState.topRatedTvShows
+                                ExploreCategory.ACTION_MOVIES -> tmdbExploreState.actionMovies
+                                ExploreCategory.COMEDY_MOVIES -> tmdbExploreState.comedyMovies
+                                ExploreCategory.SCIFI_MOVIES -> tmdbExploreState.scifiMovies
+                            }
+                            val categoryCount = remember(activeCategory, rawSeeAllItems) {
+                                rawSeeAllItems.distinctBy { it.uniqueKey }.size
+                            }
+                            val kindLabel = when (activeCategory) {
+                                ExploreCategory.POPULAR_ACTORS -> if (categoryCount == 1) "person" else "people"
+                                ExploreCategory.TRENDING_TV, ExploreCategory.TOP_RATED_TV -> "series"
+                                else -> if (categoryCount == 1) "movie" else "movies"
+                            }
+                            val p = exploreSeeAllScrollOffset.coerceIn(0f, 1f)
+                            val titleAlpha = ((p - 0.16f) / 0.84f).coerceIn(0f, 1f)
+
+                            MochyScrollBlurHeader(
+                                scrollFraction = p,
+                                backdrop = backdrop,
+                                tintColor = Color(0xFF07080A),
+                                animateFraction = false,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(60.dp)
+                                        .padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    LiquidGlassIconButton(
+                                        onClick = tmdbExploreViewModel::clearSeeAll,
+                                        size = 40.dp,
+                                        backdrop = backdrop,
+                                    ) {
+                                        Icon(
+                                            imageVector = NextIcons.ArrowBack,
+                                            contentDescription = "Back",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.width(10.dp))
+
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .graphicsLayer {
+                                                alpha = titleAlpha
+                                                translationY = (1f - titleAlpha) * 8f
+                                                val blurPx = (((1f - titleAlpha) * 12f) / 3f).toInt() * 3f
+                                                renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx > 0.5f) {
+                                                    createMochyElementBlurEffect(blurPx)
+                                                } else {
+                                                    null
+                                                }
+                                            },
+                                    ) {
+                                        Text(
+                                            text = activeCategory.displayName,
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontWeight = FontWeight.Bold,
+                                            ),
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = "$categoryCount $kindLabel",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White.copy(alpha = 0.70f),
+                                            maxLines = 1,
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.width(8.dp))
+
+                                    LiquidGlassIconButton(
+                                        onClick = {
+                                            CrashBreadcrumbs.recordClick("Search Icon", "Explore See All Top Bar", "Opening TMDB Search")
+                                            detailBackStack = detailBackStack + TmdbDetailDestination.TmdbSearch
+                                        },
+                                        size = 40.dp,
+                                        backdrop = backdrop,
+                                    ) {
+                                        Icon(
+                                            imageVector = NextIcons.Search,
+                                            contentDescription = "Search Movies, Shows & Actors",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1723,6 +1837,8 @@ internal fun MediaPickerScreen(
                         onSelectBestOfCategory = tmdbExploreViewModel::selectBestOfCategory,
                         onEnsureBestOfCardEnriched = tmdbExploreViewModel::ensureBestOfCardEnriched,
                         onRefreshBestOf = { tmdbExploreViewModel.refreshBestOf() },
+                        savedScrollState = savedScrollState,
+                        onBrowseExploreFromSaved = { exploreSubMode = ExploreSubMode.EXPLORE },
                     )
                 } else {
                     LaunchedEffect(currentTab) {

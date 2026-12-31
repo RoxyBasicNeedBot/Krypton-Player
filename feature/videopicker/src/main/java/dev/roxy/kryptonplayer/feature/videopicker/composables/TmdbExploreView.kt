@@ -1,6 +1,7 @@
 package dev.roxy.kryptonplayer.feature.videopicker.composables
 
 
+import android.os.Build
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -30,6 +31,7 @@ import dev.roxy.kryptonplayer.core.ui.designsystem.NextIcons
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -39,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -50,6 +53,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import coil3.compose.AsyncImage
 import dev.roxy.kryptonplayer.core.ui.R
 import dev.roxy.kryptonplayer.core.ui.components.LottieStickerImage
+import dev.roxy.kryptonplayer.core.ui.components.createMochyElementBlurEffect
 import dev.roxy.kryptonplayer.core.ui.components.shimmer
 import dev.roxy.kryptonplayer.feature.videopicker.screens.mediapicker.ExploreCategory
 import dev.roxy.kryptonplayer.feature.videopicker.screens.mediapicker.ExploreItem
@@ -75,6 +79,7 @@ import dev.roxy.kryptonplayer.feature.videopicker.composables.bestof.BestOfSecti
 import dev.roxy.kryptonplayer.feature.videopicker.composables.highlights.ExploreSubMode
 import dev.roxy.kryptonplayer.feature.videopicker.composables.highlights.HighlightDetailModal
 import dev.roxy.kryptonplayer.feature.videopicker.composables.highlights.HighlightsSection
+import dev.roxy.kryptonplayer.feature.videopicker.composables.saved.ExploreSavedSection
 import dev.roxy.kryptonplayer.feature.videopicker.screens.mediapicker.BestOfCategory
 import dev.roxy.kryptonplayer.core.data.network.NetworkConfig
 import kotlinx.coroutines.delay
@@ -110,6 +115,8 @@ fun TmdbExploreView(
     onSelectBestOfCategory: (BestOfCategory) -> Unit = {},
     onEnsureBestOfCardEnriched: (Int, Boolean) -> Unit = { _, _ -> },
     onRefreshBestOf: () -> Unit = {},
+    savedScrollState: ScrollState = rememberScrollState(),
+    onBrowseExploreFromSaved: () -> Unit = {},
 ) {
     val actorMinWidth = 136.dp
     val mediaMinWidth = 125.dp
@@ -131,119 +138,182 @@ fun TmdbExploreView(
             ExploreCategory.SCIFI_MOVIES -> tmdbExploreState.scifiMovies
         }
         val items = remember(rawItems) { rawItems.distinctBy { it.uniqueKey } }
+        val layoutDirection = LocalLayoutDirection.current
+        val kindLabel = when (category) {
+            ExploreCategory.POPULAR_ACTORS -> if (items.size == 1) "person" else "people"
+            ExploreCategory.TRENDING_TV, ExploreCategory.TOP_RATED_TV -> "series"
+            else -> if (items.size == 1) "movie" else "movies"
+        }
+        val kindPill = when (category) {
+            ExploreCategory.POPULAR_ACTORS -> "PEOPLE"
+            ExploreCategory.TRENDING_TV, ExploreCategory.TOP_RATED_TV -> "TV SERIES"
+            else -> "MOVIES"
+        }
+        val headerCollapse by remember(seeAllGridState) {
+            derivedStateOf {
+                if (seeAllGridState.firstVisibleItemIndex > 0) 1f
+                else (seeAllGridState.firstVisibleItemScrollOffset / 180f).coerceIn(0f, 1f)
+            }
+        }
 
-        Column(
+        // Always start a newly selected category smoothly at the top hero header.
+        LaunchedEffect(category) {
+            seeAllGridState.scrollToItem(0)
+        }
+
+        // Full-bleed vertical grid scrolling directly beneath MediaPickerScreen's MochyScrollBlurHeader.
+        BoxWithConstraints(
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(contentPadding)
+                .background(Color(0xFF07080A)),
         ) {
-            // Header with Back button
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+            val startPad = contentHorizontalPadding + contentPadding.calculateStartPadding(layoutDirection)
+            val endPad = contentHorizontalPadding + contentPadding.calculateEndPadding(layoutDirection)
+            val maxWidth = this.maxWidth - startPad - endPad - itemSpacing
+            val maxActors = (maxWidth / actorMinWidth).toInt().coerceAtLeast(1)
+            val maxMedia = (maxWidth / mediaMinWidth).toInt().coerceAtLeast(1)
+            val spans = lcm(maxActors, maxMedia)
+
+            val singleActorSpan = spans / maxActors
+            val singleMediaSpan = spans / maxMedia
+
+            LazyVerticalGrid(
+                modifier = Modifier.fillMaxSize(),
+                state = seeAllGridState,
+                columns = GridCells.Fixed(spans),
+                contentPadding = PaddingValues(
+                    start = startPad,
+                    end = endPad,
+                    top = contentPadding.calculateTopPadding() + 4.dp,
+                    bottom = contentPadding.calculateBottomPadding() + 24.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(itemSpacing),
+                horizontalArrangement = Arrangement.spacedBy(itemSpacing),
             ) {
-                FilledTonalIconButton(
-                    onClick = onClearSeeAll,
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                    )
+                // Large scrolling title header matching Home's folder detail screen;
+                // blurs/scales out as the compact frosted top-bar title morphs in.
+                item(
+                    key = "see_all_header_${category.name}",
+                    span = { GridItemSpan(spans) },
                 ) {
-                    Icon(
-                        imageVector = NextIcons.ArrowBack,
-                        contentDescription = "Back",
-                    )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.2.sp
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
-
-            // Vertical Grid of results
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val maxWidth = this.maxWidth - (contentHorizontalPadding * 2) - itemSpacing
-                val maxActors = (maxWidth / actorMinWidth).toInt().coerceAtLeast(1)
-                val maxMedia = (maxWidth / mediaMinWidth).toInt().coerceAtLeast(1)
-                val spans = lcm(maxActors, maxMedia)
-
-                val singleActorSpan = spans / maxActors
-                val singleMediaSpan = spans / maxMedia
-
-                LazyVerticalGrid(
-                    modifier = Modifier.fillMaxSize(),
-                    state = seeAllGridState,
-                    columns = GridCells.Fixed(spans),
-                    contentPadding = PaddingValues(horizontal = contentHorizontalPadding, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(itemSpacing),
-                    horizontalArrangement = Arrangement.spacedBy(itemSpacing),
-                ) {
-                    items(
-                        items = items,
-                        key = { item -> item.uniqueKey },
-                        span = { item ->
-                            when (item) {
-                                is ExploreItem.ActorItem -> GridItemSpan(singleActorSpan)
-                                else -> GridItemSpan(singleMediaSpan)
-                            }
-                        }
-                    ) { item ->
-                        when (item) {
-                            is ExploreItem.MovieItem -> {
-                                TmdbMediaCard(
-                                    title = item.title,
-                                    posterPath = item.posterPath,
-                                    rating = item.rating,
-                                    releaseDate = item.releaseDate,
-                                    onClick = { onTmdbMediaClick(item.id, false) },
-                                    modifier = Modifier.padding(4.dp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 10.dp)
+                            .graphicsLayer {
+                                val p = headerCollapse.coerceIn(0f, 1f)
+                                alpha = (1f - p * 1.15f).coerceIn(0f, 1f)
+                                val scale = 1f - p * 0.08f
+                                scaleX = scale
+                                scaleY = scale
+                                transformOrigin = TransformOrigin(0f, 0.5f)
+                                translationY = -p * 10.dp.toPx()
+                                val blurPx = ((p * 14f) / 3f).toInt() * 3f
+                                renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx > 0.5f) {
+                                    createMochyElementBlurEffect(blurPx)
+                                } else {
+                                    null
+                                }
+                            },
+                    ) {
+                        Text(
+                            text = category.displayName,
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 29.sp,
+                                letterSpacing = (-0.6).sp,
+                            ),
+                            color = Color.White,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = Color.White.copy(alpha = 0.09f),
+                                border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.16f)),
+                            ) {
+                                Text(
+                                    text = kindPill,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.7.sp,
+                                    color = Color.White.copy(alpha = 0.90f),
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
                                 )
                             }
-                            is ExploreItem.TvShowItem -> {
-                                TmdbMediaCard(
-                                    title = item.name,
-                                    posterPath = item.posterPath,
-                                    rating = item.rating,
-                                    releaseDate = item.firstAirDate,
-                                    onClick = { onTmdbMediaClick(item.id, true) },
-                                    modifier = Modifier.padding(4.dp)
-                                )
-                            }
-                            is ExploreItem.ActorItem -> {
-                                TmdbActorCard(
-                                    name = item.name,
-                                    profilePath = item.profilePath,
-                                    department = item.department,
-                                    onClick = { onTmdbActorClick(item.id) },
-                                    modifier = Modifier.padding(4.dp)
-                                )
-                            }
+                            Text(
+                                text = "${items.size} $kindLabel loaded",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color.White.copy(alpha = 0.62f),
+                            )
                         }
                     }
+                }
 
-                    if (tmdbExploreState.hasReachedEnd[category] != true) {
-                        item(
-                            span = { GridItemSpan(spans) }
+                items(
+                    items = items,
+                    key = { item -> item.uniqueKey },
+                    span = { item ->
+                        when (item) {
+                            is ExploreItem.ActorItem -> GridItemSpan(singleActorSpan)
+                            else -> GridItemSpan(singleMediaSpan)
+                        }
+                    },
+                ) { item ->
+                    when (item) {
+                        is ExploreItem.MovieItem -> {
+                            TmdbMediaCard(
+                                title = item.title,
+                                posterPath = item.posterPath,
+                                rating = item.rating,
+                                releaseDate = item.releaseDate,
+                                onClick = { onTmdbMediaClick(item.id, false) },
+                                modifier = Modifier.padding(4.dp),
+                            )
+                        }
+                        is ExploreItem.TvShowItem -> {
+                            TmdbMediaCard(
+                                title = item.name,
+                                posterPath = item.posterPath,
+                                rating = item.rating,
+                                releaseDate = item.firstAirDate,
+                                onClick = { onTmdbMediaClick(item.id, true) },
+                                modifier = Modifier.padding(4.dp),
+                            )
+                        }
+                        is ExploreItem.ActorItem -> {
+                            TmdbActorCard(
+                                name = item.name,
+                                profilePath = item.profilePath,
+                                department = item.department,
+                                onClick = { onTmdbActorClick(item.id) },
+                                modifier = Modifier.padding(4.dp),
+                            )
+                        }
+                    }
+                }
+
+                if (tmdbExploreState.hasReachedEnd[category] != true) {
+                    item(
+                        key = "see_all_loader_${category.name}",
+                        span = { GridItemSpan(spans) },
+                    ) {
+                        LaunchedEffect(category) {
+                            onLoadMore(category)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            LaunchedEffect(category) {
-                                onLoadMore(category)
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CircularProgressIndicator()
-                            }
+                            CircularProgressIndicator()
                         }
                     }
                 }
@@ -552,6 +622,28 @@ fun TmdbExploreView(
                             onRefresh = onRefreshBestOf,
                             onMediaClick = onTmdbMediaClick,
                             onActorClick = onTmdbActorClick,
+                        )
+
+                        Spacer(modifier = Modifier.height(contentPadding.calculateBottomPadding() + 48.dp))
+                    }
+                }
+
+                ExploreSubMode.SAVED -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(0xFF07080A))
+                            .verticalScroll(savedScrollState)
+                            .padding(
+                                start = contentPadding.calculateStartPadding(layoutDirection),
+                                end = contentPadding.calculateEndPadding(layoutDirection),
+                            ),
+                    ) {
+                        Spacer(modifier = Modifier.height(contentPadding.calculateTopPadding() + 4.dp))
+
+                        ExploreSavedSection(
+                            onMediaClick = onTmdbMediaClick,
+                            onBrowseExplore = onBrowseExploreFromSaved,
                         )
 
                         Spacer(modifier = Modifier.height(contentPadding.calculateBottomPadding() + 48.dp))
