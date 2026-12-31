@@ -518,11 +518,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`8f58b21`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/8f58b21f49727fabd31669eb8ba7f27e16ed7eea) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 31, 2026 |
 | [`ac0b2b0`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/ac0b2b0f97cbf468432fcf41ee698b2cc3d29b5b) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 31, 2026 |
 | [`c8c7fb0`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/c8c7fb0873b4a1496c3a8a31d1d35817188c039f) | feat(modules): add Nano Banana icon and banner art for built-in Subti... | `@RoxyBasicNeedBot` | Dec 31, 2026 |
 | [`2c86b99`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/2c86b99f89c42ce6ab08bd5df6c38a57a82a0fb5) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 31, 2026 |
 | [`26cdd1e`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/26cdd1e79e2baed45ee3baffb2ad270ed4727d8d) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 31, 2026 |
-| [`335e1d6`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/335e1d6cd378395255e8a3dd7abf7ec6d8e7c697) | feat(modules,player): harden universal module engine, add built-in li... | `@RoxyBasicNeedBot` | Dec 31, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
