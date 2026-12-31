@@ -1,6 +1,6 @@
 {
   "catalogVersion": 2,
-  "updatedAt": "2026-12-31T09:40:00Z",
+  "updatedAt": "2026-12-31T17:40:10Z",
   "telegramTopicUrl": "https://t.me/KryptonPlayer/713",
   "telegramTopicId": 713,
   "modules": [
@@ -9,12 +9,13 @@
       "builtInId": "builtin_subtitle_animation",
       "name": "Subtitle Animation",
       "version": "1.0.0",
-      "author": "Krypton Player",
+      "author": "Krypton Community",
       "category": "Subtitles",
       "description": "Animated karaoke and lyrics-style subtitles with ASS presets and stage-glow shaders.",
       "flairs": [
         "Karaoke",
-        "Lyrics Sync"
+        "Lyrics Sync",
+        "AGSL"
       ],
       "tags": [
         "subtitles",
@@ -32,7 +33,7 @@
       "manifestUrl": "https://raw.githubusercontent.com/RoxyBasicNeedBot/krypton-subtitle-animation/main/module/manifest.json",
       "telegramPostUrl": "https://t.me/KryptonPlayer/713",
       "sizeBytes": 1995868,
-      "updatedAt": "2026-12-30T18:00:00Z",
+      "updatedAt": "2026-12-31T08:58:03Z",
       "official": true
     }
   ]
