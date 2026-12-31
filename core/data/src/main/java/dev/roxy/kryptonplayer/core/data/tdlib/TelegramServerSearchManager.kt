@@ -240,8 +240,10 @@ class TelegramServerSearchManager @Inject constructor(
         val streamingParam = if (!supportsStreaming) "&streaming=0" else ""
         val albumParam = if (message.mediaAlbumId != 0L) "&albumId=${message.mediaAlbumId}" else ""
 
-        val streamUrl = "tdlib://stream?chatId=$chatId&messageId=${message.id}&fileId=${file.id}&size=$fileSize&name=$safeName$userParam$streamingParam$albumParam"
-        val fallbackUrl = dev.roxy.kryptonplayer.core.data.network.NetworkConfig.streamUrl(file.id.toString())
+        val remoteFileId = file.remote?.id.orEmpty()
+        val fileIdParam = if (remoteFileId.isNotEmpty()) "&fileId=${URLEncoder.encode(remoteFileId, "UTF-8")}" else ""
+        val streamUrl = "tdlib://stream?chatId=$chatId&messageId=${message.id}$fileIdParam&size=$fileSize&name=$safeName$userParam$streamingParam$albumParam"
+        val fallbackUrl = dev.roxy.kryptonplayer.core.data.network.NetworkConfig.streamUrl(remoteFileId.ifEmpty { file.id.toString() })
 
         // Cache minithumbnail if present to provide instant placeholder rendering
         val mini = thumbnailHelper.extractMinithumbnail(message)

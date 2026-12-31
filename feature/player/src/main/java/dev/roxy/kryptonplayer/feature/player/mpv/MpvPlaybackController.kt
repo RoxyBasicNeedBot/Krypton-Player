@@ -253,8 +253,8 @@ class MpvPlaybackController @Inject constructor(
         loadJob?.cancel()
         loadJob = null
         flushWatchAndPositionAsync(clearActiveUri = true)
-        unregisterActiveProxy()
         currentLoadGeneration = 0L
+        unregisterActiveProxy()
         pausedByCore = true
         hasDemuxerCacheDuration = false
         isScrubbingMode = false
@@ -629,6 +629,11 @@ class MpvPlaybackController @Inject constructor(
         } else {
             null
         }
+        val startSeconds = resolvedStartMs.takeIf { it > 0L }?.div(1000.0)
+        pausedByCore = !playWhenReady
+        // Advance generation before tearing down the previous proxy token so any END_FILE
+        // emitted by the superseded stream is ignored instead of crashing diagnostics.
+        currentLoadGeneration = PlaybackSession.state.value.generation + 1L
         unregisterActiveProxy(keepUrl = proxyUrl)
         activeProxyUrl = proxyUrl
 
@@ -645,9 +650,6 @@ class MpvPlaybackController @Inject constructor(
             positionMs = resolvedStartMs,
             durationMs = resolvedItem.durationMs,
         )
-        val startSeconds = resolvedStartMs.takeIf { it > 0L }?.div(1000.0)
-        pausedByCore = !playWhenReady
-        currentLoadGeneration = PlaybackSession.state.value.generation + 1L
         val loadedGen = PlaybackSession.load(
             playableUri = targetUriString,
             initialPositionSeconds = startSeconds,

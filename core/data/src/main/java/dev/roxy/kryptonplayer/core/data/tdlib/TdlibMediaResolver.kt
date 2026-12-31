@@ -125,7 +125,35 @@ class TdlibMediaResolver @Inject constructor(
         val message = getMessageWithFallback(chatId, messageId) ?: return@withTimeoutOrNull null
         val file: TdApi.File? = when (val content = message.content) {
             is TdApi.MessageVideo -> content.video.video
-            is TdApi.MessageDocument -> content.document.document
+            is TdApi.MessageDocument -> {
+                val doc = content.document
+                val mime = doc.mimeType.lowercase(java.util.Locale.ROOT)
+                val lowerName = doc.fileName.lowercase(java.util.Locale.ROOT)
+                val hasKnownMediaExt = listOf(
+                    ".mp4", ".mkv", ".webm", ".avi", ".mov", ".ts", ".m4v", ".m3u8",
+                    ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".wav", ".opus",
+                ).any { lowerName.endsWith(it) }
+                val isExplicitNonMediaMime = mime.startsWith("image/") ||
+                    (!hasKnownMediaExt && mime.startsWith("text/")) ||
+                    mime == "application/pdf" ||
+                    mime == "application/zip" ||
+                    mime == "application/json" ||
+                    mime == "application/xml" ||
+                    mime == "application/vnd.android.package-archive" ||
+                    mime.startsWith("application/x-rar") ||
+                    mime.startsWith("application/x-7z")
+                val isExplicitNonMediaExt = listOf(
+                    ".jpg", ".jpeg", ".png", ".webp", ".gif", ".pdf",
+                    ".zip", ".rar", ".7z", ".apk", ".txt", ".json",
+                    ".xml", ".html", ".tgs", ".srt", ".ass", ".vtt",
+                ).any { lowerName.endsWith(it) }
+                if (isExplicitNonMediaMime || isExplicitNonMediaExt) {
+                    Log.w(TAG, "Ignoring non-media MessageDocument: name=${doc.fileName}, mime=${doc.mimeType}")
+                    null
+                } else {
+                    doc.document
+                }
+            }
             is TdApi.MessageAnimation -> content.animation.animation
             is TdApi.MessageAudio -> content.audio.audio
             is TdApi.MessageVideoNote -> content.videoNote.video
@@ -160,7 +188,11 @@ class TdlibMediaResolver @Inject constructor(
             localFile != null &&
             localFile.exists() &&
             localFile.length() > 0L &&
-            (resolvedSize <= 0L || (file.local.downloadedSize >= (resolvedSize * 0.95).toLong() && localFile.length() >= (resolvedSize * 0.95).toLong()))
+            if (file.size > 0L) {
+                file.local.downloadedSize >= file.size && localFile.length() >= file.size
+            } else {
+                resolvedSize <= 0L || (file.local.downloadedSize >= (resolvedSize * 0.95).toLong() && localFile.length() >= (resolvedSize * 0.95).toLong())
+            }
 
         Log.i(TAG, "[TDLIB_RESOLVE] Resolved TDLib file: id=${file.id}, size=$resolvedSize, path=$localPath, completed=$isCompleted")
         tdlibManager.addLog(

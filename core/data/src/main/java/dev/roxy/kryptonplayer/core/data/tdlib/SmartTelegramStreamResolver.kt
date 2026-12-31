@@ -49,6 +49,22 @@ class SmartTelegramStreamResolver(
     companion object {
         private const val TAG = "SmartTelegramResolver"
         private const val OFFLINE_FOLDER = "offline_media"
+        private val GENERIC_PLACEHOLDER_STEMS = setOf(
+            "video",
+            "media",
+            "stream",
+            "file",
+            "download",
+            "unknown",
+        )
+
+        private fun isGenericPlaceholderName(raw: String): Boolean {
+            val trimmed = raw.trim().lowercase(java.util.Locale.ROOT)
+            if (trimmed.isBlank()) return true
+            val stem = trimmed.substringBeforeLast(".")
+            return stem in GENERIC_PLACEHOLDER_STEMS
+        }
+
         private const val MOBILE_UA =
             "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36"
         private const val DESKTOP_UA =
@@ -282,6 +298,14 @@ class SmartTelegramStreamResolver(
                         tdLocal.length() >= effectiveSize &&
                         tdLocal.length() >= TelegramDownloadManager.MIN_VALID_VIDEO_SIZE
                     ) {
+                        if (!isLikelyPlayableMediaFile(tdLocal)) {
+                            return ProbedSource(
+                                totalSize = 0L,
+                                mimeType = mime,
+                                failureReason = "Completed TDLib file failed media header validation (${tdLocal.name})",
+                                isExpectedAuthFailure = false,
+                            )
+                        }
                         return ProbedSource(
                             totalSize = tdLocal.length(),
                             mimeType = mime,
@@ -696,11 +720,92 @@ class SmartTelegramStreamResolver(
         }
 
         val valid = if (isFileInOfflineDir) {
-            offlineFile.length() >= TelegramDownloadManager.MIN_VALID_VIDEO_SIZE && !offlineFile.name.endsWith(".part")
+            offlineFile.length() >= TelegramDownloadManager.MIN_VALID_VIDEO_SIZE &&
+                !offlineFile.name.endsWith(".part") &&
+                (meta.knownContentLength <= 65536L || offlineFile.length() >= (meta.knownContentLength * 0.95).toLong())
         } else {
-            offlineFile.length() > 0L
+            offlineFile.length() > 0L &&
+                (meta.knownContentLength <= 65536L || offlineFile.length() >= (meta.knownContentLength * 0.95).toLong())
         }
-        return offlineFile.takeIf { valid }
+        return offlineFile.takeIf { valid && isLikelyPlayableMediaFile(it) }
+    }
+
+    private fun isLikelyPlayableMediaFile(file: File): Boolean {
+        if (!file.exists() || !file.isFile || file.length() <= 0L) return false
+        val toRead = minOf(file.length(), 64L).toInt()
+        val header = ByteArray(toRead)
+        val read = runCatching {
+            file.inputStream().use { it.read(header) }
+        }.getOrDefault(-1)
+        if (read <= 0) return false
+
+        // Reject uninitialized/all-zero stub headers
+        var allZero = true
+        for (i in 0 until read) {
+            if (header[i] != 0.toByte()) {
+                allZero = false
+                break
+            }
+        }
+        if (allZero) return false
+
+        // Reject ZIP/APK/JAR archives
+        if (read >= 4 && header[0] == 0x50.toByte() && header[1] == 0x4B.toByte() &&
+            ((header[2] == 0x03.toByte() && header[3] == 0x04.toByte()) ||
+                (header[2] == 0x05.toByte() && header[3] == 0x06.toByte()) ||
+                (header[2] == 0x07.toByte() && header[3] == 0x08.toByte()))
+        ) {
+            return false
+        }
+        // Reject PDF documents
+        if (read >= 5 &&
+            header[0] == 0x25.toByte() && header[1] == 0x50.toByte() &&
+            header[2] == 0x44.toByte() && header[3] == 0x46.toByte() && header[4] == 0x2D.toByte()
+        ) {
+            return false
+        }
+        // Reject raster images (JPEG, PNG, GIF, WEBP)
+        if (read >= 3 && header[0] == 0xFF.toByte() && header[1] == 0xD8.toByte() && header[2] == 0xFF.toByte()) {
+            return false
+        }
+        if (read >= 8 &&
+            header[0] == 0x89.toByte() && header[1] == 0x50.toByte() &&
+            header[2] == 0x4E.toByte() && header[3] == 0x47.toByte() &&
+            header[4] == 0x0D.toByte() && header[5] == 0x0A.toByte() &&
+            header[6] == 0x1A.toByte() && header[7] == 0x0A.toByte()
+        ) {
+            return false
+        }
+        if (read >= 6 &&
+            header[0] == 'G'.code.toByte() && header[1] == 'I'.code.toByte() && header[2] == 'F'.code.toByte() &&
+            header[3] == '8'.code.toByte() && (header[4] == '7'.code.toByte() || header[4] == '9'.code.toByte()) &&
+            header[5] == 'a'.code.toByte()
+        ) {
+            return false
+        }
+        if (read >= 12 &&
+            header[0] == 'R'.code.toByte() && header[1] == 'I'.code.toByte() && header[2] == 'F'.code.toByte() && header[3] == 'F'.code.toByte() &&
+            header[8] == 'W'.code.toByte() && header[9] == 'E'.code.toByte() && header[10] == 'B'.code.toByte() && header[11] == 'P'.code.toByte()
+        ) {
+            return false
+        }
+
+        // Reject HTML/XML/JSON error responses served as video files
+        val prefix = String(header, 0, read, Charsets.US_ASCII).trimStart().lowercase()
+        if (prefix.startsWith("<!doctype") ||
+            prefix.startsWith("<html") ||
+            prefix.startsWith("<head") ||
+            prefix.startsWith("<body") ||
+            prefix.startsWith("<error") ||
+            prefix.startsWith("<?xml") ||
+            prefix.startsWith("{\"error\"") ||
+            prefix.startsWith("{\"ok\":false") ||
+            prefix.startsWith("{\"status\"") ||
+            prefix.startsWith("{\"message\"")
+        ) {
+            return false
+        }
+        return true
     }
 
     private fun findMetadataFromCache(
@@ -725,20 +830,19 @@ class SmartTelegramStreamResolver(
             }
 
             val targetNames = mutableSetOf<String>()
-            if (fileName.isNotBlank()) {
-                val fn = fileName.lowercase()
-                targetNames.add(fn)
-                targetNames.add(sanitizeFileName(fn))
-                targetNames.add(fn.substringBeforeLast("."))
-                targetNames.add(sanitizeFileName(fn).substringBeforeLast("."))
+            fun addCandidateTarget(raw: String) {
+                val lower = raw.trim().lowercase(java.util.Locale.ROOT)
+                if (lower.isBlank() || isGenericPlaceholderName(lower)) return
+                targetNames.add(lower)
+                val sanitized = sanitizeFileName(lower)
+                if (!isGenericPlaceholderName(sanitized)) targetNames.add(sanitized)
+                val stem = lower.substringBeforeLast(".")
+                if (stem.isNotBlank() && !isGenericPlaceholderName(stem)) targetNames.add(stem)
+                val sanitizedStem = sanitized.substringBeforeLast(".")
+                if (sanitizedStem.isNotBlank() && !isGenericPlaceholderName(sanitizedStem)) targetNames.add(sanitizedStem)
             }
-            if (decodedFileName.isNotBlank()) {
-                val dfn = decodedFileName.lowercase()
-                targetNames.add(dfn)
-                targetNames.add(sanitizeFileName(dfn))
-                targetNames.add(dfn.substringBeforeLast("."))
-                targetNames.add(sanitizeFileName(dfn).substringBeforeLast("."))
-            }
+            addCandidateTarget(fileName)
+            addCandidateTarget(decodedFileName)
 
             for (file in files) {
                 if (!file.isFile || !file.name.endsWith(".json")) continue
@@ -751,7 +855,7 @@ class SmartTelegramStreamResolver(
                         val postNameNoExt = postName?.substringBeforeLast(".")
                         val postFileId = post.fileId ?: ""
                         val nameMatches = (postName != null && (targetNames.contains(postName) || (postNameNoExt != null && targetNames.contains(postNameNoExt)))) ||
-                            (post.caption != null && targetNames.any { it.length > 3 && post.caption.lowercase().contains(it) })
+                            (fileId.isEmpty() && post.caption != null && targetNames.any { it.length > 4 && !isGenericPlaceholderName(it) && post.caption.lowercase(java.util.Locale.ROOT).contains(it) })
                         if (nameMatches || (fileId.isNotEmpty() && postFileId == fileId)) {
                             val fId = post.fileId ?: ""
                             val safeName = runCatching { URLEncoder.encode(post.fileName ?: "video.mp4", "UTF-8") }.getOrDefault("video.mp4")
@@ -855,12 +959,14 @@ class SmartTelegramStreamResolver(
         val candidateNames = mutableListOf<String>()
         if (fileName.isNotBlank()) {
             val decoded = runCatching { URLDecoder.decode(fileName, "UTF-8") }.getOrDefault(fileName)
-            val safe = sanitizeFileName(decoded)
-            candidateNames.add(safe)
-            if (safe != decoded) candidateNames.add(decoded)
-            if (fileName != decoded) candidateNames.add(fileName)
-            val safeRaw = sanitizeFileName(fileName)
-            if (safeRaw != safe) candidateNames.add(safeRaw)
+            if (!isGenericPlaceholderName(decoded)) {
+                val safe = sanitizeFileName(decoded)
+                candidateNames.add(safe)
+                if (safe != decoded) candidateNames.add(decoded)
+                if (fileName != decoded) candidateNames.add(fileName)
+                val safeRaw = sanitizeFileName(fileName)
+                if (safeRaw != safe) candidateNames.add(safeRaw)
+            }
         }
         if (fileId.isNotBlank()) {
             candidateNames.add("$fileId.mp4")
@@ -879,9 +985,7 @@ class SmartTelegramStreamResolver(
             context.getExternalFilesDir(OFFLINE_FOLDER),
             File(context.filesDir, OFFLINE_FOLDER),
             File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "KryptonPlayer"),
-            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "KryptonPlayer"),
             File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "ArchPlayer"),
-            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "ArchPlayer"),
         )
 
         for (dir in dirs) {

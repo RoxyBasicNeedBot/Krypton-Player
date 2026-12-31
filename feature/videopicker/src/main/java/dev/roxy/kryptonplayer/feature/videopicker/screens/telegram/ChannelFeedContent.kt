@@ -1536,7 +1536,7 @@ fun mapMediaItemToVideo(
     token: String? = null,
     channelUsername: String? = null,
 ): Video {
-    val isImage = item.type == "photo"
+    val isImage = item.type == "photo" || item.type == "image"
     val fallbackUrl = dev.roxy.kryptonplayer.core.data.network.NetworkConfig.streamUrl(item.fileId, token ?: "")
     val msgId = item.messageId ?: parentPost.messageId
     val encodedFallback = java.net.URLEncoder.encode(fallbackUrl, "UTF-8")
@@ -1964,7 +1964,7 @@ fun mapPostToVideo(
     token: String? = null,
     channelUsername: String? = null,
 ): Video {
-    val isImage = post.postType == "photo"
+    val isImage = post.postType == "photo" || post.postType == "image"
     val fallbackUrl = dev.roxy.kryptonplayer.core.data.network.NetworkConfig.streamUrl(post.fileId ?: "", token ?: "")
     val encodedFallback = java.net.URLEncoder.encode(fallbackUrl, "UTF-8")
     val safeName = try { java.net.URLEncoder.encode(post.fileName ?: "video.mp4", "UTF-8") } catch (_: Exception) { "video.mp4" }
