@@ -116,6 +116,9 @@ internal fun FindModulesSheet(
     onAdded: (String) -> Unit,
     initialUri: Uri? = null,
     onInitialUriConsumed: () -> Unit = {},
+    initialUrl: String? = null,
+    onInitialUrlConsumed: () -> Unit = {},
+    onOpenStore: (() -> Unit)? = null,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
@@ -168,8 +171,8 @@ internal fun FindModulesSheet(
         }
     }
 
-    fun checkLink() {
-        val trimmed = link.trim()
+    fun checkLink(overrideUrl: String? = null) {
+        val trimmed = (overrideUrl ?: link).trim()
         if (trimmed.isEmpty() || checking) return
         keyboard?.hide()
         checking = true
@@ -226,6 +229,15 @@ internal fun FindModulesSheet(
         checkZip(uri)
     }
 
+    LaunchedEffect(initialUrl, checking) {
+        val url = initialUrl?.trim().takeUnless { it.isNullOrEmpty() } ?: return@LaunchedEffect
+        if (checking) return@LaunchedEffect
+        link = url
+        step = AddModuleStep.BY_LINK
+        onInitialUrlConsumed()
+        checkLink(url)
+    }
+
     MochiActionBottomSheet(
         onDismissRequest = {
             if (!checking) {
@@ -264,6 +276,13 @@ internal fun FindModulesSheet(
                     onAddByLink = {
                         problem = null
                         step = AddModuleStep.BY_LINK
+                    },
+                    onOpenStore = onOpenStore?.let { openStore ->
+                        {
+                            clearPreview()
+                            onDismiss()
+                            openStore()
+                        }
                     },
                     onGoBack = {
                         if (!checking) {
@@ -322,6 +341,7 @@ private fun AddModuleHomeStep(
     onPickZip: () -> Unit,
     onBrowseAllFiles: () -> Unit,
     onAddByLink: () -> Unit,
+    onOpenStore: (() -> Unit)?,
     onGoBack: () -> Unit,
 ) {
     Column(
@@ -371,6 +391,66 @@ private fun AddModuleHomeStep(
                 .clickable(enabled = !checking, onClick = onBrowseAllFiles)
                 .padding(horizontal = 6.dp, vertical = 4.dp),
         )
+
+        if (onOpenStore != null) {
+            Text(
+                text = "or",
+                color = Color.White.copy(alpha = 0.42f),
+                fontFamily = JioHotstarFontFamily,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(vertical = 10.dp),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0xFF2B2B2F))
+                    .clickable(enabled = !checking, onClick = onOpenStore)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF2AABEE).copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(SettingsR.drawable.mochy10_search_outline),
+                        contentDescription = null,
+                        tint = Color(0xFF2AABEE),
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Module Store",
+                        color = Color.White,
+                        fontFamily = JioHotstarFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                    )
+                    Text(
+                        text = "Trending, search & Telegram Topic #713",
+                        color = Color.White.copy(alpha = 0.6f),
+                        fontFamily = JioHotstarFontFamily,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Icon(
+                    painter = painterResource(SettingsR.drawable.mochy10_chevron_right),
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.55f),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
 
         if (checking) {
             Row(

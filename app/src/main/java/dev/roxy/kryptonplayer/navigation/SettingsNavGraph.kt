@@ -25,11 +25,13 @@ import dev.roxy.kryptonplayer.settings.navigation.folderPreferencesScreen
 import dev.roxy.kryptonplayer.settings.navigation.generalPreferencesScreen
 import dev.roxy.kryptonplayer.settings.navigation.librariesScreen
 import dev.roxy.kryptonplayer.settings.navigation.mediaLibraryPreferencesScreen
+import dev.roxy.kryptonplayer.settings.navigation.moduleBrowserScreen
 import dev.roxy.kryptonplayer.settings.navigation.moduleCategoryScreen
 import dev.roxy.kryptonplayer.settings.navigation.moduleDetailScreen
 import dev.roxy.kryptonplayer.settings.navigation.modulesScreen
 import dev.roxy.kryptonplayer.settings.navigation.navigateToAboutPreferences
 import dev.roxy.kryptonplayer.settings.navigation.navigateToAppearancePreferences
+import dev.roxy.kryptonplayer.settings.navigation.navigateToModuleBrowser
 import dev.roxy.kryptonplayer.settings.navigation.navigateToModuleCategory
 import dev.roxy.kryptonplayer.settings.navigation.navigateToModuleDetail
 import dev.roxy.kryptonplayer.settings.navigation.navigateToModules
@@ -158,6 +160,11 @@ fun NavGraphBuilder.settingsNavGraph(
             onNavigateUp = navController::navigateUp,
             onCategoryClick = navController::navigateToModuleCategory,
             onModuleClick = navController::navigateToModuleDetail,
+            onStoreClick = navController::navigateToModuleBrowser,
+        )
+        moduleBrowserScreen(
+            onNavigateUp = navController::navigateUp,
+            onModuleInstalled = navController::navigateToModuleDetail,
         )
         moduleCategoryScreen(
             onNavigateUp = navController::navigateUp,

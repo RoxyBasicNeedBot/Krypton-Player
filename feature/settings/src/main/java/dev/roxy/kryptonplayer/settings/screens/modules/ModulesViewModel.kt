@@ -8,6 +8,8 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.roxy.kryptonplayer.core.data.modules.KryptonActiveLook
 import dev.roxy.kryptonplayer.core.data.modules.KryptonEndpointProbeResult
+import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleCatalog
+import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleCatalogState
 import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleCategory
 import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleCheckResult
 import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleEntry
@@ -22,10 +24,23 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class ModulesViewModel @Inject constructor(
     private val registry: KryptonModuleRegistry,
+    private val catalog: KryptonModuleCatalog,
 ) : ViewModel() {
 
     val entries: StateFlow<List<KryptonModuleEntry>> = registry.entries
     val activeLook: StateFlow<KryptonActiveLook> = registry.activeLook
+    val catalogState: StateFlow<KryptonModuleCatalogState> = catalog.state
+    val favouriteIds: StateFlow<Set<String>> = catalog.favouriteIds
+
+    fun refreshCatalog(force: Boolean = false) {
+        viewModelScope.launch {
+            catalog.refresh(force = force)
+        }
+    }
+
+    fun toggleFavourite(moduleId: String) {
+        catalog.toggleFavourite(moduleId)
+    }
 
     private val _selectedCategory = MutableStateFlow<KryptonModuleCategory?>(null)
     val selectedCategory: StateFlow<KryptonModuleCategory?> = _selectedCategory.asStateFlow()

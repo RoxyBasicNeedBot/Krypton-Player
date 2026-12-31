@@ -114,6 +114,7 @@ fun ModulesScreen(
     onNavigateUp: () -> Unit,
     onCategoryClick: (String) -> Unit,
     onModuleClick: (String) -> Unit,
+    onStoreClick: () -> Unit = {},
     viewModel: ModulesViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -207,6 +208,37 @@ fun ModulesScreen(
                 onClick = { showFindSheet = true },
             )
 
+            WideHubCard(
+                title = "Module Store",
+                subtitle = "Trending, search & Topic #713",
+                leading = {
+                    Box(
+                        modifier = Modifier
+                            .size(50.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFF2AABEE).copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(SettingsR.drawable.mochy10_telegram),
+                            contentDescription = null,
+                            tint = Color(0xFF2AABEE),
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                },
+                trailing = {
+                    Icon(
+                        painter = painterResource(SettingsR.drawable.mochy10_chevron_right),
+                        contentDescription = null,
+                        tint = ModuleMutedText,
+                        modifier = Modifier.size(20.dp),
+                    )
+                },
+                onClick = onStoreClick,
+                minHeight = 76.dp,
+            )
+
             HubShelves.chunked(columns).forEach { row ->
                 Row(
                     modifier = Modifier
@@ -261,6 +293,7 @@ fun ModulesScreen(
             viewModel = viewModel,
             initialUri = incomingImportUri,
             onInitialUriConsumed = { incomingImportUri = null },
+            onOpenStore = onStoreClick,
             onDismiss = {
                 incomingImportUri = null
                 showFindSheet = false

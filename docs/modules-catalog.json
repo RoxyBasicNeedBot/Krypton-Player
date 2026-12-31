@@ -1,0 +1,98 @@
+{
+  "catalogVersion": 1,
+  "updatedAt": "2026-12-31T08:55:00Z",
+  "telegramTopicUrl": "https://t.me/KryptonPlayer/713",
+  "telegramTopicId": 713,
+  "categories": [
+    "Looks",
+    "Subtitles",
+    "Sources",
+    "Tools"
+  ],
+  "trending": [
+    "krypton-subtitle-animation",
+    "cupertino"
+  ],
+  "popular": [
+    "cupertino",
+    "krypton-subtitle-animation"
+  ],
+  "topPicks": [
+    "krypton-subtitle-animation",
+    "cupertino"
+  ],
+  "modules": [
+    {
+      "id": "krypton-subtitle-animation",
+      "name": "Subtitle Animation",
+      "version": "1.0.0",
+      "author": "Krypton Community",
+      "category": "Subtitles",
+      "description": "Karaoke and lyrics-style animated subtitle presets, ASS timing templates, and live stage-glow AGSL shaders crafted for Krypton Player.",
+      "flairs": [
+        "Karaoke",
+        "Lyrics Sync",
+        "AGSL",
+        "ASS Templates"
+      ],
+      "tags": [
+        "subtitles",
+        "lyrics",
+        "karaoke",
+        "ass",
+        "animation"
+      ],
+      "icon": "https://raw.githubusercontent.com/RoxyBasicNeedBot/krypton-subtitle-animation/main/module/images/icon.png",
+      "banner": "https://raw.githubusercontent.com/RoxyBasicNeedBot/krypton-subtitle-animation/main/module/images/banner.png",
+      "previews": [
+        "https://raw.githubusercontent.com/RoxyBasicNeedBot/krypton-subtitle-animation/main/module/images/banner.png"
+      ],
+      "installType": "zip",
+      "githubUrl": "https://github.com/RoxyBasicNeedBot/krypton-subtitle-animation",
+      "zipUrl": "https://raw.githubusercontent.com/RoxyBasicNeedBot/krypton-subtitle-animation/main/Krypton-Player-Subtitle-Animation.zip",
+      "manifestUrl": "https://raw.githubusercontent.com/RoxyBasicNeedBot/krypton-subtitle-animation/main/module/manifest.json",
+      "telegramPostUrl": "https://t.me/KryptonPlayer/713",
+      "accentHex": "#F5C518",
+      "sizeBytes": 1995868,
+      "updatedAt": "2026-12-30T18:00:00Z",
+      "official": true,
+      "downloads": 120
+    },
+    {
+      "id": "cupertino",
+      "name": "Pearmochy",
+      "version": "2.3.2",
+      "author": "Mochy",
+      "category": "Looks",
+      "description": "Clean Apple-inspired liquid glass theme with progressive blur, refined typography, and custom icons.",
+      "flairs": [
+        "Liquid Glass",
+        "Full UI",
+        "Player"
+      ],
+      "tags": [
+        "look",
+        "theme",
+        "glass",
+        "cupertino",
+        "ios",
+        "blur"
+      ],
+      "icon": "https://raw.githubusercontent.com/realidkroo/pearmochy/main/module/images/icon.png",
+      "banner": "https://raw.githubusercontent.com/realidkroo/pearmochy/main/module/images/banner.png",
+      "previews": [
+        "https://raw.githubusercontent.com/realidkroo/pearmochy/main/module/images/banner.png"
+      ],
+      "installType": "github",
+      "githubUrl": "https://github.com/realidkroo/pearmochy",
+      "zipUrl": "",
+      "manifestUrl": "https://raw.githubusercontent.com/realidkroo/pearmochy/main/module/manifest.json",
+      "telegramPostUrl": "https://t.me/KryptonPlayer/713",
+      "accentHex": "#2F8FFF",
+      "sizeBytes": 0,
+      "updatedAt": "2026-12-29T12:00:00Z",
+      "official": false,
+      "downloads": 240
+    }
+  ]
+}

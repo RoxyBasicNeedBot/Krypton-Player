@@ -1,0 +1,56 @@
+name: Update Module Catalog
+
+on:
+  schedule:
+    - cron: "0 */12 * * *"
+  workflow_dispatch:
+  push:
+    branches: ["main"]
+    paths:
+      - "docs/modules-catalog.json"
+      - "scripts/sync_modules_catalog.py"
+      - ".github/workflows/update-modules-catalog.yaml"
+
+concurrency:
+  group: modules-catalog-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  sync-catalog:
+    name: Refresh Module Catalog Metadata
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Security Guardrail - Audit for Credential Leaks
+        run: python3 scripts/security_audit.py
+
+      - name: Refresh docs/modules-catalog.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/sync_modules_catalog.py --catalog docs/modules-catalog.json
+
+      - name: Commit updated catalog if changed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if git diff --quiet docs/modules-catalog.json; then
+            echo "Catalog unchanged."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/modules-catalog.json
+          git commit -m "docs(modules): auto-refresh module catalog metadata [skip ci]"
+          git push origin main
+          gh workflow run pages.yml --repo "${{ github.repository }}" --ref main

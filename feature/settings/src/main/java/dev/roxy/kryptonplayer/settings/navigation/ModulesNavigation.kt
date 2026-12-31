@@ -15,11 +15,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.getAndUpdate
 import dev.roxy.kryptonplayer.core.data.modules.KryptonModuleCategory
+import dev.roxy.kryptonplayer.settings.screens.modules.ModuleBrowserScreen
 import dev.roxy.kryptonplayer.settings.screens.modules.ModuleCategoryScreen
 import dev.roxy.kryptonplayer.settings.screens.modules.ModuleDetailScreen
 import dev.roxy.kryptonplayer.settings.screens.modules.ModulesScreen
 
 const val modulesPreferencesNavigationRoute = "modules_preferences_route"
+const val moduleBrowserNavigationRoute = "modules_browser_route"
 const val moduleCategoryNavigationRoute = "modules_category_route"
 const val moduleDetailNavigationRoute = "module_detail_route"
 
@@ -51,6 +53,10 @@ fun NavController.navigateToModuleCategory(category: String) {
     this.navigate("$moduleCategoryNavigationRoute/$category")
 }
 
+fun NavController.navigateToModuleBrowser() {
+    this.navigate(moduleBrowserNavigationRoute) { launchSingleTop = true }
+}
+
 fun NavController.navigateToModuleDetail(moduleId: String) {
     this.navigate("$moduleDetailNavigationRoute/${Uri.encode(moduleId)}")
 }
@@ -59,12 +65,26 @@ fun NavGraphBuilder.modulesScreen(
     onNavigateUp: () -> Unit,
     onCategoryClick: (String) -> Unit,
     onModuleClick: (String) -> Unit,
+    onStoreClick: () -> Unit = {},
 ) {
     settingsGridComposable(route = modulesPreferencesNavigationRoute) {
         ModulesScreen(
             onNavigateUp = onNavigateUp,
             onCategoryClick = onCategoryClick,
             onModuleClick = onModuleClick,
+            onStoreClick = onStoreClick,
+        )
+    }
+}
+
+fun NavGraphBuilder.moduleBrowserScreen(
+    onNavigateUp: () -> Unit,
+    onModuleInstalled: (String) -> Unit,
+) {
+    composable(route = moduleBrowserNavigationRoute) {
+        ModuleBrowserScreen(
+            onNavigateUp = onNavigateUp,
+            onModuleInstalled = onModuleInstalled,
         )
     }
 }
