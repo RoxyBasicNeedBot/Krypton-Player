@@ -507,7 +507,7 @@ License    : GNU Affero General Public License v3.0
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **31** | **17** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 31, 2026 • 18:46 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Dec 31, 2026 • 22:57 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -518,11 +518,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`5443f04`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/5443f04b5c4239c10cd0e131d1d2e2fd3a93a2e5) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 31, 2026 |
 | [`7063cb2`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/7063cb2af098e779ee914cfcdfa346ec9cb816fb) | fix(player,thumbs): 4K thumbnails, inline lyrics overlay & quick pane... | `@RoxyBasicNeedBot` | Dec 31, 2026 |
 | [`2c145ef`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/2c145eff4d77f8697fe9b84fdebdea973e119a17) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 31, 2026 |
 | [`156a1bd`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/156a1bda51eebe775014fd67a9625356a25b14f1) | feat(lyrics): replace bottom sheet with full-screen Mochi-style anima... | `@RoxyBasicNeedBot` | Dec 31, 2026 |
 | [`ecac0bc`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/ecac0bcb29dd5b5878c07f34ed35ded93ccfd4ee) | docs(modules): auto-refresh module catalog metadata [skip ci] | `@github-actions[bot]` | Dec 31, 2026 |
-| [`eef2cdf`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/eef2cdf54a82405f42ad559061528b05d9f5695e) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 31, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
@@ -536,7 +536,7 @@ License    : GNU Affero General Public License v3.0
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>204 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>206 commits</sub></td>
     <td align="center" width="120"><a href="https://github.com/Zwitter01"><img src="https://avatars.githubusercontent.com/u/190810210?v=4&s=96" width="56" height="56" alt="Zwitter01" /><br /><sub><b>@Zwitter01</b></sub></a><br /><sub>1 commits</sub></td>
   </tr>
 </table>
