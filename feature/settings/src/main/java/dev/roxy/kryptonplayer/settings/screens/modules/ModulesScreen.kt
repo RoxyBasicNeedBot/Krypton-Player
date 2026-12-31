@@ -627,6 +627,8 @@ internal fun moduleAccentColor(entry: KryptonModuleEntry): Color =
 internal fun moduleArtModel(pathOrUrl: String?): Any? {
     val raw = pathOrUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
     return when {
+        raw == "res://builtin_subtitle_animation_icon" -> SettingsR.drawable.builtin_subtitle_animation_icon
+        raw == "res://builtin_subtitle_animation_banner" -> SettingsR.drawable.builtin_subtitle_animation_banner
         raw.startsWith("https://", ignoreCase = true) -> raw
         else -> {
             val file = File(raw)

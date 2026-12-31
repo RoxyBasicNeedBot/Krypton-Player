@@ -1482,6 +1482,8 @@ class KryptonModuleRegistry @Inject constructor(
             enabled = false,
             priority = 0,
             isBuiltIn = true,
+            iconPath = "res://builtin_subtitle_animation_icon",
+            bannerPath = "res://builtin_subtitle_animation_banner",
             colors = KryptonModuleColors(
                 accentHex = "#F5C518",
                 backgroundHex = "#07080A",
