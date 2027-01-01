@@ -507,7 +507,7 @@ License    : GNU Affero General Public License v3.0
 | :---: | :---: | :---: | :---: | :---: | :---: |
 | **31** | **17** | **0** | **5** | **[Latest](https://github.com/RoxyBasicNeedBot/Krypton-Player/releases/latest)** | **[0](https://github.com/RoxyBasicNeedBot/Krypton-Player/issues)** |
 
-<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Jan 01, 2027 • 04:59 UTC</i></sub>
+<sub>🤖 <i>Auto-synced by <b>Krypton README Bot</b> &bull; Last updated: Jan 01, 2027 • 14:11 UTC</i></sub>
 
 </div>
 <!-- BOT:STATS:END -->
@@ -518,11 +518,11 @@ License    : GNU Affero General Public License v3.0
   <!-- BOT:ACTIVITY:START -->
 | Commit | Message | Author | Date |
 | :---: | :--- | :--- | :---: |
+| [`34fa86c`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/34fa86c51c4d9dd788c3a8de167f3a73588355b3) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Jan 01, 2027 |
 | [`33f0979`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/33f09799554db9d05bb007e0120649bb05c6487a) | feat(lyrics): Mochi-style side lyrics, 10 providers, romanization, tr... | `@RoxyBasicNeedBot` | Jan 01, 2027 |
 | [`6ab80c8`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/6ab80c84502132b5c783df63542134148a2fba9f) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Jan 01, 2027 |
 | [`709687c`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/709687cfa0c6e5aa99e0b8886266ffc3e9349c1e) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 31, 2026 |
 | [`5443f04`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/5443f04b5c4239c10cd0e131d1d2e2fd3a93a2e5) | docs(readme): auto-update live stats, releases & contributors [skip ci] | `@github-actions[bot]` | Dec 31, 2026 |
-| [`7063cb2`](https://github.com/RoxyBasicNeedBot/Krypton-Player/commit/7063cb2af098e779ee914cfcdfa346ec9cb816fb) | fix(player,thumbs): 4K thumbnails, inline lyrics overlay & quick pane... | `@RoxyBasicNeedBot` | Dec 31, 2026 |
 <!-- BOT:ACTIVITY:END -->
 </details>
 
@@ -536,7 +536,7 @@ License    : GNU Affero General Public License v3.0
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>206 commits</sub></td>
+    <td align="center" width="120"><a href="https://github.com/RoxyBasicNeedBot"><img src="https://avatars.githubusercontent.com/u/235558257?v=4&s=96" width="56" height="56" alt="RoxyBasicNeedBot" /><br /><sub><b>@RoxyBasicNeedBot</b></sub></a><br /><sub>207 commits</sub></td>
     <td align="center" width="120"><a href="https://github.com/Zwitter01"><img src="https://avatars.githubusercontent.com/u/190810210?v=4&s=96" width="56" height="56" alt="Zwitter01" /><br /><sub><b>@Zwitter01</b></sub></a><br /><sub>1 commits</sub></td>
   </tr>
 </table>
