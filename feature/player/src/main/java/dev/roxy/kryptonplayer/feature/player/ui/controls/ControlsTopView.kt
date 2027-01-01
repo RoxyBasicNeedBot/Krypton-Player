@@ -170,19 +170,17 @@ fun ControlsTopView(
             }
         }
 
-        // Instant In-Video Lyrics Toggle Button (shows when lyrics available or disabled so user can toggle back on)
-        if (hasLyrics || !lyricsEnabled) {
-            PlayerButton(
-                modifier = Modifier
-                    .size(40.dp)
-                    .alpha(if (lyricsEnabled && hasLyrics) 1f else 0.58f),
-                onClick = onLyricsClick,
-            ) {
-                LottieLyricsIcon(
-                    size = 24.dp,
-                    isPlaying = lyricsEnabled && hasLyrics,
-                )
-            }
+        // Instant In-Video Lyrics Button (always accessible to configure provider, translation, offset & position)
+        PlayerButton(
+            modifier = Modifier
+                .size(40.dp)
+                .alpha(if (lyricsEnabled && hasLyrics) 1f else 0.58f),
+            onClick = onLyricsClick,
+        ) {
+            LottieLyricsIcon(
+                size = 24.dp,
+                isPlaying = lyricsEnabled && hasLyrics,
+            )
         }
 
         if (showBatteryClockOverlay) {

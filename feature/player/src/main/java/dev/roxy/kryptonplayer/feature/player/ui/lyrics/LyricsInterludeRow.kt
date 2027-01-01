@@ -50,8 +50,15 @@ internal fun LyricsInterludeRow(
     isPlaying: Boolean,
     positionProvider: () -> Long,
     centered: Boolean = false,
+    horizontalAlignment: Alignment.Horizontal? = null,
     modifier: Modifier = Modifier,
 ) {
+    val resolvedAlign = horizontalAlignment ?: if (centered) Alignment.CenterHorizontally else Alignment.Start
+    val boxAlign = when (resolvedAlign) {
+        Alignment.CenterHorizontally -> Alignment.Center
+        Alignment.End -> Alignment.CenterEnd
+        else -> Alignment.CenterStart
+    }
     val span = (endMs - startMs).coerceAtLeast(1L).toFloat()
 
     val expandState = animateFloatAsState(
@@ -121,8 +128,8 @@ internal fun LyricsInterludeRow(
                 }
             }
             .graphicsLayer { alpha = expandState.value.coerceIn(0f, 1f) }
-            .padding(horizontal = if (centered) 0.dp else LYRICS_ANCHORED_PADDING),
-        contentAlignment = if (centered) Alignment.Center else Alignment.CenterStart,
+            .padding(horizontal = if (horizontalAlignment != null || centered) 0.dp else LYRICS_ANCHORED_PADDING),
+        contentAlignment = boxAlign,
     ) {
         Canvas(
             modifier = Modifier
@@ -133,7 +140,11 @@ internal fun LyricsInterludeRow(
             val radius = dotPx / 2f
             val gapPx = DotGap.toPx()
             val totalDotsW = DOT_COUNT * dotPx + (DOT_COUNT - 1) * gapPx
-            val startX = if (centered) ((size.width - totalDotsW) * 0.5f + radius) else radius
+            val startX = when (resolvedAlign) {
+                Alignment.CenterHorizontally -> (size.width - totalDotsW) * 0.5f + radius
+                Alignment.End -> size.width - totalDotsW + radius
+                else -> radius
+            }
             val progress = ((framePosMs - startMs) / span).coerceIn(0f, 1f)
             val finale = smoothStep((progress - FINALE_FRACTION) / (1f - FINALE_FRACTION))
             val finalePulse = sin(PI.toFloat() * finale) * 0.7f

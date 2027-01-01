@@ -15,6 +15,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RenderEffect
@@ -58,11 +60,14 @@ import androidx.compose.ui.unit.sp
 import dev.roxy.kryptonplayer.core.data.lyrics.LyricsData
 import dev.roxy.kryptonplayer.core.data.lyrics.LyricsLine
 import dev.roxy.kryptonplayer.core.data.lyrics.LyricsParser
+import dev.roxy.kryptonplayer.core.model.LyricsConfig
+import dev.roxy.kryptonplayer.core.model.LyricsInlinePosition
+import dev.roxy.kryptonplayer.core.model.LyricsSecondaryMode
 import dev.roxy.kryptonplayer.core.model.PlayerPreferences
 import dev.roxy.kryptonplayer.core.ui.theme.JioHotstarFontFamily
-import kotlinx.coroutines.delay
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 private const val INLINE_LEAD_IN_MS = 300L
 private const val INLINE_INTERLUDE_MIN_GAP_MS = 4_000L
@@ -88,9 +93,10 @@ private sealed interface InlineLyricsFocus {
 }
 
 /**
- * Passive floating 3-5 line Mochi-animated lyrics block rendered directly inside [PlayerContentFrame]
- * above `MPVView` and underneath `PlayerGestures` — zero dark sheet, zero header, zero scrubber,
- * so live video playback and every touch gesture remain completely unobstructed.
+ * Side-aligned floating Mochi-style lyrics overlay rendered directly inside [PlayerContentFrame]
+ * above `MPVView` and underneath `PlayerGestures` — defaults to bottom-left corner with 2 compact
+ * lines (active original + romanized/translated subtitle directly underneath, matching Mochi Music
+ * Video Mode), subtle corner radial shade, and zero gesture interception.
  */
 @Composable
 fun InlineLyricsOverlay(
@@ -106,7 +112,8 @@ fun InlineLyricsOverlay(
 ) {
     if (isInPip) return
     val nonBlankLines = remember(lyricsData) {
-        lyricsData.lines.filter { it.text.isNotBlank() }
+        lyricsData.lines.filter { it.text.isNotBlank() && !it.isBackground }
+            .ifEmpty { lyricsData.lines.filter { it.text.isNotBlank() } }
     }
     if (!lyricsData.isSynced || nonBlankLines.isEmpty()) return
 
@@ -114,7 +121,10 @@ fun InlineLyricsOverlay(
     val latestPlaying by rememberUpdatedState(isPlaying)
     val latestSpeed by rememberUpdatedState(playbackSpeed)
 
-    val clock = remember(lyricsData) {
+    val trackKey = remember(lyricsData.providerId, lyricsData.trackName, lyricsData.lines.size, lyricsData.lines.firstOrNull()?.timeMs) {
+        "${lyricsData.providerId}|${lyricsData.trackName}|${lyricsData.lines.size}|${lyricsData.lines.firstOrNull()?.timeMs}"
+    }
+    val clock = remember(trackKey) {
         LyricsPlaybackClock(
             positionMs = { latestPos },
             isPlaying = { latestPlaying },
@@ -125,9 +135,11 @@ fun InlineLyricsOverlay(
         clock.syncAnchor(playerPosMs, isPlaying, playbackSpeed)
     }
 
-    val syncOffsetMs = playerPreferences.lyricsSyncOffset.toLong()
-    val livePosMsState = remember(lyricsData) { mutableLongStateOf(playerPosMs + syncOffsetMs) }
-    LaunchedEffect(lyricsData, isPlaying, syncOffsetMs) {
+    val syncOffsetMs = playerPreferences.lyricsSyncOffset
+        .coerceIn(LyricsConfig.MIN_OFFSET_MS, LyricsConfig.MAX_OFFSET_MS)
+        .toLong()
+    val livePosMsState = remember(trackKey) { mutableLongStateOf(playerPosMs + syncOffsetMs) }
+    LaunchedEffect(trackKey, isPlaying, syncOffsetMs) {
         var lastTick = latestPos
         while (true) {
             livePosMsState.longValue = clock.currentMs() + syncOffsetMs
@@ -162,149 +174,312 @@ fun InlineLyricsOverlay(
         }
     }
 
+    val position = LyricsInlinePosition.fromId(playerPreferences.lyricsInlinePosition)
+    val lineCount = playerPreferences.lyricsInlineLineCount
+        .coerceIn(LyricsConfig.MIN_INLINE_LINES, LyricsConfig.MAX_INLINE_LINES)
+    val secondaryMode = LyricsSecondaryMode.fromId(playerPreferences.lyricsSecondaryMode)
+    val romanizeAsMain = playerPreferences.lyricsRomanizeAsMain
+
+    val boxAlignment = when (position) {
+        LyricsInlinePosition.LEFT -> Alignment.BottomStart
+        LyricsInlinePosition.CENTER -> Alignment.BottomCenter
+        LyricsInlinePosition.RIGHT -> Alignment.BottomEnd
+    }
+    val colAlignment = when (position) {
+        LyricsInlinePosition.LEFT -> Alignment.Start
+        LyricsInlinePosition.CENTER -> Alignment.CenterHorizontally
+        LyricsInlinePosition.RIGHT -> Alignment.End
+    }
+    val textAlign = when (position) {
+        LyricsInlinePosition.LEFT -> TextAlign.Start
+        LyricsInlinePosition.CENTER -> TextAlign.Center
+        LyricsInlinePosition.RIGHT -> TextAlign.End
+    }
+    val transformOriginX = when (position) {
+        LyricsInlinePosition.LEFT -> 0f
+        LyricsInlinePosition.CENTER -> 0.5f
+        LyricsInlinePosition.RIGHT -> 1f
+    }
+
+    val shadeCenterX by animateFloatAsState(
+        targetValue = when (position) {
+            LyricsInlinePosition.LEFT -> 0.14f
+            LyricsInlinePosition.CENTER -> 0.50f
+            LyricsInlinePosition.RIGHT -> 0.86f
+        },
+        animationSpec = tween(durationMillis = 520),
+        label = "inlineLyricsShadeX",
+    )
+
     val bottomClearance by animateDpAsState(
         targetValue = when {
-            avoidBottomSubtitles && controlsVisible -> 156.dp
-            avoidBottomSubtitles -> 92.dp
-            controlsVisible -> 104.dp
-            else -> 32.dp
+            avoidBottomSubtitles && controlsVisible -> 152.dp
+            avoidBottomSubtitles -> 88.dp
+            controlsVisible -> 96.dp
+            else -> 22.dp
         },
         animationSpec = spring(dampingRatio = 0.88f, stiffness = 360f),
         label = "inlineLyricsBottom",
     )
 
-    val activeFontSp = playerPreferences.lyricsTextSize.toFloat().coerceIn(18f, 28f)
+    val activeFontSp = playerPreferences.lyricsTextSize.toFloat().coerceIn(14f, 32f)
+    val lineSpacingFactor = playerPreferences.lyricsLineSpacing.coerceIn(1.0f, 1.8f)
     val karaokeEnabled = playerPreferences.lyricsMode != "PLAIN"
     val blurEnabled = playerPreferences.lyricsLineBlur
+    val maxWidthDp = when (position) {
+        LyricsInlinePosition.CENTER -> 680.dp
+        else -> 460.dp
+    }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 24.dp)
-            .padding(bottom = bottomClearance),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
-        AnimatedContent(
-            targetState = focus,
-            transitionSpec = {
-                (fadeIn(tween(260)) + slideInVertically(tween(320)) { it / 4 }) togetherWith
-                    (fadeOut(tween(180)) + slideOutVertically(tween(220)) { -it / 5 })
-            },
-            label = "inlineLyricsWindow",
-            modifier = Modifier.widthIn(max = 700.dp).fillMaxWidth(),
-        ) { target ->
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                when (target) {
-                    is InlineLyricsFocus.Interlude -> {
-                        LyricsInterludeRow(
-                            startMs = target.startMs,
-                            endMs = target.endMs,
-                            active = true,
-                            isPlaying = isPlaying,
-                            positionProvider = { clock.currentMs() + syncOffsetMs },
-                            centered = true,
-                            modifier = Modifier.widthIn(max = 120.dp),
-                        )
-                        // Peek up to 2 upcoming lines softly underneath interlude dots
-                        val next1 = nonBlankLines.getOrNull(target.nextLineIdx)
-                        val next2 = nonBlankLines.getOrNull(target.nextLineIdx + 1)
-                        if (next1 != null) {
-                            InlineFloatingLine(
-                                text = next1.text,
-                                role = InlineLineRole.UPCOMING_NEAR,
-                                fontSp = activeFontSp,
-                                blurEnabled = blurEnabled,
-                                karaokeEnabled = false,
-                                startMs = next1.timeMs,
-                                endMs = next1.timeMs + 3000L,
-                                isPlaying = isPlaying,
-                                positionProvider = { clock.currentMs() + syncOffsetMs },
-                            )
-                        }
-                        if (next2 != null) {
-                            InlineFloatingLine(
-                                text = next2.text,
-                                role = InlineLineRole.UPCOMING_FAR,
-                                fontSp = activeFontSp,
-                                blurEnabled = blurEnabled,
-                                karaokeEnabled = false,
-                                startMs = next2.timeMs,
-                                endMs = next2.timeMs + 3000L,
-                                isPlaying = isPlaying,
-                                positionProvider = { clock.currentMs() + syncOffsetMs },
-                            )
-                        }
-                    }
+    Box(modifier = modifier.fillMaxSize()) {
+        // Soft Mochi-style corner radial shade for legibility over bright frames (never dims whole video)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val radiusX = size.width * 0.56f
+            val radiusY = size.height * 0.44f
+            val radius = maxOf(radiusX, radiusY).coerceAtLeast(1f)
+            val center = Offset(size.width * shadeCenterX, size.height * 0.94f)
+            drawRect(
+                brush = Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color.Black.copy(alpha = 0.42f),
+                        0.55f to Color.Black.copy(alpha = 0.16f),
+                        1.0f to Color.Transparent,
+                    ),
+                    center = center,
+                    radius = radius,
+                ),
+            )
+        }
 
-                    is InlineLyricsFocus.Line -> {
-                        val idx = target.lineIndex
-                        val past = nonBlankLines.getOrNull(idx - 1)
-                        val active = nonBlankLines.getOrNull(idx)
-                        val next1 = nonBlankLines.getOrNull(idx + 1)
-                        val next2 = nonBlankLines.getOrNull(idx + 2)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = bottomClearance),
+            contentAlignment = boxAlignment,
+        ) {
+            AnimatedContent(
+                targetState = focus,
+                transitionSpec = {
+                    (fadeIn(tween(240)) + slideInVertically(tween(300)) { it / 4 }) togetherWith
+                        (fadeOut(tween(170)) + slideOutVertically(tween(200)) { -it / 5 })
+                },
+                label = "inlineLyricsWindow",
+                modifier = Modifier
+                    .widthIn(max = maxWidthDp)
+                    .fillMaxWidth(if (position == LyricsInlinePosition.CENTER) 0.92f else 0.72f),
+            ) { target ->
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = colAlignment,
+                    verticalArrangement = Arrangement.spacedBy(if (lineCount <= 2) 2.dp else 4.dp),
+                ) {
+                    when (target) {
+                        is InlineLyricsFocus.Interlude -> {
+                            LyricsInterludeRow(
+                                startMs = target.startMs,
+                                endMs = target.endMs,
+                                active = true,
+                                isPlaying = isPlaying,
+                                positionProvider = { clock.currentMs() + syncOffsetMs },
+                                horizontalAlignment = colAlignment,
+                                modifier = Modifier.widthIn(max = 120.dp),
+                            )
+                            val peekCount = (lineCount - 1).coerceIn(0, 2)
+                            for (offset in 0 until peekCount) {
+                                val upcoming = nonBlankLines.getOrNull(target.nextLineIdx + offset) ?: continue
+                                InlineFloatingLine(
+                                    text = resolvePrimaryText(upcoming, secondaryMode, romanizeAsMain),
+                                    role = if (offset == 0) InlineLineRole.UPCOMING_NEAR else InlineLineRole.UPCOMING_FAR,
+                                    fontSp = activeFontSp,
+                                    lineSpacingFactor = lineSpacingFactor,
+                                    textAlign = textAlign,
+                                    transformOriginX = transformOriginX,
+                                    blurEnabled = blurEnabled,
+                                    karaokeEnabled = false,
+                                    startMs = upcoming.timeMs,
+                                    endMs = upcoming.timeMs + 3_000L,
+                                    isPlaying = isPlaying,
+                                    positionProvider = { clock.currentMs() + syncOffsetMs },
+                                )
+                            }
+                        }
 
-                        if (past != null) {
-                            InlineFloatingLine(
-                                text = past.text,
-                                role = InlineLineRole.PAST,
-                                fontSp = activeFontSp,
-                                blurEnabled = blurEnabled,
-                                karaokeEnabled = false,
-                                startMs = past.timeMs,
-                                endMs = active?.timeMs ?: (past.timeMs + 3000L),
-                                isPlaying = isPlaying,
-                                positionProvider = { clock.currentMs() + syncOffsetMs },
-                            )
-                        }
-                        if (active != null) {
-                            val activeEnd = resolveActiveEndMs(active, next1)
-                            InlineFloatingLine(
-                                text = active.text,
-                                role = InlineLineRole.ACTIVE,
-                                fontSp = activeFontSp,
-                                blurEnabled = false,
-                                karaokeEnabled = karaokeEnabled,
-                                startMs = active.timeMs,
-                                endMs = activeEnd,
-                                isPlaying = isPlaying,
-                                positionProvider = { clock.currentMs() + syncOffsetMs },
-                            )
-                        }
-                        if (next1 != null) {
-                            InlineFloatingLine(
-                                text = next1.text,
-                                role = InlineLineRole.UPCOMING_NEAR,
-                                fontSp = activeFontSp,
-                                blurEnabled = blurEnabled,
-                                karaokeEnabled = false,
-                                startMs = next1.timeMs,
-                                endMs = next1.timeMs + 3000L,
-                                isPlaying = isPlaying,
-                                positionProvider = { clock.currentMs() + syncOffsetMs },
-                            )
-                        }
-                        if (next2 != null) {
-                            InlineFloatingLine(
-                                text = next2.text,
-                                role = InlineLineRole.UPCOMING_FAR,
-                                fontSp = activeFontSp,
-                                blurEnabled = blurEnabled,
-                                karaokeEnabled = false,
-                                startMs = next2.timeMs,
-                                endMs = next2.timeMs + 3000L,
-                                isPlaying = isPlaying,
-                                positionProvider = { clock.currentMs() + syncOffsetMs },
-                            )
+                        is InlineLyricsFocus.Line -> {
+                            val idx = target.lineIndex
+                            val past = nonBlankLines.getOrNull(idx - 1)
+                            val active = nonBlankLines.getOrNull(idx)
+                            val next1 = nonBlankLines.getOrNull(idx + 1)
+                            val next2 = nonBlankLines.getOrNull(idx + 2)
+
+                            val secondaryLines = active?.let {
+                                resolveSecondarySublines(it, secondaryMode, romanizeAsMain)
+                            }.orEmpty()
+                            val hasSecondary = secondaryLines.isNotEmpty()
+
+                            // Show past line only in 3+ line mode
+                            if (lineCount >= 3 && past != null) {
+                                InlineFloatingLine(
+                                    text = resolvePrimaryText(past, secondaryMode, romanizeAsMain),
+                                    role = InlineLineRole.PAST,
+                                    fontSp = activeFontSp,
+                                    lineSpacingFactor = lineSpacingFactor,
+                                    textAlign = textAlign,
+                                    transformOriginX = transformOriginX,
+                                    blurEnabled = blurEnabled,
+                                    karaokeEnabled = false,
+                                    startMs = past.timeMs,
+                                    endMs = active?.timeMs ?: (past.timeMs + 3_000L),
+                                    isPlaying = isPlaying,
+                                    positionProvider = { clock.currentMs() + syncOffsetMs },
+                                )
+                            }
+
+                            // Active line (always shown)
+                            if (active != null) {
+                                val activeEnd = resolveActiveEndMs(active, next1)
+                                InlineFloatingLine(
+                                    text = resolvePrimaryText(active, secondaryMode, romanizeAsMain),
+                                    role = InlineLineRole.ACTIVE,
+                                    fontSp = activeFontSp,
+                                    lineSpacingFactor = lineSpacingFactor,
+                                    textAlign = textAlign,
+                                    transformOriginX = transformOriginX,
+                                    blurEnabled = false,
+                                    karaokeEnabled = karaokeEnabled,
+                                    startMs = active.timeMs,
+                                    endMs = activeEnd,
+                                    isPlaying = isPlaying,
+                                    positionProvider = { clock.currentMs() + syncOffsetMs },
+                                )
+                                // Secondary line(s) directly under the active lyric (matches screenshot!)
+                                secondaryLines.forEach { subText ->
+                                    InlineSecondaryLine(
+                                        text = subText,
+                                        mainFontSp = activeFontSp,
+                                        textAlign = textAlign,
+                                    )
+                                }
+                            }
+
+                            // In 2-line mode, show next upcoming line only when no secondary subtitle occupies line 2
+                            val showNext1 = next1 != null && (lineCount >= 3 || (lineCount == 2 && !hasSecondary))
+                            if (showNext1 && next1 != null) {
+                                InlineFloatingLine(
+                                    text = resolvePrimaryText(next1, secondaryMode, romanizeAsMain),
+                                    role = InlineLineRole.UPCOMING_NEAR,
+                                    fontSp = activeFontSp,
+                                    lineSpacingFactor = lineSpacingFactor,
+                                    textAlign = textAlign,
+                                    transformOriginX = transformOriginX,
+                                    blurEnabled = blurEnabled,
+                                    karaokeEnabled = false,
+                                    startMs = next1.timeMs,
+                                    endMs = next1.timeMs + 3_000L,
+                                    isPlaying = isPlaying,
+                                    positionProvider = { clock.currentMs() + syncOffsetMs },
+                                )
+                            }
+
+                            if (lineCount >= 4 && next2 != null) {
+                                InlineFloatingLine(
+                                    text = resolvePrimaryText(next2, secondaryMode, romanizeAsMain),
+                                    role = InlineLineRole.UPCOMING_FAR,
+                                    fontSp = activeFontSp,
+                                    lineSpacingFactor = lineSpacingFactor,
+                                    textAlign = textAlign,
+                                    transformOriginX = transformOriginX,
+                                    blurEnabled = blurEnabled,
+                                    karaokeEnabled = false,
+                                    startMs = next2.timeMs,
+                                    endMs = next2.timeMs + 3_000L,
+                                    isPlaying = isPlaying,
+                                    positionProvider = { clock.currentMs() + syncOffsetMs },
+                                )
+                            }
                         }
                     }
                 }
             }
         }
     }
+}
+
+private fun resolvePrimaryText(
+    line: LyricsLine,
+    mode: LyricsSecondaryMode,
+    romanizeAsMain: Boolean,
+): String {
+    if (romanizeAsMain && (mode == LyricsSecondaryMode.ROMANIZE || mode == LyricsSecondaryMode.BOTH)) {
+        val rm = line.romanizedText?.takeIf { it.isNotBlank() }
+        if (rm != null) return rm
+    }
+    return line.text
+}
+
+private fun resolveSecondarySublines(
+    line: LyricsLine,
+    mode: LyricsSecondaryMode,
+    romanizeAsMain: Boolean,
+): List<String> = when (mode) {
+    LyricsSecondaryMode.OFF -> emptyList()
+    LyricsSecondaryMode.ROMANIZE -> {
+        if (romanizeAsMain && !line.romanizedText.isNullOrBlank()) {
+            listOf(line.text)
+        } else {
+            listOfNotNull(line.romanizedText?.takeIf { it.isNotBlank() && !it.equals(line.text, ignoreCase = true) })
+        }
+    }
+    LyricsSecondaryMode.TRANSLATE -> {
+        listOfNotNull(line.translatedText?.takeIf { it.isNotBlank() && !it.equals(line.text, ignoreCase = true) })
+    }
+    LyricsSecondaryMode.BOTH -> {
+        buildList {
+            val primaryIsRm = romanizeAsMain && !line.romanizedText.isNullOrBlank()
+            if (primaryIsRm) {
+                add(line.text)
+            } else {
+                line.romanizedText?.takeIf { it.isNotBlank() && !it.equals(line.text, ignoreCase = true) }?.let(::add)
+            }
+            line.translatedText?.takeIf {
+                it.isNotBlank() &&
+                    !it.equals(line.text, ignoreCase = true) &&
+                    !it.equals(line.romanizedText, ignoreCase = true)
+            }?.let(::add)
+        }
+    }
+}
+
+@Composable
+private fun InlineSecondaryLine(
+    text: String,
+    mainFontSp: Float,
+    textAlign: TextAlign,
+) {
+    val subFontSp = (mainFontSp * 0.62f).coerceIn(11f, 17f)
+    val shadow = remember {
+        Shadow(
+            color = Color.Black.copy(alpha = 0.90f),
+            offset = Offset(0f, 1.5f),
+            blurRadius = 8f,
+        )
+    }
+    BasicText(
+        text = text,
+        style = TextStyle(
+            fontFamily = JioHotstarFontFamily,
+            fontSize = subFontSp.sp,
+            lineHeight = (subFontSp * 1.24f).sp,
+            fontWeight = FontWeight.Medium,
+            color = Color.White.copy(alpha = 0.84f),
+            letterSpacing = (-0.01).em,
+            textAlign = textAlign,
+            shadow = shadow,
+        ),
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 private enum class InlineLineRole {
@@ -319,6 +494,9 @@ private fun InlineFloatingLine(
     text: String,
     role: InlineLineRole,
     fontSp: Float,
+    lineSpacingFactor: Float,
+    textAlign: TextAlign,
+    transformOriginX: Float,
     blurEnabled: Boolean,
     karaokeEnabled: Boolean,
     startMs: Long,
@@ -329,15 +507,15 @@ private fun InlineFloatingLine(
     val isActive = role == InlineLineRole.ACTIVE
     val targetAlpha = when (role) {
         InlineLineRole.ACTIVE -> 1.0f
-        InlineLineRole.UPCOMING_NEAR -> 0.62f
-        InlineLineRole.PAST -> 0.42f
-        InlineLineRole.UPCOMING_FAR -> 0.36f
+        InlineLineRole.UPCOMING_NEAR -> 0.56f
+        InlineLineRole.PAST -> 0.38f
+        InlineLineRole.UPCOMING_FAR -> 0.30f
     }
     val targetScale = when (role) {
-        InlineLineRole.ACTIVE -> 1.03f
-        InlineLineRole.UPCOMING_NEAR -> 0.88f
-        InlineLineRole.PAST -> 0.84f
-        InlineLineRole.UPCOMING_FAR -> 0.80f
+        InlineLineRole.ACTIVE -> 1.0f
+        InlineLineRole.UPCOMING_NEAR -> 0.86f
+        InlineLineRole.PAST -> 0.82f
+        InlineLineRole.UPCOMING_FAR -> 0.78f
     }
     val targetBlurPx = if (!blurEnabled || isActive) {
         0f
@@ -350,11 +528,11 @@ private fun InlineFloatingLine(
         }
     }
 
-    val alpha by animateFloatAsState(targetValue = targetAlpha, animationSpec = tween(260), label = "inlAlpha")
-    val scale by animateFloatAsState(targetValue = targetScale, animationSpec = tween(260), label = "inlScale")
+    val alpha by animateFloatAsState(targetValue = targetAlpha, animationSpec = tween(240), label = "inlAlpha")
+    val scale by animateFloatAsState(targetValue = targetScale, animationSpec = tween(240), label = "inlScale")
     val baseColor by animateColorAsState(
-        targetValue = if (isActive) Color.White else Color.White.copy(alpha = 0.90f),
-        animationSpec = tween(240),
+        targetValue = if (isActive) Color.White else Color.White.copy(alpha = 0.88f),
+        animationSpec = tween(220),
         label = "inlColor",
     )
 
@@ -393,18 +571,23 @@ private fun InlineFloatingLine(
             blurRadius = 10f,
         )
     }
-    val style = remember(fontSp, isActive) {
+    val style = remember(fontSp, lineSpacingFactor, isActive, textAlign) {
         TextStyle(
             fontFamily = JioHotstarFontFamily,
             fontSize = fontSp.sp,
-            lineHeight = (fontSp * 1.24f).sp,
+            lineHeight = (fontSp * lineSpacingFactor.coerceIn(1.05f, 1.55f)).sp,
             fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold,
-            letterSpacing = (-0.03).em,
-            textAlign = TextAlign.Center,
+            letterSpacing = (-0.025).em,
+            textAlign = textAlign,
             shadow = textShadow,
         )
     }
-    var textLayout by remember(text, fontSp) { mutableStateOf<TextLayoutResult?>(null) }
+    val boxAlign = when (textAlign) {
+        TextAlign.Start -> Alignment.CenterStart
+        TextAlign.End -> Alignment.CenterEnd
+        else -> Alignment.Center
+    }
+    var textLayout by remember(text, fontSp, textAlign) { mutableStateOf<TextLayoutResult?>(null) }
 
     Box(
         modifier = Modifier
@@ -413,18 +596,19 @@ private fun InlineFloatingLine(
                 this.alpha = alpha
                 scaleX = scale
                 scaleY = scale
-                transformOrigin = TransformOrigin(0.5f, 0.5f)
+                transformOrigin = TransformOrigin(transformOriginX, 0.5f)
                 renderEffect = blurEffect
             },
-        contentAlignment = Alignment.Center,
+        contentAlignment = boxAlign,
     ) {
         if (isActive && karaokeEnabled && text.isNotEmpty()) {
             BasicText(
                 text = text,
-                style = style.copy(color = Color.White.copy(alpha = 0.56f)),
+                style = style.copy(color = Color.White.copy(alpha = 0.58f)),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 onTextLayout = { textLayout = it },
+                modifier = Modifier.fillMaxWidth(),
             )
             val layout = textLayout
             if (sweepProgress > 0.005f && layout != null && layout.lineCount > 0) {
@@ -434,6 +618,7 @@ private fun InlineFloatingLine(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
+                        .fillMaxWidth()
                         .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                         .drawWithContent {
                             val totalChars = text.length.coerceAtLeast(1)
@@ -477,6 +662,7 @@ private fun InlineFloatingLine(
                 style = style.copy(color = baseColor),
                 maxLines = if (isActive) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }

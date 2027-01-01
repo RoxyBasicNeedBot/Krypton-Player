@@ -335,7 +335,7 @@ fun MediaPlayerScreen(
         val currentTitle = metadataState.title
         if (currentTitle.isNullOrBlank()) {
             if (mediaPresentationState.currentUri != null) {
-                viewModel.clearLyricsCache()
+                viewModel.resetLyricsStateOnly()
             }
             return@LaunchedEffect
         }
@@ -344,8 +344,12 @@ fun MediaPlayerScreen(
             videoUri = mediaPresentationState.currentUri,
             mediaTitle = currentTitle,
             artist = metadataState.artist,
-            mediaUri = mediaPresentationState.currentUri?.toString()
+            mediaUri = mediaPresentationState.currentUri?.toString(),
+            durationMs = mediaPresentationState.duration,
         )
+    }
+    LaunchedEffect(playerPreferences.lyricsSecondaryMode, playerPreferences.lyricsTranslationTargetLang) {
+        viewModel.refreshLyricsSecondaryText()
     }
     // Push host state as soon as the WebSocket connects so rooms never stay stuck at pause.
     LaunchedEffect(player, uiState.isConnectedToWatchParty) {
@@ -1158,6 +1162,8 @@ fun MediaPlayerScreen(
                         mediaTitle = title,
                         artist = metadataState.artist,
                         mediaUri = mediaPresentationState.currentUri?.toString(),
+                        durationMs = mediaPresentationState.duration,
+                        forceRefresh = true,
                     )
                 }
             },

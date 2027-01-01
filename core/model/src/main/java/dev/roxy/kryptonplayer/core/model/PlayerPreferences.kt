@@ -67,7 +67,7 @@ data class PlayerPreferences(
     val subtitleTranslationTargetLang: String = "en",
     val subtitleTranslationEngine: String = "auto",
 
-    // Lyrics Preferences (ArchiveTune / Mochi Inline Style)
+    // Lyrics Preferences (Mochi Inline Side & Multi-Provider System)
     val lyricsEnabled: Boolean = true,
     val lyricsMode: String = "ENHANCED",
     val lyricsTextSize: Int = DEFAULT_LYRICS_TEXT_SIZE,
@@ -77,9 +77,21 @@ data class PlayerPreferences(
     val lyricsClickToSeek: Boolean = true,
     val lyricsSyncOffset: Int = 0,
     val lyricsRomanize: Boolean = true,
+    val lyricsRomanizeAsMain: Boolean = false,
+    val lyricsProvider: String = "AUTO",
+    val lyricsSecondaryMode: String = "ROMANIZE",
+    val lyricsTranslationTargetLang: String = "en",
+    val lyricsInlinePosition: String = "LEFT",
+    val lyricsInlineLineCount: Int = 2,
     val enableLrcLib: Boolean = true,
     val enableKugou: Boolean = true,
     val enableBetterLyrics: Boolean = true,
+    val enableUnison: Boolean = true,
+    val enableYouLyPlus: Boolean = true,
+    val enableLrcRed: Boolean = true,
+    val enableDeezer: Boolean = true,
+    val enableQQMusic: Boolean = true,
+    val enableLyricsOvh: Boolean = true,
     val enablePaxsenix: Boolean = true,
     val enableNetEase: Boolean = true,
 

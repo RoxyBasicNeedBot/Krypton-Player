@@ -5,7 +5,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.roxy.kryptonplayer.core.data.lyrics.LyricsRepository
+import dev.roxy.kryptonplayer.core.data.lyrics.LyricsTranslator
 import dev.roxy.kryptonplayer.core.data.repository.PreferencesRepository
+import dev.roxy.kryptonplayer.core.model.LyricsConfig
 import dev.roxy.kryptonplayer.core.model.PlayerPreferences
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +19,7 @@ import kotlinx.coroutines.launch
 class LyricsPreferencesViewModel @Inject constructor(
     private val preferencesRepository: PreferencesRepository,
     private val lyricsRepository: LyricsRepository,
+    private val lyricsTranslator: LyricsTranslator,
 ) : ViewModel() {
 
     private val uiStateInternal = MutableStateFlow(
@@ -38,19 +41,48 @@ class LyricsPreferencesViewModel @Inject constructor(
     fun onEvent(event: LyricsPreferencesUiEvent) {
         when (event) {
             is LyricsPreferencesUiEvent.ShowDialog -> showDialog(event.dialog)
-            is LyricsPreferencesUiEvent.UpdateLyricsMode -> updateLyricsMode(event.mode)
-            is LyricsPreferencesUiEvent.UpdateLyricsTextSize -> updateLyricsTextSize(event.size)
-            is LyricsPreferencesUiEvent.UpdateLyricsLineSpacing -> updateLyricsLineSpacing(event.spacing)
-            LyricsPreferencesUiEvent.ToggleLyricsLineBlur -> toggleLyricsLineBlur()
-            LyricsPreferencesUiEvent.ToggleLyricsAutoScroll -> toggleLyricsAutoScroll()
-            LyricsPreferencesUiEvent.ToggleLyricsClickToSeek -> toggleLyricsClickToSeek()
-            LyricsPreferencesUiEvent.ToggleLyricsRomanize -> toggleLyricsRomanize()
-            LyricsPreferencesUiEvent.ToggleBetterLyrics -> toggleBetterLyrics()
-            LyricsPreferencesUiEvent.ToggleLrcLib -> toggleLrcLib()
-            LyricsPreferencesUiEvent.ToggleKuGou -> toggleKuGou()
-            LyricsPreferencesUiEvent.TogglePaxsenix -> togglePaxsenix()
-            LyricsPreferencesUiEvent.ToggleNetEase -> toggleNetEase()
+            is LyricsPreferencesUiEvent.UpdateLyricsMode -> update { it.copy(lyricsMode = event.mode) }
+            is LyricsPreferencesUiEvent.UpdateLyricsTextSize -> update { it.copy(lyricsTextSize = event.size) }
+            is LyricsPreferencesUiEvent.UpdateLyricsLineSpacing -> update { it.copy(lyricsLineSpacing = event.spacing) }
+            is LyricsPreferencesUiEvent.UpdateLyricsProvider -> update { it.copy(lyricsProvider = event.providerId) }
+            is LyricsPreferencesUiEvent.UpdateLyricsSecondaryMode -> update {
+                it.copy(
+                    lyricsSecondaryMode = event.modeId,
+                    lyricsRomanize = event.modeId == "ROMANIZE" || event.modeId == "BOTH",
+                )
+            }
+            is LyricsPreferencesUiEvent.UpdateLyricsTranslationLang -> update { it.copy(lyricsTranslationTargetLang = event.langCode) }
+            is LyricsPreferencesUiEvent.UpdateLyricsInlinePosition -> update { it.copy(lyricsInlinePosition = event.posId) }
+            is LyricsPreferencesUiEvent.UpdateLyricsInlineLineCount -> update {
+                it.copy(lyricsInlineLineCount = event.count.coerceIn(LyricsConfig.MIN_INLINE_LINES, LyricsConfig.MAX_INLINE_LINES))
+            }
+            is LyricsPreferencesUiEvent.UpdateLyricsSyncOffset -> update {
+                it.copy(lyricsSyncOffset = event.offsetMs.coerceIn(LyricsConfig.MIN_OFFSET_MS, LyricsConfig.MAX_OFFSET_MS))
+            }
+            LyricsPreferencesUiEvent.ToggleLyricsEnabled -> update { it.copy(lyricsEnabled = !it.lyricsEnabled) }
+            LyricsPreferencesUiEvent.ToggleLyricsLineBlur -> update { it.copy(lyricsLineBlur = !it.lyricsLineBlur) }
+            LyricsPreferencesUiEvent.ToggleLyricsAutoScroll -> update { it.copy(lyricsAutoScroll = !it.lyricsAutoScroll) }
+            LyricsPreferencesUiEvent.ToggleLyricsClickToSeek -> update { it.copy(lyricsClickToSeek = !it.lyricsClickToSeek) }
+            LyricsPreferencesUiEvent.ToggleLyricsRomanize -> update { it.copy(lyricsRomanize = !it.lyricsRomanize) }
+            LyricsPreferencesUiEvent.ToggleLyricsRomanizeAsMain -> update { it.copy(lyricsRomanizeAsMain = !it.lyricsRomanizeAsMain) }
+            LyricsPreferencesUiEvent.ToggleBetterLyrics -> update { it.copy(enableBetterLyrics = !it.enableBetterLyrics) }
+            LyricsPreferencesUiEvent.ToggleUnison -> update { it.copy(enableUnison = !it.enableUnison) }
+            LyricsPreferencesUiEvent.ToggleYouLyPlus -> update { it.copy(enableYouLyPlus = !it.enableYouLyPlus) }
+            LyricsPreferencesUiEvent.ToggleLrcRed -> update { it.copy(enableLrcRed = !it.enableLrcRed) }
+            LyricsPreferencesUiEvent.ToggleLrcLib -> update { it.copy(enableLrcLib = !it.enableLrcLib) }
+            LyricsPreferencesUiEvent.ToggleDeezer -> update { it.copy(enableDeezer = !it.enableDeezer) }
+            LyricsPreferencesUiEvent.ToggleNetEase -> update { it.copy(enableNetEase = !it.enableNetEase) }
+            LyricsPreferencesUiEvent.ToggleQQMusic -> update { it.copy(enableQQMusic = !it.enableQQMusic) }
+            LyricsPreferencesUiEvent.ToggleKuGou -> update { it.copy(enableKugou = !it.enableKugou) }
+            LyricsPreferencesUiEvent.ToggleLyricsOvh -> update { it.copy(enableLyricsOvh = !it.enableLyricsOvh) }
+            LyricsPreferencesUiEvent.TogglePaxsenix -> update { it.copy(enablePaxsenix = !it.enablePaxsenix) }
             LyricsPreferencesUiEvent.ClearLyricsCache -> clearLyricsCache()
+        }
+    }
+
+    private fun update(transform: (PlayerPreferences) -> PlayerPreferences) {
+        viewModelScope.launch {
+            preferencesRepository.updatePlayerPreferences(transform)
         }
     }
 
@@ -58,80 +90,9 @@ class LyricsPreferencesViewModel @Inject constructor(
         uiStateInternal.update { it.copy(showDialog = dialog) }
     }
 
-    private fun updateLyricsMode(mode: String) {
-        viewModelScope.launch {
-            preferencesRepository.updatePlayerPreferences { it.copy(lyricsMode = mode) }
-        }
-    }
-
-    private fun updateLyricsTextSize(size: Int) {
-        viewModelScope.launch {
-            preferencesRepository.updatePlayerPreferences { it.copy(lyricsTextSize = size) }
-        }
-    }
-
-    private fun updateLyricsLineSpacing(spacing: Float) {
-        viewModelScope.launch {
-            preferencesRepository.updatePlayerPreferences { it.copy(lyricsLineSpacing = spacing) }
-        }
-    }
-
-    private fun toggleLyricsLineBlur() {
-        viewModelScope.launch {
-            preferencesRepository.updatePlayerPreferences { it.copy(lyricsLineBlur = !it.lyricsLineBlur) }
-        }
-    }
-
-    private fun toggleLyricsAutoScroll() {
-        viewModelScope.launch {
-            preferencesRepository.updatePlayerPreferences { it.copy(lyricsAutoScroll = !it.lyricsAutoScroll) }
-        }
-    }
-
-    private fun toggleLyricsClickToSeek() {
-        viewModelScope.launch {
-            preferencesRepository.updatePlayerPreferences { it.copy(lyricsClickToSeek = !it.lyricsClickToSeek) }
-        }
-    }
-
-    private fun toggleLyricsRomanize() {
-        viewModelScope.launch {
-            preferencesRepository.updatePlayerPreferences { it.copy(lyricsRomanize = !it.lyricsRomanize) }
-        }
-    }
-
-    private fun toggleBetterLyrics() {
-        viewModelScope.launch {
-            preferencesRepository.updatePlayerPreferences { it.copy(enableBetterLyrics = !it.enableBetterLyrics) }
-        }
-    }
-
-    private fun toggleLrcLib() {
-        viewModelScope.launch {
-            preferencesRepository.updatePlayerPreferences { it.copy(enableLrcLib = !it.enableLrcLib) }
-        }
-    }
-
-    private fun toggleKuGou() {
-        viewModelScope.launch {
-            preferencesRepository.updatePlayerPreferences { it.copy(enableKugou = !it.enableKugou) }
-        }
-    }
-
-    private fun togglePaxsenix() {
-        viewModelScope.launch {
-            preferencesRepository.updatePlayerPreferences { it.copy(enablePaxsenix = !it.enablePaxsenix) }
-        }
-    }
-
-    private fun toggleNetEase() {
-        viewModelScope.launch {
-            preferencesRepository.updatePlayerPreferences { it.copy(enableNetEase = !it.enableNetEase) }
-        }
-    }
-
     private fun clearLyricsCache() {
         lyricsRepository.clearCache()
+        lyricsTranslator.clearCache()
         uiStateInternal.update { it.copy(cacheCount = 0) }
     }
 }
@@ -148,20 +109,39 @@ sealed interface LyricsPreferencesUiEvent {
     data class UpdateLyricsMode(val mode: String) : LyricsPreferencesUiEvent
     data class UpdateLyricsTextSize(val size: Int) : LyricsPreferencesUiEvent
     data class UpdateLyricsLineSpacing(val spacing: Float) : LyricsPreferencesUiEvent
+    data class UpdateLyricsProvider(val providerId: String) : LyricsPreferencesUiEvent
+    data class UpdateLyricsSecondaryMode(val modeId: String) : LyricsPreferencesUiEvent
+    data class UpdateLyricsTranslationLang(val langCode: String) : LyricsPreferencesUiEvent
+    data class UpdateLyricsInlinePosition(val posId: String) : LyricsPreferencesUiEvent
+    data class UpdateLyricsInlineLineCount(val count: Int) : LyricsPreferencesUiEvent
+    data class UpdateLyricsSyncOffset(val offsetMs: Int) : LyricsPreferencesUiEvent
+    data object ToggleLyricsEnabled : LyricsPreferencesUiEvent
     data object ToggleLyricsLineBlur : LyricsPreferencesUiEvent
     data object ToggleLyricsAutoScroll : LyricsPreferencesUiEvent
     data object ToggleLyricsClickToSeek : LyricsPreferencesUiEvent
     data object ToggleLyricsRomanize : LyricsPreferencesUiEvent
+    data object ToggleLyricsRomanizeAsMain : LyricsPreferencesUiEvent
     data object ToggleBetterLyrics : LyricsPreferencesUiEvent
+    data object ToggleUnison : LyricsPreferencesUiEvent
+    data object ToggleYouLyPlus : LyricsPreferencesUiEvent
+    data object ToggleLrcRed : LyricsPreferencesUiEvent
     data object ToggleLrcLib : LyricsPreferencesUiEvent
-    data object ToggleKuGou : LyricsPreferencesUiEvent
-    data object TogglePaxsenix : LyricsPreferencesUiEvent
+    data object ToggleDeezer : LyricsPreferencesUiEvent
     data object ToggleNetEase : LyricsPreferencesUiEvent
+    data object ToggleQQMusic : LyricsPreferencesUiEvent
+    data object ToggleKuGou : LyricsPreferencesUiEvent
+    data object ToggleLyricsOvh : LyricsPreferencesUiEvent
+    data object TogglePaxsenix : LyricsPreferencesUiEvent
     data object ClearLyricsCache : LyricsPreferencesUiEvent
 }
 
 enum class LyricsPreferenceDialog {
     MODE,
+    PROVIDER,
+    SECONDARY_MODE,
+    TRANSLATION_LANG,
+    INLINE_POSITION,
+    INLINE_LINES,
     TEXT_SIZE,
     LINE_SPACING,
     CLEAR_CACHE,

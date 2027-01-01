@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 
 @HiltViewModel
 class PlayerViewModel @Inject constructor(
@@ -65,6 +66,7 @@ class PlayerViewModel @Inject constructor(
     private val soundtrackRepository: dev.roxy.kryptonplayer.core.data.repository.SoundtrackRepository,
     private val imdbSuggestApi: dev.roxy.kryptonplayer.core.data.network.subtitles.ImdbSuggestApi,
     private val lyricsRepository: dev.roxy.kryptonplayer.core.data.lyrics.LyricsRepository,
+    private val lyricsTranslator: dev.roxy.kryptonplayer.core.data.lyrics.LyricsTranslator,
     private val introSkipRepository: dev.roxy.kryptonplayer.core.data.skip.IntroSkipRepository,
     val telegramLikedRepository: dev.roxy.kryptonplayer.core.data.repository.TelegramLikedRepository,
     private val moduleRegistry: KryptonModuleRegistry,
@@ -141,6 +143,18 @@ class PlayerViewModel @Inject constructor(
     private val _hasLyrics = MutableStateFlow(false)
     val hasLyrics = _hasLyrics.asStateFlow()
 
+    private val _lyricsProbeResults = MutableStateFlow<Map<String, dev.roxy.kryptonplayer.core.data.lyrics.LyricsProviderProbeResult>>(emptyMap())
+    val lyricsProbeResults = _lyricsProbeResults.asStateFlow()
+
+    private val _isProbingLyricsProviders = MutableStateFlow(false)
+    val isProbingLyricsProviders = _isProbingLyricsProviders.asStateFlow()
+
+    private val _isTranslatingLyrics = MutableStateFlow(false)
+    val isTranslatingLyrics = _isTranslatingLyrics.asStateFlow()
+
+    private val _lyricsTranslationError = MutableStateFlow<String?>(null)
+    val lyricsTranslationError = _lyricsTranslationError.asStateFlow()
+
     // Anime and TV intro / outro / recap skip segments
     private val _skipSegments = MutableStateFlow<List<dev.roxy.kryptonplayer.core.model.SkipSegment>>(emptyList())
     val skipSegments = _skipSegments.asStateFlow()
@@ -188,93 +202,117 @@ class PlayerViewModel @Inject constructor(
     }
 
     private var lyricsSearchJob: kotlinx.coroutines.Job? = null
-    private var currentLyricsMediaUri: String? = null
-    private var lastSearchedLyricsKey: String? = null
+    private var lyricsProbeJob: kotlinx.coroutines.Job? = null
+    private var lyricsTranslateJob: kotlinx.coroutines.Job? = null
+    private val lyricsRequestGen = java.util.concurrent.atomic.AtomicLong(0L)
+    private val lyricsProbeGen = java.util.concurrent.atomic.AtomicLong(0L)
+    private val lyricsTranslateGen = java.util.concurrent.atomic.AtomicLong(0L)
+    @Volatile private var baseLyricsData: dev.roxy.kryptonplayer.core.data.lyrics.LyricsData? = null
+    @Volatile private var currentLyricsMediaUri: String? = null
+    @Volatile private var lastSearchedLyricsKey: String? = null
+    @Volatile private var lastLyricsDurationSec: Int? = null
+    @Volatile private var lastResolvedTrack: Pair<String, String?>? = null
 
     fun checkAndLoadLyrics(
         context: Context? = null,
         videoUri: Uri? = null,
         mediaTitle: String,
         artist: String? = null,
-        mediaUri: String? = null
+        mediaUri: String? = null,
+        durationMs: Long = 0L,
+        forceRefresh: Boolean = false,
     ) {
         val clean = dev.roxy.kryptonplayer.core.data.lyrics.LyricsRepository.cleanVideoSongTitle(mediaTitle)
         if (clean.isBlank()) return
+        val durationSec = if (durationMs > 0L) (durationMs / 1000L).toInt().takeIf { it > 0 } else lastLyricsDurationSec
+        if (durationSec != null) lastLyricsDurationSec = durationSec
 
         val uriKey = mediaUri ?: videoUri?.toString()
         // If switching to a different media item/URI, reset state cleanly
         if (uriKey != null && uriKey != currentLyricsMediaUri) {
-            lyricsSearchJob?.cancel()
+            resetLyricsStateOnly()
             currentLyricsMediaUri = uriKey
-            lastSearchedLyricsKey = null
-            _lyricsState.value = LyricsUiState.Idle
-            _hasLyrics.value = false
+            lastLyricsDurationSec = if (durationMs > 0L) (durationMs / 1000L).toInt().takeIf { it > 0 } else null
         }
 
-        // Never overwrite already-loaded valid lyrics for current media
-        if (_lyricsState.value is LyricsUiState.Available && _hasLyrics.value) {
+        val providerId = preferencesRepository.playerPreferences.value.lyricsProvider
+        // Never overwrite already-loaded valid lyrics for current media unless forcing refresh
+        if (!forceRefresh && _lyricsState.value is LyricsUiState.Available && _hasLyrics.value) {
             return
         }
 
-        val searchKey = "${clean.lowercase()}_${(artist ?: "").lowercase()}_$uriKey"
-        if (searchKey == lastSearchedLyricsKey && _lyricsState.value !is LyricsUiState.Idle) return
+        val searchKey = "${clean.lowercase()}_${(artist ?: "").lowercase()}_${uriKey}_$providerId"
+        if (!forceRefresh && searchKey == lastSearchedLyricsKey && _lyricsState.value !is LyricsUiState.Idle) return
         lastSearchedLyricsKey = searchKey
 
+        val gen = lyricsRequestGen.incrementAndGet()
         lyricsSearchJob?.cancel()
         lyricsSearchJob = viewModelScope.launch(Dispatchers.IO) {
             _lyricsState.value = LyricsUiState.Searching
 
             // 1. Direct song search if explicit ID3 artist metadata is present (authentic audio track)
             if (!artist.isNullOrBlank() && artist != "Unknown Artist") {
-                val directResult = lyricsRepository.searchLyrics(clean, artist)
+                val directResult = lyricsRepository.searchLyrics(
+                    rawTitle = clean,
+                    artist = artist,
+                    durationSeconds = durationSec,
+                    providerOverride = providerId,
+                    forceRefresh = forceRefresh,
+                )
+                if (gen != lyricsRequestGen.get()) return@launch
                 if (directResult.isSuccess) {
                     val data = directResult.getOrThrow()
                     if (data.isSynced || !data.plainLyrics.isNullOrBlank()) {
-                        _lyricsState.value = LyricsUiState.Available(data)
-                        _hasLyrics.value = true
+                        lastResolvedTrack = clean to artist
+                        publishLoadedLyrics(data, gen)
                         return@launch
                     }
                 }
             }
 
-            // 2. User Requirement: For video/unverified media, DO NOT fetch purely by title (prevents false lyrics on movies).
-            // Process audio with Shazam up to first 3 minutes (in ~30-second windows) to detect genuine song.
+            // 2. For video/unverified media, fingerprint audio with Shazam (up to 3 minutes) to detect genuine song.
             val uriScheme = videoUri?.scheme?.lowercase()
             val supportsDirectExtraction = uriScheme == null || uriScheme == "file" || uriScheme == "content"
             if (context != null && videoUri != null && supportsDirectExtraction) {
-                // Sample at 15s, 45s, 75s, 105s, 135s, 165s (max 3 minutes)
                 val sampleOffsetsMs = listOf(15_000L, 45_000L, 75_000L, 105_000L, 135_000L, 165_000L)
                 for (samplePosMs in sampleOffsetsMs) {
-                    if (!isActive) return@launch
+                    if (!isActive || gen != lyricsRequestGen.get()) return@launch
                     try {
                         val shazamResult = soundtrackRepository.recognizeVideoAudio(
                             context = context,
                             videoUri = videoUri,
                             positionMs = samplePosMs,
-                            boostMode = true
+                            boostMode = true,
                         )
+                        if (gen != lyricsRequestGen.get()) return@launch
                         if (shazamResult.isSuccess) {
                             val track = shazamResult.getOrNull()
                             if (track != null && track.title.isNotBlank()) {
-                                val recognizedLyrics = lyricsRepository.searchLyrics(track.title, track.subtitle)
+                                lastResolvedTrack = track.title to track.subtitle
+                                val recognizedLyrics = lyricsRepository.searchLyrics(
+                                    rawTitle = track.title,
+                                    artist = track.subtitle,
+                                    durationSeconds = durationSec,
+                                    providerOverride = providerId,
+                                    forceRefresh = forceRefresh,
+                                )
+                                if (gen != lyricsRequestGen.get()) return@launch
                                 if (recognizedLyrics.isSuccess) {
                                     val data = recognizedLyrics.getOrThrow()
                                     if (data.isSynced || !data.plainLyrics.isNullOrBlank()) {
-                                        _lyricsState.value = LyricsUiState.Available(data)
-                                        _hasLyrics.value = true
+                                        publishLoadedLyrics(data, gen)
                                         return@launch
                                     }
                                 }
                             }
                         }
-                    } catch (ignored: Exception) {
+                    } catch (_: Exception) {
                         // Continue to next sample window
                     }
                 }
             }
 
-            // If not recognized by Shazam within first 3 minutes, do not show false lyrics
-            if (_lyricsState.value !is LyricsUiState.Available) {
+            if (gen == lyricsRequestGen.get() && _lyricsState.value !is LyricsUiState.Available) {
                 _lyricsState.value = LyricsUiState.Error("No song recognized in this video")
                 _hasLyrics.value = false
             }
@@ -287,7 +325,7 @@ class PlayerViewModel @Inject constructor(
             videoUri = null,
             mediaTitle = mediaTitle,
             artist = artist,
-            mediaUri = mediaUri
+            mediaUri = mediaUri,
         )
     }
 
@@ -296,28 +334,216 @@ class PlayerViewModel @Inject constructor(
         val parts = query.split(" - ", limit = 2)
         val track = if (parts.size > 1) parts[1].trim() else query.trim()
         val artist = if (parts.size > 1) parts[0].trim() else null
+        lastResolvedTrack = track to artist
         lastSearchedLyricsKey = null
+        val providerId = preferencesRepository.playerPreferences.value.lyricsProvider
+        val gen = lyricsRequestGen.incrementAndGet()
         lyricsSearchJob?.cancel()
-        lyricsSearchJob = viewModelScope.launch {
+        lyricsSearchJob = viewModelScope.launch(Dispatchers.IO) {
             _lyricsState.value = LyricsUiState.Searching
-            lyricsRepository.searchLyrics(track, artist)
+            lyricsRepository.searchLyrics(
+                rawTitle = track,
+                artist = artist,
+                durationSeconds = lastLyricsDurationSec,
+                providerOverride = providerId,
+                forceRefresh = true,
+            )
                 .onSuccess { data ->
-                    _lyricsState.value = LyricsUiState.Available(data)
-                    _hasLyrics.value = data.isSynced || !data.plainLyrics.isNullOrBlank()
+                    if (gen != lyricsRequestGen.get()) return@onSuccess
+                    publishLoadedLyrics(data, gen)
                 }
-                .onFailure {
-                    if (_lyricsState.value !is LyricsUiState.Available) {
-                        _lyricsState.value = LyricsUiState.Error("No lyrics found for '$query'")
+                .onFailure { err ->
+                    if (gen != lyricsRequestGen.get()) return@onFailure
+                    baseLyricsData = null
+                    _lyricsState.value = LyricsUiState.Error(err.message ?: "No lyrics found for '$query'")
+                    _hasLyrics.value = false
+                }
+        }
+    }
+
+    fun selectLyricsProvider(providerId: String, videoTitle: String?, artist: String?) {
+        val gen = lyricsRequestGen.incrementAndGet()
+        lyricsSearchJob?.cancel()
+        lyricsSearchJob = viewModelScope.launch(Dispatchers.IO) {
+            preferencesRepository.updatePlayerPreferences { it.copy(lyricsProvider = providerId, lyricsEnabled = true) }
+            if (gen != lyricsRequestGen.get()) return@launch
+            val probeHit = _lyricsProbeResults.value[providerId]?.lyrics
+            if (probeHit != null) {
+                publishLoadedLyrics(probeHit, gen)
+                return@launch
+            }
+            val target = lastResolvedTrack
+                ?: videoTitle?.takeIf { it.isNotBlank() }?.let {
+                    dev.roxy.kryptonplayer.core.data.lyrics.LyricsRepository.cleanVideoSongTitle(it) to artist
+                }
+                ?: return@launch
+            _lyricsState.value = LyricsUiState.Searching
+            lyricsRepository.searchLyrics(
+                rawTitle = target.first,
+                artist = target.second,
+                durationSeconds = lastLyricsDurationSec,
+                providerOverride = providerId,
+                forceRefresh = true,
+            )
+                .onSuccess { data ->
+                    if (gen == lyricsRequestGen.get()) publishLoadedLyrics(data, gen)
+                }
+                .onFailure { err ->
+                    if (gen == lyricsRequestGen.get()) {
+                        baseLyricsData = null
+                        _lyricsState.value = LyricsUiState.Error(err.message ?: "No lyrics on selected provider")
                         _hasLyrics.value = false
                     }
                 }
         }
     }
 
+    fun probeLyricsProviders(videoTitle: String?, artist: String?) {
+        val target = lastResolvedTrack
+            ?: videoTitle?.takeIf { it.isNotBlank() }?.let {
+                dev.roxy.kryptonplayer.core.data.lyrics.LyricsRepository.cleanVideoSongTitle(it) to artist
+            }
+            ?: return
+        val activeId = (_lyricsState.value as? LyricsUiState.Available)?.lyrics?.providerId
+        val pGen = lyricsProbeGen.incrementAndGet()
+        lyricsProbeJob?.cancel()
+        _isProbingLyricsProviders.value = true
+        lyricsProbeJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                lyricsRepository.probeAllProviders(
+                    rawTitle = target.first,
+                    artist = target.second,
+                    durationSeconds = lastLyricsDurationSec,
+                    activeProviderId = activeId,
+                    onProgress = { probe ->
+                        if (pGen == lyricsProbeGen.get()) {
+                            _lyricsProbeResults.update { it + (probe.providerId to probe) }
+                        }
+                    },
+                )
+            } finally {
+                if (pGen == lyricsProbeGen.get()) {
+                    _isProbingLyricsProviders.value = false
+                }
+            }
+        }
+    }
+
+    fun setLyricsSecondaryMode(modeId: String) {
+        viewModelScope.launch {
+            preferencesRepository.updatePlayerPreferences {
+                it.copy(
+                    lyricsSecondaryMode = modeId,
+                    lyricsRomanize = modeId == "ROMANIZE" || modeId == "BOTH",
+                )
+            }
+            refreshLyricsSecondaryText()
+        }
+    }
+
+    fun setLyricsTranslationLanguage(langCode: String) {
+        viewModelScope.launch {
+            preferencesRepository.updatePlayerPreferences { it.copy(lyricsTranslationTargetLang = langCode) }
+            refreshLyricsSecondaryText()
+        }
+    }
+
+    fun setLyricsInlinePosition(posId: String) {
+        viewModelScope.launch {
+            preferencesRepository.updatePlayerPreferences { it.copy(lyricsInlinePosition = posId) }
+        }
+    }
+
+    fun setLyricsInlineLineCount(count: Int) {
+        val clamped = count.coerceIn(
+            dev.roxy.kryptonplayer.core.model.LyricsConfig.MIN_INLINE_LINES,
+            dev.roxy.kryptonplayer.core.model.LyricsConfig.MAX_INLINE_LINES,
+        )
+        viewModelScope.launch {
+            preferencesRepository.updatePlayerPreferences { it.copy(lyricsInlineLineCount = clamped) }
+        }
+    }
+
+    fun refreshLyricsSecondaryText() {
+        val base = baseLyricsData ?: return
+        val prefs = preferencesRepository.playerPreferences.value
+        val mode = dev.roxy.kryptonplayer.core.model.LyricsSecondaryMode.fromId(prefs.lyricsSecondaryMode)
+        val targetLang = prefs.lyricsTranslationTargetLang
+        val tGen = lyricsTranslateGen.incrementAndGet()
+        lyricsTranslateJob?.cancel()
+        _lyricsTranslationError.value = null
+
+        if (mode == dev.roxy.kryptonplayer.core.model.LyricsSecondaryMode.OFF || !base.isSynced || base.lines.isEmpty()) {
+            _isTranslatingLyrics.value = false
+            _lyricsState.value = LyricsUiState.Available(base)
+            return
+        }
+
+        // Start immediately with base lyrics, then decorate romanized / translated lines cleanly off Main
+        lyricsTranslateJob = viewModelScope.launch(Dispatchers.IO) {
+            _isTranslatingLyrics.value = true
+            try {
+                val wantRoman = mode == dev.roxy.kryptonplayer.core.model.LyricsSecondaryMode.ROMANIZE ||
+                    mode == dev.roxy.kryptonplayer.core.model.LyricsSecondaryMode.BOTH
+                val wantTrans = mode == dev.roxy.kryptonplayer.core.model.LyricsSecondaryMode.TRANSLATE ||
+                    mode == dev.roxy.kryptonplayer.core.model.LyricsSecondaryMode.BOTH
+
+                val romanized = if (wantRoman) lyricsTranslator.romanizeLines(base.lines) else null
+                val translated = if (wantTrans) lyricsTranslator.translateLines(base.lines, targetLang) else null
+                if (tGen != lyricsTranslateGen.get()) return@launch
+
+                val decorated = base.lines.mapIndexed { idx, line ->
+                    line.copy(
+                        romanizedText = if (wantRoman) (romanized?.getOrNull(idx) ?: line.romanizedText) else line.romanizedText,
+                        translatedText = if (wantTrans) (translated?.getOrNull(idx) ?: line.translatedText) else line.translatedText,
+                    )
+                }
+                if (wantTrans && translated?.all { it.isNullOrBlank() } == true && base.lines.none { !it.translatedText.isNullOrBlank() }) {
+                    _lyricsTranslationError.value = "Translation unavailable (check internet)"
+                }
+                _lyricsState.value = LyricsUiState.Available(base.copy(lines = decorated))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (tGen == lyricsTranslateGen.get()) {
+                    _lyricsTranslationError.value = "Could not process lyrics text"
+                }
+            } finally {
+                if (tGen == lyricsTranslateGen.get()) {
+                    _isTranslatingLyrics.value = false
+                }
+            }
+        }
+    }
+
+    private fun publishLoadedLyrics(data: dev.roxy.kryptonplayer.core.data.lyrics.LyricsData, expectedGen: Long) {
+        if (expectedGen != lyricsRequestGen.get()) return
+        baseLyricsData = data
+        _lyricsState.value = LyricsUiState.Available(data)
+        _hasLyrics.value = data.isSynced || !data.plainLyrics.isNullOrBlank()
+        refreshLyricsSecondaryText()
+    }
+
+    fun setLyricsSyncOffsetMs(offsetMs: Int) {
+        val clamped = offsetMs.coerceIn(
+            dev.roxy.kryptonplayer.core.model.LyricsConfig.MIN_OFFSET_MS,
+            dev.roxy.kryptonplayer.core.model.LyricsConfig.MAX_OFFSET_MS,
+        )
+        viewModelScope.launch {
+            preferencesRepository.updatePlayerPreferences {
+                it.copy(lyricsSyncOffset = clamped)
+            }
+        }
+    }
+
     fun updateLyricsSyncOffset(deltaMs: Int) {
         viewModelScope.launch {
             preferencesRepository.updatePlayerPreferences {
-                it.copy(lyricsSyncOffset = it.lyricsSyncOffset + deltaMs)
+                val next = (it.lyricsSyncOffset + deltaMs).coerceIn(
+                    dev.roxy.kryptonplayer.core.model.LyricsConfig.MIN_OFFSET_MS,
+                    dev.roxy.kryptonplayer.core.model.LyricsConfig.MAX_OFFSET_MS,
+                )
+                it.copy(lyricsSyncOffset = next)
             }
         }
     }
@@ -330,13 +556,34 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    fun clearLyricsCache() {
+    /**
+     * Resets only in-screen lyrics UI/job state without clearing shared caches (safe during video transitions).
+     */
+    fun resetLyricsStateOnly() {
+        lyricsRequestGen.incrementAndGet()
+        lyricsProbeGen.incrementAndGet()
+        lyricsTranslateGen.incrementAndGet()
         lyricsSearchJob?.cancel()
         lyricsSearchJob = null
+        lyricsProbeJob?.cancel()
+        lyricsProbeJob = null
+        lyricsTranslateJob?.cancel()
+        lyricsTranslateJob = null
+        baseLyricsData = null
         lastSearchedLyricsKey = null
+        lastResolvedTrack = null
+        _lyricsProbeResults.value = emptyMap()
+        _isProbingLyricsProviders.value = false
+        _isTranslatingLyrics.value = false
+        _lyricsTranslationError.value = null
         _lyricsState.value = LyricsUiState.Idle
         _hasLyrics.value = false
+    }
+
+    fun clearLyricsCache() {
+        resetLyricsStateOnly()
         lyricsRepository.clearCache()
+        lyricsTranslator.clearCache()
     }
 
     // Amazon X-Ray live actor and character state

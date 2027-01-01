@@ -69,6 +69,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.roxy.kryptonplayer.core.model.LyricsConfig
+import dev.roxy.kryptonplayer.core.model.LyricsInlinePosition
+import dev.roxy.kryptonplayer.core.model.LyricsProviderOption
+import dev.roxy.kryptonplayer.core.model.LyricsSecondaryMode
 import dev.roxy.kryptonplayer.core.ui.components.CancelButton
 import dev.roxy.kryptonplayer.core.ui.components.MochiSwitch
 import dev.roxy.kryptonplayer.core.ui.components.NextDialog
@@ -371,50 +375,181 @@ private fun LyricsPreferencesContent(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // --- Section 3: Online Providers ---
+        // --- Section 2.5: In-Video Side Overlay & Translation ---
+        val selectedProvider = LyricsProviderOption.fromId(prefs.lyricsProvider)
+        val selectedSecondary = LyricsSecondaryMode.fromId(prefs.lyricsSecondaryMode)
+        val selectedPosition = LyricsInlinePosition.fromId(prefs.lyricsInlinePosition)
+        val selectedLines = prefs.lyricsInlineLineCount.coerceIn(
+            LyricsConfig.MIN_INLINE_LINES,
+            LyricsConfig.MAX_INLINE_LINES,
+        )
+        val clampedOffset = prefs.lyricsSyncOffset.coerceIn(
+            LyricsConfig.MIN_OFFSET_MS,
+            LyricsConfig.MAX_OFFSET_MS,
+        )
+
+        MochySettingsSection(
+            title = "In-video overlay & translation",
+            items = listOf(
+                mochySwitchEntry(
+                    key = "lyrics_enabled",
+                    title = "In-Video Lyrics",
+                    description = "Show compact corner lyrics directly over playing video",
+                    iconRes = SettingsR.drawable.mochy10_lyrics,
+                    checked = prefs.lyricsEnabled,
+                    onCheckedChange = { onEvent(LyricsPreferencesUiEvent.ToggleLyricsEnabled) },
+                ),
+                MochySettingEntry(
+                    key = "inline_position",
+                    title = "Side Position",
+                    description = selectedPosition.displayName,
+                    iconRes = SettingsR.drawable.mochy10_tune,
+                    onClick = { onEvent(LyricsPreferencesUiEvent.ShowDialog(LyricsPreferenceDialog.INLINE_POSITION)) },
+                ),
+                MochySettingEntry(
+                    key = "inline_lines",
+                    title = "Visible Lines",
+                    description = if (selectedLines == 1) "1 line" else "$selectedLines lines",
+                    iconRes = SettingsR.drawable.mochy10_lyrics,
+                    onClick = { onEvent(LyricsPreferencesUiEvent.ShowDialog(LyricsPreferenceDialog.INLINE_LINES)) },
+                ),
+                MochySettingEntry(
+                    key = "secondary_mode",
+                    title = "Lyrics Translation / Romanization",
+                    description = selectedSecondary.displayName,
+                    iconRes = SettingsR.drawable.mochy10_sparks,
+                    onClick = { onEvent(LyricsPreferencesUiEvent.ShowDialog(LyricsPreferenceDialog.SECONDARY_MODE)) },
+                ),
+                MochySettingEntry(
+                    key = "translation_lang",
+                    title = "Translation Language",
+                    description = LyricsConfig.languageLabel(prefs.lyricsTranslationTargetLang),
+                    iconRes = SettingsR.drawable.mochy10_cloud,
+                    onClick = { onEvent(LyricsPreferencesUiEvent.ShowDialog(LyricsPreferenceDialog.TRANSLATION_LANG)) },
+                ),
+                mochySwitchEntry(
+                    key = "romanize_as_main",
+                    title = "Romanized as Main Line",
+                    description = "Swap pronunciation line into the main karaoke slot",
+                    iconRes = SettingsR.drawable.mochy10_sparks,
+                    checked = prefs.lyricsRomanizeAsMain,
+                    onCheckedChange = { onEvent(LyricsPreferencesUiEvent.ToggleLyricsRomanizeAsMain) },
+                ),
+            ),
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        MochyBareSliderCard(
+            title = "Lyrics sync offset",
+            valueText = if (clampedOffset > 0) "+${clampedOffset}ms" else "${clampedOffset}ms",
+            startLabel = "-10s",
+            endLabel = "+10s",
+            fraction = ((clampedOffset - LyricsConfig.MIN_OFFSET_MS).toFloat() /
+                (LyricsConfig.MAX_OFFSET_MS - LyricsConfig.MIN_OFFSET_MS).toFloat()).coerceIn(0f, 1f),
+            onFractionChange = { f ->
+                val raw = LyricsConfig.MIN_OFFSET_MS + f * (LyricsConfig.MAX_OFFSET_MS - LyricsConfig.MIN_OFFSET_MS)
+                val snapped = ((raw / 50f).roundToInt() * 50).coerceIn(
+                    LyricsConfig.MIN_OFFSET_MS,
+                    LyricsConfig.MAX_OFFSET_MS,
+                )
+                onEvent(LyricsPreferencesUiEvent.UpdateLyricsSyncOffset(snapped))
+            },
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // --- Section 3: Online Providers (Mochi Music multi-provider stack) ---
         MochySettingsSection(
             title = "Online providers",
             modifier = Modifier.mochyHighlightTarget("lyrics_providers", cornerRadius = 28.dp),
             items = listOf(
+                MochySettingEntry(
+                    key = "default_provider",
+                    title = "Default Lyrics Provider",
+                    description = "${selectedProvider.displayName} · ${selectedProvider.subtitle}",
+                    iconRes = SettingsR.drawable.mochy10_tune,
+                    onClick = { onEvent(LyricsPreferencesUiEvent.ShowDialog(LyricsPreferenceDialog.PROVIDER)) },
+                ),
                 mochySwitchEntry(
                     key = "better_lyrics",
-                    title = "BetterLyrics (QQ / Kugou HD)",
-                    description = "High-precision word-by-word synced TTML karaoke lyrics",
+                    title = "BetterLyrics (Apple Music TTML)",
+                    description = "Word-synced TTML lyrics with translations & romanizations",
                     iconRes = SettingsR.drawable.mochy10_sparks,
                     checked = prefs.enableBetterLyrics,
                     onCheckedChange = { onEvent(LyricsPreferencesUiEvent.ToggleBetterLyrics) },
                 ),
                 mochySwitchEntry(
+                    key = "unison",
+                    title = "Unison",
+                    description = "Better Lyrics crowdsourced synced database",
+                    iconRes = SettingsR.drawable.mochy10_cloud,
+                    checked = prefs.enableUnison,
+                    onCheckedChange = { onEvent(LyricsPreferencesUiEvent.ToggleUnison) },
+                ),
+                mochySwitchEntry(
+                    key = "youly_plus",
+                    title = "YouLyPlus (LyricsPlus v2)",
+                    description = "Races LyricsPlus mirrors for word-timed syllables",
+                    iconRes = SettingsR.drawable.mochy10_speed,
+                    checked = prefs.enableYouLyPlus,
+                    onCheckedChange = { onEvent(LyricsPreferencesUiEvent.ToggleYouLyPlus) },
+                ),
+                mochySwitchEntry(
+                    key = "lrc_red",
+                    title = "lrc.red",
+                    description = "ISRC-matched TTML synced lyrics catalog",
+                    iconRes = SettingsR.drawable.mochy10_sparks,
+                    checked = prefs.enableLrcRed,
+                    onCheckedChange = { onEvent(LyricsPreferencesUiEvent.ToggleLrcRed) },
+                ),
+                mochySwitchEntry(
                     key = "lrclib",
-                    title = "LRCLIB Provider",
-                    description = "Extensive open-source community synced lyrics library",
+                    title = "LRCLIB",
+                    description = "Open-source synced & plain library with duration matching",
                     iconRes = SettingsR.drawable.mochy10_download,
                     checked = prefs.enableLrcLib,
                     onCheckedChange = { onEvent(LyricsPreferencesUiEvent.ToggleLrcLib) },
                 ),
                 mochySwitchEntry(
+                    key = "deezer",
+                    title = "Deezer",
+                    description = "Anonymous GraphQL word & line synced lyrics",
+                    iconRes = SettingsR.drawable.mochy10_lyrics,
+                    checked = prefs.enableDeezer,
+                    onCheckedChange = { onEvent(LyricsPreferencesUiEvent.ToggleDeezer) },
+                ),
+                mochySwitchEntry(
+                    key = "netease",
+                    title = "NetEase Cloud Music",
+                    description = "YRC word-sync, LRC, native romalrc & tlyric",
+                    iconRes = SettingsR.drawable.mochy10_cloud,
+                    checked = prefs.enableNetEase,
+                    onCheckedChange = { onEvent(LyricsPreferencesUiEvent.ToggleNetEase) },
+                ),
+                mochySwitchEntry(
+                    key = "qq_music",
+                    title = "QQ Music",
+                    description = "Desktop Base64 LRC catalog",
+                    iconRes = SettingsR.drawable.mochy10_lyrics,
+                    checked = prefs.enableQQMusic,
+                    onCheckedChange = { onEvent(LyricsPreferencesUiEvent.ToggleQQMusic) },
+                ),
+                mochySwitchEntry(
                     key = "kugou",
                     title = "KuGou Music",
-                    description = "Massive Asian and international music synced lyrics catalog",
+                    description = "Hash & keyword LRC search with duration filter",
                     iconRes = SettingsR.drawable.mochy10_lyrics,
                     checked = prefs.enableKugou,
                     onCheckedChange = { onEvent(LyricsPreferencesUiEvent.ToggleKuGou) },
                 ),
                 mochySwitchEntry(
-                    key = "paxsenix",
-                    title = "Paxsenix (Apple Music / Spotify)",
-                    description = "Direct Apple Music & Spotify synced lyrics mirror",
-                    iconRes = SettingsR.drawable.mochy10_tune,
-                    checked = prefs.enablePaxsenix,
-                    onCheckedChange = { onEvent(LyricsPreferencesUiEvent.TogglePaxsenix) },
-                ),
-                mochySwitchEntry(
-                    key = "netease",
-                    title = "NetEase Cloud Music",
-                    description = "Comprehensive Asian pop & international synced lyrics",
-                    iconRes = SettingsR.drawable.mochy10_cloud,
-                    checked = prefs.enableNetEase,
-                    onCheckedChange = { onEvent(LyricsPreferencesUiEvent.ToggleNetEase) },
+                    key = "lyrics_ovh",
+                    title = "Lyrics.ovh",
+                    description = "Plain-text fallback when no synced source matches",
+                    iconRes = SettingsR.drawable.mochy10_download,
+                    checked = prefs.enableLyricsOvh,
+                    onCheckedChange = { onEvent(LyricsPreferencesUiEvent.ToggleLyricsOvh) },
                 ),
             ),
         )
@@ -482,6 +617,96 @@ private fun LyricsPreferencesContent(
                         selected = prefs.lyricsMode == mode.key,
                         onClick = {
                             onEvent(LyricsPreferencesUiEvent.UpdateLyricsMode(mode.key))
+                            onEvent(LyricsPreferencesUiEvent.ShowDialog(null))
+                        },
+                    )
+                }
+            }
+        }
+
+        LyricsPreferenceDialog.PROVIDER -> {
+            OptionsDialog(
+                text = "Default Lyrics Provider",
+                onDismissClick = { onEvent(LyricsPreferencesUiEvent.ShowDialog(null)) },
+            ) {
+                items(LyricsProviderOption.entries) { option ->
+                    RadioTextButton(
+                        text = "${option.displayName}\n${option.subtitle}",
+                        selected = LyricsProviderOption.fromId(prefs.lyricsProvider) == option,
+                        onClick = {
+                            onEvent(LyricsPreferencesUiEvent.UpdateLyricsProvider(option.id))
+                            onEvent(LyricsPreferencesUiEvent.ShowDialog(null))
+                        },
+                    )
+                }
+            }
+        }
+
+        LyricsPreferenceDialog.SECONDARY_MODE -> {
+            OptionsDialog(
+                text = "Translation / Romanization",
+                onDismissClick = { onEvent(LyricsPreferencesUiEvent.ShowDialog(null)) },
+            ) {
+                items(LyricsSecondaryMode.entries) { mode ->
+                    RadioTextButton(
+                        text = mode.displayName,
+                        selected = LyricsSecondaryMode.fromId(prefs.lyricsSecondaryMode) == mode,
+                        onClick = {
+                            onEvent(LyricsPreferencesUiEvent.UpdateLyricsSecondaryMode(mode.id))
+                            onEvent(LyricsPreferencesUiEvent.ShowDialog(null))
+                        },
+                    )
+                }
+            }
+        }
+
+        LyricsPreferenceDialog.TRANSLATION_LANG -> {
+            OptionsDialog(
+                text = "Translation Language",
+                onDismissClick = { onEvent(LyricsPreferencesUiEvent.ShowDialog(null)) },
+            ) {
+                items(LyricsConfig.TRANSLATION_LANGUAGES) { (label, code) ->
+                    RadioTextButton(
+                        text = label,
+                        selected = prefs.lyricsTranslationTargetLang.equals(code, ignoreCase = true),
+                        onClick = {
+                            onEvent(LyricsPreferencesUiEvent.UpdateLyricsTranslationLang(code))
+                            onEvent(LyricsPreferencesUiEvent.ShowDialog(null))
+                        },
+                    )
+                }
+            }
+        }
+
+        LyricsPreferenceDialog.INLINE_POSITION -> {
+            OptionsDialog(
+                text = "In-Video Side Position",
+                onDismissClick = { onEvent(LyricsPreferencesUiEvent.ShowDialog(null)) },
+            ) {
+                items(LyricsInlinePosition.entries) { pos ->
+                    RadioTextButton(
+                        text = pos.displayName,
+                        selected = LyricsInlinePosition.fromId(prefs.lyricsInlinePosition) == pos,
+                        onClick = {
+                            onEvent(LyricsPreferencesUiEvent.UpdateLyricsInlinePosition(pos.id))
+                            onEvent(LyricsPreferencesUiEvent.ShowDialog(null))
+                        },
+                    )
+                }
+            }
+        }
+
+        LyricsPreferenceDialog.INLINE_LINES -> {
+            OptionsDialog(
+                text = "In-Video Visible Lines",
+                onDismissClick = { onEvent(LyricsPreferencesUiEvent.ShowDialog(null)) },
+            ) {
+                items(LyricsConfig.INLINE_LINE_CHOICES) { count ->
+                    RadioTextButton(
+                        text = if (count == 1) "1 line (active only)" else if (count == 2) "2 lines (default corner style)" else "$count lines",
+                        selected = prefs.lyricsInlineLineCount.coerceIn(LyricsConfig.MIN_INLINE_LINES, LyricsConfig.MAX_INLINE_LINES) == count,
+                        onClick = {
+                            onEvent(LyricsPreferencesUiEvent.UpdateLyricsInlineLineCount(count))
                             onEvent(LyricsPreferencesUiEvent.ShowDialog(null))
                         },
                     )
